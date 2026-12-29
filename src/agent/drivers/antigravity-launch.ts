@@ -9,10 +9,9 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { ownProcess } from "../../owned-process.ts";
 import type { VersionRead } from "../engine-program.ts";
-import { compareVersions, tooOldLine, updateAdvice } from "../engines.ts";
+import { tooOldNotice, updateAdvice } from "../engines.ts";
 import type { QuotaReading } from "../quota.ts";
 import { initialized } from "./acp-schemas.ts";
-import { AGY_OLDEST } from "./antigravity-engine.ts";
 import type { LimitsWhen } from "./antigravity-limits.ts";
 import { parse } from "./codex-decode.ts";
 import {
@@ -260,11 +259,8 @@ const signedOutFailure = () =>
 const checkVersion = Effect.fn("Antigravity.checkVersion")(function* (version: string | undefined) {
   if (version === undefined)
     return yield* new EngineStartFailed({ message: "Antigravity didn't say its version" });
-  if (compareVersions(version, AGY_OLDEST) < 0)
-    return yield* new EngineTooOld({
-      message: tooOldLine("antigravity", version),
-      guidance: updateAdvice(false),
-    });
+  const tooOld = tooOldNotice("antigravity", version);
+  if (tooOld) return yield* new EngineTooOld({ message: tooOld, guidance: updateAdvice(false) });
 });
 
 /** How long `agy` has to say its version. */

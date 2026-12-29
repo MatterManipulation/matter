@@ -310,15 +310,7 @@ export function reach(
       stop();
       void attempt();
     };
-    const timer = life.after(wait, () => {
-      stopTimer();
-      now();
-    });
-    let timing = true;
-    const stopTimer = () => {
-      if (timing) timer();
-      timing = false;
-    };
+    const timer = life.after(wait, now);
     const stopHearing = life.onPresence(() => {
       const returned = (life.shows() && !shown) || (life.shows() && life.focused() && !focused);
       shown = life.shows();
@@ -327,7 +319,7 @@ export function reach(
       if (returned) now();
     });
     const stop = () => {
-      stopTimer();
+      timer();
       stopHearing();
       waiting = undefined;
       waitingNow = undefined;

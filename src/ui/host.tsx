@@ -23,6 +23,7 @@ export {
 export {
   AwayConversationView,
   KeptConversationView,
+  type KeptPreferences,
 } from "./conversation/KeptConversationView.tsx";
 export { KeptPerComputer } from "./conversation/kept-per-computer.tsx";
 export { type SentAnswer, sendAnswer } from "./conversation/lost-answers.ts";
@@ -32,6 +33,7 @@ export { DocumentImage } from "./conversation/markdown/MarkdownImage.tsx";
 export { OpenPath } from "./conversation/markdown/MarkdownText.tsx";
 export {
   intoDraft,
+  type WaitingMail,
   waitingBack,
   waitingOn,
 } from "./conversation/outbox.ts";
@@ -50,7 +52,7 @@ export {
   type WindowFrame,
   WindowFrameContext,
 } from "./frame.tsx";
-export { GluonHostContext } from "./gluons/host.ts";
+export { GluonHostContext, type GluonShowing } from "./gluons/host.ts";
 export { byFinger, type Hand, HandContext, NO_HAND, type Shared, type Touch } from "./hand.ts";
 export * from "./index.tsx";
 export {

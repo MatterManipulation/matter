@@ -1,4 +1,4 @@
-// How main's side of the agent process fails, each code as it was.
+// How main's side of the agent process fails.
 import * as Schema from "effect/Schema";
 import type { CodedFailure } from "../../sdk/coded-error.ts";
 import { matterFailure } from "../../sdk/coded-error.ts";

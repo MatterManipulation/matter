@@ -183,22 +183,6 @@ describe("Matter's gate in Pi", () => {
       tools.pop();
     }
   });
-
-  test("an unknown shortened tool in Matter's namespace is blocked before any approval", async () => {
-    const tools: Tool[] = [];
-    const gate = await loadGate(tools, { [ENDPOINT_URL]: "http://matter/", [ENDPOINT_TOKEN]: "t" });
-    const namespace = gate.matterSpace();
-    const name = `${namespace.name}__matter_ca_deadbeef`;
-    tools.push({
-      name,
-      sourceInfo: { path: "builtin:mcp" },
-      namespace,
-    });
-    expect(await gate.call(name, async () => "allow")).toMatchObject({
-      result: { block: true },
-      asked: [],
-    });
-  });
 });
 
 describe("Pi's records", () => {

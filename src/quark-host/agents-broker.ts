@@ -3,9 +3,9 @@ import * as Schema from "effect/Schema";
 import { questionAnswerSchema } from "../sdk/agent-questions-schema.ts";
 import { type AgentStamp, agentStampOf } from "../sdk/agent-stamp.ts";
 import {
+  AgentEngine,
   type AgentForkPlace,
   agentDescriptorSchema,
-  agentEngineSchema,
   agentKeySchema,
   agentMessageSchema,
 } from "../sdk/agents.ts";
@@ -50,7 +50,7 @@ export const agentsRequestSchema = Schema.Union([
       folder: Schema.optional(agentDescriptorSchema.fields.folder),
     }),
   }),
-  Schema.Struct({ op: Schema.Literal("options"), engine: agentEngineSchema }),
+  Schema.Struct({ op: Schema.Literal("options"), engine: AgentEngine }),
   Schema.Struct({ op: Schema.Literal("send"), key, message: agentMessageSchema }),
   Schema.Struct({ op: Schema.Literal("stop"), key }),
   Schema.Struct({ op: Schema.Literal("retry"), key }),
@@ -64,7 +64,7 @@ export const agentsRequestSchema = Schema.Union([
   Schema.Struct({
     op: Schema.Literal("switch-engine"),
     key,
-    engine: agentEngineSchema,
+    engine: AgentEngine,
     model: Schema.optionalKey(
       Schema.String.check(Schema.isMinCodePoints(1), Schema.isMaxCodePoints(512)),
     ),

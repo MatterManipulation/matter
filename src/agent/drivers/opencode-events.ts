@@ -2,6 +2,7 @@
 
 import type { AgentFailureCause, TurnUsage } from "../../sdk/agent-entries.ts";
 import { isToolKind, TOOL_KIND_TITLES } from "../../sdk/agent-tool-kinds.ts";
+import { withoutKey } from "../../without-key.ts";
 import type {
   ApprovalRequest,
   EngineEvent,
@@ -13,6 +14,16 @@ import type {
 import { approvalOf, mcpOf, questionOf, questionTool, toolKindOf } from "./opencode-requests.ts";
 import type { Event, Failure, Tokens } from "./opencode-wire.ts";
 import { shownPath } from "./shown-path.ts";
+
+type ExecutionEnded = Extract<
+  Event,
+  {
+    type:
+      | "session.execution.succeeded"
+      | "session.execution.failed"
+      | "session.execution.interrupted";
+  }
+>;
 
 /**
  * The session's correlation table, and how each of OpenCode's events moves
@@ -139,9 +150,7 @@ export const sent = (table: Table, inbox: string, turn: string): Table => ({
 
 /** Matter's prompt `inbox`, taken back before OpenCode held it. */
 export const unsent = (table: Table, inbox: string): Table => {
-  const prompts = new Map(table.prompts);
-  prompts.delete(inbox);
-  return { ...table, prompts };
+  return { ...table, prompts: withoutKey(table.prompts, inbox) };
 };
 
 /** A steer Matter sent as `inbox`, its message `message`. */
@@ -152,9 +161,7 @@ export const steering = (table: Table, inbox: string, message: string): Table =>
 
 /** Matter's steer `inbox`, settled or never held. */
 export const unsteered = (table: Table, inbox: string): Table => {
-  const steers = new Map(table.steers);
-  steers.delete(inbox);
-  return { ...table, steers };
+  return { ...table, steers: withoutKey(table.steers, inbox) };
 };
 
 /** The compaction Matter asked for as `inbox`, or none. */
@@ -406,18 +413,7 @@ function steerDelivered(table: Table, inbox: string, message: string): Step | un
 
 /** The execution that ran Matter's compaction ended: one that didn't say the
  * compaction ended failed it, which its line says too. */
-function compactionRan(
-  table: Table,
-  event: Extract<
-    Event,
-    {
-      type:
-        | "session.execution.succeeded"
-        | "session.execution.failed"
-        | "session.execution.interrupted";
-    }
-  >,
-): Step {
+function compactionRan(table: Table, event: ExecutionEnded): Step {
   const left: Table = {
     ...compacting(table, undefined),
     turn: { kind: "idle" },
@@ -717,15 +713,7 @@ const CAUSES: Record<string, AgentFailureCause> = {
 };
 
 function endOf(
-  event: Extract<
-    Event,
-    {
-      type:
-        | "session.execution.succeeded"
-        | "session.execution.failed"
-        | "session.execution.interrupted";
-    }
-  >,
+  event: ExecutionEnded,
   spent: readonly Tokens[],
   ended: number,
   model: string,
@@ -743,16 +731,24 @@ const PROVIDER = "provider.";
 /** OpenCode exposes the transport family, but puts the native network code in
  * its message. Only an explicit refused/unresolvable code ends retries;
  * timeouts and overload retain OpenCode's retry policy. */
-const providerUnreachable = (error: Failure) =>
+export const providerUnreachable = (error: Failure) =>
   error.type === "provider.transport" &&
   /\b(?:ECONNREFUSED|ENOTFOUND|EAI_NONAME|ERR_NAME_NOT_RESOLVED)\b/.test(error.message);
 
 /** HTTP's status for payment required: OpenCode types an empty balance as
  * `provider.quota` too, but it answers it with this, and it never resets. */
 const PAYMENT_REQUIRED = 402;
+const noCredit = (error: Failure) =>
+  error.type === "provider.quota" && error.status === PAYMENT_REQUIRED;
+
+/** Whether its provider refused for a limit that lifts by itself. */
+export const limited = (error: Failure) => {
+  const cause = CAUSES[error.type];
+  return !noCredit(error) && (cause === "usageLimit" || cause === "rateLimited");
+};
 
 const failedEnd = (error: Failure, name: string): TurnEnd => {
-  if (error.type === "provider.quota" && error.status === PAYMENT_REQUIRED)
+  if (noCredit(error))
     return { outcome: "failed", noCredit: true, report: `${error.type}: ${error.message}` };
   if (providerUnreachable(error))
     return {

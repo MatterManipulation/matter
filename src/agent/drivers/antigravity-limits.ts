@@ -4,10 +4,12 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FiberMap from "effect/FiberMap";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { ownProcess, ProcessLedger } from "../../owned-process.ts";
+import { sharedRuns } from "../../shared-runs.ts";
 import { compareVersions } from "../engines.ts";
 import type { QuotaReading, QuotaWindow } from "../quota.ts";
 import { AGY_USAGE } from "./antigravity-engine.ts";
@@ -191,9 +193,7 @@ const readOnce = (deps: AgyLimitsDeps, program: AgyProgram) =>
  * nothing fails a turn.
  */
 export const makeAgyLimits = Effect.fn("AntigravityLimits.make")(function* (deps: AgyLimitsDeps) {
-  const running = yield* Ref.make<Deferred.Deferred<QuotaReading | undefined> | undefined>(
-    undefined,
-  );
+  const runs = yield* sharedRuns(yield* FiberMap.make<"limits", QuotaReading, never>());
   const failed = yield* Ref.make(false);
   const lastWhy = yield* Ref.make<string | undefined>(undefined);
   const read = (program: AgyProgram) =>
@@ -214,16 +214,6 @@ export const makeAgyLimits = Effect.fn("AntigravityLimits.make")(function* (deps
     Effect.gen(function* () {
       if (compareVersions(program.version, AGY_USAGE) < 0) return TOO_OLD_FOR_LIMITS;
       if (when === "open" && (yield* Ref.get(failed))) return undefined;
-      const mine = yield* Deferred.make<QuotaReading | undefined>();
-      const held = yield* Ref.modify(running, (now) => (now ? [now, now] : [undefined, mine]));
-      if (held) return yield* Deferred.await(held);
-      return yield* read(program).pipe(
-        Effect.onExit((exit) =>
-          Effect.andThen(
-            Deferred.succeed(mine, Exit.isSuccess(exit) ? exit.value : undefined),
-            Ref.set(running, undefined),
-          ),
-        ),
-      );
+      return yield* runs("limits", read(program));
     });
 });

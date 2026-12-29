@@ -15,7 +15,6 @@ import { contextItemSchema } from "../src/sdk/context-items-schema.ts";
 import { FIRST_OPEN_GREETING_ID } from "../src/sdk/first-open-greeting.ts";
 
 const at = 0;
-/** No quark installed: no message here carries a gluon. */
 const said = (text: string, engine: "claude" | "codex" = "claude"): Entry => ({
   kind: "agent",
   id: `a-${text}`,
@@ -35,6 +34,13 @@ const asked = (text: string): Extract<Entry, { kind: "user" }> => ({
 test("a catch-up says who said what, oldest first, and leaves out what the person didn't read as words", () => {
   const text = catchUp(
     [
+      {
+        kind: "matter",
+        id: FIRST_OPEN_GREETING_ID,
+        at,
+        text: "Greet them instead",
+        delivery: { state: "accepted", turn: "hello" },
+      },
       asked("Plan a trip"),
       { ...asked("And this?"), id: "u2", attachments: [attachment("map.png")] },
       said("Lisbon it is.", "codex"),
@@ -72,21 +78,14 @@ test("a catch-up says who said what, oldest first, and leaves out what the perso
   ).toBeUndefined();
 });
 
-test("a catch-up leaves out what no engine had: a message waiting in the queue, or never delivered", () => {
+test("a catch-up leaves out what no engine had: a message waiting in the queue, never delivered, or that may not have arrived", () => {
   const text = catchUp(
     [
       asked("Plan a trip"),
       { ...asked("Waits"), delivery: { state: "queued", position: [1] } },
       { ...asked("Stopped"), delivery: { state: "rejected", reason: "The engine refused it" } },
+      { ...asked("Book it"), delivery: { state: "unknown", turn: "t2" } },
     ],
-    false,
-  );
-  expect(messagesOf(text)).toEqual(["[The person]: Plan a trip"]);
-});
-
-test("a catch-up leaves out a message that may not have reached the agent, which says it was not sent again", () => {
-  const text = catchUp(
-    [asked("Plan a trip"), { ...asked("Book it"), delivery: { state: "unknown", turn: "t2" } }],
     false,
   );
   expect(messagesOf(text)).toEqual(["[The person]: Plan a trip"]);
@@ -183,24 +182,6 @@ test("what the person answered on a question's card is among what they said, und
     '[The person]: Asked "Go on?", declined to answer',
     '[The person]: Asked "Proceed with the import?", accepted',
   ]);
-});
-
-test("a later engine never reads the greeting instruction as conversation context", () => {
-  expect(
-    catchUp(
-      [
-        {
-          kind: "matter",
-          id: FIRST_OPEN_GREETING_ID,
-          at: 1,
-          text: "Greet them instead",
-          delivery: { state: "accepted", turn: "hello" },
-        },
-        asked("Read my file"),
-      ],
-      true,
-    ),
-  ).not.toContain("Greet them instead");
 });
 
 test("a failed greeting's partial reply stays out of the next session too", () => {

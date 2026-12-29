@@ -22,6 +22,7 @@ import type { ConversationAddress } from "../sdk/conversations.ts";
 import type { ShownConversation } from "../sdk/desktop.ts";
 import { notifyParts } from "../sdk/preferences.ts";
 import { answerOf, answerStart } from "../sdk/turn-answer.ts";
+import { withoutKey } from "../without-key.ts";
 
 /** One thing waiting for the person, as a notification names it. */
 interface Waiting {
@@ -472,9 +473,7 @@ export class QuietTurns extends Context.Service<
             yield* change(source, (then) => {
               const busy = new Set(then.busy);
               busy.delete(agent);
-              const readers = new Map(then.readers);
-              readers.delete(agent);
-              return { ...then, busy, readers };
+              return { ...then, busy, readers: withoutKey(then.readers, agent) };
             });
             yield* settle(source);
           }),

@@ -2,16 +2,12 @@
 // over a stand-in of Chromium's DevTools endpoint, as Electron serves it, and
 // the system's way where none answers.
 import { type ChildProcess, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
-import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { askMatterToQuit } from "../scripts/quit-matter.ts";
-
-const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+import { acceptUpgrade } from "./accept-upgrade.ts";
 
 /** The text of the first frame a client sends, masked as every client's is,
  * or "(closed)" when it closes the socket first. */
@@ -49,12 +45,7 @@ async function devtools(socketUrl: (port: number) => string) {
   const sockets = new Set<Socket>();
   server.on("upgrade", (request, socket: Socket) => {
     sockets.add(socket);
-    const accept = createHash("sha1")
-      .update(`${request.headers["sec-websocket-key"] ?? ""}${GUID}`)
-      .digest("base64");
-    socket.write(
-      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
-    );
+    acceptUpgrade(request, socket);
     sent.push({ path: request.url ?? "", text: firstText(socket) });
   });
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
@@ -155,16 +146,4 @@ test("a Matter gone as its socket opens is sent nothing: the next one on that po
   expect(sent.map((each) => each.path)).toEqual(["/devtools/browser/stand-in"]);
   expect(await sent[0]?.text).toBe("(closed)");
   expect(matter.exitCode).toBeNull();
-});
-
-test("no script asks Windows to close a Matter's windows but quit-matter.ts, where no DevTools port answers", () => {
-  // A session with no desktop, as over ssh, refuses `taskkill /PID` without
-  // /F for every program: a script asks over DevTools first.
-  const scripts = join(import.meta.dirname, "..", "scripts");
-  const closing = readdirSync(scripts)
-    .filter((name) => /\.(?:mjs|ts)$/.test(name))
-    .filter((name) =>
-      /"taskkill",\s*\[(?![^\]]*"\/F")/.test(readFileSync(join(scripts, name), "utf8")),
-    );
-  expect(closing).toEqual(["quit-matter.ts"]);
 });

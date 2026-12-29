@@ -286,12 +286,12 @@ export class Renderer {
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 
-  /** Shows nothing: the canvas black, which the page adds to the sky as nothing; or `white`,
-   * which the page multiplies the sky by as nothing, as it does under a light theme's card. */
-  blank(white: boolean) {
+  /** Shows nothing: the canvas white, which the page multiplies the sky by as nothing, as it does
+   * under a light theme's card. */
+  blank() {
     const gl = this.gl;
     this.bind(null);
-    gl.clearColor(white ? 1 : 0, white ? 1 : 0, white ? 1 : 0, 1);
+    gl.clearColor(1, 1, 1, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 

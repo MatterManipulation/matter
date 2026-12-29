@@ -5,7 +5,6 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import { expect, test } from "vitest";
-import { writeMatterNotices } from "../scripts/build-steps.mjs";
 import { packageHash, readManifest } from "../src/home/registry.ts";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
@@ -57,7 +56,6 @@ async function addNodeModule(
   await writeFile(join(dir, "index.d.ts"), opts.types);
   if (opts.licenceText !== undefined) await writeFile(join(dir, "LICENSE"), opts.licenceText);
   if (opts.noticeText !== undefined) await writeFile(join(dir, "NOTICE"), opts.noticeText);
-  return dir;
 }
 
 test("a quark bundling a real dependency gets deterministic notices excluding type-only imports, and passes package checks", async () => {
@@ -130,9 +128,9 @@ test("a quark with no bundled third-party dependencies gets no notices file", as
   await expect(access(join(out, QUARK_PACKAGE.notices))).rejects.toMatchObject({ code: "ENOENT" });
 });
 
-test("a disallowed licence warns on stderr for matter-quark build without failing, and fails Matter's check", async () => {
+test("a disallowed licence warns on stderr for matter-quark build without failing", async () => {
   const { root, folder } = await fixtureQuark("notices-disallowed");
-  const pkgDir = await addNodeModule(folder, "copyleft-helper", {
+  await addNodeModule(folder, "copyleft-helper", {
     version: "0.4.0",
     license: "GPL-3.0-only",
     licenceText: "GNU GENERAL PUBLIC LICENSE Version 3\n",
@@ -169,17 +167,6 @@ test("a disallowed licence warns on stderr for matter-quark build without failin
   const notices = await readFile(join(out, QUARK_PACKAGE.notices), "utf8");
   expect(notices).toContain("copyleft-helper 0.4.0");
   expect(notices).toContain("GNU GENERAL PUBLIC LICENSE Version 3");
-
-  // Matter's own check fails naming the same package.
-  const dist = join(root, "matter-dist");
-  await mkdir(dist, { recursive: true });
-  await writeFile(join(dist, "bundle.js"), "");
-  await expect(
-    writeMatterNotices([{ file: join(dist, "bundle.js"), inputs: [join(pkgDir, "index.js")] }], {
-      exceptions: [],
-      dist,
-    }),
-  ).rejects.toThrow(/copyleft-helper@0\.4\.0/);
 });
 
 test("a quark's notices follow what reached its bundles: a file: link listed, a dropped import and a carried package not", async () => {

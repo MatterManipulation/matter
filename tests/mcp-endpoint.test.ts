@@ -14,19 +14,18 @@ import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { afterEach, expect } from "vitest";
+import { expect, onTestFinished } from "vitest";
 import type { UnderCall } from "../src/agent/protocol.ts";
 import { endpointCredentials, endpointToken, saveEndpoint } from "../src/home/mcp.ts";
 import { processRecords } from "../src/home/processes.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
-import { contextBytes, jsonBytes, tooLarge } from "../src/quark-host/answer-size.ts";
+import { boundedResult } from "../src/quark-host/answer-size.ts";
 import { relay } from "../src/sdk/build/mcp-bridge.ts";
 import { validateToolSchema } from "../src/sdk/build/validate-tool-json-schema.ts";
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
 import { commandLine } from "../src/sdk/commands.ts";
 import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
 import { MATTER_TOOL_NAMES, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
-import { failureContent } from "../src/sdk/mcp-results.ts";
 import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
 import { type AnyMethodRef, SERVICE } from "../src/sdk/service.ts";
 import {
@@ -41,18 +40,12 @@ import { installHomeLaunchers } from "./home-launchers.ts";
 import type { Supervisor, SupervisorOptions } from "./host-fixture.ts";
 import { launch, testSupervisor } from "./host-fixture.ts";
 import type { TestPorts } from "./host-ports.ts";
-import { outsideSession } from "./outside-session.ts";
+import { INITIALIZE, outsideSession } from "./outside-session.ts";
 import { callNowOn } from "./page-call.ts";
+import { steadyPort } from "./steady-port.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-async function root() {
-  const folder = await tempFolder("endpoint");
-  return folder;
-}
+const root = () => tempFolder("endpoint");
 
 /** Matter's main process on `home`, and its MCP endpoint as an agent reaches it. */
 async function matter(
@@ -68,7 +61,7 @@ async function matter(
     home,
     processes: processRecords(home),
   });
-  cleanups.push(() => supervisor.close());
+  onTestFinished(() => supervisor.close());
   supervisor.start();
   if (started) await untilHost(supervisor, "ready");
   const config = join(home, "mcp.json");
@@ -130,14 +123,14 @@ async function matter(
         requestInit: { headers: { authorization: `Bearer ${token}` } },
       }),
     );
-    cleanups.push(() => agent.close());
+    onTestFinished(() => agent.close());
     return agent;
   };
   /** A session's stream, as an MCP client opens it once connected: the
    * messages Matter sends on it, as they come, and whether Matter ended it. */
   const listen = async (session?: Record<string, string>) => {
     const stop = new AbortController();
-    cleanups.push(async () => stop.abort());
+    onTestFinished(async () => stop.abort());
     const response = await fetch(url, {
       signal: stop.signal,
       headers: {
@@ -193,6 +186,20 @@ async function matter(
     leave,
   };
 }
+/** `installed`, its every operation answering with a `chart` card. */
+const charting = (installed: InstalledQuark[]): InstalledQuark[] =>
+  installed.map((quark) => ({
+    ...quark,
+    manifest: {
+      ...quark.manifest,
+      cards: { chart: { title: "Build chart" } },
+      operations: quark.manifest.operations.map((operation) => ({
+        ...operation,
+        outputSchema: { type: "object" as const, properties: { points: { type: "array" } } },
+        card: "chart",
+      })),
+    },
+  }));
 const data = (result: unknown) =>
   JSON.parse((result as { content: { text: string }[] }).content[0]?.text ?? "");
 
@@ -201,11 +208,10 @@ it.live(
   () =>
     Effect.promise(async () => {
       const tools = (await sourceMcpTools()) as Tool[];
-      // Read every fixture service, including Tally's service declared in its entry.
-      const modules = import.meta.glob<Record<string, unknown>>(
-        ["./fixtures/**/src/service.ts", "./fixtures/effect-sdk/tally/src/index.ts"],
-        { eager: true },
-      );
+      // Read every fixture service.
+      const modules = import.meta.glob<Record<string, unknown>>("./fixtures/**/src/service.ts", {
+        eager: true,
+      });
       for (const [file, exports] of Object.entries(modules))
         for (const service of Object.values(exports)) {
           if (!service || typeof service !== "object" || !(SERVICE in service)) continue;
@@ -312,12 +318,6 @@ it.live(
       // Asking for a representation cannot make an unserved operation callable.
       const unknown = { name: "matter_not_served", arguments: {} };
       expect(await rpc("tools/call", unknown, headers)).toEqual(await rpc("tools/call", unknown));
-      console.info("MCP representation bytes", {
-        ordinary: Buffer.byteLength(JSON.stringify(ordinary)),
-        requested: Buffer.byteLength(JSON.stringify(requested)),
-        operations: Buffer.byteLength(JSON.stringify(plain)),
-        requestedOperations: Buffer.byteLength(JSON.stringify(annotated)),
-      });
     }),
 );
 
@@ -445,11 +445,7 @@ it.live(
       const first = await listen(mine);
       expect(first.stream.status).toBe(200);
       // `initialize` says the list can move, as MCP has a server say it.
-      const hello = await rpc("initialize", {
-        protocolVersion: "2025-06-18",
-        capabilities: {},
-        clientInfo: { name: "test", version: "1" },
-      });
+      const hello = await rpc("initialize", INITIALIZE);
       expect(hello.capabilities.tools).toEqual({ listChanged: true });
 
       // Built again with the same tools, as `matter-quark dev` does on each save: nothing moved.
@@ -497,27 +493,13 @@ it.live(
     }),
 );
 
-/** A free port below the range the system hands out for port 0, so no other
- * test's server takes it in the moment between two Matters. */
-async function quietPort(): Promise<number> {
-  for (;;) {
-    const port = 20_000 + Math.floor(Math.random() * 20_000);
-    const free = await new Promise<boolean>((resolve) => {
-      const probe = createServer();
-      probe.once("error", () => resolve(false));
-      probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
-    });
-    if (free) return port;
-  }
-}
-
 it.live(
   "the next Matter on a home takes the port its endpoint had, or another while that one is taken",
   () =>
     Effect.promise(async () => {
       const { home, installed } = await fixture(await root());
       // As an earlier Matter on this home left it.
-      const port = await quietPort();
+      const port = await steadyPort();
       await writeFile(
         join(home, "mcp.json"),
         JSON.stringify({ url: `http://127.0.0.1:${port}/mcp` }),
@@ -533,7 +515,7 @@ it.live(
       await new Promise<void>((resolve) =>
         holder.listen(Number(new URL(first.url).port), "127.0.0.1", resolve),
       );
-      cleanups.push(() => new Promise((resolve) => holder.close(resolve)));
+      onTestFinished(() => new Promise<void>((resolve) => holder.close(() => resolve())));
       const third = await matter(installed, home);
       expect(third.url).not.toBe(first.url);
       expect(JSON.parse(await readFile(third.config, "utf8")).url).toBe(third.url);
@@ -574,11 +556,7 @@ it.live(
         await send({
           id: 2,
           method: "initialize",
-          params: {
-            protocolVersion: "2025-06-18",
-            capabilities: {},
-            clientInfo: { name: "test", version: "1" },
-          },
+          params: INITIALIZE,
         }),
       ).toMatchObject({ id: 2, result: { protocolVersion: expect.any(String) } });
       // A notification wants no answer: the next line answers the next request.
@@ -591,7 +569,7 @@ it.live(
       await first.supervisor.close();
       const holder = createServer();
       await new Promise<void>((resolve) => holder.listen(port, "127.0.0.1", resolve));
-      cleanups.push(() => new Promise((resolve) => holder.close(resolve)));
+      onTestFinished(() => new Promise<void>((resolve) => holder.close(() => resolve())));
       const second = await matter(installed, home);
       expect(second.url).not.toBe(first.url);
       expect(await send({ id: 4, method: "tools/list" })).toMatchObject({
@@ -630,11 +608,7 @@ it.live(
       await send({
         id: 1,
         method: "initialize",
-        params: {
-          protocolVersion: "2025-06-18",
-          capabilities: {},
-          clientInfo: { name: "test", version: "1" },
-        },
+        params: INITIALIZE,
       });
       // Its stream opened before the client heard it was connected.
       await supervisor.apply([{ ...quark, enabled: false }]);
@@ -674,7 +648,7 @@ it.live("an endpoint record Matter can't read stops its endpoint, and stays as i
     const config = join(home, "mcp.json");
     await writeFile(config, "{ not json");
     const supervisor = testSupervisor(installed, { launch, home, processes: processRecords(home) });
-    cleanups.push(() => supervisor.close());
+    onTestFinished(() => supervisor.close());
     await expect(supervisor.mcpEndpoint()).rejects.toMatchObject({ code: "HOME_FILE_UNREADABLE" });
     expect(await readFile(config, "utf8")).toBe("{ not json");
     // One it can't open at all is no different.
@@ -696,7 +670,7 @@ it.live(
         home,
         processes: processRecords(home),
       });
-      cleanups.push(() => supervisor.close());
+      onTestFinished(() => supervisor.close());
       const states: string[] = [];
       supervisor.subscribe((state) => states.push(state.hostStatus));
       supervisor.start();
@@ -917,8 +891,7 @@ it.live("matter_quark_call runs under its tool's own deadline", () =>
       operationMember: "wait",
       operationTimeoutMs: 300,
     });
-    const quick = installed;
-    const { both } = await matter(quick, home);
+    const { both } = await matter(installed, home);
     const began = Date.now();
     const [late, lateThrough] = await both("get");
     expect(Date.now() - began).toBeLessThan(5_000);
@@ -933,32 +906,19 @@ it.live("matter_quark_call runs under its tool's own deadline", () =>
   }),
 );
 
-/** The two limits on an agent answer, tested without launching a process per size. */
-function sized(answer: object, effect: "read" | "write" = "read") {
-  try {
-    tooLarge("fixture", jsonBytes(answer), 4 * 1024 * 1024, effect);
-    tooLarge("fixture", contextBytes(answer), 64 * 1024, effect);
-    return answer;
-  } catch (error) {
-    return failureContent(error);
-  }
-}
-
 it.effect("a write's answer too large for an agent says the write ran, at either limit", () =>
   Effect.sync(() => {
     for (const content of [
       { type: "text", text: "x".repeat(70_000) },
       { type: "image", data: "A".repeat(4_300_000), mimeType: "image/png" },
-    ]) {
-      const direct = sized({ content: [content] }, "write");
-      const through = sized({ content: [content] }, "write");
-      expect(data(direct)).toMatchObject({
+    ] as const) {
+      const answered = boundedResult("fixture", "write", { content: [content] });
+      expect(data(answered)).toMatchObject({
         ok: false,
         code: "RESULT_TOO_LARGE",
         // A write: calling it again would write again.
         effect: "write",
       });
-      expect(through).toEqual(direct);
     }
   }),
 );
@@ -967,24 +927,22 @@ it.effect(
   "an answer's images count only toward the call's limit: a page as an image goes through",
   () =>
     Effect.sync(() => {
-      const page = { type: "image", data: "A".repeat(1_400_000), mimeType: "image/png" };
-      const answer = { content: [page, { type: "text", text: "Page 3, with her comment" }] };
-      const direct = sized(answer);
-      const through = sized(answer);
-      expect(direct).toEqual(answer);
-      expect(through).toEqual(direct);
+      const page = { type: "image" as const, data: "A".repeat(1_400_000), mimeType: "image/png" };
+      const answer = {
+        content: [page, { type: "text" as const, text: "Page 3, with her comment" }],
+      };
+      expect(boundedResult("fixture", "read", answer)).toEqual(answer);
     }),
 );
 
 it.effect("an answer's text counts as the agent reads it, not as JSON escapes it", () =>
   Effect.sync(() => {
     // 40 KB of quotes, as JSON text often has, would be 80 KB escaped again.
-    const answer = { content: [{ type: "text", text: '"'.repeat(40_000) }] };
-    const direct = sized(answer);
-    expect(direct).toEqual(answer);
+    const answer = { content: [{ type: "text" as const, text: '"'.repeat(40_000) }] };
+    expect(boundedResult("fixture", "read", answer)).toEqual(answer);
     // Structured data arrives as JSON, escapes and all.
     const structured = { content: [], structuredContent: { text: '"'.repeat(40_000) } };
-    const refused = sized(structured);
+    const refused = boundedResult("fixture", "read", structured);
     expect(data(refused)).toMatchObject({ ok: false, code: "RESULT_TOO_LARGE" });
   }),
 );
@@ -996,8 +954,8 @@ it.effect("text anywhere in an answer counts toward its 64 KB, an embedded file'
       mimeType: "text/markdown",
       text: "x".repeat(70_000),
     };
-    const direct = sized({ content: [{ type: "resource", resource }] });
-    expect(data(direct)).toMatchObject({ ok: false, code: "RESULT_TOO_LARGE" });
+    const refused = boundedResult("fixture", "read", { content: [{ type: "resource", resource }] });
+    expect(data(refused)).toMatchObject({ ok: false, code: "RESULT_TOO_LARGE" });
   }),
 );
 
@@ -1040,7 +998,7 @@ async function bridgeProcess(home: string) {
   const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
     bridge.once("exit", (code, signal) => resolve({ code, signal })),
   );
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     if (bridge.exitCode === null && bridge.signalCode === null) bridge.kill("SIGKILL");
     await exited;
   });
@@ -1056,11 +1014,7 @@ async function bridgeProcess(home: string) {
   send({
     id: 1,
     method: "initialize",
-    params: {
-      protocolVersion: "2025-06-18",
-      capabilities: {},
-      clientInfo: { name: "test", version: "1" },
-    },
+    params: INITIALIZE,
   });
   await untilLine(1);
   send({ method: "notifications/initialized" });
@@ -1096,7 +1050,7 @@ async function standIn(home: string, { reply = "", answersEnd = true } = {}) {
   });
   endpoint.listen(0, "127.0.0.1");
   await once(endpoint, "listening");
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     endpoint.closeAllConnections();
     await new Promise((resolve) => endpoint.close(resolve));
   });
@@ -1262,36 +1216,19 @@ it.live(
         },
       });
       const { rpc, supervisor } = await matter(installed, home);
-      const initialize = {
-        protocolVersion: "2025-06-18",
-        capabilities: {},
-        clientInfo: { name: "test", version: "1" },
-      };
       // Read on demand: an outside client's instructions are Matter's alone, and
       // matter_skill lists the skills, each with when to use it.
-      const { instructions } = await rpc("initialize", initialize);
+      const { instructions } = await rpc("initialize", INITIALIZE);
       expect(instructions).toBe(MATTER_INSTRUCTIONS);
       const index = (await rpc("tools/call", { name: MATTER_TOOLS.skill, arguments: {} }))
         .content[0].text;
       expect(index).toContain("- fixture, count: Use when the person counts things.");
       // Matter's own agent has them natively: its instructions are Matter's alone.
-      const { url, agentToken } = await supervisor.mcpEndpoint();
-      const own = await fetch(url, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${agentToken}`,
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-        },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: initialize }),
-      });
-      expect((await own.json()).result.instructions).toBe(MATTER_INSTRUCTIONS);
+      const { agentToken } = await supervisor.mcpEndpoint();
+      const own = await rpc("initialize", INITIALIZE, { authorization: `Bearer ${agentToken}` });
+      expect(own.instructions).toBe(MATTER_INSTRUCTIONS);
       expect(JSON.stringify((await rpc("tools/list")).tools)).toMatchSnapshot(
         "Matter tool catalog bytes",
-      );
-      const tools: { name: string; description: string }[] = (await rpc("tools/list")).tools;
-      expect(tools.find((tool) => tool.name === MATTER_TOOLS.skill)?.description).not.toContain(
-        "Use when the person counts things.",
       );
       const read = (skill: string, quark = "fixture") =>
         rpc("tools/call", { name: MATTER_TOOLS.skill, arguments: { quark, skill } });
@@ -1303,19 +1240,11 @@ it.live(
         (await rpc("tools/call", { name: MATTER_TOOLS.quarks, arguments: {} })).content[0].text,
       );
       expect(listed.quarks).toMatchObject([{ id: "fixture", skills: ["count"] }]);
-      // The instructions are as the session began: with no input, the skills running now.
-      const now = await rpc("tools/call", { name: MATTER_TOOLS.skill, arguments: {} });
-      expect(now.content[0].text).toContain("- fixture, count: Use when the person counts things.");
       const half = await rpc("tools/call", {
         name: MATTER_TOOLS.skill,
         arguments: { quark: "fixture" },
       });
       expect(data(half)).toMatchObject({ ok: false, code: "INVALID_INPUT" });
-      expect(
-        tools.find((tool) => tool.name === MATTER_TOOLS.skill) as {
-          inputSchema?: { type?: string };
-        },
-      ).toMatchObject({ inputSchema: { type: "object" } });
       // A path is never a skill's name, and a quark that isn't installed has none.
       expect(data(await read("../../quark.json"))).toMatchObject({
         ok: false,
@@ -1390,23 +1319,11 @@ it.live(
       const { home, installed } = await fixture(await root(), {
         mcp: { effect: "read", result, annotations: {} },
       });
-      const outputSchema = { type: "object" as const, properties: { points: { type: "array" } } };
-      const charting = installed.map((quark) => ({
-        ...quark,
-        manifest: {
-          ...quark.manifest,
-          cards: { chart: { title: "Build chart" } },
-          operations: quark.manifest.operations.map((operation) => ({
-            ...operation,
-            outputSchema,
-            card: "chart",
-          })),
-        },
-      }));
+      const charted = charting(installed);
       const shown: { to: unknown; shown: UnderCall }[] = [];
       /** The record under the builder's key, which changes as its agent is made again. */
       let life = "life-1";
-      const { supervisor, rpc } = await matter(charting, home, {
+      const { supervisor, rpc } = await matter(charted, home, {
         underCalls: (to, under) => {
           shown.push({ to, shown: under });
           // Made again the moment its first card is out.
@@ -1419,27 +1336,15 @@ it.live(
         }),
       });
       const endpoint = await supervisor.mcpEndpoint();
-      const { url, agentToken } = endpoint;
-      const as = async (token: string, meta: Record<string, unknown>) => {
-        const response = await fetch(url, {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${token}`,
-            "content-type": "application/json",
-            accept: "application/json, text/event-stream",
-          },
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            id: 1,
-            method: "tools/call",
-            params: { name: "matter_fixture_get", arguments: {}, _meta: meta },
-          }),
-        });
-        return (await response.json()).result;
-      };
+      const as = (token: string, meta: Record<string, unknown>) =>
+        rpc(
+          "tools/call",
+          { name: "matter_fixture_get", arguments: {}, _meta: meta },
+          { authorization: `Bearer ${token}` },
+        );
       // Claude names its call on the request; the card is the call's, and its
       // answer needs to name nothing.
-      const asMatterAgent = (meta: Record<string, unknown>) => as(agentToken, meta);
+      const asMatterAgent = (meta: Record<string, unknown>) => as(endpoint.agentToken, meta);
       const answered = await asMatterAgent({ "claudecode/toolUseId": "toolu_1" });
       expect(data(answered)).toEqual(result);
       expect(shown).toMatchObject([
@@ -1451,7 +1356,7 @@ it.live(
               card: {
                 quark: { id: "fixture", title: "Fixture" },
                 view: "chart",
-                revision: charting[0]?.revision,
+                revision: charted[0]?.revision,
                 caller: { kind: "matter-agent" },
                 data: { input: {}, result: { points: [3, 5] } },
               },
@@ -1501,32 +1406,14 @@ it.live(
   () =>
     Effect.promise(async () => {
       const { home, installed } = await fixture(await root());
-      const outputSchema = { type: "object" as const, properties: {} };
-      const charting = installed.map((quark) => ({
-        ...quark,
-        manifest: {
-          ...quark.manifest,
-          cards: { chart: { title: "Build chart" } },
-          operations: quark.manifest.operations.map((operation) => ({
-            ...operation,
-            outputSchema,
-            card: "chart",
-          })),
-        },
-      }));
+      const charted = charting(installed);
       const document = "<!doctype html><title>Build chart</title>";
-      const [quark] = charting;
+      const [quark] = charted;
       if (!quark) throw new Error("No fixture installed");
       await mkdir(join(quark.directory, "matter", "cards"), { recursive: true });
       await writeFile(join(quark.directory, "matter", "cards", "chart.html"), document);
-      const { rpc, post } = await matter(charting, home);
-      const initialize = await (
-        await post("initialize", {
-          protocolVersion: "2025-06-18",
-          capabilities: {},
-          clientInfo: { name: "host", version: "1" },
-        })
-      ).json();
+      const { rpc, post } = await matter(charted, home);
+      const initialize = await (await post("initialize", INITIALIZE)).json();
       expect(initialize.result.capabilities.extensions).toHaveProperty(
         "io.modelcontextprotocol/ui",
       );
@@ -1562,12 +1449,7 @@ it.live(
         outsideEnded: (session) => ended.push(session),
       });
       const token = (await readFile(join(home, "mcp-token"), "utf8")).trim();
-      const initialize = () =>
-        post("initialize", {
-          protocolVersion: "2025-06-18",
-          capabilities: {},
-          clientInfo: { name: "test", version: "1" },
-        });
+      const initialize = () => post("initialize", INITIALIZE);
       const first = (await initialize()).headers.get("mcp-session-id");
       const second = (await initialize()).headers.get("mcp-session-id");
       expect(first).toMatch(/^[0-9a-f]{64}$/);

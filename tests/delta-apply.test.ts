@@ -2,9 +2,6 @@
 import { expect, test } from "vitest";
 import { applyImmutable, type JsonValue, type Op } from "../src/state/delta/index.ts";
 
-// Chord's mutable `apply` and `applyImmutableBatches` stayed behind, so its
-// tests of path safety, index range and operation shape run here through
-// `applyImmutable`, which validates and applies each operation the same way.
 // Chord's error classes aren't exported: an error is matched by its message.
 const UNSAFE = /unsafe path segment/;
 const UNRESOLVABLE = /unresolvable path/;
@@ -27,8 +24,6 @@ function trapTarget(): { target: object; reads: () => number } {
   });
   return { target, reads: () => reads };
 }
-
-// ─── Checked immutable application (test/delta-apply-immutable.test.ts) ──────
 
 test("copies each touched container once while preserving input and payload ownership", () => {
   const shared = freezeDeep({ nested: { value: 1 } });
@@ -72,7 +67,6 @@ test("copies each touched container once while preserving input and payload owne
 
   const result = applyImmutable(base, operations);
 
-  // Chord compared with its mutable applier; Matter has none, so the result is spelled out.
   expect(result).toEqual({
     text: "cdef!",
     stable: { value: 7 },
@@ -122,8 +116,6 @@ test("protects root replacement payloads before later object and array edits", (
   expect(array).toEqual([1, 2, 3]);
 });
 
-// Chord's version also fed `applyImmutableBatches` a failing and an invalid
-// generator; Matter applies one array of operations, so those cases are gone.
 test("does not expose partial application when validation fails", () => {
   const base = freezeDeep({ nested: { value: 1 } });
   expect(() =>
@@ -209,8 +201,6 @@ test("rejects invalid append and truncation operations", () => {
   expect(() => applyImmutable({ value: "abc" }, [["t", ["value"], -1]])).toThrow(/t shape/);
 });
 
-// Chord called its validator directly; Matter keeps it private, so it is checked
-// through `applyImmutable`.
 test("accepts each operation, and rejects one with its path left out or numbered", () => {
   const whole: [Op, unknown][] = [
     [["r", { value: 1 }], undefined],

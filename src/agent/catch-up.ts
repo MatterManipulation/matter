@@ -21,8 +21,6 @@ export interface CatchUpBudget {
   readonly contextUsed?: number;
   /** Characters in the incoming prompt, instructions, and attachments. */
   readonly promptChars?: number;
-  /** Hard cap in characters; defaults to `CATCH_UP_CHARS`. */
-  readonly maxChars?: number;
 }
 
 export interface UnreadCatchUp {
@@ -32,8 +30,7 @@ export interface UnreadCatchUp {
 
 /** Maximum characters available for a catch-up block under `budget`. */
 export function catchUpCharLimit(budget?: CatchUpBudget): number {
-  const maxChars = Math.max(0, budget?.maxChars ?? CATCH_UP_CHARS);
-  if (budget?.contextSize === undefined || budget.contextSize <= 0) return maxChars;
+  if (budget?.contextSize === undefined || budget.contextSize <= 0) return CATCH_UP_CHARS;
   const usedTokens = Math.max(0, budget.contextUsed ?? 0);
   const promptTokens = Math.ceil(Math.max(0, budget.promptChars ?? 0) / CHARS_PER_TOKEN);
   const reserveTokens = Math.min(WORK_RESERVE_TOKENS, Math.floor(budget.contextSize * 0.2));
@@ -41,7 +38,7 @@ export function catchUpCharLimit(budget?: CatchUpBudget): number {
     0,
     budget.contextSize - usedTokens - promptTokens - reserveTokens,
   );
-  return Math.min(maxChars, remainingTokens * CHARS_PER_TOKEN);
+  return Math.min(CATCH_UP_CHARS, remainingTokens * CHARS_PER_TOKEN);
 }
 
 /** What someone said, with no line of it reading as another speaker's. */

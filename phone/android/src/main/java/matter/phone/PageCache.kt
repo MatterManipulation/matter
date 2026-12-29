@@ -91,7 +91,7 @@ internal class PageList private constructor(
 
 internal data class KeptFile(val file: File, val headers: Map<String, String>)
 
-internal class KeptPage(val build: String, val page: String, private val files: Map<String, KeptFile>) {
+internal class KeptPage(val page: String, private val files: Map<String, KeptFile>) {
     fun file(path: String): KeptFile? = files[path]
 }
 
@@ -425,7 +425,6 @@ internal class PageCache(private val root: File, private val downloads: Executor
 
     private fun open(folder: File): KeptPage {
         val index = JSONObject(File(folder, INDEX).readText())
-        val build = index.string("build")
         val page = index.string("page")
         if (folder != destination(page)) throw IOException("Wrong page fingerprint")
         val entries = index.getJSONArray("files")
@@ -442,7 +441,7 @@ internal class PageCache(private val root: File, private val downloads: Executor
         if (files["/"]?.headers?.get("content-security-policy").isNullOrBlank()) {
             throw IOException("Missing kept document policy")
         }
-        return KeptPage(build, page, files)
+        return KeptPage(page, files)
     }
 }
 

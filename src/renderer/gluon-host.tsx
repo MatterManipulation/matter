@@ -58,20 +58,6 @@ const nameOf = (quark: QuarkDescriptor): GluonQuark => ({
   icon: quark.iconUrl ?? QUARKS_GLYPH_URL,
 });
 
-/** The owner's box, drawn in Matter's slot: the row that holds it gives the
- * way to its window. */
-function Box({
-  gluon,
-  fill,
-  framed = true,
-}: {
-  gluon: GluonRef;
-  fill?: boolean;
-  framed?: boolean;
-}) {
-  return <QuarkGluon gluon={gluon} fill={fill} framed={framed} />;
-}
-
 /**
  * Matter's page as every gluon list, picker and row draws through it, in
  * its own windows and quarks' alike: each gluon watched once through main,
@@ -161,7 +147,7 @@ export function useGluonHost({
           ask(false);
         }
       },
-      Box,
+      Box: QuarkGluon,
       open(gluon) {
         const quark = now.quarks.find((each) => each.installation === gluon.quark.installation);
         opens.current.open(gluon.quark.id, gluonPlace(gluon, quark));

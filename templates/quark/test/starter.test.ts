@@ -103,7 +103,7 @@ it.effect("two removals of one item leave one visible failure", () =>
 it.effect("an agent ticks an item off and removes it, as the window does", () =>
   Effect.gen(function* () {
     const quark = yield* runQuark({ folder: join(import.meta.dirname, "..") });
-    const added = yield* quark.agent.call(List.add, { title: "Buy milk" });
+    const added = yield* quark.agent.call(List.add, { title: " Buy milk " });
     yield* quark.agent.call(List.toggle, { id: added.id });
     expect(yield* quark.agent.call(List.items)).toMatchObject([{ title: "Buy milk", done: true }]);
     yield* quark.agent.call(List.remove, { id: added.id });

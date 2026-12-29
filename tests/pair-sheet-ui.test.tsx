@@ -6,8 +6,7 @@
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type ReactNode, useContext } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
 import { deviceOf } from "../src/renderer/bridges.ts";
 import { type Connection, connections, ownConnection } from "../src/renderer/connections.ts";
@@ -19,10 +18,9 @@ import { settingsChosenAtom, settingsTargetAtom } from "../src/renderer/shell/se
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { PAIRING_LINK_MS } from "../src/sdk/devices.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
+import { buttonIn, press as pressed } from "./page-controls.ts";
+import { root, rootPerTest } from "./page-root.ts";
 
 const STUDIO = {
   id: "5b7c2b6e-6f6c-4b39-9b8f-2f1b4b8c1a01",
@@ -33,19 +31,11 @@ const MINI = { id: "5b7c2b6e-6f6c-4b39-9b8f-2f1b4b8c1a02", name: "mini", icon: "
 const STUDIO_LINK = "https://studio.example.ts.net:4000/pair#studio-token";
 const MINI_LINK = "https://mini.example.ts.net:4000/pair#mini-token";
 
-let container: HTMLDivElement;
-let root: Root;
 let registry: AtomRegistry.AtomRegistry;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 function Registry() {
   registry = useContext(RegistryContext);
@@ -95,13 +85,7 @@ function computerOf(who: typeof STUDIO, link: string) {
 async function remoteAccessAt(at: typeof STUDIO) {
   const studio = computerOf(STUDIO, STUDIO_LINK);
   const mini = computerOf(MINI, MINI_LINK);
-  const miniConnection: Connection = {
-    computer: MINI,
-    matter: mini.matter,
-    agent: undefined,
-    base: `/computers/${MINI.id}`,
-    state: { kind: "live" },
-  };
+  const miniConnection = heldAs(mini.matter);
   await act(async () =>
     root.render(
       <ShellAtoms
@@ -120,7 +104,7 @@ async function remoteAccessAt(at: typeof STUDIO) {
           backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
           askToFix={() => {}}
           askMatter={() => {}}
-          updating={{ applying: false, check: () => {}, review: () => {}, download: () => {} }}
+          updating={{ check: () => {}, review: () => {}, download: () => {} }}
           showConversation={() => {}}
         />
       </ShellAtoms>,
@@ -134,14 +118,8 @@ async function remoteAccessAt(at: typeof STUDIO) {
   return { studio, mini };
 }
 
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find((each) => each.textContent?.trim() === name);
-const press = (name: string) =>
-  act(async () => {
-    const found = button(name);
-    if (!found) throw new Error(`No button ${name}: ${document.body.textContent}`);
-    found.click();
-  });
+const button = (name: string) => buttonIn(document, name);
+const press = (name: string) => pressed(button(name));
 /** Turns Settings to `computer`, as its picker on a computer's page does:
  * Connections, the device's page, is drawn for whichever it is at. */
 const turnTo = (computer: typeof STUDIO) =>
@@ -200,7 +178,7 @@ test("Done on an agent's sheet asked while Settings was at another computer ends
     registry.set(askedLinkAtom(STUDIO.id), { link: STUDIO_LINK, asked: Date.now() }),
   );
   // At Mini there is no Done of it to press.
-  expect(button("Done")).toBeUndefined();
+  expect(button("Done")).toBeNull();
   await turnTo(STUDIO);
   await studio.guard();
   await press("Done");

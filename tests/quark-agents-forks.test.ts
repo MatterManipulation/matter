@@ -1,56 +1,27 @@
-import { execFile } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import { afterAll, beforeAll } from "vitest";
 import { startHome } from "../src/home/home-format.ts";
 import { agentsRequestOf, type StampedAgentsRequest } from "../src/quark-host/agents-broker.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import type { CodedFailure } from "../src/sdk/coded-error.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { Agent } from "../src/server/agent.ts";
 import { ForksInProgress } from "../src/server/forks-in-progress.ts";
 import { answerAgentsRequest } from "../src/server/quark-agents.ts";
+import { builtFixtures } from "./built-fixtures.ts";
 import { endpointAccessOf } from "./endpoint-access-of.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
-import { KIT_COMMAND, testHost } from "./host-fixture.ts";
+import { testHost } from "./host-fixture.ts";
 import type { NativeAgentsHandler } from "./native-handlers.ts";
 import { callNow } from "./page-call.ts";
+import { tempFolder } from "./temp-folder.ts";
 
-const runExec = promisify(execFile);
-const fixtures = {
-  "agents-probe": "tests/fixtures/agents-probe",
-  greeter: "tests/fixtures/greeter",
-} as const;
-type BuiltFixture = keyof typeof fixtures;
-let builtRoot: string;
-const builtPackages: Record<BuiltFixture, string> = { "agents-probe": "", greeter: "" };
-
-beforeAll(async () => {
-  builtRoot = await mkdtemp(join(tmpdir(), "matter-agents-built-"));
-  await Promise.all(
-    (Object.keys(fixtures) as BuiltFixture[]).map(async (name) => {
-      const out = join(builtRoot, name);
-      await runExec(process.execPath, [KIT_COMMAND, "build", fixtures[name], "--out", out]);
-      builtPackages[name] = out;
-    }),
-  );
-});
-
-afterAll(async () => {
-  if (builtRoot)
-    await Effect.runPromise(
-      removeTree(builtRoot).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
-});
+const built = builtFixtures("agents-probe", "greeter");
 
 const identity = { id: "projects", installation: "projects-1", revision: "r1" };
 
@@ -247,17 +218,14 @@ it.effect("a key held again by a newer fork is released only by that fork", () =
   }),
 );
 
-const startFixture = (name: BuiltFixture, agents?: NativeAgentsHandler) =>
+const startFixture = (name: "agents-probe" | "greeter", agents?: NativeAgentsHandler) =>
   Effect.gen(function* () {
-    const root = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-agents-"))),
-      (path) => removeTree(path).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    const root = yield* Effect.promise(() => tempFolder("agents"));
     const home = join(root, "home");
     const installed = yield* Effect.promise(async () => {
       await startHome(home);
-      await installQuark(home, builtPackages[name], {
-        source: { kind: "folder", path: fixtures[name] },
+      await installQuark(home, built(name), {
+        source: { kind: "folder", path: `tests/fixtures/${name}` },
       });
       return loadInstalledQuarks(home);
     });

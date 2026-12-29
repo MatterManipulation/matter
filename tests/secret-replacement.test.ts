@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import { expect, onTestFinished, test } from "vitest";
+import { identityOf } from "../src/contract/quark-identity.ts";
 import { processRecords } from "../src/home/processes.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
-import { identityOf } from "../src/quark-host/identity.ts";
 import { makeAgentSecrets } from "../src/server/agent-secrets.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
@@ -47,19 +47,10 @@ test("an answer still saving when its quark is replaced is stopped before the ne
   supervisor.start();
   await ready;
   const queue = confirmationQueue();
-  let release = () => {};
-  const disk = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const disk = Promise.withResolvers<void>();
   let saving: AbortSignal | undefined;
-  let entered = () => {};
-  const savingStarted = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  let stopped = () => {};
-  const savingStopped = new Promise<void>((resolve) => {
-    stopped = resolve;
-  });
+  const savingStarted = Promise.withResolvers<void>();
+  const savingStopped = Promise.withResolvers<void>();
   // As main saves, on a slow disk whose write a stop still reaches before it commits.
   const secrets = await Effect.runPromise(
     makeAgentSecrets({
@@ -69,10 +60,10 @@ test("an answer still saving when its quark is replaced is stopped before the ne
         Effect.tryPromise({
           try: async (signal) => {
             saving = signal;
-            entered();
-            signal.addEventListener("abort", stopped, { once: true });
+            savingStarted.resolve();
+            signal.addEventListener("abort", () => savingStopped.resolve(), { once: true });
             await Promise.race([
-              disk,
+              disk.promise,
               new Promise((_, reject) =>
                 signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
               ),
@@ -110,12 +101,12 @@ test("an answer still saving when its quark is replaced is stopped before the ne
   await cardShown;
   const [card] = queue.snapshot();
   queue.resolve({ id: card?.id ?? "", decision: "confirmed", inputValue: "for the first" });
-  await savingStarted;
+  await savingStarted.promise;
   // The person answered the first revision; it is replaced while the answer is written.
   const replaced = change(() => fixture(root, { marker: "second" }));
-  await savingStopped;
+  await savingStopped.promise;
   expect(saving?.aborted).toBe(true);
-  release();
+  disk.resolve();
   await expect(replaced).resolves.toMatchObject({ ok: true });
   await expect(asked).resolves.toMatchObject({ ok: false, code: "QUARK_CHANGED" });
   await expect(run(store.get(first.installation, "token"))).resolves.toBeNull();

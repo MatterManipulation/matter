@@ -8,7 +8,6 @@ enum PhoneCode: String, CaseIterable {
     case linkUnreadable = "COMPUTER_LINK_UNREADABLE"
     case linkRefused = "COMPUTER_LINK_REFUSED"
     case linkOutsideNetwork = "COMPUTER_LINK_OUTSIDE_NETWORK"
-    case isThisOne = "COMPUTER_IS_THIS_ONE"
     case alreadyAdded = "COMPUTER_ALREADY_ADDED"
     case unreachable = "COMPUTER_UNREACHABLE"
     case answeredWrong = "COMPUTER_ANSWERED_WRONG"
@@ -21,7 +20,6 @@ enum PhoneCode: String, CaseIterable {
     case webViewUnsupported = "PHONE_WEBVIEW_UNSUPPORTED"
     case cameraDenied = "PHONE_CAMERA_PERMISSION_DENIED"
     case cameraUnavailable = "PHONE_CAMERA_UNAVAILABLE"
-    case linkCannotOpen = "PHONE_LINK_CANNOT_OPEN"
     case debugReachUnreadable = "PHONE_DEBUG_REACH_UNREADABLE"
 
     var sessionRefused: Bool { self == .unpaired || self == .notTheSame }
@@ -299,7 +297,15 @@ struct Computer: Codable, Equatable {
     var valid: Bool {
         id.count == 36 && id.range(of: idPattern, options: .regularExpression) != nil &&
         !name.isEmpty && name == name.trimmingCharacters(in: .whitespacesAndNewlines) &&
-        name.unicodeScalars.count <= 63 && !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+        name.unicodeScalars.count <= 63 && name.unicodeScalars.allSatisfy(staysOnLine)
+    }
+}
+
+/// As `isOneLineName` in src/sdk/one-line-rule.ts: joiners inside emoji and words are allowed.
+private func staysOnLine(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar.properties.generalCategory {
+    case .control, .lineSeparator, .paragraphSeparator: return false
+    default: return true
     }
 }
 
@@ -316,9 +322,7 @@ struct Paired: Codable, Equatable {
     }
 }
 
-func accepting(_ record: Paired, in records: [Paired], ownID: String?) throws -> [Paired] {
-    // A shell has no Matter runtime or advertised ID, so production supplies nil.
-    guard record.computer.id != ownID else { throw PhoneFailure(.isThisOne) }
+func accepting(_ record: Paired, in records: [Paired]) throws -> [Paired] {
     let byOrigin = records.firstIndex { $0.computer.origin == record.computer.origin && $0.session == nil }
     let byId = records.firstIndex { $0.computer.id == record.computer.id && $0.session == nil }
     let replacement = byOrigin ?? byId
@@ -495,7 +499,7 @@ enum ShareItem {
             guard let raw = fields["address"] as? String, let url = URL(string: raw, encodingInvalidCharacters: false),
                   let address = ServedAddress(url), let resource = address.resource, let name = fields["name"] as? String,
                   !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\\"),
-                  !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
+                  !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return nil }
             self = .file(address, resource, name: name)
         default: return nil
         }

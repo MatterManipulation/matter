@@ -1,11 +1,25 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import { EngineEnded, EngineRefused, type GeneratedAnswer, type GenerateRun } from "./engine.ts";
-import { call, listedModels, located, modelRef, modelValue, refusing } from "./opencode-calls.ts";
+import {
+  call,
+  eventsOpened,
+  listedModels,
+  located,
+  modelRef,
+  modelValue,
+  refusing,
+} from "./opencode-calls.ts";
+import { limited, providerUnreachable } from "./opencode-events.ts";
 import type { OpenCodeServer } from "./opencode-server.ts";
 import * as Wire from "./opencode-wire.ts";
+
+const unanswered = (failure: Wire.Failure) =>
+  new EngineRefused({
+    message: "OpenCode couldn't generate an answer",
+    detail: { report: failure.message },
+  });
 
 export const opencodeGenerate = (server: OpenCodeServer["Service"]) =>
   Effect.fn("OpenCode.generate")((input: GenerateRun) =>
@@ -58,12 +72,12 @@ export const opencodeGenerate = (server: OpenCodeServer["Service"]) =>
         );
         const answer = yield* Deferred.make<GeneratedAnswer, EngineRefused | EngineEnded>();
         const texts = new Map<string, string>();
-        const connected = yield* Deferred.make<void, EngineEnded>();
-        yield* connection.events.pipe(
-          Stream.runForEach((event) =>
+        // The SSE handshake precedes the prompt: otherwise a fast answer can
+        // finish before the stream opens and be lost forever.
+        yield* eventsOpened(
+          connection,
+          (event) =>
             Effect.gen(function* () {
-              if (Schema.is(Wire.Envelope)(event) && event.type === "server.connected")
-                return yield* Deferred.succeed(connected, undefined);
               const read = Schema.decodeUnknownOption(Wire.Event)(event);
               if (read._tag === "None") return;
               const record = read.value;
@@ -78,57 +92,21 @@ export const opencodeGenerate = (server: OpenCodeServer["Service"]) =>
                   kind: "text",
                   text: [...texts.values()].join(""),
                 });
+              // OpenCode retries a provider that refuses its connection; the
+              // fallback answers sooner.
+              if (
+                record.type === "session.retry.scheduled" &&
+                record.data.error &&
+                providerUnreachable(record.data.error)
+              )
+                yield* Deferred.fail(answer, unanswered(record.data.error));
               if (record.type === "session.execution.failed") {
                 const failure = record.data.error;
-                if (
-                  [
-                    "provider.rate-limit",
-                    "provider.quota",
-                    "provider.free-limit",
-                    "provider.go-limit",
-                    "provider.budget-limit",
-                    "provider.model-budget-limit",
-                    "provider.chatgpt-limit",
-                  ].includes(failure.type)
-                )
-                  yield* Deferred.succeed(answer, { kind: "limit" });
-                else
-                  yield* Deferred.fail(
-                    answer,
-                    new EngineRefused({
-                      message: "OpenCode couldn't generate an answer",
-                      detail: { report: failure.message },
-                    }),
-                  );
+                if (limited(failure)) yield* Deferred.succeed(answer, { kind: "limit" });
+                else yield* Deferred.fail(answer, unanswered(failure));
               }
             }),
-          ),
-          Effect.ensuring(
-            Effect.gen(function* () {
-              const failure = new EngineEnded({ message: "OpenCode's event stream closed" });
-              yield* Deferred.fail(connected, failure);
-              yield* Deferred.fail(answer, failure);
-            }),
-          ),
-          Effect.forkScoped,
-        );
-        // The SSE handshake precedes the prompt: otherwise a fast answer can
-        // finish before the stream opens and be lost forever.
-        yield* Deferred.await(connected).pipe(
-          Effect.raceFirst(
-            connection.exited.pipe(
-              Effect.flatMap(() =>
-                Effect.fail(
-                  new EngineEnded({ message: "OpenCode stopped before its event stream opened" }),
-                ),
-              ),
-            ),
-          ),
-          Effect.timeoutOrElse({
-            duration: "60 seconds",
-            orElse: () =>
-              Effect.fail(new EngineEnded({ message: "OpenCode's event stream didn't open" })),
-          }),
+          Deferred.fail(answer, new EngineEnded({ message: "OpenCode's event stream closed" })),
         );
         yield* request(
           "POST",

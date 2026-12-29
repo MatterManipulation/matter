@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
+import { saysNotPaired } from "../src/contract/computer-paths.ts";
 import { Connection } from "../src/door/connection.ts";
 import { deviceTickets } from "../src/door/device-tickets.ts";
 import { type ApprovesKnock, Devices } from "../src/door/devices.ts";
@@ -115,29 +116,56 @@ export const listenerServices = Layer.mergeAll(
 /** One request at the listener, as a browser sends it: whatever `Host` and
  * headers it says, and its bytes as they came back, since Node's own client
  * decodes nothing. */
-const sentTo =
+export const sentTo =
   (port: number) =>
   (
     method: string,
     path: string,
     headers: Record<string, string> = {},
     body?: string,
+    signal?: AbortSignal,
   ): Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }> =>
     new Promise((answered, failed) => {
-      const asked = request({ host: "127.0.0.1", port, method, path, headers }, (response) => {
-        const parts: Buffer[] = [];
-        response.on("data", (part: Buffer) => parts.push(part));
-        response.on("end", () =>
-          answered({
-            status: response.statusCode ?? 0,
-            headers: response.headers,
-            body: Buffer.concat(parts),
-          }),
-        );
-      });
+      const asked = request(
+        { host: "127.0.0.1", port, method, path, headers, signal },
+        (response) => {
+          const parts: Buffer[] = [];
+          response.on("data", (part: Buffer) => parts.push(part));
+          response.on("end", () =>
+            answered({
+              status: response.statusCode ?? 0,
+              headers: response.headers,
+              body: Buffer.concat(parts),
+            }),
+          );
+        },
+      );
       asked.on("error", failed);
       asked.end(body);
     });
+
+/** A JSON POST at the door at `port`: its status and words, and whether it
+ * says in Matter's own word that the asker isn't paired. */
+export const posted = async (
+  port: number,
+  path: string,
+  headers: Record<string, string>,
+  body: string,
+  signal?: AbortSignal,
+) => {
+  const said = await sentTo(port)(
+    "POST",
+    path,
+    { ...headers, "content-type": "application/json" },
+    body,
+    signal,
+  );
+  return {
+    status: said.status,
+    body: said.body.toString(),
+    notPaired: saysNotPaired(said.headers),
+  };
+};
 
 /**
  * The real listener's routes over a page's files, with the real devices of a
@@ -152,7 +180,7 @@ export const listening = Effect.suspend(() => listeningWith());
 /** A development run's updates, and another computer's press answered as
  * its `RemoteUpdate` would with no desk to restart: what a listener's test
  * of anything but an update runs with. */
-const noUpdates = RemoteUpdate.layerWith(Effect.succeed(0)).pipe(
+export const noUpdates = RemoteUpdate.layerWith(Effect.succeed(0)).pipe(
   Layer.provideMerge(Updates.layerOff("0.0.0-test", false)),
   Layer.provide(
     Layer.succeed(UpdateDesk, {
@@ -163,7 +191,7 @@ const noUpdates = RemoteUpdate.layerWith(Effect.succeed(0)).pipe(
 
 /** Another computer's agents, as a listener's test of anything else meets
  * them: every call of theirs fails. */
-const noAgents = ComputerAgents.of({
+export const noAgents = ComputerAgents.of({
   tool: () => Effect.succeed("unpaired"),
   follow: () => Effect.succeed("failed"),
 });

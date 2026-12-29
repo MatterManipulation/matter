@@ -8,7 +8,6 @@ import { loadSession, saveSession } from "../src/home/agent-sessions.ts";
 import { conversationFiles, loadEngine, openJournal } from "../src/home/conversation-files.ts";
 import { toolImagePath } from "../src/home/tool-images.ts";
 import type { Entry } from "../src/home/transcript.ts";
-import { runtime } from "./engine-runtime.ts";
 import { atHome, inHome } from "./home.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -150,7 +149,7 @@ test("a fork's files: where it came from at its top, the parent's records and pi
     entries,
   };
   const branch = conversationFiles(join(home, "branch"));
-  await runtime.runPromise(
+  await Effect.runPromise(
     atHome(home, makeFork({ parent: read, turn: "t1", child: branch, summary: true })),
   );
   const forked = (await Effect.runPromise(openJournal(branch))).list();
@@ -177,7 +176,7 @@ test("a fork's files: where it came from at its top, the parent's records and pi
 
   // A side question's is in its engine's read-only mode, kept by its session alone.
   const side = conversationFiles(join(home, "side"));
-  await runtime.runPromise(
+  await Effect.runPromise(
     atHome(home, makeFork({ parent: read, turn: "t1", child: side, readOnly: true })),
   );
   expect(await inHome(home, loadSession(side.session("codex")))).toMatchObject({
@@ -207,7 +206,7 @@ test("a fork goes without a picture its parent lost, and fails, coded, when one 
 
   // No picture in the parent's folder: the fork's record names one it doesn't have either.
   const lost = conversationFiles(join(home, "lost"));
-  await runtime.runPromise(atHome(home, makeFork({ parent: read, turn: "t1", child: lost })));
+  await Effect.runPromise(atHome(home, makeFork({ parent: read, turn: "t1", child: lost })));
   expect((await Effect.runPromise(openJournal(lost))).list().map(({ id }) => id)).toContain("c1");
   await expect(readFile(toolImagePath(lost.folder, image))).rejects.toMatchObject({
     code: "ENOENT",
@@ -217,6 +216,6 @@ test("a fork goes without a picture its parent lost, and fails, coded, when one 
   await mkdir(toolImagePath(parent.folder, image), { recursive: true });
   const unread = conversationFiles(join(home, "unread"));
   await expect(
-    runtime.runPromise(atHome(home, makeFork({ parent: read, turn: "t1", child: unread }))),
+    Effect.runPromise(atHome(home, makeFork({ parent: read, turn: "t1", child: unread }))),
   ).rejects.toMatchObject({ code: "HOME_FILE_UNREADABLE" });
 });

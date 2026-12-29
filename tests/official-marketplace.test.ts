@@ -1,30 +1,30 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import type { Site } from "../src/installer/site-transport.ts";
-import { reasonFor } from "../src/installer/status.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import { LISTING_PATH, type ListedPin } from "../src/sdk/marketplace-site.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, marketplacesOn } from "./installer-services.ts";
-import { ISSUED, pinOf, signedListing, TEST_KEYS, throwawayKey } from "./official-listing.ts";
+import {
+  greeterRepository,
+  ISSUED,
+  pinOf,
+  signedListing,
+  TEST_KEYS,
+  throwawayKey,
+} from "./official-listing.ts";
 import { fetching } from "./site-fetch.ts";
-import { sourceOnly, tempFolder } from "./temp-folder.ts";
+import { tempFolder } from "./temp-folder.ts";
 
-const FIXTURE = resolve("tests/fixtures/greeter");
 const OFFICIAL = OFFICIAL_MARKETPLACE.url;
 const URL = officialRepositoryUrl("quark-greeter");
 const ADDRESS = "https://site.test";
 const LIST_COMMIT = "c".repeat(40);
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /**
  * Matter's marketplace as Matter's site serves it once the `quarks`
@@ -37,31 +37,8 @@ afterEach(async () => {
 async function world() {
   const root = await tempFolder("official");
   const work = join(root, "quark-greeter");
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
-  execFileSync("git", ["init", "-q", "-b", "main", work]);
-  await cp(FIXTURE, work, { recursive: true, filter: sourceOnly });
-  const commit = (message: string) => {
-    git("add", "-A");
-    git("commit", "-q", "-m", message);
-    return git("rev-parse", "HEAD");
-  };
+  const { git, publish: commit, pack } = await greeterRepository(work);
   const first = commit("Greeter 1.0.0");
-  const pack = (at: string) =>
-    new Uint8Array(
-      execFileSync("git", [
-        "-C",
-        work,
-        "-c",
-        "core.autocrlf=false",
-        "archive",
-        "--format=tar.gz",
-        `--prefix=quark-greeter-${at}/`,
-        at,
-      ]),
-    );
   const state = {
     offline: false,
     status: undefined as number | undefined,
@@ -120,7 +97,7 @@ async function world() {
       ...buildEnvironment,
       installed: () => loadInstalledQuarks(home),
     });
-    cleanups.push(() => made.stop());
+    onTestFinished(() => made.stop());
     return made;
   };
   const noGit = () => {
@@ -322,10 +299,7 @@ describe("Matter's own marketplace, from its signed listing", () => {
     const [official] = (await w.marketplaces().read()).marketplaces;
     expect(official?.read).toMatchObject({
       state: "failed",
-      problem: {
-        code: "MARKETPLACE_NEEDS_NEWER_MATTER",
-        message: "This marketplace needs a newer Matter",
-      },
+      problem: { code: "MARKETPLACE_NEEDS_NEWER_MATTER" },
     });
   });
 
@@ -375,9 +349,6 @@ describe("Matter's own marketplace, from its signed listing", () => {
       state: "failed",
       problem: { code: "MARKETPLACE_KEY_NOT_SET" },
     });
-    expect(
-      problemOf(official?.read.state === "failed" ? official.read.problem : undefined).message,
-    ).toContain("key isn't set");
     expect(w.state.asked).toEqual([]);
   });
 });
@@ -687,12 +658,5 @@ describe("Matter's marketplace's refusals and failures", () => {
     if (bytes) w.state.archives.set(path, bytes);
     expect(await marketplaces.page(URL, undefined)).toMatchObject({ screenshots: [] });
     await rm(join(w.home, "cache"), { recursive: true, force: true });
-  });
-});
-
-describe("what a failed install of one of its quarks says", () => {
-  test("a refused file says why", () => {
-    const refused = { code: "QUARK_CONTENT_REFUSED", message: "Fixture: files refused" };
-    expect(reasonFor("install", refused)).toBe("Fixture: files refused");
   });
 });

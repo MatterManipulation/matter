@@ -25,38 +25,30 @@ const SEARCH_BOUND = { names: 200_000, ms: 2_000 } as const;
 const LISTED_BYTES = 32 * 1024 * 1024;
 
 /**
- * The entries under `root` that fit `query`, best first, at most
- * `FOUND_SHOWN` (`rankPaths`), as the message box's `@` offers them: in a Git
+ * The entries under `root`, as the message box's `@` reads them: in a Git
  * repository, the files Git keeps or would add (`ls-files`), so what it
  * ignores stays out, and the folders that hold them; anywhere else, the
- * folder's own tree, without hidden names or links followed. Each name is
- * ranked as it is read and only the best are kept. Past `bound` it stops,
- * `tooLarge`, with the best it had already found, which a walk has and Git's
+ * folder's own tree, without hidden names or links followed. Past `bound` it
+ * stops, `tooLarge`, with what it had already read, which a walk has and Git's
  * list doesn't. `leaveOut` names entries at the top of `root` that are left
  * out with all under them: Matter's own in its workshop. A `root` that can't
  * be read is a coded failure (`FOLDER_MISSING`, `FOLDER_UNREADABLE`). The
  * caller's interruption ends Git where it is.
  */
-export const folderMatches = Effect.fn("folderMatches")(function* (
+export const readFolder = Effect.fn("readFolder")(function* (
   root: string,
-  query: string,
   {
     leaveOut = [],
     bound = SEARCH_BOUND,
   }: { leaveOut?: readonly string[]; bound?: { names: number; ms: number } } = {},
 ) {
-  const separator = sep === "\\" ? "\\" : "/";
-  const best = bestOf(query);
+  const separator: "/" | "\\" = sep === "\\" ? "\\" : "/";
   const kept = (path: string) => !leaveOut.includes(path.split("/")[0] ?? path);
-  const found = (tooLarge: boolean): FolderFound => ({
-    ok: true,
-    root,
-    separator,
-    entries: best.entries(),
-    ...(tooLarge ? { tooLarge: true as const } : {}),
-  });
+  const entries: FolderEntry[] = [];
+  const offer = (entry: FolderEntry) => void entries.push(entry);
+  const listing = (tooLarge: boolean) => ({ root, separator, entries, tooLarge });
   const listed = yield* gitFiles(root, bound.ms);
-  if (listed === "tooLarge") return found(true);
+  if (listed === "tooLarge") return listing(true);
   if (listed) {
     const folders = new Set<string>();
     let names = 0;
@@ -67,15 +59,26 @@ export const folderMatches = Effect.fn("folderMatches")(function* (
         if (folders.has(folder)) continue;
         folders.add(folder);
         names += 1;
-        best.offer({ path: folder, folder: true });
+        offer({ path: folder, folder: true });
       }
       names += 1;
-      if (names > bound.names) return found(true);
-      best.offer({ path: file, folder: false });
+      if (names > bound.names) return listing(true);
+      offer({ path: file, folder: false });
     }
-    return found(false);
+    return listing(false);
   }
-  return found(yield* walked(root, { kept, offer: best.offer, bound }));
+  return listing(yield* walked(root, { kept, offer, bound }));
+});
+
+export type FolderListing = Effect.Success<ReturnType<typeof readFolder>>;
+
+/** What `@` offers of `listing` for `query`: its best entries, `FOUND_SHOWN` at most. */
+export const matchListing = (listing: FolderListing, query: string): FolderFound => ({
+  ok: true,
+  root: listing.root,
+  separator: listing.separator,
+  entries: rankPaths(listing.entries, query),
+  ...(listing.tooLarge ? { tooLarge: true as const } : {}),
 });
 
 /** Git's files; "tooLarge" for a list too long or too slow to read; none
@@ -99,19 +102,6 @@ const gitFiles = (root: string, ms: number) =>
     ),
   );
 
-/** The best entries for `query` of all offered, by `rankPaths`, holding no
- * more than a few times as many as it keeps. */
-function bestOf(query: string) {
-  let held: FolderEntry[] = [];
-  return {
-    offer: (entry: FolderEntry) => {
-      held.push(entry);
-      if (held.length >= FOUND_SHOWN * 8) held = rankPaths(held, query);
-    },
-    entries: () => rankPaths(held, query),
-  };
-}
-
 /**
  * The entries that fit what is typed after `@`, best first: those whose name
  * starts with it, then those whose name holds it, then those whose path does,
@@ -122,8 +112,14 @@ export function rankPaths(
   query: string,
   limit = FOUND_SHOWN,
 ): FolderEntry[] {
+  if (limit <= 0) return [];
   const typed = query.toLowerCase();
-  const scored: { entry: FolderEntry; score: number; depth: number }[] = [];
+  const kept: { entry: FolderEntry; score: number; depth: number }[] = [];
+  const before = (a: (typeof kept)[number], b: (typeof kept)[number]) =>
+    a.score - b.score ||
+    a.depth - b.depth ||
+    a.entry.path.length - b.entry.path.length ||
+    a.entry.path.localeCompare(b.entry.path);
   for (const entry of entries) {
     const path = entry.path.toLowerCase();
     const name = path.slice(path.lastIndexOf("/") + 1);
@@ -134,18 +130,23 @@ export function rankPaths(
         : path.includes(typed)
           ? 2
           : 3;
-    if (score < 3) scored.push({ entry, score, depth: entry.path.split("/").length });
+    if (score === 3) continue;
+    let depth = 1;
+    for (let at = entry.path.indexOf("/"); at !== -1; at = entry.path.indexOf("/", at + 1))
+      depth += 1;
+    const item = { entry, score, depth };
+    const worst = kept[limit - 1];
+    if (worst && before(item, worst) >= 0) continue;
+    let at = kept.length;
+    while (at > 0) {
+      const prev = kept[at - 1];
+      if (!prev || before(item, prev) >= 0) break;
+      at -= 1;
+    }
+    kept.splice(at, 0, item);
+    if (kept.length > limit) kept.pop();
   }
-  return scored
-    .sort(
-      (a, b) =>
-        a.score - b.score ||
-        a.depth - b.depth ||
-        a.entry.path.length - b.entry.path.length ||
-        a.entry.path.localeCompare(b.entry.path),
-    )
-    .slice(0, limit)
-    .map(({ entry }) => entry);
+  return kept.map(({ entry }) => entry);
 }
 
 /** One folder's names, read until `take` says it has enough; a folder

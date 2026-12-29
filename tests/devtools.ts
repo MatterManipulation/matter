@@ -1,8 +1,11 @@
 // What the Electron tests that drive Matter's real page over DevTools share.
+import type { ChildProcess } from "node:child_process";
+import { onTestFinished } from "vitest";
+import { groupOf } from "../src/process-group.ts";
 
 /** One DevTools connection, to the browser: `send` asks it, on a page's
  * session when given one, and `next` waits for an event it sends. */
-export async function devtools(url: string) {
+async function devtools(url: string) {
   const socket = new WebSocket(url);
   await new Promise((opened) => socket.addEventListener("open", opened, { once: true }));
   let id = 0;
@@ -39,6 +42,50 @@ export async function devtools(url: string) {
       }),
     close: () => socket.close(),
   };
+}
+
+/** The page at `address` of `child`, an Electron started with
+ * `--remote-debugging-port=0`, once its window shows it. The test's end ends
+ * `child`'s group; `output.said` is what it wrote to stderr. */
+export async function pageOf(child: ChildProcess, address: string) {
+  const group = groupOf(child);
+  onTestFinished(async () => {
+    if (child.exitCode === null && child.signalCode === null) await group.kill();
+  });
+  const output = { said: "" };
+  const browser = await new Promise<string>((found, failed) => {
+    child.stderr?.on("data", (chunk) => {
+      output.said += chunk;
+      const url = /DevTools listening on (ws:\/\/\S+)/.exec(output.said)?.[1];
+      if (url) found(url);
+    });
+    child.once("exit", (code) => failed(new Error(`Electron ended (${code}): ${output.said}`)));
+  });
+  const cdp = await devtools(browser);
+  onTestFinished(() => cdp.close());
+
+  type Target = { targetInfo: { targetId: string; type: string; url: string } };
+  const ours = ({ targetInfo }: Target) => targetInfo.type === "page" && targetInfo.url === address;
+  const shown = Promise.race([
+    cdp.until<Target>("Target.targetInfoChanged", ours),
+    cdp.until<Target>("Target.targetCreated", ours),
+  ]);
+  await cdp.send("Target.setDiscoverTargets", { discover: true });
+  const target = (await shown).targetInfo.targetId;
+  const { sessionId } = (await cdp.send("Target.attachToTarget", {
+    targetId: target,
+    flatten: true,
+  })) as { sessionId: string };
+  const evaluate = async (expression: string) => {
+    const { result, exceptionDetails } = (await cdp.send(
+      "Runtime.evaluate",
+      { expression, awaitPromise: true, returnByValue: true },
+      sessionId,
+    )) as { result: { value: unknown }; exceptionDetails?: unknown };
+    if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
+    return result.value;
+  };
+  return { output, cdp, target, sessionId, evaluate };
 }
 
 /** Matter drawn in the page: what it shows once it drew Matter, or why it

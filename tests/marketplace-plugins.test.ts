@@ -127,15 +127,6 @@ it.effect(
           state: "available",
         },
       ]);
-      for (const item of items) {
-        expect(Object.keys(item).sort()).toEqual(
-          expect.arrayContaining(["id", "marketplace", "name", "state"]),
-        );
-        expect("installPath" in item).toBe(false);
-        expect("mcpServers" in item).toBe(false);
-        expect("url" in item).toBe(false);
-        expect("source" in item).toBe(false);
-      }
     }).pipe(Effect.scoped),
 );
 

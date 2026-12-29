@@ -7,7 +7,7 @@ import { publicState } from "../src/agent/public-agent.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { agentStatusOf } from "../src/sdk/agent-state.ts";
 import { CONTINUE_TEXT } from "../src/sdk/cut-off.ts";
-import { call, helperHarness, row } from "./helper-harness.ts";
+import { atWork, call, helperHarness, review, row } from "./helper-harness.ts";
 import { textOf } from "./session-harness.ts";
 import { approval, catalogue, gate } from "./session-scenarios.ts";
 
@@ -18,18 +18,9 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const h = yield* harness("own");
-      const started = yield* call(h, "sa1", {
-        engine: "codex",
-        description: "Review",
-        prompt: "Review it.",
-      });
-      expect(started.failed).toBe(false);
-      const id = started.id;
-      const child = h.child(id);
-      const cc = yield* child.opened;
+      const { id, child, c: cc, work: first } = yield* atWork(h);
       // Its parent works on its own: so does it, on its own engine.
       expect(cc.start.mode).toBe("agent-full-access");
-      const first = yield* Queue.take(cc.prompts);
       expect(textOf(first)).toBe("Review it.");
       yield* child.finish(cc, first.turn);
       // The person narrows the parent to Asks before each change.
@@ -57,15 +48,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const h = yield* harness("own");
-      const started = yield* call(h, "sa1", {
-        engine: "codex",
-        description: "Review",
-        prompt: "Review it.",
-      });
-      const id = started.id;
-      const before = h.child(id);
-      const cc = yield* before.opened;
-      yield* Queue.take(cc.prompts);
+      const { id } = yield* atWork(h);
       // Matter quits while it works.
       yield* h.closeChild(id, true);
       // Its parent opens again: its row says it still works.
@@ -101,15 +84,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const h = yield* harness("asks");
-      const started = yield* call(h, "sa1", {
-        engine: "codex",
-        description: "Review",
-        prompt: "Review it.",
-      });
-      const id = started.id;
-      const child = h.child(id);
-      const cc = yield* child.opened;
-      yield* Queue.take(cc.prompts);
+      const { id, child, c: cc } = yield* atWork(h);
       yield* Effect.forkScoped(cc.host.approve(approval("a1")));
       const asked = yield* child.whenView((view) => view.approvals.length === 1);
       const shown = yield* h.parent.whenView((view) => view.helpers?.[0]?.approvals.length === 1);
@@ -195,14 +170,7 @@ it.effect.each(["reconnect", "death", "switch", "stop"] as const)(
   (end) =>
     Effect.gen(function* () {
       const h = yield* helperHarness();
-      const started = yield* call(h, "sa1", {
-        engine: "codex",
-        description: "Review",
-        prompt: "Review.",
-      });
-      const child = h.child(started.id);
-      const c = yield* child.opened;
-      const work = yield* Queue.take(c.prompts);
+      const { child, c, work } = yield* atWork(h);
       if (end === "reconnect") yield* h.parent.session.reconnect();
       else if (end === "death")
         yield* h.connected.current?.end("crashed") ?? Effect.die("No parent connection");
@@ -225,15 +193,7 @@ it.effect.each([true, false])(
   (agent) =>
     Effect.gen(function* () {
       const h = yield* helperHarness();
-      const started = yield* call(h, "sa1", {
-        engine: "codex",
-        description: "Review",
-        prompt: "Review.",
-      });
-      const id = started.id;
-      const child = h.child(id);
-      const c = yield* child.opened;
-      yield* Queue.take(c.prompts);
+      const { id } = yield* atWork(h);
       if (agent)
         expect(
           yield* h.helpers.forStarter({ kind: "matter" }, "claude").stop({ subagent: id }),
@@ -258,15 +218,7 @@ it.effect.each([true, false])(
 it.effect("another parent naming a helper's ID reaches nothing of it", () =>
   Effect.gen(function* () {
     const h = yield* helperHarness();
-    const started = yield* call(h, "sa1", {
-      engine: "codex",
-      description: "Review",
-      prompt: "Review it.",
-    });
-    const id = started.id;
-    const child = h.child(id);
-    const c = yield* child.opened;
-    yield* Queue.take(c.prompts);
+    const { id, child, c } = yield* atWork(h);
     const other = h.helpers.forStarter(
       { kind: "quark", installation: "other", key: "k", record: "r" },
       "claude",
@@ -284,15 +236,16 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const h = yield* helperHarness();
-      const started = yield* call(h, "first", {
-        engine: "codex",
-        description: "Review",
-        prompt: "First task.",
-      });
-      const id = started.id;
-      const child = h.child(id);
-      const c = yield* child.opened;
-      const first = yield* Queue.take(c.prompts);
+      const {
+        id,
+        child,
+        c,
+        work: first,
+      } = yield* atWork(
+        h,
+        { engine: "codex", description: "Review", prompt: "First task." },
+        "first",
+      );
       expect(first.speaker).toBe("other");
       expect(c.start.folder).toBe("/work");
       expect(c.start).not.toHaveProperty("subagents");
@@ -422,7 +375,6 @@ it.effect.each([false, true])(
     }),
 );
 
-const review = { engine: "codex", description: "Review", prompt: "Review it." };
 const told = (entries: readonly Entry[], record: string) =>
   entries.filter((entry) => entry.kind === "matter" && entry.report === record);
 
@@ -431,10 +383,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const h = yield* helperHarness({ access: "asks" });
-      const id = (yield* call(h, "sa1", review)).id;
-      const child = h.child(id);
-      const c = yield* child.opened;
-      yield* Queue.take(c.prompts);
+      const { c } = yield* atWork(h);
       yield* Effect.forkScoped(c.host.approve(approval("a1")));
       yield* h.parent.whenView((view) => view.helpers?.[0]?.approvals.length === 1);
       yield* h.switchParent("codex");
@@ -450,8 +399,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const h = yield* helperHarness();
-      const id = (yield* call(h, "sa1", review)).id;
-      yield* Queue.take((yield* h.child(id).opened).prompts);
+      const { id } = yield* atWork(h);
       yield* h.closeChild(id, true);
       h.made.delete(id);
       yield* h.helpers.resume({ kind: "matter" }, yield* h.parent.session.transcript());
@@ -513,15 +461,7 @@ it.effect(
         access: "own",
         childDeps: { continues: () => Effect.succeed(mode) },
       });
-      const started = yield* call(h, "sa1", {
-        engine: "codex",
-        description: "Review",
-        prompt: "Review it.",
-      });
-      const id = started.id;
-      const before = h.child(id);
-      const cc = yield* before.opened;
-      yield* Queue.take(cc.prompts);
+      const { id } = yield* atWork(h);
       yield* h.closeChild(id, true);
       // Under "ask", automatic resume holds the helper and returns no resuming names.
       const entries = yield* h.parent.session.transcript();

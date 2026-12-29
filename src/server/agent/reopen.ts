@@ -4,8 +4,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
+import type { QuarkAgentChange, QuarkAgentSnapshot } from "../../agent/conversation-news.ts";
 import type { QuarkAgentKey, QuarkAgentRequest } from "../../agent/protocol.ts";
-import type { QuarkAgentOwner, QuarkAgentSnapshot } from "../../agent/quark-sessions.ts";
+import type { QuarkAgentOwner } from "../../agent/quark-sessions.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
 
 /** How Matter opens quark agents again after their agent process ends:
@@ -22,7 +23,7 @@ export interface OpenAgent {
 /** What main hears of quarks' agents: a change of one, or how one came out
  * that Matter opened again after the agent process ended. */
 export type QuarkAgentEvent =
-  | { type: "change"; change: import("../../agent/quark-sessions.ts").QuarkAgentChange }
+  | { type: "change"; change: QuarkAgentChange }
   | { type: "reopened"; owner: QuarkAgentKey; snapshot: QuarkAgentSnapshot }
   | { type: "reopen-failed"; owner: QuarkAgentKey; problem: Problem };
 

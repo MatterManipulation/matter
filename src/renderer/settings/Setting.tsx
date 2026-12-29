@@ -53,7 +53,6 @@ export const SettingsStateContext = createContext<SettingsState | null>(null);
 export function Setting({
   id,
   name,
-  icon,
   description,
   note,
   stacked,
@@ -61,7 +60,6 @@ export function Setting({
 }: {
   id: SettingId;
   name?: string;
-  icon?: ReactNode;
   description?: ReactNode;
   note?: ReactNode;
   stacked?: boolean;
@@ -74,7 +72,6 @@ export function Setting({
   return (
     <SettingRow
       name={name ?? setting.name}
-      icon={icon}
       description={description ?? setting.help}
       note={unknown ? unknownNote(setting) : note}
       found={found}
@@ -143,7 +140,7 @@ export function Advanced({ page, children }: { page: SettingsPage; children: Rea
 const PageActionsContext = createContext<HTMLElement | null | undefined>(undefined);
 
 /** Whose the pages drawn here are, as Settings says it: the device's; one
- * computer's; or the device's with a part of one computer's (General, whose
+ * computer's; or the device's with a part of one computer's (About, whose
  * version is the computer's, held on its own by `HeldWhileAway`). */
 export type PageOwner = "device" | "computer" | "mixed";
 export const PageOwnerContext = createContext<PageOwner>("device");

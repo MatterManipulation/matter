@@ -19,7 +19,7 @@ import { endpointPort, endpointToken, saveEndpoint } from "../home/mcp.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import type { HelperConversation } from "../sdk/conversations.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
-import { isThrown } from "../unmoved.ts";
+import { withoutKey } from "../without-key.ts";
 import type { QuarkAgentCaller } from "./callers.ts";
 import { MatterQuitting } from "./tasks.ts";
 
@@ -88,14 +88,12 @@ export interface OutsideSession {
   readonly name?: string;
 }
 
-/** The endpoint couldn't listen, or say where it listens: what stopped it. */
+/** The endpoint couldn't listen, or say where it listens: what stopped it, as
+ * its owner said it, so a home file that can't be read keeps its own code and
+ * words. */
 export class EndpointUnavailable extends Data.TaggedError("EndpointUnavailable")<{
   readonly cause: unknown;
 }> {}
-/** What kept the endpoint from starting, as its owner said it: a home file
- * that can't be read keeps its own code and words. */
-export const unavailableCause = ({ cause }: EndpointUnavailable): unknown =>
-  isThrown(cause) ? cause.error : cause;
 
 /** A request's body couldn't be read. */
 class BodyUnreadable extends Data.TaggedError("BodyUnreadable")<{
@@ -191,11 +189,8 @@ const quitting: Routes = ({ request, response }) =>
     ),
   );
 
-/** The outside sessions, by key in the order last used, and their clients' names by ID. */
-interface Sessions {
-  readonly byKey: ReadonlyMap<string, string>;
-  readonly names: ReadonlyMap<string, string>;
-}
+/** The outside sessions, by key in the order last used. */
+type Sessions = ReadonlyMap<string, OutsideSession>;
 
 /**
  * Matter's endpoint as agents reach it: the listening socket and its
@@ -248,7 +243,7 @@ export class EndpointAccess extends Context.Service<
         callers: new Map([[`Bearer ${agentToken}`, "matter"]]),
         agents: new Map(),
       });
-      const sessions = yield* Ref.make<Sessions>({ byKey: new Map(), names: new Map() });
+      const sessions = yield* Ref.make<Sessions>(new Map());
       const routes = yield* Ref.make<Routes | undefined>(undefined);
       const serve = yield* FiberSet.makeRuntime<never>();
 
@@ -331,45 +326,32 @@ export class EndpointAccess extends Context.Service<
         ? Effect.succeed<EndpointAddress>(listened.value)
         : Effect.failCause(listened.cause);
 
+      /** The token `name` has, or a new one for `bearer`. */
+      const issued = (name: string, bearer: Bearer) => {
+        const fresh = randomBytes(32).toString("hex");
+        return Ref.modify(tokens, (now): [string, Tokens] => {
+          const found = now.agents.get(name);
+          if (found) return [found, now];
+          return [
+            fresh,
+            {
+              callers: new Map(now.callers).set(`Bearer ${fresh}`, bearer),
+              agents: new Map(now.agents).set(name, fresh),
+            },
+          ];
+        });
+      };
       return EndpointAccess.of({
         address,
-        issue: (agent) => {
-          const name = `${agent.installation}/${agent.key}`;
-          const fresh = randomBytes(32).toString("hex");
-          return Ref.modify(tokens, (now): [string, Tokens] => {
-            const found = now.agents.get(name);
-            if (found) return [found, now];
-            const bearer = { installation: agent.installation, key: agent.key };
-            return [
-              fresh,
-              {
-                callers: new Map(now.callers).set(`Bearer ${fresh}`, bearer),
-                agents: new Map(now.agents).set(name, fresh),
-              },
-            ];
-          });
-        },
+        issue: ({ installation, key }) => issued(`${installation}/${key}`, { installation, key }),
         issueHelper: (helper, from) => {
-          // Named under its parent's installation, so revoking that ends it too.
-          const name = helperTokenName(helper);
-          const fresh = randomBytes(32).toString("hex");
           const life =
             helper.parent.kind === "computer" ? randomBytes(8).toString("hex") : undefined;
-          return Ref.modify(tokens, (now): [string, Tokens] => {
-            const found = now.agents.get(name);
-            if (found) return [found, now];
-            const bearer: HelperBearer = {
-              helper,
-              ...(from === undefined ? {} : { from }),
-              ...(life === undefined ? {} : { life }),
-            };
-            return [
-              fresh,
-              {
-                callers: new Map(now.callers).set(`Bearer ${fresh}`, bearer),
-                agents: new Map(now.agents).set(name, fresh),
-              },
-            ];
+          // Named under its parent's installation, so revoking that ends it too.
+          return issued(helperTokenName(helper), {
+            helper,
+            ...(from === undefined ? {} : { from }),
+            ...(life === undefined ? {} : { life }),
           });
         },
         revoke: (installation) =>
@@ -390,43 +372,29 @@ export class EndpointAccess extends Context.Service<
         attach: (served) =>
           Effect.acquireRelease(Ref.set(routes, served), () => Ref.set(routes, quitting)),
         startSession: (name) =>
-          Ref.modify(sessions, ({ byKey, names }) => {
+          Ref.modify(sessions, (now) => {
             const key = randomBytes(32).toString("hex");
             const id = randomUUID();
-            const keys = new Map(byKey).set(key, id);
-            const named = name === undefined ? new Map(names) : new Map(names).set(id, name);
-            const oldest = keys.size > SESSIONS_AT_MOST ? keys.keys().next().value : undefined;
-            const ended = oldest === undefined ? undefined : keys.get(oldest);
-            if (oldest !== undefined) keys.delete(oldest);
-            if (ended !== undefined) named.delete(ended);
-            return [
-              { key, id, ...(ended === undefined ? {} : { ended }) },
-              { byKey: keys, names: named },
-            ];
+            const next = new Map(now).set(key, { id, ...(name === undefined ? {} : { name }) });
+            const oldest = next.size > SESSIONS_AT_MOST ? next.keys().next().value : undefined;
+            const ended = oldest === undefined ? undefined : next.get(oldest)?.id;
+            if (oldest !== undefined) next.delete(oldest);
+            return [{ key, id, ...(ended === undefined ? {} : { ended }) }, next];
           }),
         sessionOf: (key) =>
           Ref.modify(sessions, (now): [OutsideSession | undefined, Sessions] => {
-            const id = now.byKey.get(key);
-            if (id === undefined) return [undefined, now];
+            const session = now.get(key);
+            if (!session) return [undefined, now];
             // Used now: the last to be forgotten.
-            const keys = new Map(now.byKey);
-            keys.delete(key);
-            keys.set(key, id);
-            const name = now.names.get(id);
-            return [
-              { id, ...(name === undefined ? {} : { name }) },
-              { ...now, byKey: keys },
-            ];
+            const next = new Map(now);
+            next.delete(key);
+            return [session, next.set(key, session)];
           }),
         endSession: (key) =>
           Ref.modify(sessions, (now): [string | undefined, Sessions] => {
-            const id = now.byKey.get(key);
-            if (id === undefined) return [undefined, now];
-            const keys = new Map(now.byKey);
-            keys.delete(key);
-            const names = new Map(now.names);
-            names.delete(id);
-            return [id, { byKey: keys, names }];
+            const session = now.get(key);
+            if (!session) return [undefined, now];
+            return [session.id, withoutKey(now, key)];
           }),
       });
     }),

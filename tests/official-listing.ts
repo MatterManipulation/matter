@@ -1,4 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
+import { cp } from "node:fs/promises";
+import { resolve } from "node:path";
 import { officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import {
   LISTING_SIGNED_AS,
@@ -6,6 +9,8 @@ import {
   marketplaceArchivePath,
 } from "../src/sdk/marketplace-site.ts";
 import { type SigningKey, signDocument } from "../src/signatures.ts";
+import { gitIn } from "./git-in.ts";
+import { sourceOnly } from "./temp-folder.ts";
 
 /** A throwaway key pair under `id`, made for one test run: the public half
  * as Matter compiles one in, the private half as the `quarks` CI holds one. */
@@ -64,3 +69,31 @@ export const pinOf = (options: {
   readme: false,
   screenshots: 0,
 });
+
+/** The Greeter's own repository made in `folder`, nothing committed yet:
+ * `publish` commits all it holds and answers the commit, and `pack` packs one
+ * as `git archive` does, under one top folder. */
+export async function greeterRepository(folder: string) {
+  const git = (...args: string[]) => gitIn(folder, ...args);
+  execFileSync("git", ["init", "-q", "-b", "main", folder]);
+  await cp(resolve("tests/fixtures/greeter"), folder, { recursive: true, filter: sourceOnly });
+  const publish = (message: string) => {
+    git("add", "-A");
+    git("commit", "-q", "-m", message);
+    return git("rev-parse", "HEAD");
+  };
+  const pack = (commit: string) =>
+    new Uint8Array(
+      execFileSync("git", [
+        "-C",
+        folder,
+        "-c",
+        "core.autocrlf=false",
+        "archive",
+        "--format=tar.gz",
+        `--prefix=quark-greeter-${commit}/`,
+        commit,
+      ]),
+    );
+  return { git, publish, pack };
+}

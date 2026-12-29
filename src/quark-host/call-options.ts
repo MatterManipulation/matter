@@ -2,8 +2,6 @@ import type * as Effect from "effect/Effect";
 import type { AgentEngine } from "../sdk/agents.ts";
 import type { WireCallPart } from "../sdk/call-parts.ts";
 import type { Asker as CallerLookup } from "../sdk/confirmations.ts";
-import type { MethodCall } from "../sdk/desktop.ts";
-import { isJsonValue } from "../sdk/json.ts";
 import type { QuarkPlace } from "../sdk/places.ts";
 import type { ServiceCaller } from "../sdk/service-caller.ts";
 import type { ToolCaller } from "../sdk/tool-caller.ts";
@@ -58,17 +56,4 @@ export interface CallOptions {
   readonly from?: ServiceCaller;
   /** The run a window's call was made for: refused once the quark has left it. */
   readonly run?: number;
-}
-
-/** A call a consumer's process asked for, as its shape is checked. */
-export function methodCallOf(raw: unknown): MethodCall {
-  const { service, member, input } = (raw ?? {}) as Record<string, unknown>;
-  if (
-    typeof raw !== "object" ||
-    typeof service !== "string" ||
-    typeof member !== "string" ||
-    (input !== undefined && !isJsonValue(input))
-  )
-    throw new Error("A dependency call is { service, member, input? }, its input JSON");
-  return { service, member, ...(input === undefined ? {} : { input }) };
 }
