@@ -623,6 +623,7 @@ test("an install whose replacement fails to start reports QUARK_START_FAILED thr
         change: (work) => changes.install(work),
         running: host.quarks,
         state: states.raw,
+        computerName: Effect.succeed("this computer"),
       });
       return yield* ask({ folder, replace: false }, {});
     }),

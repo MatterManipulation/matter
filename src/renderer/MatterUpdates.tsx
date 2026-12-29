@@ -38,6 +38,8 @@ function CheckStatus({ view, away }: { view: UpdatesView; away: boolean }) {
       return null;
     case "checking":
     case "upToDate":
+    case "freshDownload":
+    case "outOfReach":
       return (
         <span>
           {words}
@@ -70,14 +72,6 @@ function CheckStatus({ view, away }: { view: UpdatesView; away: boolean }) {
             className="settings-row-progress"
             aria-label={`Unpacking Matter ${status.version}`}
           />
-        </span>
-      );
-    case "freshDownload":
-    case "outOfReach":
-      return (
-        <span>
-          {words}
-          {staleSuffix}
         </span>
       );
     case "noSpace":

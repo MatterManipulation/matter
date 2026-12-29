@@ -13,40 +13,28 @@ const failure = (error: unknown) =>
   });
 
 /**
- * The Marketplace window's native requests, answered only to Matter's own page
- * in the main frame (`answer`). A marketplace is named by its URL as listed; a
+ * The marketplaces' requests from the person's pages. A marketplace is named by its URL as listed; a
  * source to add or review is checked as a Git source is, by what it is handed to.
  */
 export function registerMarketplaceIpc(answer: Answers<Marketplaces | Installer>["answer"]) {
-  const marketplaces = <A, E, R>(
-    use: (marketplaces: Marketplaces["Service"]) => Effect.Effect<A, E, R>,
-  ) => Marketplaces.use(use);
-  answer("matter.marketplaces.snapshot", () => marketplaces((each) => each.snapshot));
+  answer("matter.marketplaces.snapshot", () => Marketplaces.use((each) => each.snapshot));
   answer("matter.marketplaces.read", (options) =>
-    marketplaces((each) => {
-      const { url, again } = options ?? {};
-      return Effect.asVoid(
-        each.read({
-          ...(url !== undefined ? { url } : {}),
-          ...(again !== undefined ? { again } : {}),
-        }),
-      );
-    }),
+    Marketplaces.use((each) => Effect.asVoid(each.read(options))),
   );
   answer("matter.marketplaces.add", (source) =>
-    marketplaces((each) => each.add(source)).pipe(
+    Marketplaces.use((each) => each.add(source)).pipe(
       Effect.map((listed) => ({ ok: true as const, marketplaces: listed })),
       Effect.catch(failure),
     ),
   );
   answer("matter.marketplaces.remove", (url) =>
-    marketplaces((each) => each.remove(url)).pipe(
+    Marketplaces.use((each) => each.remove(url)).pipe(
       Effect.map((listed) => ({ ok: true as const, marketplaces: listed })),
       Effect.catch(failure),
     ),
   );
   answer("matter.marketplaces.page", (url, path) =>
-    marketplaces((each) => each.page(url, path)).pipe(
+    Marketplaces.use((each) => each.page(url, path)).pipe(
       Effect.map((page) => ({ ok: true as const, page })),
       Effect.catch(failure),
     ),

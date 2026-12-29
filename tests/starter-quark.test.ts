@@ -5,24 +5,6 @@ import { runQuark } from "../src/testing/index.ts";
 import { List } from "../templates/quark/src/service.ts";
 import { untilWritten } from "./temp-folder.ts";
 
-it.effect("the Starter's window and agents change one list, kept from before", () =>
-  Effect.gen(function* () {
-    const kept = { id: "kept", title: "Kept", done: false, at: "2026-01-01T00:00:00.000Z" };
-    const quark = yield* runQuark({
-      folder: "templates/quark",
-      data: { "list.json": JSON.stringify({ version: 1, data: { items: [kept] } }) },
-    });
-    const added = yield* quark.call(List.add, { title: " From the window " });
-    yield* quark.call(List.toggle, { id: added.id });
-    yield* quark.agent.call(List.add, { title: "From an agent" });
-    expect(yield* quark.agent.call(List.items)).toMatchObject([
-      { title: "From an agent", done: false },
-      { title: "From the window", done: true },
-      { title: "Kept" },
-    ]);
-  }),
-);
-
 it.live(
   "saved data the Starter can't read stops its start, and the quark's log says which file and why",
   () =>

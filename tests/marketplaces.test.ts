@@ -7,7 +7,6 @@ import { Marketplaces } from "../src/installer/marketplaces.ts";
 import type { ConfirmationDecision } from "../src/sdk/confirmations.ts";
 import { listedSource, type MarketplaceView } from "../src/sdk/marketplace.ts";
 import { agentMarketplaces } from "../src/server/agent-marketplaces.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
 import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
@@ -75,7 +74,7 @@ const agentsMarket = async (
     agentMarketplaces({
       marketplaces: await w.marketplaces.service(),
       installer: await w.installer.service(),
-      installed: unmoved(() => loadInstalledQuarks(w.home)),
+      installed: Effect.promise(() => loadInstalledQuarks(w.home)),
     }),
     confirm,
   );

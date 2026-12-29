@@ -12,15 +12,13 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import { Connection, perConnection } from "../door/connection.ts";
-import { STRICT } from "../home/file.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { keyedListeners } from "../listeners.ts";
 import { isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { MatterState } from "../sdk/contracts.ts";
-import { failureAccount, invalidInput, issuesText, problemOf, problemText } from "../sdk/errors.ts";
+import { failureAccount, issuesText, problemOf, problemText } from "../sdk/errors.ts";
 import { GluonGone, GluonKindUnknown } from "../sdk/failures.ts";
 import {
-  GLUON_LIMITS,
   type GluonAddress,
   type GluonPage,
   type GluonRef,
@@ -28,7 +26,8 @@ import {
   type GluonState,
   gluonKey,
 } from "../sdk/gluons.ts";
-import { gluonAnswerSchema, gluonFoundSchema, gluonSearchSchema } from "../sdk/gluons-schema.ts";
+import { gluonAnswerSchema, gluonFoundSchema } from "../sdk/gluons-schema.ts";
+import { withoutKey } from "../without-key.ts";
 import { Bindings } from "./bindings.ts";
 import { searchStopped, searchSuperseded } from "./failures.ts";
 import {
@@ -288,11 +287,7 @@ export class Gluons extends Context.Service<
                   );
                   return;
                 }
-                yield* Ref.update(watched, (all) => {
-                  const next = new Map(all);
-                  next.delete(key);
-                  return next;
-                });
+                yield* Ref.update(watched, (all) => withoutKey(all, key));
                 yield* FiberMap.remove(describing, key);
               }),
             );
@@ -300,14 +295,6 @@ export class Gluons extends Context.Service<
 
         const search = (quarkId: string, asked: GluonSearch) =>
           Effect.gen(function* () {
-            const parsed = Schema.decodeUnknownResult(gluonSearchSchema)(asked, STRICT);
-            if (parsed._tag === "Failure")
-              return yield* Effect.fail(
-                invalidInput("a gluon search", String(parsed.failure), {
-                  guidance: `Search with a query of at most ${GLUON_LIMITS.query} characters and a limit of at most ${GLUON_LIMITS.page}.`,
-                }),
-              );
-            const request = parsed.success;
             const raw = yield* states.raw;
             const quark = quarkOf(raw, quarkId);
             if (!quark?.manifest.gluons)
@@ -319,7 +306,7 @@ export class Gluons extends Context.Service<
             const fiber = yield* FiberMap.run(
               searching,
               quarkId,
-              router.gluons(quarkId, "find", request),
+              router.gluons(quarkId, "find", asked),
             );
             const exit = yield* Fiber.await(fiber).pipe(
               Effect.onInterrupt(() => Fiber.interrupt(fiber)),

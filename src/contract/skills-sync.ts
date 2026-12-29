@@ -110,7 +110,7 @@ export const skillBundleHeaderSchema = Schema.Struct({
 export type SkillBundleHeader = typeof skillBundleHeaderSchema.Type;
 
 /** Outcome of `POST /computer/sync/skills/item`. */
-export const syncItemPushResponseSchema = Schema.Struct({
+const syncItemPushResponseSchema = Schema.Struct({
   applied: Schema.Literals(["applied", "older", "heldBack", "changedLocally", "off"]),
 });
 export type SyncItemPushResponse = typeof syncItemPushResponseSchema.Type;

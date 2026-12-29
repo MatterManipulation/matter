@@ -1,10 +1,9 @@
-import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { groupLeader, groupOf, type ProcessGroup } from "../src/process-group.ts";
+import { startXvfb } from "../scripts/xvfb.ts";
+import type { ProcessGroup } from "../src/process-group.ts";
 import {
   bundleMain,
   bundlePage,
@@ -183,27 +182,9 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       // spawning Xvfb with -displayfd avoids xvfb-run's lock race and 2>&1 stderr merge.
       const env: Record<string, string | null> = { PARTS_FIXTURE: folder };
       if (process.platform === "linux") {
-        const server = spawn(
-          "Xvfb",
-          ["-displayfd", "3", "-screen", "0", "1920x1200x24", "-noreset", "-nolisten", "tcp"],
-          { ...groupLeader, stdio: ["ignore", "ignore", "pipe", "pipe"] },
-        );
-        displayGroup = groupOf(server);
-        let said = "";
-        server.stderr?.on("data", (chunk) => {
-          said += chunk;
-        });
-        const display = await new Promise<string>((done, fail) => {
-          let number = "";
-          (server.stdio[3] as Readable).on("data", (chunk) => {
-            number += chunk;
-            if (number.includes("\n")) done(number.trim());
-          });
-          server.once("exit", (code) =>
-            fail(new Error(`Xvfb ended (${code}) before it named its display: ${said}`)),
-          );
-        });
-        env.DISPLAY = `:${display}`;
+        const { group: ofDisplay, display } = startXvfb("1920x1200");
+        displayGroup = ofDisplay;
+        env.DISPLAY = await display;
         env.XAUTHORITY = null;
       }
       try {

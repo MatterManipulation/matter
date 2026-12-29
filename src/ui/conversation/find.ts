@@ -6,7 +6,7 @@ import type { Part, Row } from "./flow-types.ts";
 import { planAt, shownParts, stepsSummary, thoughtsTogether } from "./folding.ts";
 import { markdownWords } from "./markdown/words.ts";
 import { answeredWords, askedLines } from "./requests.ts";
-import { subagentLine, subagentWordsKey } from "./subagent-reading.ts";
+import { subagentWordsKey } from "./subagent-reading.ts";
 import { terminalSpans } from "./terminal-output.ts";
 import { insideForAgent, type QuarkTools, stepOf } from "./tool-steps.ts";
 import type { ConversationTool as ToolEntry } from "./types.ts";
@@ -161,7 +161,7 @@ export function findRows(
             // Its row cuts its words at its width: a match shows them whole.
             const under = [...folds, subagentWordsKey(child.key)];
             add(row, child.key, stepOf(child.call, quarkTools).label, under);
-            add(row, child.key, subagentLine(child), under);
+            add(row, child.key, child.preview ?? "", under);
           }
           break;
         case "proposal":
@@ -260,7 +260,9 @@ function readWords(record: { text: string }): string {
   return text;
 }
 
-function sizeWords(chars: number | undefined): string {
+/** What a payload costs the context, as an estimate (characters / 4): named
+ * approximate, for a call whose result filled the context. */
+export function sizeWords(chars: number | undefined): string {
   if (chars === undefined) return "";
   const tokens = Math.round(chars / 4);
   return `~${tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}K` : tokens} tokens`;

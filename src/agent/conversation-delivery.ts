@@ -1,7 +1,6 @@
 import * as Effect from "effect/Effect";
 import type { TakenBack } from "../sdk/agent-controls.ts";
 import type { ConversationError } from "./conversation-failures.ts";
-import type { EngineSession } from "./engine-session.ts";
 import type {
   AppCallAnswer,
   AppDocument,
@@ -10,6 +9,7 @@ import type {
   ResetLimit,
   TurnNow,
 } from "./protocol.ts";
+import type { QuarkSession } from "./quark-sessions.ts";
 import type { SubagentResult } from "./subagents.ts";
 export type ConversationDelivery =
   | PickOutcome
@@ -25,7 +25,7 @@ export type ConversationDelivery =
  * Matter's agent's and a quark agent's alike; what its window asks goes by
  * `windowRequest`. */
 export const deliver = Effect.fn("Conversation.deliver")(function* (
-  session: ConversationSession,
+  session: QuarkSession,
   item: Exclude<ConversationItem, { kind: "window" }>,
 ): Effect.fn.Return<ConversationDelivery, ConversationError> {
   switch (item.kind) {
@@ -111,28 +111,3 @@ export const deliver = Effect.fn("Conversation.deliver")(function* (
       return item satisfies never;
   }
 });
-/** What a conversation takes from main. */
-type ConversationSession = Pick<
-  EngineSession,
-  | "underCall"
-  | "turnNow"
-  | "page"
-  | "scheduled"
-  | "limitOf"
-  | "fromMatter"
-  | "appDocument"
-  | "appCall"
-  | "appClosed"
-  | "answer"
-  | "reply"
-  | "setMode"
-  | "plan"
-  | "implement"
-  | "compact"
-  | "continueTurn"
-  | "stopSubagent"
-  | "stopCommand"
-  | "takeBack"
-  | "copyBack"
-  | "subagent"
->;

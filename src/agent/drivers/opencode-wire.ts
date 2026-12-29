@@ -97,7 +97,6 @@ const event = <T extends string, F extends Schema.Struct.Fields>(type: T, data: 
 
 /** Every event Matter reads, by its `type`; the rest it lets pass. */
 export const Event = Schema.Union([
-  event("session.created", { ...session, parentID: Schema.optionalKey(Id) }),
   event("session.execution.started", session),
   event("session.execution.succeeded", session),
   event("session.execution.failed", { ...session, error: Failure }),

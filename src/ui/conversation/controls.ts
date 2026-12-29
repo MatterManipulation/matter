@@ -166,6 +166,31 @@ export function usePersonAct() {
   return useControls().act;
 }
 
+/** The person's Stop of work under way, by the act that stops it, wherever it
+ * is drawn: whether it is on its way, and the refusal that stays until the
+ * next press. Done once the work stops: given more (`atWork`), it can be
+ * stopped again. */
+export function usePersonStop(
+  owner: ConversationAddress | undefined,
+  stops: AgentPersonAct,
+  atWork = true,
+) {
+  const act = usePersonAct();
+  const [going, setGoing] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  if (going && !atWork) setGoing(false);
+  const stop = async () => {
+    if (!owner || going) return;
+    setProblem(undefined);
+    setGoing(true);
+    const result = await act(owner, stops);
+    if (result.ok) return;
+    setProblem(result.problem.message);
+    setGoing(false);
+  };
+  return { going, problem, stop };
+}
+
 /** The requests the calls of `conversation`'s agent raised, as cards for it:
  * main holds each, oldest first, and the waiting card shows it too, so
  * answering either closes both. None before it is read. */

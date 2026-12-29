@@ -17,6 +17,7 @@ import { Connections } from "../src/door/connections.ts";
 import type { Answer } from "../src/door/dispatch.ts";
 import { saveAgentSettings } from "../src/home/agent-settings.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
+import { quarkDataDir } from "../src/home/home-path.ts";
 import { saveDescriptor } from "../src/home/quark-agents.ts";
 import { AgentTools } from "../src/quark-host/agent-tools.ts";
 import {
@@ -25,7 +26,6 @@ import {
   outsideCaller,
   quarkCaller,
 } from "../src/quark-host/callers.ts";
-import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { Scripts } from "../src/quark-host/scripts.ts";
 import { Tasks } from "../src/quark-host/tasks.ts";

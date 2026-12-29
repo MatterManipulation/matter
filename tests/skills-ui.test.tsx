@@ -86,9 +86,7 @@ const bridgeOf = (found: readonly YourSkill[], listed: readonly QuarkSkillListin
       { name: "build", when: "making a quark from the starter" },
       { name: "data", when: "the backend: keeping data" },
     ]),
-    read: vi.fn(async (skill: ShownSkill) =>
-      skill.kind === "guide" ? `The ${skill.topic} topic's text.` : "",
-    ),
+    read: vi.fn(async ({ topic }: ShownSkill) => `The ${topic} topic's text.`),
     tree: vi.fn(async (): Promise<readonly SkillEntry[]> => ALONE),
     file: vi.fn(
       async (_source, path): Promise<SkillDocument> => ({

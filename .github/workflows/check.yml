@@ -28,34 +28,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          cache: true
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-
-      - name: Electron cache path
-        run: |
-          {
-            echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
-            echo "electron_config_cache=$RUNNER_TEMP/electron"
-          } >> "$GITHUB_ENV"
-
-      - name: Electron cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/electron
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-      - name: Linux packages
-        run: bash scripts/linux-deps.sh
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - name: Setup
+        uses: ./.github/actions/setup
 
       - name: Sync site types
         run: pnpm exec astro sync --root site
@@ -110,34 +84,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          cache: true
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-
-      - name: Electron cache path
-        run: |
-          {
-            echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
-            echo "electron_config_cache=$RUNNER_TEMP/electron"
-          } >> "$GITHUB_ENV"
-
-      - name: Electron cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/electron
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-      - name: Linux packages
-        run: bash scripts/linux-deps.sh
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - name: Setup
+        uses: ./.github/actions/setup
 
       - name: Test
         timeout-minutes: 25
@@ -174,12 +122,7 @@ jobs:
           - name: macOS
             runner: macos-15
             test: node --test phone/network.test.mjs && pnpm vitest run --project matter --shard=1/2
-          # Once the Windows hosted-runner hang is diagnosed and `matter` is
-          # turned on here, shard it (3–4 shards) with `--maxWorkers=2`
-          # (vitest.config.ts's 50% on a 4-vCPU runner): 4 workers timed out
-          # 21 files under load on a Windows laptop (all passed alone) while 3
-          # shards took 12/11/9 min (~3 min startup each), so 2 workers across
-          # 3–4 shards avoids contention while staying near the Linux gate time.
+          # Not `matter`: the hosted runner hangs on it (docs/not-done.md).
           - name: Windows
             runner: windows-2025
             test: node --test phone/network.test.mjs
@@ -194,31 +137,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          cache: true
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-
-      - name: Electron cache path
-        run: |
-          {
-            echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
-            echo "electron_config_cache=$RUNNER_TEMP/electron"
-          } >> "$GITHUB_ENV"
-
-      - name: Electron cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/electron
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - name: Setup
+        uses: ./.github/actions/setup
 
       - name: Sync site types
         if: github.event_name != 'pull_request'
@@ -256,31 +176,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          cache: true
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-
-      - name: Electron cache path
-        run: |
-          {
-            echo "ELECTRON_CACHE=$RUNNER_TEMP/electron"
-            echo "electron_config_cache=$RUNNER_TEMP/electron"
-          } >> "$GITHUB_ENV"
-
-      - name: Electron cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/electron
-          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - name: Setup
+        uses: ./.github/actions/setup
 
       - name: Test
         timeout-minutes: 25

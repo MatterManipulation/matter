@@ -60,7 +60,7 @@ function watchSession(created: Electron.Session) {
 }
 
 // Register the exact Matter startup seam before ready, then observe every created session.
-disableSpellcheck(app, () => session.defaultSession);
+disableSpellcheck(app);
 app.on("session-created", (created) => watchSession(created));
 
 async function typeIntoTextarea(win: BrowserWindow): Promise<string> {

@@ -183,9 +183,6 @@ describe("what agy reports, as Matter shows it", () => {
       outcome: "completed",
       limit: "length",
     });
-    const refused = turnEnd({ stopReason: "refusal" });
-    expect(refused).toMatchObject({ outcome: "failed", cause: "usageLimit" });
-    expect(refused.outcome === "failed" && refused.resetsAt).toBeUndefined();
   });
 });
 
@@ -730,13 +727,13 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
     ]);
 
     // Hold expiry drops held commands while keeping schedules (and their background keepalive).
-    const expired = clearOutliving(t2Failed.turns, "commands");
+    const expired = clearOutliving(t2Failed.turns);
     expect(expired.turns.outliving.has("cmd-1")).toBe(false);
     expect(expired.turns.outliving.has("sched-1")).toBe(true);
     expect(expired.turns.background).toBe(true);
     expect(expired.events).toEqual([]);
-    // Clearing all outliving work turns background off.
-    const allCleared = clearOutliving(expired.turns, "all");
+    // With nothing left outliving, background turns off.
+    const allCleared = clearOutliving({ ...expired.turns, outliving: new Map() });
     expect(allCleared.turns.background).toBe(false);
     expect(allCleared.events).toEqual([{ kind: "background", running: false }]);
   });

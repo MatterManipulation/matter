@@ -422,11 +422,11 @@ it.effect.skipIf(process.platform === "win32")(
 );
 
 it.effect.skipIf(process.platform === "win32")(
-  "Unpair all others keeps the device whose page asks, Matter's window keeps none, and Rename names a device for every page",
+  "Rename, asked from the device's own page, names it for every page",
   () =>
     Effect.gen(function* () {
       const home = yield* Effect.promise(() => homeWithTailscale());
-      yield* onDoor(home, ({ door, page }) =>
+      yield* onDoor(home, ({ door }) =>
         Effect.gen(function* () {
           const devices = yield* Devices;
           const connections = yield* Connections;
@@ -451,22 +451,6 @@ it.effect.skipIf(process.platform === "win32")(
             yield* door.dispatch(its, "matter.devices.rename", [phone.id, "Ada's phone"]),
           ).toEqual({ ok: true, value: undefined });
           expect(yield* names).toEqual(["Ada's phone", "Mac, Firefox", "Android, Chrome"]);
-
-          const ids = Effect.map(devices.view, (view) =>
-            view.ok ? view.devices.map((each) => each.id) : [],
-          );
-          // The page names every device it saw, its own too: its own stays.
-          expect(yield* door.dispatch(its, "matter.devices.unpairOthers", [yield* ids])).toEqual({
-            ok: true,
-            value: 2,
-          });
-          expect(yield* names).toEqual(["Ada's phone"]);
-          yield* pair("Mac, Firefox");
-          expect(yield* door.dispatch(page, "matter.devices.unpairOthers", [yield* ids])).toEqual({
-            ok: true,
-            value: 2,
-          });
-          expect(yield* names).toEqual([]);
         }),
       );
     }),

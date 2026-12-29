@@ -1,19 +1,20 @@
 type LiveEngineId = "claude" | "codex";
 
 // What `pnpm agent:live` checks of each engine, from what the agent process
-// sends main: `agent-live.ts` plays main around it, and tests drive it with a
-// stub of the agent process.
+// sends main: `agent-live.ts` plays main around it.
 import { randomUUID } from "node:crypto";
-import { engineSpec } from "../src/agent/engines.ts";
+import type { QuarkAgentSnapshot } from "../src/agent/conversation-news.ts";
+import { type EngineId, engineSpec } from "../src/agent/engines.ts";
 import type {
   AnsweredRequest,
   AppDocument,
   AppRequest,
   FromAgent,
+  PersonAct,
   QuarkAgentRequest,
   ToAgent,
 } from "../src/agent/protocol.ts";
-import type { QuarkAgentOwner, QuarkAgentSnapshot } from "../src/agent/quark-sessions.ts";
+import type { QuarkAgentOwner } from "../src/agent/quark-sessions.ts";
 import type { AgentView, Entry, SessionView } from "../src/agent/view.ts";
 import { reviewRequest } from "../src/renderer/review-request.ts";
 import type { AgentWindowRequest } from "../src/sdk/agent-controls.ts";
@@ -77,14 +78,22 @@ type Unnamed<Request> = Request extends unknown ? Omit<Request, "id"> : never;
 type QuarkRequest = Unnamed<
   Extract<
     ToAgent,
-    { type: "quark-agent" | "quark-agents-close" | "conversation" | AnsweredRequest }
+    {
+      type:
+        | "quark-agent"
+        | "quark-agents-close"
+        | "conversation"
+        | "engine-options"
+        | "generate"
+        | AnsweredRequest;
+    }
   >
 >;
 
 /** Main's side of the agent process: what it last said, and the checks run on it. */
 export class LiveAgent {
-  private view: AgentView | undefined;
-  private entries = new Map<string, Entry>();
+  protected view: AgentView | undefined;
+  protected entries = new Map<string, Entry>();
   private waiters = new Set<() => void>();
   private asked = new Map<string, (reply: QuarkReply) => void>();
   private quark:
@@ -98,15 +107,13 @@ export class LiveAgent {
   private failure: Error | undefined;
 
   readonly send: (message: ToAgent) => void;
-  private readonly waits: typeof WAITS;
   /** The one part to check after the handshake and the probe, when not all. */
   private readonly only: "apps" | "subagents" | undefined;
 
   // Fields of their own: Node runs this file by stripping its types, and
   // parameter properties aren't types alone.
-  constructor(send: (message: ToAgent) => void, waits = WAITS, only?: "apps" | "subagents") {
+  constructor(send: (message: ToAgent) => void, only?: "apps" | "subagents") {
     this.send = send;
-    this.waits = waits;
     this.only = only;
   }
 
@@ -133,8 +140,8 @@ export class LiveAgent {
     for (const waiter of this.waiters) waiter();
   }
 
-  /** Resolves once `check` gives a value, or fails after `ms`. */
-  private until<T>(what: string, check: () => T | undefined, ms = this.waits.reply) {
+  /** Resolves once `check` gives a value, or fails with what it throws or after `ms`. */
+  protected until<T>(what: string, check: () => T | undefined, ms = WAITS.reply) {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiters.delete(test);
@@ -147,7 +154,15 @@ export class LiveAgent {
           reject(this.failure);
           return;
         }
-        const value = check();
+        let value: T | undefined;
+        try {
+          value = check();
+        } catch (error) {
+          clearTimeout(timer);
+          this.waiters.delete(test);
+          reject(error);
+          return;
+        }
         if (value === undefined) return;
         clearTimeout(timer);
         this.waiters.delete(test);
@@ -165,12 +180,17 @@ export class LiveAgent {
   }
 
   /** What Matter's agent's window asks, answered once done. */
-  private window(request: AgentWindowRequest) {
+  protected window(request: AgentWindowRequest) {
     return this.ask({
       type: "conversation",
       to: { kind: "matter" },
       item: { kind: "window", request },
     });
+  }
+
+  /** An act of the person's on Matter's agent's conversation. */
+  private act(act: PersonAct) {
+    return this.ask({ type: "conversation", to: { kind: "matter" }, item: { kind: "act", act } });
   }
 
   /** The person's message, sent as main sends it, as the conversation wrote
@@ -204,11 +224,11 @@ export class LiveAgent {
   }
 
   /** The turn `turn`'s end, once it has ended. */
-  private ended(turn: string, entries = this.entries) {
+  protected ended(turn: string, entries = this.entries) {
     return this.listed("turn", entries).find((one) => one.id === turn);
   }
 
-  private async ask(message: QuarkRequest, beforeAnswer = () => {}) {
+  protected async ask(message: QuarkRequest, beforeAnswer = () => {}) {
     const id = randomUUID();
     let answer: QuarkReply | undefined;
     this.asked.set(id, (reply) => {
@@ -331,7 +351,7 @@ export class LiveAgent {
   }
 
   /** `engine` on this computer, as Install sets it up, unless it is already. */
-  private async installed(engine: LiveEngineId) {
+  protected async installed(engine: EngineId) {
     const install = () => this.view?.engines[engine].install;
     if (install()?.state === "installed") return;
     console.log(`${engine}: installing…`);
@@ -342,7 +362,7 @@ export class LiveAgent {
         const state = install();
         return state?.state === "installed" || state?.state === "failed" ? state : undefined;
       },
-      this.waits.install,
+      WAITS.install,
     );
     if (installed.state === "failed")
       throw new Error(`The install failed: ${installed.problem.message}`);
@@ -431,11 +451,7 @@ export class LiveAgent {
     await this.until("the asked turn to end", () => this.ended(asked.turn), 120_000);
     const heard = this.listed("matter").length;
     const said = this.listed("agent").length;
-    await this.ask({
-      type: "conversation",
-      to: { kind: "matter" },
-      item: { kind: "act", act: { op: "stop-subagent", call: running.id } },
-    });
+    await this.act({ op: "stop-subagent", call: running.id });
     const stopped = await this.until(
       `the subagent ${name} to stop`,
       () =>
@@ -538,7 +554,7 @@ export class LiveAgent {
       const commands = await this.until(
         "its commands",
         () => (session()?.commands.length ? session()?.commands : undefined),
-        this.waits.commands,
+        WAITS.commands,
       ).catch(() => []);
       check(
         "commands offered",
@@ -628,7 +644,7 @@ export class LiveAgent {
       const ended = await this.until(
         "the stopped turn",
         () => this.ended(long.turn),
-        this.waits.stop,
+        WAITS.stop,
       ).catch(() => undefined);
       check(
         "Stop",
@@ -649,11 +665,7 @@ export class LiveAgent {
       // In plan mode the plan comes as a proposal; Implement leaves plan mode
       // for how the person chose agents work.
       const planned = engineSpec(engine).readOnlyMode;
-      await this.ask({
-        type: "conversation",
-        to: { kind: "matter" },
-        item: { kind: "act", act: { op: "set-mode", mode: planned } },
-      });
+      await this.act({ op: "set-mode", mode: planned });
       await this.until("plan mode", () =>
         session()?.mode?.current === planned ? true : undefined,
       );
@@ -663,11 +675,7 @@ export class LiveAgent {
       ).catch(() => undefined);
       check("plan card", proposal !== undefined, proposal?.text.slice(0, 80) ?? "no plan");
       if (proposal) {
-        await this.ask({
-          type: "conversation",
-          to: { kind: "matter" },
-          item: { kind: "act", act: { op: "implement", proposal: proposal.id } },
-        });
+        await this.act({ op: "implement", proposal: proposal.id });
         const left = await this.until("plan mode left", () =>
           session()?.mode?.current === engineSpec(engine).modes.own ? true : undefined,
         ).catch(() => false);
@@ -676,18 +684,14 @@ export class LiveAgent {
         await this.until(
           "the plan's work to stop",
           () => (session()?.running ? undefined : true),
-          this.waits.stop,
+          WAITS.stop,
         ).catch(() => undefined);
       }
 
       // Compact answers once the compaction is done, and the conversation
       // says so; its record arrives with the next batch of news.
       const before = new Set(this.listed("compaction").map((one) => one.id));
-      const asked = await this.ask({
-        type: "conversation",
-        to: { kind: "matter" },
-        item: { kind: "act", act: { op: "compact" } },
-      }).then(
+      const asked = await this.act({ op: "compact" }).then(
         () => undefined,
         (error: unknown) => (error instanceof Error ? error.message : String(error)),
       );

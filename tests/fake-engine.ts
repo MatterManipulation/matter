@@ -1,10 +1,9 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
-import * as Scope from "effect/Scope";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type { Sdk, SdkSource } from "../src/agent/drivers/claude-sdk.ts";
 import {
@@ -15,6 +14,7 @@ import {
   EngineEnded,
   type EngineEvent,
   type ForkStart,
+  inOwnScope,
   ModeRefused,
   type OpenFailure,
   type Prompt,
@@ -206,18 +206,9 @@ export const fakeEngine = Effect.fn("FakeEngine.make")(function* (script: Script
     };
     return session;
   });
-  // A start that fails or is interrupted leaves nothing behind by the time it
-  // returns, though the caller's scope stays open: the session's own scope ends.
-  const open = Effect.fn("FakeEngine.open")(function* (
-    start: SessionStart | ForkStart,
-    host: DriverHost,
-  ) {
-    const scope = yield* Scope.fork(yield* Effect.scope);
-    return yield* acquire(start, host).pipe(
-      Scope.provide(scope),
-      Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
-    );
-  });
+  const open = Effect.fn("FakeEngine.open")((start: SessionStart | ForkStart, host: DriverHost) =>
+    inOwnScope(acquire(start, host)),
+  );
 
   const driver: EngineDriver = {
     generate: script.generate ?? (() => Effect.die(new Error("This fake engine gives no answer"))),

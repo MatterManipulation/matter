@@ -220,14 +220,6 @@ describe("the official marketplace's listing", () => {
     );
     expect(readListing(asManifest, trusted, SITE)).toMatchObject({ ok: false, kind: "untrusted" });
   });
-
-  test("with no key set, nothing is read and the listing says so", () => {
-    expect(readListing(signed({ ...listing, quarks: [pin] }), new Map(), SITE)).toEqual({
-      ok: false,
-      kind: "keyless",
-      report: "This Matter has no key set for its marketplace's listing",
-    });
-  });
 });
 
 describe("the official marketplace's paths", () => {

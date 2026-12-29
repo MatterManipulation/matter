@@ -22,6 +22,7 @@ import { ProcessLedger } from "../owned-process.ts";
 import type { SourceManifest } from "../sdk/build/source-manifest.ts";
 import { isCodedFailure } from "../sdk/coded-error.ts";
 import type { QuarkBuilding } from "../sdk/desktop.ts";
+import { withoutKey } from "../without-key.ts";
 import { contractsOf } from "./build.ts";
 import type { makeBuildQueue } from "./build-queue.ts";
 import { type InstallFailure, providerMissing, QuarkInstallCancelledError } from "./failures.ts";
@@ -53,9 +54,7 @@ export interface Installing extends Accounts {
 export const dropOffer = (ctx: Installing, quarkId: string) =>
   SubscriptionRef.update(ctx.status, (now) => {
     if (!now.offers.has(quarkId)) return now;
-    const offers = new Map(now.offers);
-    offers.delete(quarkId);
-    return { ...now, offers };
+    return { ...now, offers: withoutKey(now.offers, quarkId) };
   });
 
 /** The quark installed under `id` now, as the host would load it. */

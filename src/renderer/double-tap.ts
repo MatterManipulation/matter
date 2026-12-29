@@ -8,11 +8,11 @@ interface Key {
 }
 
 /** Watches for a lone key tapped twice: pressed and released twice, each tap
- * and the time between their ends within `within` ms, nothing else pressed. A
+ * and the time between their ends within `DOUBLE_TAP_MS`, nothing else pressed. A
  * shortcut that holds the key (⌘C), a click, a drag or the wheel with it (a
  * Ctrl+click picking a row), a long hold and key repeat never count, and the
  * second release is what fires, so a tap that turns into a shortcut can't. */
-export function doubleTap(key: string, onDoubleTap: () => void, within = DOUBLE_TAP_MS) {
+export function doubleTap(key: string, onDoubleTap: () => void) {
   /** When the key went down, while it is held with nothing else pressed. */
   let downAt: number | null = null;
   /** When the last tap ended, while a second one may follow it. */
@@ -28,10 +28,10 @@ export function doubleTap(key: string, onDoubleTap: () => void, within = DOUBLE_
     },
     keyup(event: Key) {
       if (event.key !== key || downAt === null) return;
-      const tap = event.timeStamp - downAt <= within;
+      const tap = event.timeStamp - downAt <= DOUBLE_TAP_MS;
       downAt = null;
       if (!tap) tappedAt = null;
-      else if (tappedAt !== null && event.timeStamp - tappedAt <= within) {
+      else if (tappedAt !== null && event.timeStamp - tappedAt <= DOUBLE_TAP_MS) {
         tappedAt = null;
         onDoubleTap();
       } else tappedAt = event.timeStamp;
@@ -49,9 +49,8 @@ export function listenForDoubleTap(
   target: Window,
   key: string,
   onDoubleTap: () => void,
-  within = DOUBLE_TAP_MS,
 ): () => void {
-  const watch = doubleTap(key, onDoubleTap, within);
+  const watch = doubleTap(key, onDoubleTap);
   const before = { capture: true, passive: true };
   target.addEventListener("keydown", watch.keydown);
   target.addEventListener("keyup", watch.keyup);

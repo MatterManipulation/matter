@@ -24,7 +24,7 @@ import type {
 } from "./preferences.ts";
 import type { QuarkPlatform } from "./quark-platforms.ts";
 import type { PagePress } from "./shortcuts.ts";
-import type { UpdateReady, UpdatesView } from "./updates.ts";
+import type { UpdatesView } from "./updates.ts";
 import type { ShellRequest, WindowReply } from "./windows.ts";
 
 /** One call of a quark's method: its service, by its route (`<quark>.<name>`),
@@ -557,9 +557,6 @@ export interface DesktopBridge {
     /** `linkLeft` each time a link is made, used, replaced or ended. */
     onLink(listener: (left: number | null) => void): () => void;
     unpair(id: string): Promise<void>;
-    /** Unpairs the devices `ids` that are still paired, never the one this
-     * page is on: how many went. */
-    unpairOthers(ids: readonly string[]): Promise<number>;
     /** Gives a device the name the person chose. */
     rename(id: string, name: string): Promise<void>;
   };
@@ -613,11 +610,6 @@ export interface DesktopBridge {
   updates: {
     snapshot(): Promise<UpdatesView>;
     subscribe(listener: (view: UpdatesView) => void): () => void;
-    /** Takes the update the person saw, `ready` as the view showed it.
-     * Restart is unconditional: Matter starts again, into the newest version
-     * it has. Install closes Matter and opens the new app's installer, refused,
-     * UPDATE_CHANGED, when that installer isn't the one ready. */
-    apply(shown: UpdateReady): Promise<void>;
     /** Opens the site's download page, for a Matter this app can't run. */
     download(): Promise<void>;
   };

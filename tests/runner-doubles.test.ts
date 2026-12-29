@@ -2,7 +2,8 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { addressOf, reachableAt } from "../src/quark-host/agent-address.ts";
+import { reachableAt } from "../src/quark-host/agent-address.ts";
+import { addressOf } from "../src/quark-host/agent-address-format.ts";
 import { runQuark } from "../src/testing/index.ts";
 import { Probe } from "./fixtures/runner-probe/src/service.ts";
 

@@ -705,8 +705,8 @@ test("reload while away on phone and desktop keeps two waiting messages and a st
       },
     ]);
 
-    // Simulate reload while unreachable: beforeunload persists unreachable hint; remount starts with connecting reach.
-    window.dispatchEvent(new Event("beforeunload"));
+    // Simulate reload while unreachable: pagehide persists unreachable hint; remount starts with connecting reach.
+    window.dispatchEvent(new Event("pagehide"));
     await newRoot();
 
     // 1. Phone remount (has kept journal): both waiting messages + file shown, editable, removable, and pill/card stays Not reachable.

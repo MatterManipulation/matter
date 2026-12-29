@@ -222,16 +222,7 @@ const UNCONFIRMED_LINE = "Couldn't confirm it took the work";
 export function rowOf(one: RowOf, view: SessionView, entries: readonly Entry[]): HelperRow {
   const engine = view.engine;
   const { mode, next } = modeShown(view);
-  const on = runsOn(
-    engine,
-    view.options.map((each) => ({
-      id: each.id,
-      name: each.name,
-      current: each.current,
-      values: each.values,
-      ...(each.default === undefined ? {} : { default: each.default }),
-    })),
-  );
+  const on = runsOn(engine, view.options);
   const runs = {
     engine,
     ...(on.model ? { model: on.model } : {}),

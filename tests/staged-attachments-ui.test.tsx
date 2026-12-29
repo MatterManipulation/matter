@@ -303,7 +303,6 @@ test("device storage refusal says so on chip and keeps the message's words senda
     put: () =>
       Promise.reject(Object.assign(new Error("Quota exceeded"), { name: "QuotaExceededError" })),
     get: async () => undefined,
-    remove: async () => {},
     removeMany: async () => {},
     removeByComputer: async () => {},
     clear: async () => {},

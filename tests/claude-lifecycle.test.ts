@@ -35,7 +35,6 @@ const driverOver = Effect.fnUntraced(function* (
 ) {
   return yield* claudeDriver({
     executable: "/claude",
-    version: "2.1.319",
     env: {},
     identifying: yield* Semaphore.make(1),
     sdk: sdkSource(sdk),

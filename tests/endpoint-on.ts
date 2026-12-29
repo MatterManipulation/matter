@@ -17,11 +17,12 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { UnderCall } from "../src/agent/protocol.ts";
+import type { DrawnPage } from "../src/contract/desk-web.ts";
 import { Home } from "../src/home/home.ts";
 import type { PageDraft } from "../src/home/transcript.ts";
 import { type Caller, outsideCaller, type QuarkAgentCaller } from "../src/quark-host/callers.ts";
 import { endpointLayer } from "../src/quark-host/endpoint.ts";
-import { EndpointAccess, unavailableCause } from "../src/quark-host/endpoint-access.ts";
+import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { Gluons } from "../src/quark-host/gluon-hub.ts";
 import type { LookChange } from "../src/quark-host/matter-tools/appearance.ts";
 import type { QuarkOffer } from "../src/quark-host/matter-tools/quarks.ts";
@@ -45,10 +46,8 @@ import type { ConversationAddress, HelperConversation } from "../src/sdk/convers
 import type { QuarkInstallFailure } from "../src/sdk/desktop.ts";
 import type { GluonPage, GluonSearch } from "../src/sdk/gluons.ts";
 import type { MatterToolName } from "../src/sdk/matter-names.ts";
-import type { DrawnPage } from "../src/sdk/pages.ts";
 import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
 import type { WindowReply, WindowRequest } from "../src/sdk/windows.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { type QuarkHost, testHost } from "./host-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -134,16 +133,20 @@ export interface TestMain {
 
 const none = (what: string) => () => Promise.reject(new Error(`No ${what} in this test`));
 
-/** A test's main, answering with its promise code as main's still does. */
+/** A stand-in's promise as its port's Effect: what it rejects with is the port's failure. */
+const fromPromise = <A>(work: (signal: AbortSignal) => Promise<A>): Effect.Effect<A, PortFailure> =>
+  Effect.tryPromise({ try: work, catch: (error) => error as PortFailure });
+
+/** A test's main, answering with the test's promises. */
 function mainOf(given: TestMain = {}): MainRequests["Service"] {
   const asked =
     <Request, Reply>(answer: Answer<Request> | undefined, what: string) =>
     (request: Request, context: AskContext) =>
-      unmoved((signal) =>
+      fromPromise((signal) =>
         (answer ?? none(what))(request, signal, context.turns, context.asker),
       ) as Effect.Effect<Reply, PortFailure>;
   const said = (answer: () => Promise<unknown>) =>
-    unmoved(answer) as Effect.Effect<never, PortFailure>;
+    fromPromise(answer) as Effect.Effect<never, PortFailure>;
   const { sources, pages, underCalls, outsideTold, engines, remoteAccess, computers, look } = given;
   return MainRequests.of({
     install: asked(given.installs, "installs"),
@@ -177,14 +180,18 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
     installFailures: Effect.sync(() => given.installFailures?.() ?? []),
     kit: given.kit ? Effect.sync(given.kit) : nothing.kit,
     source: (quarkId) =>
-      sources ? unmoved(() => sources.write(quarkId)) : nothing.source(quarkId),
+      sources ? fromPromise(() => sources.write(quarkId)) : nothing.source(quarkId),
     upstream: (quarkId) =>
-      sources ? unmoved(() => sources.upstream(quarkId)) : nothing.upstream(quarkId),
+      sources ? fromPromise(() => sources.upstream(quarkId)) : nothing.upstream(quarkId),
     updateOf: (quarkId) => Effect.sync(() => sources?.updateOf(quarkId)),
     drawPage: (html, seen) =>
-      pages ? unmoved((signal) => pages.draw(html, seen, signal)) : nothing.drawPage(html, seen),
+      pages
+        ? fromPromise((signal) => pages.draw(html, seen, signal))
+        : nothing.drawPage(html, seen),
     showPage: (conversation, page) =>
-      pages ? unmoved(() => pages.show(conversation, page)) : nothing.showPage(conversation, page),
+      pages
+        ? fromPromise(() => pages.show(conversation, page))
+        : nothing.showPage(conversation, page),
     subagent: (conversation, call) =>
       given.subagents
         ? Effect.sync(() => given.subagents?.(conversation, call) ?? { text: "", failed: true })
@@ -229,7 +236,7 @@ const toolsOver = (host: QuarkHost, home: string, options: ToolsOptions) => {
       ? [
           Context.make(Windows, {
             request: (request: WindowRequest) =>
-              unmoved((signal) =>
+              fromPromise((signal) =>
                 (main.windows as Answer<WindowRequest>)(request, signal),
               ) as Effect.Effect<WindowReply, PortFailure>,
           }),
@@ -240,9 +247,9 @@ const toolsOver = (host: QuarkHost, home: string, options: ToolsOptions) => {
           Context.make(Gluons, {
             ...Context.get(hostContext, Gluons),
             search: (quarkId: string, request: GluonSearch) =>
-              unmoved((signal) =>
+              fromPromise((signal) =>
                 (main.gluons as NonNullable<TestMain["gluons"]>).search(quarkId, request, signal),
-              ).pipe(Effect.mapError((failure) => failure.error as Error)),
+              ),
           }),
         ]
       : []),
@@ -398,7 +405,9 @@ export async function testEndpoint(
   const runtime = ManagedRuntime.make(routes);
   const access = await runtime.runPromise(EndpointAccess.use(Effect.succeed));
   // A listener that couldn't start says why in its owner's words, and keeps nothing.
-  const address = await runtime.runPromiseExit(Effect.mapError(access.address, unavailableCause));
+  const address = await runtime.runPromiseExit(
+    Effect.mapError(access.address, ({ cause }) => cause),
+  );
   if (Exit.isFailure(address)) {
     await runtime.dispose();
     if (!host) await serving.runtime.dispose();

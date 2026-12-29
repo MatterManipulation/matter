@@ -181,16 +181,12 @@ function drawCard(
   const Component = component as ComponentType<Record<string, unknown>>;
   // biome-ignore lint/correctness/noComponentHookFactories: defineUi makes it once, as its module loads, never while rendering
   function Card({ input, result, ...props }: CardSurfaceProps) {
-    const parsedInput = Schema.decodeUnknownOption(strictObject(view.card.input), {
-      onExcessProperty: "error",
-    })(input);
+    const parsedInput = decoded(view.card.input, input);
     // A running card's call hasn't answered yet.
     const parsedResult =
       result === undefined && view.card.running
         ? Option.some(undefined)
-        : Schema.decodeUnknownOption(strictObject(view.card.result), { onExcessProperty: "error" })(
-            result,
-          );
+        : decoded(view.card.result, result);
     if (Option.isNone(parsedInput) || Option.isNone(parsedResult))
       return createElement(
         ListState as ComponentType<{ tone: "danger"; children?: ReactNode }>,
@@ -214,7 +210,8 @@ const strictObject = (schema: Wire): Wire =>
   !schema.ast.indexSignatures.length
     ? Schema.Record(Schema.String, Schema.Never).pipe(Schema.decodeTo(schema))
     : schema;
-const placeSchema = (view: ViewDefinition) => strictObject(view.params);
+const decoded = (schema: Wire, value: unknown) =>
+  Schema.decodeUnknownOption(strictObject(schema), { onExcessProperty: "error" })(value);
 
 /** A place of the quark's window, its params parsed by its view. */
 function placeIn(
@@ -224,7 +221,7 @@ function placeIn(
 ): WindowLocation {
   const definition = places[view];
   if (!definition) throw new Error(`Unknown view: ${view}`);
-  Schema.decodeUnknownSync(placeSchema(definition), { onExcessProperty: "error" })(params);
+  Schema.decodeUnknownSync(strictObject(definition.params), { onExcessProperty: "error" })(params);
   // The route retains wire params; the component decodes them once when drawn.
   return { view, params };
 }
@@ -257,13 +254,7 @@ function drawPlaces(
   for (const name of names)
     if (!components[name]) throw new TypeError(`View ${name} has no component in defineUi`);
   const [startView] = names;
-  if (
-    !startView ||
-    !views[startView] ||
-    Option.isNone(
-      Schema.decodeUnknownOption(placeSchema(views[startView]), { onExcessProperty: "error" })({}),
-    )
-  )
+  if (!startView || !views[startView] || Option.isNone(decoded(views[startView].params, {})))
     throw new TypeError(
       `A new window opens at the first view, ${startView}, with no params; make its params optional`,
     );
@@ -304,11 +295,7 @@ function drawPlaces(
     }, [location, move]);
     const current = location ?? start;
     const definition = views[current.view];
-    const parsed =
-      definition &&
-      Schema.decodeUnknownOption(placeSchema(definition), { onExcessProperty: "error" })(
-        current.params,
-      );
+    const parsed = definition && decoded(definition.params, current.params);
     if (!definition || !parsed || Option.isNone(parsed))
       return createElement(
         // Its children are the arguments after the props.

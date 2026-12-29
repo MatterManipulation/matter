@@ -5,7 +5,6 @@ import { type ReactNode, useEffect } from "react";
 import { changesLook } from "../contract/look.ts";
 import type { Appearance } from "../sdk/appearance.ts";
 import type { DesktopBridge, ShownConversation } from "../sdk/desktop.ts";
-import { IPC_FAILURE } from "../sdk/ipc-failure.ts";
 import { preference } from "../sdk/preferences.ts";
 import { downLine } from "../sdk/quark-standing.ts";
 import { WaitingLine } from "../ui/waiting.tsx";
@@ -54,9 +53,6 @@ import { playSound } from "./sounds.ts";
 import { useRestartThere } from "./Updates.tsx";
 import { YouSettings } from "./YouSettings.tsx";
 
-/** What a computer's act refuses while Settings has no computer. */
-const NOT_CONNECTED = { [IPC_FAILURE]: true, message: "No computer is connected." } as const;
-
 /** What Settings takes from Matter's page: what the page holds itself. */
 interface SettingsProps {
   /** Settings' window is on screen. */
@@ -74,10 +70,8 @@ interface SettingsProps {
   askToFix(problem: string, on: OpensOn): void;
   /** Opens Matter's conversation on the computer asked, `draft` in its box. */
   askMatter(on: OpensOn, draft?: string): void;
-  /** Matter's update: whether it is being taken, and how to take it. */
-  /** With no `apply` in a page on another device. */
+  /** How to take Matter's update: no `apply` in a page on another device. */
   updating: {
-    applying: boolean;
     apply?: () => void;
     review(computer: string, ids: readonly string[]): void;
     check(): void;
@@ -180,25 +174,25 @@ function SettingsPages({
   // keep the sidebar, switcher, and device pages live, and show loading/error
   // inside computer-scoped pages that need state.
   const state = connection ? (read ?? NO_PLACED_STATE) : NO_PLACED_STATE;
-  const statePending = connection !== null && read === null;
   const bridge = connection?.matter;
   const agentBridge = connection?.agent;
-  /** In place of a page of the computer's while the page doesn't hold it:
-   * where it stands and what to check, or that none is connected. */
+  /** Where the computer stands and what to check, or that none is connected. */
   const away = on === null ? <NoComputerWindow /> : <AwayWindow computer={on} />;
+  /** In place of a page of the computer's: `away` while the page doesn't hold
+   * it, then that its state was refused or is being read. None once there is
+   * one to draw. */
+  const instead = !bridge ? (
+    away
+  ) : readRefusal ? (
+    <ListState>
+      <ProblemNotice problem={readRefusal} />
+    </ListState>
+  ) : read === null ? (
+    <WaitingLine>Loading…</WaitingLine>
+  ) : undefined;
   /** A page of the computer's: drawn while Settings holds its connection and state. */
   const ofComputer = (page: (bridge: DesktopBridge) => ReactNode) =>
-    !bridge ? (
-      away
-    ) : readRefusal ? (
-      <ListState>
-        <ProblemNotice problem={readRefusal} />
-      </ListState>
-    ) : statePending ? (
-      <WaitingLine>Loading…</WaitingLine>
-    ) : (
-      page(bridge)
-    );
+    instead ?? (bridge && page(bridge));
   const quarks = state.quarks.filter((quark) => quark.enabled);
   const showQuark = (quarkId: string, tab?: string, row?: string) =>
     showSettings({ target: { quark: quarkId, tab, row }, on: at });
@@ -219,9 +213,7 @@ function SettingsPages({
       shown={shown}
       computer={computer}
       connection={connection}
-      statePending={statePending}
-      stateRefusal={readRefusal}
-      away={away}
+      instead={instead}
       appearance={appearance}
       changeAppearance={changeAppearance}
       onAsk={askOn}
@@ -262,9 +254,6 @@ function SettingsPages({
                 target: { quark: id, tab: OVERVIEW_TAB },
                 on: here ? { computer: here.computer.id } : SHOWN_NOW,
               })
-            }
-            onQuarkEnabled={(id, enabled) =>
-              here ? here.matter.quarks.setEnabled(id, enabled) : Promise.reject(NOT_CONNECTED)
             }
             onChange={changeAppearance}
             onPreview={previewAppearance}
@@ -373,7 +362,7 @@ function SettingsPages({
           <>
             <AboutSettings
               updates={matterUpdates}
-              applying={updating.applying || restartThere.restarting}
+              applying={restartThere.restarting}
               onCheck={async () => updating.check()}
               // Its own window takes any update; a page with no window, only a restart.
               {...(updating.apply && own

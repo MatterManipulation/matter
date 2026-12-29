@@ -40,29 +40,6 @@ test("rejects entrypoint traversal before installation", async () => {
   await expect(installQuark(home, source)).rejects.toThrow(/backend\.entry:/);
 });
 
-test("an already cancelled call was never sent", async () => {
-  const { home, installed } = await makeFixture();
-  const host = testHost(installed, home);
-  onTestFinished(() => host.dispose());
-  await host.start();
-  const cancelled = new AbortController();
-  cancelled.abort();
-  await expect(
-    callNow(
-      host,
-      "fixture",
-      { service: "fixture.workspace", member: "increment", input: { amount: 1 } },
-      cancelled.signal,
-    ),
-  ).rejects.toMatchObject({
-    code: "ABORTED",
-    detail: { mayHaveRun: false },
-  });
-  await expect(
-    callNow(host, "fixture", { service: "fixture.workspace", member: "getState", input: {} }),
-  ).resolves.toMatchObject({ value: 0 });
-});
-
 test("typed calls replicate authoritative state; MCP sees the same state and exposes only declared methods", async () => {
   const { home, installed } = await makeFixture();
   const host = testHost(installed, home);

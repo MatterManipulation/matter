@@ -3,28 +3,11 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 const folder = join(import.meta.dirname, "..", "themes");
-/** The colours Matter paints with; each theme defines them all. */
-const KEYS = [
-  "accent",
-  "background",
-  "dark_background",
-  "darker_background",
-  "lighter_background",
-  "foreground",
-  "bright_foreground",
-  "red",
-  "yellow",
-  "green",
-  "blue",
-  "cyan",
-  "magenta",
-] as const;
 
-/** A theme's `colors.toml`, as Matter reads it: its mode and its `#rrggbb` colours. */
+/** Reads one `#rrggbb` colour of a theme's `colors.toml` by its key. */
 function palette(name: string) {
   const text = readFileSync(join(folder, name, "colors.toml"), "utf8");
-  const value = (key: string) => new RegExp(`^${key} = "([^"]*)"$`, "m").exec(text)?.[1];
-  return { mode: value("mode"), colors: Object.fromEntries(KEYS.map((key) => [key, value(key)])) };
+  return (key: string) => new RegExp(`^${key} = "([^"]*)"$`, "m").exec(text)?.[1] as string;
 }
 
 /** WCAG 2's contrast ratio between two `#rrggbb` colours, 1 to 21. */
@@ -43,9 +26,8 @@ function contrast(a: string, b: string) {
 const names = readdirSync(folder);
 
 test.each(names)("%s's text and accent read on its windows", (name) => {
-  const { colors } = palette(name);
-  const on = (key: (typeof KEYS)[number]) =>
-    contrast(colors[key] as string, colors.background as string);
+  const color = palette(name);
+  const on = (key: string) => contrast(color(key), color("background"));
   // WCAG 2's body text, and its non-text and large-text level for the accent.
   expect(on("foreground")).toBeGreaterThanOrEqual(4.5);
   expect(on("accent")).toBeGreaterThanOrEqual(3);

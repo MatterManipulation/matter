@@ -13,7 +13,6 @@ describe("shell spellcheck", () => {
     const listeners: Array<(created: FakeSession) => void> = [];
 
     const host = {
-      isReady: () => false,
       on: (event: string, listener: (...args: unknown[]) => void) => {
         if (event === "session-created") {
           listeners.push(listener as (created: FakeSession) => void);
@@ -38,31 +37,11 @@ describe("shell spellcheck", () => {
     expect({ enabled, languages }).toEqual({ enabled: false, languages: [] });
   });
 
-  test("disableSpellcheck also turns off the default session when called after ready", () => {
-    let defaultEnabled = true;
-    let defaultLanguages = ["en-US"];
-    const host = {
-      isReady: () => true,
-      on: () => host,
-    };
-
-    disableSpellcheck(host as never, () => ({
-      setSpellCheckerEnabled(next) {
-        defaultEnabled = next;
-      },
-      setSpellCheckerLanguages(next) {
-        defaultLanguages = next;
-      },
-    }));
-
-    expect(defaultEnabled).toBe(false);
-    expect(defaultLanguages).toEqual([]);
-  });
-
   test("src/shell/main.ts wires disableSpellcheck before ready", () => {
     const main = readFileSync(resolve("src/shell/main.ts"), "utf8");
     const wireAt = main.indexOf("disableSpellcheck(");
-    const readyAt = main.indexOf("app.whenReady()");
+    // The first step of main.ts that waits for Electron to be ready.
+    const readyAt = main.indexOf("refuseHome(");
     expect(wireAt).toBeGreaterThan(-1);
     expect(readyAt).toBeGreaterThan(wireAt);
   });

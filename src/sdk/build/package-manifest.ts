@@ -54,28 +54,19 @@ export const readSource = Effect.fn("readSource")(function* (
     problems.push(...(error instanceof SourceProblems ? error.problems : [problemText(error)]));
   }
   const present = (path: string) => probePresent(() => access(join(folder, path)));
-  const themes = yield* probe(
-    () => readdir(join(folder, QUARK_SOURCE.themes), { withFileTypes: true }),
-    [],
-  ).pipe(Effect.map((entries) => entries.some((entry) => entry.isDirectory())));
-  const skills = yield* probe(
-    () => readdir(join(folder, QUARK_SOURCE.skills), { withFileTypes: true }),
-    [],
-  ).pipe(Effect.map((entries) => entries.some((entry) => entry.isDirectory())));
+  const hasFolder = (path: string) =>
+    probe(() => readdir(join(folder, path), { withFileTypes: true }), []).pipe(
+      Effect.map((entries) => entries.some((entry) => entry.isDirectory())),
+    );
   problems.push(
     ...partsProblems(
       {
         backend: yield* present(QUARK_SOURCE.backend),
         renderer: yield* present(QUARK_SOURCE.renderer),
-        themes,
-        skills,
+        themes: yield* hasFolder(QUARK_SOURCE.themes),
+        skills: yield* hasFolder(QUARK_SOURCE.skills),
       },
-      {
-        window: fieldsOf(raw)?.window !== undefined,
-        backgrounds: fieldsOf(raw)?.backgrounds !== undefined,
-        settingsPages: fieldsOf(raw)?.settingsPages !== undefined,
-        secrets: fieldsOf(raw)?.secrets !== undefined,
-      },
+      fieldsOf(raw) ?? {},
     ),
   );
   if (problems.length || !manifest) return yield* Effect.fail(new SourceProblems(problems));
@@ -108,12 +99,7 @@ export const completeManifest = Effect.fn("completeManifest")(function* (
       themes: Boolean(built.themes?.length),
       skills: Boolean(built.skills?.length),
     },
-    {
-      window: source.window !== undefined,
-      backgrounds: source.backgrounds !== undefined,
-      settingsPages: source.settingsPages !== undefined,
-      secrets: source.secrets !== undefined,
-    },
+    source,
   );
   if (problems.length) throw new Error(`${source.id}: ${problems.join("; ")}`);
   const { bundleExternals: _externals, window: size, ...own } = source;

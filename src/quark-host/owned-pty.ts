@@ -7,7 +7,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import type { ProcessRecords } from "../home/processes.ts";
-import { isStopFailed } from "../owned-process.ts";
+import { stopFailed } from "../owned-process.ts";
 import { endSession, groupLeader, type ProcessGroup } from "../process-group.ts";
 import { type Coded, type CodedFailure, isCodedFailure } from "../sdk/coded-error.ts";
 import { failureAccount } from "../sdk/errors.ts";
@@ -45,8 +45,7 @@ type Phase =
   | { kind: "running"; owned: Owned }
   /** The terminal hung up; what is left ends at its hangup deadline. */
   | { kind: "stopping"; owned: Owned }
-  | { kind: "ending" }
-  | { kind: "ended" };
+  | { kind: "ending" };
 /** Output not yet read; `closed` once no more comes (the helper is gone),
  * `done` once the quark has read it all or let it go. */
 type Output = { kind: "open" | "closed"; chunks: readonly Buffer[] } | { kind: "done" };
@@ -187,7 +186,7 @@ export const startPty = Effect.fnUntraced(function* (
   const finish = (value: CommandExit | CodedFailure): Effect.Effect<void> =>
     Effect.gen(function* () {
       const was = yield* Ref.get(phase);
-      if (was.kind === "ending" || was.kind === "ended") return;
+      if (was.kind === "ending") return;
       yield* Ref.set(phase, { kind: "ending" });
       const waiting = yield* Ref.getAndSet(written, undefined);
       if (waiting) yield* Deferred.succeed(waiting, false);
@@ -206,24 +205,17 @@ export const startPty = Effect.fnUntraced(function* (
               [
                 // An end unverified fails coded; anything else is a bug.
                 Effect.promise(() => helper?.group.kill() ?? Promise.resolve()).pipe(
-                  Effect.catchDefect((error) =>
-                    isStopFailed(error) ? Effect.fail(error) : Effect.die(error),
-                  ),
+                  Effect.catchDefect(stopFailed),
                 ),
                 Effect.promise(() =>
                   session ? endSession(session.leader) : Promise.resolve(),
-                ).pipe(
-                  Effect.catchDefect((error) =>
-                    isStopFailed(error) ? Effect.fail(error) : Effect.die(error),
-                  ),
-                ),
+                ).pipe(Effect.catchDefect(stopFailed)),
                 Deferred.await(exited),
               ],
               { concurrency: "unbounded" },
             ),
           );
           yield* closeOutput;
-          if (killed._tag === "Success") yield* Ref.set(phase, { kind: "ended" });
           // A record that can't be written still ends the PTY: it always settles.
           const forgot =
             killed._tag === "Success"
@@ -267,7 +259,7 @@ export const startPty = Effect.fnUntraced(function* (
   const heard = (message: PtyHostMessage) =>
     Effect.gen(function* () {
       const now = yield* Ref.get(phase);
-      if (now.kind === "ending" || now.kind === "ended") return;
+      if (now.kind === "ending") return;
       switch (message.type) {
         case "ready": {
           if (now.kind !== "starting") return;

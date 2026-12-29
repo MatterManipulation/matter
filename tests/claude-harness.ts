@@ -504,7 +504,6 @@ export function driverWith(
   const driver = Effect.runSync(
     claudeDriver({
       executable: "/claude",
-      version: "2.1.319",
       env: {},
       identifying: Semaphore.makeUnsafe(1),
       sdk: sdkSource(engine.sdk),

@@ -1,14 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { MATTER_OUTBOUND_HOSTS, PRIVACY_CONNECTIONS } from "../src/contract/privacy.ts";
+import { PRIVACY_CONNECTIONS } from "../src/contract/privacy.ts";
 
 /**
  * Heuristic audit of hardcoded `http(s)://` literals in `src/`.
  *
  * This is a literal scan over non-test `.ts`/`.tsx` files in `src/` (not a
  * runtime network proxy): every hardcoded host found in `src/` must either be
- * declared in `MATTER_OUTBOUND_HOSTS` (with its plain-English explanation on
+ * declared in `PRIVACY_CONNECTIONS` (with its plain-English explanation on
  * Settings → About and in the docs) OR appear in `NON_REQUEST_LITERAL_HOSTS`
  * below with why Matter does not fetch it. Adding a new hardcoded outbound URL
  * anywhere in `src/` fails this test until Settings → About and the docs are
@@ -30,6 +30,10 @@ const NON_REQUEST_LITERAL_HOSTS: Readonly<Record<string, string>> = {
   "www.w3.org": "SVG XML namespace URI (`http://www.w3.org/2000/svg`), never fetched.",
 };
 
+const DISCLOSED_HOSTS = PRIVACY_CONNECTIONS.flatMap(({ items }) =>
+  items.flatMap(({ hosts }) => hosts ?? []),
+);
+
 const URL_LITERAL = /https?:\/\/[^\s`"'<>[\](){}\\,;]+/g;
 
 function walkSourceFiles(dir: string, out: string[] = []): string[] {
@@ -48,7 +52,7 @@ function walkSourceFiles(dir: string, out: string[] = []): string[] {
 }
 
 describe("Settings → About privacy host audit", () => {
-  test("every hardcoded outbound host in src/ matches MATTER_OUTBOUND_HOSTS", () => {
+  test("every hardcoded outbound host in src/ matches PRIVACY_CONNECTIONS", () => {
     const srcRoot = resolve("src");
     const foundHosts = new Map<string, string[]>();
 
@@ -75,7 +79,7 @@ describe("Settings → About privacy host audit", () => {
       }
     }
 
-    const declared = new Set(MATTER_OUTBOUND_HOSTS.map((entry) => entry.host));
+    const declared = new Set(DISCLOSED_HOSTS);
     const discovered = new Set(foundHosts.keys());
 
     const undocumented = [...discovered]
@@ -83,31 +87,19 @@ describe("Settings → About privacy host audit", () => {
       .map((host) => `${host} (${(foundHosts.get(host) ?? []).join(", ")})`);
     const stale = [...declared].filter((host) => !discovered.has(host));
 
-    expect(
-      undocumented,
-      "New hardcoded host in src/ must be added to MATTER_OUTBOUND_HOSTS",
-    ).toEqual([]);
-    expect(stale, "Stale host in MATTER_OUTBOUND_HOSTS no longer appears in src/").toEqual([]);
+    expect(undocumented, "New hardcoded host in src/ must be added to PRIVACY_CONNECTIONS").toEqual(
+      [],
+    );
+    expect(stale, "Stale host in PRIVACY_CONNECTIONS no longer appears in src/").toEqual([]);
   });
 
-  test("every declared host appears in Privacy disclosure and data.md", () => {
+  test("every disclosed host appears in data.md", () => {
     const dataDoc = readFileSync(resolve("site/src/content/docs/use/data.md"), "utf8");
-    const disclosedHosts = new Set(
-      PRIVACY_CONNECTIONS.flatMap((group) => group.items.flatMap((item) => item.hosts ?? [])),
-    );
 
-    expect(MATTER_OUTBOUND_HOSTS.length).toBeGreaterThan(0);
-    expect(PRIVACY_CONNECTIONS.length).toBeGreaterThan(0);
+    expect(DISCLOSED_HOSTS.length).toBeGreaterThan(0);
 
-    for (const entry of MATTER_OUTBOUND_HOSTS) {
-      expect(entry.sentence.trim().length).toBeGreaterThan(15);
-      expect(
-        disclosedHosts.has(entry.host),
-        `About Privacy disclosure must list ${entry.host}`,
-      ).toBe(true);
-      expect(dataDoc, `site/src/content/docs/use/data.md must mention ${entry.host}`).toContain(
-        entry.host,
-      );
+    for (const host of DISCLOSED_HOSTS) {
+      expect(dataDoc, `site/src/content/docs/use/data.md must mention ${host}`).toContain(host);
     }
   });
 });

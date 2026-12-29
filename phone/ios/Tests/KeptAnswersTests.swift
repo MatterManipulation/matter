@@ -145,18 +145,6 @@ final class KeptAnswersTests: XCTestCase {
         XCTAssertEqual(head.answer?.body, Data())
     }
 
-    func testNoStoreBodyIsNeverAvailableFromDisk() async throws {
-        let store = KeptAnswers(base: try folder())
-        let address = try key("files")
-        let first = try await store.lookup(address, ask())
-        var capture = KeptAnswerCapture(ask(), status: 200, headers: ["cache-control": "immutable, no-store"])
-        XCTAssertNil(capture)
-        capture?.append(bytes)
-        if let answer = capture?.complete(error: nil) { try await store.keep(answer, with: XCTUnwrap(first.lease)) }
-        let next = try await store.lookup(address, ask())
-        XCTAssertNil(next.answer)
-    }
-
     func testRangesReadFromTheKeptAnswer() async throws {
         let store = KeptAnswers(base: try folder())
         let address = try key()

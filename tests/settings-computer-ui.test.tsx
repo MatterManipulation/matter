@@ -154,7 +154,7 @@ const settingsWindow = () => (
     backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
     askToFix={() => {}}
     askMatter={() => {}}
-    updating={{ applying: false, check: () => {}, review: () => {}, download: () => {} }}
+    updating={{ check: () => {}, review: () => {}, download: () => {} }}
     showConversation={() => {}}
   />
 );

@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 /**
  * What Matter reads of `codex app-server`'s protocol: only the fields it uses,
  * so one it doesn't read may change freely and one it reads fails loudly here.
- * The whole protocol of the binary Matter pins prints with
+ * The whole protocol of the version Matter was tried with (`triedWith`) prints with
  * `codex app-server generate-ts --experimental --out <dir>`; a Codex bump
  * compares against it.
  */
@@ -263,8 +263,7 @@ export const configLayer = Schema.StructWithRest(
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 );
-/** One plan limit, kept whole: `quota.ts` reads its windows, and a sparse
- * update merges into it field by field. */
+/** One plan limit, kept whole: `quota.ts` reads its windows. */
 const rateLimit = Schema.StructWithRest(Schema.Struct({ limitId: Schema.NullOr(Schema.String) }), [
   Schema.Record(Schema.String, Schema.Unknown),
 ]);
@@ -317,7 +316,7 @@ export const delta = Schema.Struct({ ...itemRef, delta: Schema.String });
 export const summaryDelta = Schema.Struct({
   ...itemRef,
   delta: Schema.String,
-  summaryIndex: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
+  summaryIndex: Schema.Natural,
 });
 const fileChange = Schema.Struct({
   path: Schema.NonEmptyString,
@@ -346,16 +345,12 @@ export const planUpdated = Schema.Struct({
   ),
 });
 const tokens = Schema.Struct({
-  totalTokens: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
-  inputTokens: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
-  cachedInputTokens: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
-  cacheWriteInputTokens: Schema.Finite.check(Schema.isInt()).check(
-    Schema.isGreaterThanOrEqualTo(0),
-  ),
-  outputTokens: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
-  reasoningOutputTokens: Schema.Finite.check(Schema.isInt()).check(
-    Schema.isGreaterThanOrEqualTo(0),
-  ),
+  totalTokens: Schema.Natural,
+  inputTokens: Schema.Natural,
+  cachedInputTokens: Schema.Natural,
+  cacheWriteInputTokens: Schema.Natural,
+  outputTokens: Schema.Natural,
+  reasoningOutputTokens: Schema.Natural,
 });
 export type Tokens = Schema.Schema.Type<typeof tokens>;
 export const tokenUsage = Schema.Struct({
@@ -519,16 +514,15 @@ export const commandDecision = Schema.Union([
   }),
 ]);
 export type CommandDecision = Schema.Schema.Type<typeof commandDecision>;
-const asked = { threadId: id, turnId: id, itemId: id };
 export const commandApproval = Schema.Struct({
-  ...asked,
+  ...itemRef,
   reason: Schema.optional(Schema.NullOr(Schema.String)),
   command: Schema.optional(Schema.NullOr(Schema.String)),
   commandActions: Schema.optional(Schema.NullOr(Schema.mutable(Schema.Array(commandAction)))),
   availableDecisions: Schema.optional(Schema.NullOr(Schema.mutable(Schema.Array(Schema.Unknown)))),
 });
 export const fileChangeApproval = Schema.Struct({
-  ...asked,
+  ...itemRef,
   reason: Schema.optional(Schema.NullOr(Schema.String)),
 });
 /** A file system entry's path, kept whole to grant back as it came. */
@@ -546,7 +540,7 @@ export const fileSystemEntry = Schema.Struct({
   access: Schema.Literals(["read", "write", "deny"]),
 });
 export const permissionsApproval = Schema.Struct({
-  ...asked,
+  ...itemRef,
   reason: Schema.NullOr(Schema.String),
   permissions: Schema.Struct({
     network: Schema.NullOr(Schema.Struct({ enabled: Schema.NullOr(Schema.Boolean) })),
@@ -560,8 +554,7 @@ export const permissionsApproval = Schema.Struct({
   }),
 });
 export const userInput = Schema.Struct({
-  ...asked,
-  isBlocking: Schema.Boolean,
+  ...itemRef,
   questions: Schema.mutable(
     Schema.Array(
       Schema.Struct({

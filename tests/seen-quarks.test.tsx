@@ -12,7 +12,7 @@ import { Connection } from "../src/door/connection.ts";
 import { pollerOf } from "../src/quark-host/poller.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import type { Runtime } from "../src/renderer/quark-runtime.tsx";
-import { SeenQuarks } from "../src/renderer/SeenQuarks.tsx";
+import { SeenLeases, SeenOn } from "../src/renderer/SeenQuarks.tsx";
 import { ShownWindow, type WindowActions, WindowContents } from "../src/renderer/ShownWindow.tsx";
 import { QuarkGluon, type SlotPlace, SlotPlaceContext } from "../src/renderer/ViewSlot.tsx";
 import { started, type WindowId } from "../src/renderer/window-area.ts";
@@ -99,6 +99,8 @@ interface Scene {
 }
 
 let sent: string[][];
+/** What the computer counts, and its end, from the first draw on. */
+let counted: { leases: SeenLeases; end: () => void } | undefined;
 const send = async (ids: string[]) => {
   sent.push(ids);
 };
@@ -116,6 +118,8 @@ beforeEach(() => {
   sent = [];
 });
 afterEach(() => {
+  counted?.end();
+  counted = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -135,6 +139,11 @@ function draw(
   }: Scene = {},
   tell = send,
 ) {
+  if (!counted) {
+    const leases = new SeenLeases(tell);
+    counted = { leases, end: leases.watch() };
+  }
+  const { leases } = counted;
   const open = windows.map(({ id }) => id);
   const area = {
     ...started([]),
@@ -159,7 +168,7 @@ function draw(
   return act(async () =>
     root.render(
       <StrictMode>
-        <SeenQuarks send={tell}>
+        <SeenOn leases={leases}>
           <SlotPlaceContext value={at}>
             <WindowContents
               value={(id) => {
@@ -195,7 +204,7 @@ function draw(
               ))}
             </WindowContents>
           </SlotPlaceContext>
-        </SeenQuarks>
+        </SeenOn>
       </StrictMode>,
     ),
   );

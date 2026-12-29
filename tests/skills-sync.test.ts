@@ -193,6 +193,19 @@ test.each([
     skipRemote: new Set(["alpha"]),
     expected: [],
   },
+  {
+    case: "held-back skill both sides have is not pushed over the peer's older copy",
+    local: { alpha: { hash: HASH_2, version: [200, 0, ID_A] as ItemVersion } },
+    remote: { alpha: { hash: HASH_1, version: [100, 0, ID_B] as ItemVersion } },
+    skipRemote: new Set(["alpha"]),
+    expected: [],
+  },
+  {
+    case: "equal versions with different content are left alone",
+    local: { alpha: { hash: HASH_1, version: [100, 0, ID_A] as ItemVersion } },
+    remote: { alpha: { hash: HASH_2, version: [100, 0, ID_A] as ItemVersion } },
+    expected: [],
+  },
 ])("reconcileItems: $case", ({ local, remote, skipLocal, skipRemote, expected }) => {
   expect(
     reconcileItems(local, remote, {
@@ -562,6 +575,8 @@ const startPeer = (options: {
   readonly withSync?: boolean;
   readonly corruptSyncFile?: boolean;
   readonly initialSync?: SkillsSyncRecord;
+  /** Runs as each home file has been written, before its write returns. */
+  readonly wrote?: (path: string) => Effect.Effect<void>;
 }) =>
   Effect.gen(function* () {
     const dir = yield* Effect.promise(() => tempFolder(`skills-peer-${options.name}`));
@@ -593,7 +608,19 @@ const startPeer = (options: {
           mainPoller,
         ),
       ),
-      Layer.provideMerge(HomeFiles.layer),
+      Layer.provideMerge(
+        Layer.effect(
+          HomeFiles,
+          Effect.map(HomeFiles, (files) => ({
+            ...files,
+            write: (path, format, value) =>
+              Effect.tap(
+                files.write(path, format, value),
+                () => options.wrote?.(path) ?? Effect.void,
+              ),
+          })),
+        ).pipe(Layer.provide(HomeFiles.layer)),
+      ),
       Layer.provideMerge(Home.layerTest(home)),
     );
     const fullLayer =
@@ -1033,6 +1060,48 @@ it.live(
 
       expect(yield* Effect.promise(() => exists(join(b.skillsRoot, "chain-skill")))).toBe(false);
       expect(yield* Effect.promise(() => exists(join(a.skillsRoot, "chain-skill")))).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+);
+
+it.live.skipIf(process.platform === "win32")(
+  "a skill that becomes a link as another computer's list is read stays, and is said to be held back",
+  () =>
+    Effect.gen(function* () {
+      const swap: { now?: Effect.Effect<void> } = {};
+      const peer = yield* startPeer({
+        id: ID_A,
+        name: "mac",
+        wrote: () => Effect.suspend(() => swap.now ?? Effect.void),
+      });
+      if (!peer.sync) throw new Error("missing SkillsSync");
+      const draft = join(peer.skillsRoot, "draft");
+      const elsewhere = join(peer.home, "draft");
+      yield* Effect.promise(() => writeSkill(peer.skillsRoot, "draft", "Mine."));
+      yield* Effect.orDie(peer.sync.setEnabled(true));
+
+      // Another skill makes the list's own scan save: the draft becomes a
+      // link after it was looked at, before its removal is applied.
+      yield* Effect.promise(() => writeSkill(peer.skillsRoot, "other", "New."));
+      swap.now = Effect.promise(async () => {
+        swap.now = undefined;
+        await rename(draft, elsewhere);
+        await symlink(elsewhere, draft);
+      });
+      const answered = yield* peer.sync.handleManifest({
+        protocol: SKILLS_SYNC_PROTOCOL,
+        items: { draft: { hash: null, version: [Date.now() + 1_000, 0, ID_B] } },
+      });
+
+      expect(swap.now).toBeUndefined();
+      if (answered.kind !== "ok") throw new Error(`answered ${answered.kind}`);
+      expect(answered.response.heldBack).toEqual(["draft"]);
+      expect(Object.keys(answered.response.items)).toEqual(["other"]);
+      expect(yield* peer.sync.view).toMatchObject({
+        heldBack: [{ name: "draft", reason: "link" }],
+      });
+      expect(yield* Effect.promise(() => readFile(join(draft, "SKILL.md"), "utf8"))).toContain(
+        "Mine.",
+      );
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 

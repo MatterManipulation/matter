@@ -1,6 +1,6 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { computersAtom, factsAtom } from "./computers.ts";
+import { computersAtom, onRevoked } from "./computers.ts";
 import { dropKeptQuarks, keepQuarks, keptComputers, keptQuarksAtom } from "./kept-quarks.ts";
 import { computerStateAtom } from "./matter-state.ts";
 import { connectionsAtom, deviceOfPage } from "./registry.tsx";
@@ -62,22 +62,7 @@ export const keepingQuarksAtom = Atom.make((get) => {
   if (conversations) get.addFinalizer(conversations.subscribe(unlisted));
   // A computer that ended this device's way in: nothing of it stays, dropped
   // once as it says so.
-  const revoked = new Set<string>();
-  get.addFinalizer(
-    registry.subscribe(
-      factsAtom,
-      (facts) => {
-        for (const computer of revoked)
-          if (facts[computer]?.reach?.kind !== "unpaired") revoked.delete(computer);
-        for (const [computer, { reach }] of Object.entries(facts))
-          if (reach?.kind === "unpaired" && !revoked.has(computer)) {
-            revoked.add(computer);
-            drop(computer);
-          }
-      },
-      { immediate: true },
-    ),
-  );
+  get.addFinalizer(onRevoked(registry, drop));
   get.addFinalizer(() => {
     for (const stop of following.values()) stop();
     following.clear();

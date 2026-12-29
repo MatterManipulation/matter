@@ -1,7 +1,7 @@
 # Third-party notices
 
 Bundled npm packages' licence notices are generated into every build from what reached the bundler's outputs (`dist/THIRD-PARTY-NOTICES.txt` in the app, and `matter/THIRD-PARTY-NOTICES.txt` in a built quark package).
-Unbundled packages in `node_modules` carry their own licence files, but for those named under [Unbundled packages that ship no licence file](#unbundled-packages-that-ship-no-licence-file); this file keeps those, adapted code, icons and dependencies loaded outside the bundle.
+Unbundled packages, in the app's `node_modules` and in the kit quarks are built with (`artifacts/kit/kit.tgz`), carry their own licence files, but for those named under [Unbundled packages that ship no licence file](#unbundled-packages-that-ship-no-licence-file); this file keeps those, adapted code, icons and dependencies loaded outside the bundle.
 
 One bundled package in Matter is taken under EPL-2.0: `elkjs` 0.12.1, pulled in unmodified through Mermaid's optional ELK diagram layout.
 Its licence text travels in `dist/THIRD-PARTY-NOTICES.txt`, and its upstream source is at https://github.com/kieler/elkjs.git.
@@ -154,24 +154,24 @@ The page's fonts are kept in `src/renderer/assets/fonts/` and copied into `dist/
 
 ## Unbundled packages that ship no licence file
 
-The app carries these in its `node_modules` as npm installed them, and their packages hold no licence file of their own.
+The app carries these as npm installed them, in its own `node_modules` or in its kit's (`artifacts/kit/kit.tgz`), and their packages hold no licence file of their own.
 
 Each platform's companion package holds the compiled program of the package that installs it, is published from that package's repository under its licence, and is covered by the licence file the parent carries beside it. Which companion the app carries depends on the platform it was made on:
 
-| Companion | Licence | Covered by |
-| --- | --- | --- |
-| `@esbuild/<platform>` 0.28.2 | MIT | `node_modules/esbuild/LICENSE.md`, esbuild's (https://github.com/evanw/esbuild, whose `npm/@esbuild/<platform>` folders are these packages) |
-| `@koromix/koffi-<platform>` 3.3.7 | MIT | `node_modules/koffi/LICENSE.txt`, Koffi's (https://github.com/Koromix/koffi) |
-| `@rolldown/binding-<platform>` 1.2.16 | MIT | `node_modules/rolldown/LICENSE` and `THIRD-PARTY-LICENSE`, Rolldown's (https://github.com/rolldown/rolldown, whose `packages/rolldown` builds the binding), installed with Vite |
+| Companion | Where it is | Licence | Covered by |
+| --- | --- | --- | --- |
+| `@esbuild/<platform>` 0.28.2 | the kit | MIT | the kit's `node_modules/esbuild/LICENSE.md`, esbuild's (https://github.com/evanw/esbuild, whose `npm/@esbuild/<platform>` folders are these packages) |
+| `@koromix/koffi-<platform>` 3.3.7 | the app and the kit | MIT | `node_modules/koffi/LICENSE.txt`, Koffi's (https://github.com/Koromix/koffi) |
+| `@rolldown/binding-<platform>` 1.2.16 | the kit | MIT | the kit's `node_modules/rolldown/LICENSE` and `THIRD-PARTY-LICENSE`, Rolldown's (https://github.com/rolldown/rolldown, whose `packages/rolldown` builds the binding), installed with Vite |
 
 These take their licence text from `third-party-licences/`, which the app carries; each file's first line says where its text was taken from:
 
 | Package | Where it is | Licence | Text |
 | --- | --- | --- | --- |
-| `@npmcli/agent` 5.0.2 | inside `npm` | ISC | `third-party-licences/@npmcli+agent@5.0.2.txt` |
-| `@sigstore/verify` 4.1.0 | inside `npm` | Apache-2.0 | `third-party-licences/@sigstore+verify@4.1.0.txt` |
-| `proxy-agent-negotiate` 1.1.0 | inside `npm` | MIT | `third-party-licences/proxy-agent-negotiate@1.1.0.txt` |
-| `spdx-exceptions` 2.5.0 | inside `npm` | CC-BY-3.0 | `third-party-licences/spdx-exceptions@2.5.0.txt` |
-| `spdx-license-ids` 3.0.23 | inside `npm` | CC0-1.0 | `third-party-licences/spdx-license-ids@3.0.23.txt` |
-| `saxes` 6.0.0 | under `jsdom` | ISC | `third-party-licences/saxes@6.0.0.txt` |
-| QuickJS (quickjs-ng) | inside `quickjs-wasi`'s `quickjs.wasm`, whose own licence is `node_modules/quickjs-wasi/LICENSE` | MIT | `third-party-licences/quickjs-ng.txt` |
+| `@npmcli/agent` 5.0.2 | inside `npm`, in the kit | ISC | `third-party-licences/@npmcli+agent@5.0.2.txt` |
+| `@sigstore/verify` 4.1.0 | inside `npm`, in the kit | Apache-2.0 | `third-party-licences/@sigstore+verify@4.1.0.txt` |
+| `proxy-agent-negotiate` 1.1.0 | inside `npm`, in the kit | MIT | `third-party-licences/proxy-agent-negotiate@1.1.0.txt` |
+| `spdx-exceptions` 2.5.0 | inside `npm`, in the kit | CC-BY-3.0 | `third-party-licences/spdx-exceptions@2.5.0.txt` |
+| `spdx-license-ids` 3.0.23 | inside `npm`, in the kit | CC0-1.0 | `third-party-licences/spdx-license-ids@3.0.23.txt` |
+| `saxes` 6.0.0 | under `jsdom`, in the kit | ISC | `third-party-licences/saxes@6.0.0.txt` |
+| QuickJS (quickjs-ng) | inside `quickjs-wasi`'s `quickjs.wasm`, in the app, whose own licence is `node_modules/quickjs-wasi/LICENSE` | MIT | `third-party-licences/quickjs-ng.txt` |

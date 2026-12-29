@@ -59,7 +59,7 @@ export function CopyButton({
               );
           }}
         >
-          <ActionIcon kind={copied ? "copied" : "copy"} />
+          <ActionIcon name={copied ? "check" : "copy"} />
         </button>
       </Tooltip>
       {copy === "failed" && (

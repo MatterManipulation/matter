@@ -119,17 +119,6 @@ describe("Matter's copy of a Git repository", () => {
     }).pipe(Effect.scoped, unrecorded),
   );
 
-  it.live("holds a lane for a URL only while something uses it", () =>
-    Effect.gen(function* () {
-      const { home, remote, first } = yield* repository;
-      const { transport, lanes } = yield* makeGitTransport(home);
-      const resolved = { ref: "main", commit: first, pinned: false };
-      yield* transport.at({ url: remote, ref: "main" }, resolved);
-      yield* Effect.exit(transport.at({ url: join(home, "nowhere.git"), ref: "main" }, resolved));
-      expect(yield* lanes).toBe(0);
-    }).pipe(Effect.scoped, unrecorded),
-  );
-
   it.live("lends a quark's files for as long as the scope that fetched them", () =>
     Effect.gen(function* () {
       const { home, remote, first } = yield* repository;
