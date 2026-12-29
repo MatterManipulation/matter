@@ -10,7 +10,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import type { ProcessRecords } from "../home/processes.ts";
-import { isStopFailed, type StopFailed } from "../owned-process.ts";
+import { type StopFailed, stopFailed } from "../owned-process.ts";
 import { groupLeader, groupOf, type ProcessGroup } from "../process-group.ts";
 import { folderProblem, programAt, programEnv } from "../program-path.ts";
 import { type Coded, type CodedFailure, isCodedFailure } from "../sdk/coded-error.ts";
@@ -111,7 +111,7 @@ export function contain(
   }
 }
 
-type Phase = "starting" | "running" | "stopping" | "ending" | "ended";
+type Phase = "starting" | "running" | "stopping" | "ending";
 type Pipe = "stdout" | "stderr";
 
 /** Main's one owner of a command, its group and its durable record: on
@@ -148,7 +148,8 @@ export const startCommand = Effect.fnUntraced(function* (
 ) {
   // Node's callbacks run what they hear here, in the turn they hear it.
   const run = yield* FiberSet.makeRuntime<never>();
-  /** Its start's or its stop's deadline, one at a time. */
+  /** Its start's or its stop's deadline, one at a time. `finish` leaves it alone: it may
+   * be what runs `finish`, and would stop itself. */
   const deadline = yield* FiberHandle.make<void>();
   const phase = yield* Ref.make<Phase>("starting");
   const started = yield* Deferred.make<number, CodedFailure>();
@@ -202,9 +203,8 @@ export const startCommand = Effect.fnUntraced(function* (
   const finish = (value: CommandExit | CodedFailure): Effect.Effect<void> =>
     Effect.gen(function* () {
       const was = yield* Ref.get(phase);
-      if (was === "ending" || was === "ended") return;
+      if (was === "ending") return;
       yield* Ref.set(phase, "ending");
-      yield* FiberHandle.clear(deadline);
       if (was === "starting")
         yield* Deferred.fail(
           started,
@@ -219,9 +219,7 @@ export const startCommand = Effect.fnUntraced(function* (
               [
                 // Its group's end unverified fails coded; anything else is a bug.
                 Effect.promise(() => ownership?.group.kill() ?? Promise.resolve()).pipe(
-                  Effect.catchDefect((error) =>
-                    isStopFailed(error) ? Effect.fail(error) : Effect.die(error),
-                  ),
+                  Effect.catchDefect(stopFailed),
                 ),
                 Deferred.await(exited),
               ],
@@ -242,7 +240,6 @@ export const startCommand = Effect.fnUntraced(function* (
                   ),
                 )
               : killed;
-          yield* Ref.set(phase, "ended");
           // Its pipe's end has the gate's watcher end the group: after an
           // unverified end too, so one the kill missed still goes.
           control?.destroy();
@@ -339,7 +336,7 @@ export const startCommand = Effect.fnUntraced(function* (
   const launched = (message: LauncherMessage) =>
     Effect.gen(function* () {
       const now = yield* Ref.get(phase);
-      if (now === "ending" || now === "ended") return;
+      if (now === "ending") return;
       switch (message.type) {
         case "ready": {
           const go: LauncherGo = {

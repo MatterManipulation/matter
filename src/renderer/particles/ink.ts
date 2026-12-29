@@ -1,12 +1,5 @@
 import type { Spot } from "./grains.ts";
 
-/** A line of text as particles will set it: each letter's spots, in the order typed. */
-export interface Ink {
-  letters: Spot[][];
-  /** Its width as set, CSS px. */
-  width: number;
-}
-
 /** One canvas for all of it: measuring is done on every key. */
 let context: CanvasRenderingContext2D | null | undefined;
 const scratch = () => {
@@ -34,10 +27,10 @@ export function inkOf(
   cx: number,
   cy: number,
   random: () => number,
-): Ink {
+): Spot[][] {
   const glyphs = lettersOf(text);
   const context = scratch();
-  if (!context) return { letters: glyphs.map(() => []), width: 0 };
+  if (!context) return glyphs.map(() => []);
   const joined = glyphs.join("");
   const face = (px: number) => `600 ${px}px ${font}`;
   context.font = face(size);
@@ -70,7 +63,7 @@ export function inkOf(
         y: cy + (y - canvas.height / 2) / OVER + (random() - 0.5) * step,
       });
     }
-  return { letters, width };
+  return letters;
 }
 
 /** The lines `text` breaks into to fit `room` px, as `measure` says. */

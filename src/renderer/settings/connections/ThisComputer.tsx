@@ -32,7 +32,7 @@ import { ComputerIcon } from "./IconPicker.tsx";
 
 /** What the person can press while Tailscale isn't ready: a step's page in
  * the computer's browser, and Matter's agent asked to do the set-up. */
-interface SetUp {
+export interface SetUp {
   openExternal(url: string): void;
   /** Puts `draft` in Matter's conversation and opens it: nothing is sent. */
   onAsk(draft: string): void;

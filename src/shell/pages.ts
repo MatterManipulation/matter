@@ -13,9 +13,14 @@ import {
   type WebContents,
   type WebPreferences,
 } from "electron";
-import { DRAW_MS, type DrawFailed, PageStopped, PageTimedOut } from "../contract/desk-web.ts";
 import {
+  DRAW_MS,
+  type DrawFailed,
   type DrawnPage,
+  PageStopped,
+  PageTimedOut,
+} from "../contract/desk-web.ts";
+import {
   PAGE_HEIGHT_SEEN,
   PAGE_HEIGHT_SHOWN,
   PAGE_WIDTH,
@@ -23,6 +28,7 @@ import {
   type PageTheme,
 } from "../sdk/pages.ts";
 import type { PagePress } from "../sdk/shortcuts.ts";
+import { withoutKey } from "../without-key.ts";
 import { watchCommandTaps } from "./command-taps.ts";
 import { type PageLook, pageFaces } from "./page-faces.ts";
 import {
@@ -39,7 +45,6 @@ import {
   servedAddress,
   tokenOf,
 } from "./page-rules.ts";
-import { disableSessionSpellcheck } from "./spellcheck.ts";
 import { type WebDeskInput, WebDeskSaid } from "./web-desk.ts";
 import { WebPages } from "./web-surfaces.ts";
 
@@ -178,7 +183,6 @@ const pagesSession = (served: Served) =>
     pages.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     pages.setPermissionCheckHandler(() => false);
     pages.setDevicePermissionHandler(() => false);
-    disableSessionSpellcheck(pages);
     pages.on("will-download", (event) => event.preventDefault());
     return pages;
   });
@@ -192,11 +196,7 @@ const serve = (served: Served, page: ServedPage) =>
   });
 
 const unserve = (served: Served, token: string) =>
-  Ref.update(served, (all) => {
-    const rest = new Map(all);
-    rest.delete(token);
-    return rest;
-  });
+  Ref.update(served, (all) => withoutKey(all, token));
 
 /** What Matter's page hears of a page it shows that it doesn't otherwise,
  * said to the server, and Matter's own keys pressed in it, which the shell

@@ -1,13 +1,8 @@
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
 import type { AgentEngineOptions } from "../src/sdk/agent-state.ts";
 import { agentRequest, testTools } from "./endpoint-on.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** A catalogue of `count` models, `default` among them, and an effort option. */
 const catalogue = (prefix: string, count: number, first: string): AgentEngineOptions => ({
@@ -62,7 +57,7 @@ async function tools(opencode?: AgentEngineOptions) {
       },
     },
   });
-  cleanups.push(() => listed.dispose());
+  onTestFinished(() => listed.dispose());
   const call = async (args: object) => {
     const result = await listed.call("matter_engines", args, agentRequest(MATTER_AGENT));
     const text = (result.content[0] as { text: string }).text;

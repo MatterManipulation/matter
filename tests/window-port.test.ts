@@ -69,13 +69,19 @@ function reader() {
   };
 }
 
-test("a frame out of order loses the state, unwatches it, and offers the Reload", async () => {
-  const { bridge, push, watched, unwatched } = main();
+/** A port of List over `bridge`, its state followed once main has answered. */
+async function followed(bridge: Parameters<typeof windowPort>[0]) {
   const reloads: string[] = [];
   const port = windowPort(bridge, "list", 1, (why) => reloads.push(why));
   const heard = reader();
   port.live("list", "state", heard.listener);
   await answered();
+  return { port, heard, reloads };
+}
+
+test("a frame out of order loses the state, unwatches it, and offers the Reload", async () => {
+  const { bridge, push, watched, unwatched } = main();
+  const { heard, reloads } = await followed(bridge);
   const [watch = ""] = watched;
   push({ quarkId: "list", watch, frame: { seq: 0, value: { count: 0 } } });
   push({ quarkId: "list", watch, frame: { seq: 1, ops: [["s", ["count"], 1]] } });
@@ -96,11 +102,7 @@ test("after Reload, the old binding's frames and its loss reach nothing of the n
   old.live("list", "state", reader().listener);
   await answered();
   old.dispose();
-  const reloads: string[] = [];
-  const port = windowPort(bridge, "list", 1, (why) => reloads.push(why));
-  const heard = reader();
-  port.live("list", "state", heard.listener);
-  await answered();
+  const { heard, reloads } = await followed(bridge);
   const [before = "", now = ""] = watched;
   expect(now).not.toBe(before);
   push({ quarkId: "list", watch: before, frame: { seq: 0, value: { count: 9 } } });
@@ -113,11 +115,7 @@ test("after Reload, the old binding's frames and its loss reach nothing of the n
 
 test("a subscription the quark ends is lost with the quark's words", async () => {
   const { bridge, push, watched } = main();
-  const reloads: string[] = [];
-  const port = windowPort(bridge, "list", 1, (why) => reloads.push(why));
-  const heard = reader();
-  port.live("list", "state", heard.listener);
-  await answered();
+  const { heard, reloads } = await followed(bridge);
   push({
     quarkId: "list",
     watch: watched[0] ?? "",
@@ -170,11 +168,7 @@ test("a frame that reaches the window before main's answer is the state's first 
     watch,
     frame: { seq: 0, value: { count: 0 } },
   }));
-  const reloads: string[] = [];
-  const port = windowPort(bridge, "list", 1, (why) => reloads.push(why));
-  const heard = reader();
-  port.live("list", "state", heard.listener);
-  await answered();
+  const { heard, reloads } = await followed(bridge);
   expect(heard.values).toEqual([{ count: 0 }]);
   // The second frame is read against the first: with the first dropped, it
   // would arrive out of order and lose a state that is fine.
@@ -193,11 +187,7 @@ test("a loss that reaches the window before main's answer is heard, with the Rel
     watch,
     lost: { message: "List stopped." },
   }));
-  const reloads: string[] = [];
-  const port = windowPort(bridge, "list", 1, (why) => reloads.push(why));
-  const heard = reader();
-  port.live("list", "state", heard.listener);
-  await answered();
+  const { heard, reloads } = await followed(bridge);
   expect([heard.lost, reloads]).toEqual([["List stopped."], ["List stopped."]]);
 });
 
@@ -531,11 +521,7 @@ test("main refusing a window's ends as Matter quits rejects nothing into the pag
 
 test("its computer away and back, a port takes the new bridge: each state is followed anew from its first frame, its listeners keeping their last value, and nothing is lost meanwhile", async () => {
   const away = main();
-  const reloads: string[] = [];
-  const port = windowPort(away.bridge, "list", 1, (why) => reloads.push(why));
-  const heard = reader();
-  port.live("list", "state", heard.listener);
-  await answered();
+  const { port, heard, reloads } = await followed(away.bridge);
   const [first = ""] = away.watched;
   away.push({ quarkId: "list", watch: first, frame: { seq: 0, value: { count: 1 } } });
   // Away: what it asks is refused at once, its computer surely not reached;

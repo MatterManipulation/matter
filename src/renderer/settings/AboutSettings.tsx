@@ -12,9 +12,7 @@ import { ComputerAwayContext } from "@matter/ui/host";
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   type AboutCommands,
-  type AboutLicences,
   type CommandStanding,
-  filterLicencePackages,
   type LicencePackageSummary,
   MATTER_BUG_URL,
   MATTER_PHONE_APPS_URL,
@@ -23,22 +21,16 @@ import {
   MATTER_SECURITY_URL,
 } from "../../contract/about.ts";
 import { MATTER_SITE_REQUEST_NOTE, PRIVACY_CONNECTIONS } from "../../contract/privacy.ts";
-import { type Problem, problemOf } from "../../sdk/errors.ts";
+import { problemOf } from "../../sdk/errors.ts";
 import type { UpdatesView } from "../../sdk/updates.ts";
-import { useShownWait } from "../../ui/shown-wait.ts";
 import { WaitingLine } from "../../ui/waiting.tsx";
 import type { AboutBridge } from "../bridges.ts";
 import { MatterPanel } from "../MatterUpdates.tsx";
+import { matchesAll, searchWords } from "../search.ts";
 import type { SettingId } from "./catalog.ts";
 import { HeldWhileAway, SettingsPart, useFound } from "./Setting.tsx";
+import { type Reading, useReading } from "./use-reading.ts";
 
-/** Asynchronous load state for a single server read on About. */
-type ReadState<T> =
-  | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly value: T }
-  | { readonly kind: "failed"; readonly problem: Problem };
-
-/** Plain-English status shown beside each terminal command. */
 const COMMAND_STATUS_WORDS: Record<CommandStanding["status"], string> = {
   onPath: "Works in your terminal",
   notOnPath: "Your terminal doesn't find it",
@@ -152,21 +144,20 @@ function CommandsSection({
   onAsk,
 }: {
   heading: string;
-  state: ReadState<AboutCommands>;
+  state: Reading<AboutCommands>;
   onRetry(): void;
   onAsk?: (draft: string) => void;
 }) {
-  const waiting = useShownWait(state.kind === "loading" ? "Checking commands…" : null);
-  const remedy = state.kind === "ready" ? terminalDraft(state.value) : undefined;
+  const remedy = state.state === "read" ? terminalDraft(state.value) : undefined;
   return (
     <SettingsPart id="commands" title={heading}>
       <HeldWhileAway>
         <SettingsCard>
-          {state.kind === "loading" ? (
+          {state.state === "reading" ? (
             <div className="about-state-row">
-              {waiting !== null ? <WaitingLine>{waiting}</WaitingLine> : null}
+              <WaitingLine>Checking commands…</WaitingLine>
             </div>
-          ) : state.kind === "failed" ? (
+          ) : state.state === "failed" ? (
             <div className="about-state-row about-error-row">
               <ProblemNotice problem={state.problem} />
               <Button size="sm" variant="ghost" onClick={onRetry}>
@@ -222,8 +213,6 @@ function CommandsSection({
   );
 }
 
-/** Settings → About's Privacy card: one short true sentence, one closed-by-default
- * disclosure organised by when connections happen, and a link to the full list. */
 function PrivacySection({ openExternal }: { openExternal(url: string): void }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
@@ -317,8 +306,6 @@ function LicenceNoticeText({ text }: { text: string }) {
   );
 }
 
-/** One expandable package row inside the open-source licences viewer: fetches
- * its notice text from the server on demand when opened. */
 function LicencePackageRow({
   pkg,
   open,
@@ -329,7 +316,7 @@ function LicencePackageRow({
 }: {
   pkg: LicencePackageSummary;
   open: boolean;
-  textState: ReadState<string> | undefined;
+  textState: Reading<string> | undefined;
   onToggle(): void;
   onRetry(): void;
   openExternal(url: string): void;
@@ -362,9 +349,9 @@ function LicencePackageRow({
                 </Button>
               </div>
             )}
-            {textState?.kind === "ready" ? (
+            {textState?.state === "read" ? (
               <LicenceNoticeText text={textState.value} />
-            ) : textState?.kind === "failed" ? (
+            ) : textState?.state === "failed" ? (
               <div className="about-error-row">
                 <ProblemNotice problem={textState.problem} />
                 <Button size="sm" variant="ghost" onClick={onRetry}>
@@ -398,78 +385,42 @@ function LicenceViewer({
   initialQuery?: string;
   initialPackage?: string;
 }) {
-  const [state, setState] = useState<ReadState<AboutLicences>>({ kind: "loading" });
-  const [attempt, setAttempt] = useState(0);
+  const [state, read] = useReading(useCallback(() => about.licences(), [about]));
   const [query, setQuery] = useState(initialQuery);
   const [matterOpen, setMatterOpen] = useState(false);
   const [openPackage, setOpenPackage] = useState<string | null>(initialPackage ?? null);
-  const [texts, setTexts] = useState<ReadonlyMap<string, ReadState<string>>>(() => new Map());
+  const [texts, setTexts] = useState<ReadonlyMap<string, Reading<string>>>(() => new Map());
   const matterPanelId = useId();
-  const mounted = useRef(true);
   const backButtonRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const focusedSearch = useRef(false);
 
   useEffect(() => {
-    mounted.current = true;
     // Place focus inside the viewer immediately so it never falls to document.body
     // while the package list is loading.
     backButtonRef.current?.focus();
-    return () => {
-      mounted.current = false;
-    };
   }, []);
 
   useEffect(() => {
-    if (state.kind === "ready" && !focusedSearch.current) {
+    if (state.state === "read" && !focusedSearch.current) {
       focusedSearch.current = true;
       searchRef.current?.focus();
     }
-  }, [state.kind]);
+  }, [state.state]);
 
   useEscapeToClose(onBack, true);
 
-  useEffect(() => {
-    let active = true;
-    setState({ kind: "loading" });
-    void about
-      .licences()
-      .then((value) => {
-        if (active) setState({ kind: "ready", value });
-      })
-      .catch((cause) => {
-        if (active) setState({ kind: "failed", problem: problemOf(cause) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [about, attempt]);
+  useEffect(read, [read]);
 
   const loadPackageText = useCallback(
     (id: string) => {
-      setTexts((current) => {
-        const next = new Map(current);
-        next.set(id, { kind: "loading" });
-        return next;
-      });
+      const put = (state: Reading<string>) =>
+        setTexts((current) => new Map(current).set(id, state));
+      put({ state: "reading" });
       void about
         .licenceText(id)
-        .then((value) => {
-          if (!mounted.current) return;
-          setTexts((current) => {
-            const next = new Map(current);
-            next.set(id, { kind: "ready", value });
-            return next;
-          });
-        })
-        .catch((cause) => {
-          if (!mounted.current) return;
-          setTexts((current) => {
-            const next = new Map(current);
-            next.set(id, { kind: "failed", problem: problemOf(cause) });
-            return next;
-          });
-        });
+        .then((value) => put({ state: "read", value, again: false }))
+        .catch((cause) => put({ state: "failed", problem: problemOf(cause) }));
     },
     [about],
   );
@@ -477,14 +428,16 @@ function LicenceViewer({
   // Load initial package text if opened directly on one (e.g. in tests/captures).
   const initialLoaded = useRef(false);
   useEffect(() => {
-    if (state.kind !== "ready" || !initialPackage || initialLoaded.current) return;
+    if (state.state !== "read" || !initialPackage || initialLoaded.current) return;
     initialLoaded.current = true;
     loadPackageText(initialPackage);
-  }, [state.kind, initialPackage, loadPackageText]);
+  }, [state.state, initialPackage, loadPackageText]);
 
-  const packages = state.kind === "ready" ? state.value.packages : [];
-  const filtered = useMemo(() => filterLicencePackages(packages, query), [packages, query]);
-  const waiting = useShownWait(state.kind === "loading" ? "Reading open-source licences…" : null);
+  const packages = state.state === "read" ? state.value.packages : [];
+  const filtered = useMemo(() => {
+    const words = searchWords(query);
+    return packages.filter((pkg) => matchesAll(words, pkg.name, pkg.version, pkg.licence));
+  }, [packages, query]);
 
   const togglePackage = (id: string) => {
     if (openPackage === id) {
@@ -493,7 +446,7 @@ function LicenceViewer({
     }
     setOpenPackage(id);
     const existing = texts.get(id);
-    if (!existing || existing.kind === "failed") loadPackageText(id);
+    if (!existing || existing.state === "failed") loadPackageText(id);
   };
 
   return (
@@ -512,17 +465,17 @@ function LicenceViewer({
         <h3 className="about-licences-heading">Open-source licences</h3>
       </div>
 
-      {state.kind === "loading" ? (
+      {state.state === "reading" ? (
         <SettingsCard>
           <div className="about-state-row">
-            {waiting !== null ? <WaitingLine>{waiting}</WaitingLine> : null}
+            <WaitingLine>Reading open-source licences…</WaitingLine>
           </div>
         </SettingsCard>
-      ) : state.kind === "failed" ? (
+      ) : state.state === "failed" ? (
         <SettingsCard>
           <div className="about-state-row about-error-row">
             <ProblemNotice problem={state.problem} />
-            <Button size="sm" variant="ghost" onClick={() => setAttempt((count) => count + 1)}>
+            <Button size="sm" variant="ghost" onClick={read}>
               Try again
             </Button>
           </div>
@@ -629,27 +582,12 @@ export function AboutSettings({
   initialLicences?: { readonly query?: string; readonly pkg?: string };
 }) {
   const away = useContext(ComputerAwayContext);
-  const [commands, setCommands] = useState<ReadState<AboutCommands>>({ kind: "loading" });
-  const [commandsAttempt, setCommandsAttempt] = useState(0);
+  const [commands, readCommands] = useReading(useCallback(() => about.commands(), [about]));
   const [showingLicences, setShowingLicences] = useState(Boolean(initialLicences));
   const licencesButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
 
-  useEffect(() => {
-    let active = true;
-    setCommands({ kind: "loading" });
-    void about
-      .commands()
-      .then((value) => {
-        if (active) setCommands({ kind: "ready", value });
-      })
-      .catch((cause) => {
-        if (active) setCommands({ kind: "failed", problem: problemOf(cause) });
-      });
-    return () => {
-      active = false;
-    };
-  }, [about, commandsAttempt]);
+  useEffect(readCommands, [readCommands]);
 
   useEffect(() => {
     if (!showingLicences && returnFocus.current) {
@@ -714,7 +652,7 @@ export function AboutSettings({
       <CommandsSection
         heading={commandsHeading}
         state={commands}
-        onRetry={() => setCommandsAttempt((count) => count + 1)}
+        onRetry={readCommands}
         {...(onAsk ? { onAsk } : {})}
       />
 

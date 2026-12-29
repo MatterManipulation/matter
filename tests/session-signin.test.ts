@@ -1,38 +1,10 @@
 import { it } from "@effect/vitest";
-import type * as Cause from "effect/Cause";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
-import * as Stream from "effect/Stream";
 import { expect } from "vitest";
-import type { EngineCommand } from "../src/agent/engine-command.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
-import { sessionHarness } from "./session-harness.ts";
-
-/** A sign-in command the test scripts: what it prints, what it is typed, how it exits. */
-const signInProcess = Effect.gen(function* () {
-  const said = yield* Queue.unbounded<string, Cause.Done>();
-  const started = yield* Deferred.make<void>();
-  const exit = yield* Deferred.make<number | null>();
-  const written: string[] = [];
-  const process: EngineCommand = {
-    output: Stream.fromQueue(said),
-    write: (text) =>
-      Effect.sync(() => {
-        written.push(text);
-      }),
-    exited: Deferred.await(exit),
-  };
-  return {
-    start: Deferred.succeed(started, undefined).pipe(Effect.as(process)),
-    written,
-    listening: Deferred.await(started),
-    output: (text: string) => Queue.offer(said, text),
-    /** It exits, its output closed first, as a process's is. */
-    finish: (code: number) => Queue.end(said).pipe(Effect.andThen(Deferred.succeed(exit, code))),
-  };
-});
+import { sessionHarness, signInProcess } from "./session-harness.ts";
 
 it.effect("a signed-out engine stops at sign-in, and signing in reconnects", () =>
   Effect.gen(function* () {

@@ -67,15 +67,11 @@ test("a row dropped on another takes its place among its own quark's gluons: aft
   const list = [web, api, checkout, fix];
   expect(ids(movedWithin(list, fix, checkout))).toEqual(["web", "api", "fix", "checkout"]);
   expect(ids(movedWithin(list, web, api))).toEqual(["api", "web", "checkout", "fix"]);
+  // Moved past two, it takes the last one's place: the two don't swap.
+  const review = gluon("code", "review");
+  const past = movedWithin([checkout, fix, review], checkout, review);
+  expect(ids(past)).toEqual(["fix", "review", "checkout"]);
   // A move never leaves its group, and a row the list no longer holds moves nothing.
   expect(ids(movedWithin(list, web, fix))).toEqual(ids(list));
   expect(ids(movedWithin(list, web, gluon("graph", "gone")))).toEqual(ids(list));
-});
-
-test("a row moves by the one it was dropped on, whatever order the list shows", () => {
-  // Shown, the review that needs the person leads: "review checkout fix".
-  const review = gluon("code", "review");
-  const list = [checkout, fix, review];
-  expect(ids(movedWithin(list, fix, checkout))).toEqual(["fix", "checkout", "review"]);
-  expect(ids(movedWithin(list, checkout, review))).toEqual(["fix", "review", "checkout"]);
 });

@@ -230,6 +230,10 @@ test("a quark's operation is asked by its quark's and its own titles, through Ma
     options: [],
   };
   expect(askedWhat(direct, undefined, quarkTools)).toEqual(expected);
+  // One its quark described, as that line, its quark and operation beside it.
+  expect(askedWhat({ ...direct, described: "Run npm test in api" }, undefined, quarkTools)).toEqual(
+    { title: "Run npm test in api", aside: "Terminal · Propose a command", tool },
+  );
   // Another server's tool, by the server's name.
   expect(
     askedWhat(
@@ -304,23 +308,4 @@ test("each engine's choices: allowing once and its first decline as the buttons,
       ),
     ),
   ).toEqual({ allow: "Allow", decline: "Decline", more: [] });
-});
-
-test("a quark's call its quark described is asked as that line, whose tool and which beside it", () => {
-  const tool = operationTool("terminal", "propose");
-  const quarkTools = (name: string) =>
-    name === tool ? { title: "Propose a command", quark: "Terminal", icon: undefined } : undefined;
-  const direct: ConversationApproval = {
-    id: "d",
-    askedAt: 1,
-    title: tool,
-    mcp: { server: MATTER_SERVER, tool },
-    options: [],
-    described: "Run npm test in api",
-  };
-  expect(askedWhat(direct, undefined, quarkTools)).toEqual({
-    title: "Run npm test in api",
-    aside: "Terminal · Propose a command",
-    tool,
-  });
 });

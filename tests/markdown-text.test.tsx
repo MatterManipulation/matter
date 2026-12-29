@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { AnswerOwner, ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { CodeFrame } from "../src/ui/conversation/markdown/CodeBlock.tsx";
 import {
@@ -10,22 +9,14 @@ import {
   OpenPath,
 } from "../src/ui/conversation/markdown/MarkdownText.tsx";
 import { conversationHost } from "./bridge-fixture.ts";
+import { pressKey } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let container: HTMLDivElement;
-let root: Root;
 let opened: string[];
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   opened = [];
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const show = (text: string, image?: (src: string) => Promise<Blob | undefined>) =>
   act(async () =>
@@ -45,12 +36,6 @@ const button = (name: string) =>
     (each) => (each.getAttribute("aria-label") ?? each.textContent) === name,
   );
 const dialog = () => document.querySelector('[role="dialog"]');
-const pressEscape = () =>
-  act(async () => {
-    (document.activeElement ?? window).dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
-  });
 
 test("web and data images draw where they stand; other addresses show their words", async () => {
   await show(
@@ -83,7 +68,7 @@ test("a local image is read through the host and opens large; one it can't read 
 
   await act(async () => button("the plan")?.click() ?? container.querySelector("img")?.click());
   expect(dialog()?.getAttribute("aria-label")).toBe("the plan");
-  await pressEscape();
+  await pressKey("Escape");
   expect(dialog()).toBeNull();
 });
 

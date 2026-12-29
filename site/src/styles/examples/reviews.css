@@ -29,11 +29,8 @@
   background: color-mix(in srgb, var(--matter-accent) 14%, transparent);
 }
 .ex-reviews .reviews-change-title {
-  overflow: hidden;
   color: var(--matter-text-strong);
   font-size: 13.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .ex-reviews .reviews-change-agent {
   display: flex;

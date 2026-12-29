@@ -1,9 +1,9 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/ProviderSubagentBar.tsx
-import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AGENT_STANDING_WORDS } from "../../sdk/agent-state.ts";
 import { useEscapeToClose } from "../escape-stack.ts";
 import { Button } from "../primitives.tsx";
-import { usePersonAct } from "./controls.ts";
+import { usePersonStop } from "./controls.ts";
 import { entryFacts } from "./entry-facts.ts";
 import type { ToolPart } from "./flow-types.ts";
 import { AnswerOwner, ConversationHostContext } from "./host.ts";
@@ -24,6 +24,24 @@ import { TranscriptActionsContext } from "./turn-actions.tsx";
 import type { ConversationTool as ToolEntry } from "./types.ts";
 import { useDockHeight } from "./use-dock-height.ts";
 import { INITIAL_SUBAGENT_LIST, WorkStrip } from "./WorkStrip.tsx";
+
+/** What the section of a view opened over its starter's takes: out of reach
+ * while another covers it, and the mouse's Back button goes back. */
+export const openedOver = (covered: boolean, onBack: () => void) => ({
+  "aria-hidden": covered ? true : undefined,
+  inert: covered ? true : undefined,
+  // A press on its words leaves the focus in it, where Escape goes back.
+  tabIndex: -1,
+  "data-covered": covered ? "" : undefined,
+  onMouseDown: (event: MouseEvent) => {
+    if (event.button === 3) event.preventDefault();
+  },
+  onAuxClick: (event: MouseEvent) => {
+    if (event.button !== 3) return;
+    event.preventDefault();
+    onBack();
+  },
+});
 
 /** The same transcript, in the parent's column. The call and its children
  * are its whole source, including when read cold after a restart. */
@@ -88,37 +106,17 @@ export function SubagentView({
   useDockHeight(section);
   useEscapeToClose(onBack, !covered, () => section);
   useLayoutEffect(() => back.current?.focus({ preventScroll: true }), []);
-  const act = usePersonAct();
-  const [stopping, setStopping] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const stop = async () => {
-    if (!transcript.owner || stopping) return;
-    setStopping(true);
-    setProblem(undefined);
-    const result = await act(transcript.owner, { op: "stop-subagent", call: call.id });
-    if (!result.ok) {
-      setProblem(result.problem.message);
-      setStopping(false);
-    }
-  };
+  const {
+    going: stopping,
+    problem,
+    stop,
+  } = usePersonStop(transcript.owner, { op: "stop-subagent", call: call.id }, live);
   return (
     <section
       ref={setSection}
       className="matter-conversation conversation conversation-subagent-view"
       aria-label={`Subagent: ${label}`}
-      aria-hidden={covered ? true : undefined}
-      inert={covered ? true : undefined}
-      // A press on its words leaves the focus in it, where Escape goes back.
-      tabIndex={-1}
-      data-covered={covered ? "" : undefined}
-      onMouseDown={(event) => {
-        if (event.button === 3) event.preventDefault();
-      }}
-      onAuxClick={(event) => {
-        if (event.button !== 3) return;
-        event.preventDefault();
-        onBack();
-      }}
+      {...openedOver(covered, onBack)}
     >
       <header className="conversation-subagent-head">
         <h2 className="conversation-subagent-title" title={label}>

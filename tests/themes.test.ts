@@ -18,15 +18,18 @@ import { tempFolder } from "./temp-folder.ts";
 
 /** Matter's own theme and the fixtures', each folder of a `colors.toml`. */
 const THEME_FOLDERS = ["src/themes", "tests/fixtures/themes"];
-
-test("Matter's theme and the fixtures' parse and derive readable roles", async () => {
-  const files = (
+/** Each theme in `folders`: its ID and its `colors.toml`. */
+const themesIn = async (folders: readonly string[]) =>
+  (
     await Promise.all(
-      THEME_FOLDERS.map(async (folder) =>
+      folders.map(async (folder) =>
         (await readdir(folder)).map((id) => ({ id, file: join(folder, id, "colors.toml") })),
       ),
     )
   ).flat();
+
+test("Matter's theme and the fixtures' parse and derive readable roles", async () => {
+  const files = await themesIn(THEME_FOLDERS);
   for (const { id, file } of files) {
     const palette = parsePalette(readFileSync(file, "utf8"));
     const roles = themeVariables(palette);
@@ -103,13 +106,7 @@ test("every shipped light theme keeps warning, danger and success colourful and 
 });
 
 test("every text role of every shipped theme is readable as drawn: solid, raised, and through the thinnest glass over the sky, raised there too", async () => {
-  const themes = (
-    await Promise.all(
-      SHIPPED.map(async (folder) =>
-        (await readdir(folder)).map((id) => ({ id, file: join(folder, id, "colors.toml") })),
-      ),
-    )
-  ).flat();
+  const themes = await themesIn(SHIPPED);
   expect(themes.length).toBeGreaterThan(20);
   for (const { id, file } of themes) {
     const roles = themeVariables(parsePalette(readFileSync(file, "utf8")));
@@ -139,13 +136,7 @@ test("every text role of every shipped theme is readable as drawn: solid, raised
 });
 
 test("every shipped theme tints a diff's added and removed lines in its own green and red, calm on any panel, with text on them readable", async () => {
-  const themes = (
-    await Promise.all(
-      SHIPPED.map(async (folder) =>
-        (await readdir(folder)).map((id) => ({ id, file: join(folder, id, "colors.toml") })),
-      ),
-    )
-  ).flat();
+  const themes = await themesIn(SHIPPED);
   expect(themes.length).toBeGreaterThan(20);
   const inWindow = (hue: number, [from, to]: readonly [number, number]) =>
     from <= to ? hue >= from && hue <= to : hue >= from || hue <= to;

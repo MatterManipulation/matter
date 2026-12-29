@@ -2,6 +2,7 @@
 // Records one change to an immutable JSON value: `mutate` edits a draft, and
 // what it did comes back as the next value and the operations that make it.
 import {
+  copied,
   type JsonValue,
   type NonEmptyPath,
   type Op,
@@ -40,14 +41,6 @@ const LIST: Container = [];
 const FIELD = { writable: true, enumerable: true, configurable: true };
 const isContainer = (value: unknown): value is Container =>
   typeof value === "object" && value !== null;
-
-/** A container's own copy, with an own `__proto__` a field like any other. */
-function copied<C extends Container>(container: C): C {
-  if (Array.isArray(container)) return container.slice() as C;
-  return (
-    Object.getPrototypeOf(container) === null ? { __proto__: null, ...container } : { ...container }
-  ) as C;
-}
 
 function equal(left: JsonValue, right: JsonValue): boolean {
   if (left === right) return true;

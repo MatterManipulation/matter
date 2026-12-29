@@ -2,30 +2,22 @@
 // A window that fails as it is drawn takes down itself alone, offers Close,
 // and one that failed as two starts in a row starts closed: a crash is never kept.
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { WindowBoundary } from "../src/renderer/WindowBoundary.tsx";
 import type { WindowId } from "../src/renderer/window-area.ts";
 import { EMPTY_AREA, opened } from "../src/renderer/window-area.ts";
 import { windowClosed, windowFailed, withoutFailing } from "../src/renderer/window-failures.ts";
+import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   // What React writes of a throw it caught: the test's own, on purpose.
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.restoreAllMocks();
 });
+rootPerTest();
 
 const SETTINGS = "settings" as WindowId;
 function Broken(): never {
@@ -57,16 +49,13 @@ test("a window that throws as it draws says it stopped working, and Close takes 
 test("a window that failed as two starts in a row drew it starts closed, said once; one drawn between starts afresh", async () => {
   const area = opened(EMPTY_AREA, "settings");
   await draw(true);
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   // Drawn once in between: its failures in a row end.
   await draw(false);
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   await draw(true);
   expect(withoutFailing(area)).toEqual({ area, closed: [] });
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   await draw(true);
   const started = withoutFailing(area);
   expect(started.area.open).toEqual([]);

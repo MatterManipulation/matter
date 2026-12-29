@@ -167,11 +167,7 @@ function inks(palette: ThemePalette, small: boolean) {
 }
 
 /** A small picture placed on the orrery: `words` are packed colors, 0 where clear. */
-interface Sprite {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+interface Sprite extends Rect {
   words: Uint32Array;
 }
 

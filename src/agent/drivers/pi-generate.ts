@@ -7,10 +7,7 @@ import {
   type GenerateRun,
 } from "./engine.ts";
 import { launchPi, type PiDriverDeps } from "./pi-launch.ts";
-import type { PiRecord } from "./pi-rpc.ts";
-
-const field = (value: unknown, key: string): unknown =>
-  typeof value === "object" && value !== null ? (value as PiRecord)[key] : undefined;
+import { field } from "./pi-rpc.ts";
 
 export const piGenerate = (config: PiDriverDeps, launcher: EngineLauncher["Service"]) =>
   Effect.fn("Pi.generate")((input: GenerateRun) =>

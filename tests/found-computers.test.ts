@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -17,6 +17,7 @@ import { ADDRESS_PORT } from "../src/home/door-ports.ts";
 import { startHome } from "../src/home/home-format.ts";
 import { type Handled, registerDoorHandlers } from "../src/server/door-handlers.ts";
 import { FoundComputers } from "../src/server/found-computers.ts";
+import { onLoopback } from "./loopback-fixture.ts";
 import { owners } from "./main-owners.ts";
 import { CODE } from "./pairing-fixture.ts";
 import { NAME, tailscaleIn } from "./tailscale-fixture.ts";
@@ -52,31 +53,20 @@ const statusWith = (peers: readonly (readonly [string, object])[]) =>
 const computerAt = (
   answer: (request: IncomingMessage, body: string, response: ServerResponse) => void,
 ) =>
-  Effect.acquireRelease(
-    Effect.promise(async () => {
-      const asked: { method: string; url: string; body: string }[] = [];
-      const server = createServer((request, response) => {
-        const parts: Buffer[] = [];
-        request.on("data", (part: Buffer) => parts.push(part));
-        request.on("end", () => {
-          const body = Buffer.concat(parts).toString();
-          asked.push({ method: request.method ?? "", url: request.url ?? "", body });
-          answer(request, body, response);
-        });
+  Effect.gen(function* () {
+    const asked: { method: string; url: string; body: string }[] = [];
+    const server = yield* onLoopback((request, response) => {
+      const parts: Buffer[] = [];
+      request.on("data", (part: Buffer) => parts.push(part));
+      request.on("end", () => {
+        const body = Buffer.concat(parts).toString();
+        asked.push({ method: request.method ?? "", url: request.url ?? "", body });
+        answer(request, body, response);
       });
-      await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-      const { port } = server.address() as { port: number };
-      return { server, port, asked };
-    }),
-    ({ server }) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((done) => {
-            server.closeAllConnections();
-            server.close(() => done());
-          }),
-      ),
-  );
+    });
+    const { port } = server.address() as { port: number };
+    return { server, port, asked };
+  });
 
 /** Matter's answer at its pairing path: 200 and `PAIR_HEADER`. */
 const matterThere = (answer: (body: string, response: ServerResponse) => void) =>

@@ -67,12 +67,7 @@ export function parseShortcut(text: string): Chord | string {
   let key: string | undefined;
   for (const [at, part] of parts.entries()) {
     const word = part.toLowerCase();
-    const modifier = (
-      { mod: "mod", ctrl: "ctrl", alt: "alt", shift: "shift" } as Record<
-        string,
-        keyof typeof held | undefined
-      >
-    )[word];
+    const modifier = Object.hasOwn(held, word) ? (word as keyof typeof held) : undefined;
     if (modifier && at < parts.length - 1) {
       if (held[modifier]) return `${text} holds ${part} twice`;
       held[modifier] = true;

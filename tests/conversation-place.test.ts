@@ -4,11 +4,11 @@ import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import {
   conversationPlace,
-  FOLDS_KEPT,
   forgetKeptPlaces,
   PLACE_WRITE_MS,
   PLACES_KEPT,
 } from "../src/ui/conversation/place.ts";
+import { FOLDS_KEPT } from "../src/ui/conversation/place-schema.ts";
 import { HERE } from "./window-fixture.ts";
 
 const quark = (key: string, record = "r1"): ConversationAddress => ({

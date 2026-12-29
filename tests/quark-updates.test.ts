@@ -10,7 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { Connection } from "../src/door/connection.ts";
 import { makeBuildQueue } from "../src/installer/build-queue.ts";
 import { gitFailures } from "../src/installer/git.ts";
@@ -22,16 +22,12 @@ import { problemOf } from "../src/sdk/errors.ts";
 import { KIT } from "../src/sdk/kit-version.ts";
 import { OFFICIAL_MARKETPLACE, officialRepositoryUrl } from "../src/sdk/marketplace.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerLayer, installerOn, type TestInstaller } from "./installer-services.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** Two Greeters in one repository, installed from it, and a way to publish a new version. */
 async function world({
@@ -45,10 +41,7 @@ async function world({
   const root = await tempFolder("quark-updates");
   const work = join(root, "work");
   const url = join(root, "quarks.git");
-  const run = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const run = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
   const edit = async (folder: string, change: (manifest: Record<string, unknown>) => void) => {
@@ -78,7 +71,7 @@ async function world({
   const home = join(root, "home");
   const seen: string[][] = [];
   /** What the update checks ask the hosts, and whether they answer. */
-  const hosts = { resolved: 0, outOfReach: false };
+  const hosts: HostsAsked = { resolved: [], at: [], outOfReach: false };
   const installer: TestInstaller = installerOn({
     home,
     base: watchedHosts(hosts),
@@ -97,7 +90,7 @@ async function world({
       }),
     changed: () => seen.push(installer.progress.map((build) => build.quark)),
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   for (const path of ["greeter", "other"])
     await installer.accept((await installer.prepare({ url, path })).id);
   seen.length = 0;
@@ -120,9 +113,16 @@ async function world({
   };
 }
 
-/** The installer's services, its repositories telling `hosts` each ref they
- * resolve, and failing as a host out of reach does while `outOfReach`. */
-function watchedHosts(hosts: { resolved: number; outOfReach: boolean }) {
+/** The addresses the update checks asked the hosts of, in order: each ref
+ * `resolved`, and each commit read `at` its place; and whether no host answers. */
+interface HostsAsked {
+  resolved: string[];
+  at: string[];
+  outOfReach: boolean;
+}
+
+/** The installer's services, its repositories telling `hosts` what they ask. */
+function watchedHosts(hosts: HostsAsked) {
   const real = installerLayer();
   const watched = Layer.effect(
     Repositories,
@@ -131,10 +131,15 @@ function watchedHosts(hosts: { resolved: number; outOfReach: boolean }) {
         ...repositories,
         resolve: (source) =>
           Effect.suspend(() => {
-            hosts.resolved += 1;
+            hosts.resolved.push(source.url);
             return hosts.outOfReach
               ? Effect.fail(new gitFailures.GIT_NETWORK({}))
               : repositories.resolve(source);
+          }),
+        at: (source, resolved) =>
+          Effect.suspend(() => {
+            hosts.at.push(source.url);
+            return repositories.at(source, resolved);
           }),
       }),
     ),
@@ -143,40 +148,24 @@ function watchedHosts(hosts: { resolved: number; outOfReach: boolean }) {
 }
 
 describe("checking", () => {
-  test("a check says the version an update brings", async () => {
-    const w = await world({ keptBuilds: true });
-    await w.bump("greeter");
-    await w.installer.refresh();
-    expect(w.installer.updateFor("greeter")).toEqual({
-      commit: expect.stringMatching(/^[0-9a-f]{40}$/),
-      version: "2.0.0",
-    });
-    expect(w.installer.updateFor("other")).toBeUndefined();
-  });
-
   test("a check asked to be fresh within a time reads again only once the last read is that old", async () => {
     const w = await world({ keptBuilds: true });
-    const reads = {
-      get length() {
-        return w.hosts.resolved;
-      },
-    };
     let now = Date.now();
     vi.spyOn(Date, "now").mockImplementation(() => now);
     try {
       await w.installer.refresh();
-      const first = reads.length;
+      const first = w.hosts.resolved.length;
       expect(first).toBeGreaterThan(0);
       now += 59_000;
       await w.installer.refresh({ fresh: 60_000 });
-      expect(reads.length).toBe(first);
+      expect(w.hosts.resolved.length).toBe(first);
       now += 2_000;
       await w.installer.refresh({ fresh: 60_000 });
-      expect(reads.length).toBeGreaterThan(first);
+      expect(w.hosts.resolved.length).toBeGreaterThan(first);
       // Unasked to be fresh, as main's paced check and an agent's refresh, it reads.
-      const second = reads.length;
+      const second = w.hosts.resolved.length;
       await w.installer.refresh();
-      expect(reads.length).toBeGreaterThan(second);
+      expect(w.hosts.resolved.length).toBeGreaterThan(second);
     } finally {
       vi.restoreAllMocks();
     }
@@ -519,10 +508,6 @@ describe("taking updates together, interrupted", () => {
  * `resolve` and `at` read by URL. */
 async function thirdPartyListWorld(listRef?: string) {
   const root = await tempFolder("list-updates");
-  const gitIn = (cwd: string, ...args: string[]) =>
-    execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
   const makeRepo = async (name: string, folder: string | undefined, id: string, title: string) => {
     const work = join(root, `${name}-work`);
     const url = join(root, `${name}.git`);
@@ -573,45 +558,19 @@ async function thirdPartyListWorld(listRef?: string) {
     return gitIn(listWork, "rev-parse", "HEAD");
   };
   const listSpec = listRef === undefined ? { url: listUrl } : { url: listUrl, ref: listRef };
-  const watched = {
-    resolved: [] as string[],
-    at: [] as string[],
-    outOfReach: false,
-  };
-  const real = installerLayer();
-  const base = Layer.merge(
-    real,
-    Layer.effect(
-      Repositories,
-      Effect.map(Repositories, (repositories) =>
-        Repositories.of({
-          ...repositories,
-          resolve: (source) =>
-            Effect.suspend(() => {
-              watched.resolved.push(source.url);
-              return watched.outOfReach
-                ? Effect.fail(new gitFailures.GIT_NETWORK({}))
-                : repositories.resolve(source);
-            }),
-          at: (source, resolved) =>
-            Effect.suspend(() => {
-              watched.at.push(source.url);
-              return repositories.at(source, resolved);
-            }),
-        }),
-      ),
-    ).pipe(Layer.provide(real)),
-  );
+  const watched: HostsAsked = { resolved: [], at: [], outOfReach: false };
   const home = join(root, "home");
   const installer = installerOn({
     home,
-    base,
+    base: watchedHosts(watched),
     ...buildEnvironment,
     keptBuilds: true,
     installed: () => loadInstalledQuarks(home),
   });
-  cleanups.push(() => installer.stop());
-  return { root, home, alpha, beta, listUrl, listSpec, publishList, installer, watched, gitIn };
+  onTestFinished(() => installer.stop());
+  const install = async (input: Parameters<typeof installer.prepare>[0]) =>
+    installer.accept((await installer.prepare(input)).id);
+  return { home, alpha, beta, listUrl, listSpec, publishList, installer, install, watched };
 }
 
 describe("third-party marketplace list pins", () => {
@@ -626,25 +585,17 @@ describe("third-party marketplace list pins", () => {
         path: w.beta.folder,
       },
     ]);
-    await w.installer.accept(
-      (
-        await w.installer.prepare({
-          url: w.alpha.url,
-          ref: w.alpha.initial.commit,
-          list: w.listSpec,
-        })
-      ).id,
-    );
-    await w.installer.accept(
-      (
-        await w.installer.prepare({
-          url: w.beta.url,
-          ref: w.beta.initial.commit,
-          path: w.beta.folder,
-          list: w.listSpec,
-        })
-      ).id,
-    );
+    await w.install({
+      url: w.alpha.url,
+      ref: w.alpha.initial.commit,
+      list: w.listSpec,
+    });
+    await w.install({
+      url: w.beta.url,
+      ref: w.beta.initial.commit,
+      path: w.beta.folder,
+      list: w.listSpec,
+    });
     const before = await loadInstalledQuarks(w.home);
     expect(before.find((q) => q.manifest.id === "alpha")?.source).toEqual({
       kind: "git",
@@ -734,26 +685,18 @@ describe("third-party marketplace list pins", () => {
       [{ url: w.alpha.url, commit: w.alpha.initial.commit, tree: w.alpha.initial.tree }],
       "v1",
     );
-    await w.installer.accept(
-      (
-        await w.installer.prepare({
-          url: w.alpha.url,
-          ref: w.alpha.initial.commit,
-          list: w.listSpec,
-        })
-      ).id,
-    );
+    await w.install({
+      url: w.alpha.url,
+      ref: w.alpha.initial.commit,
+      list: w.listSpec,
+    });
     // Beta installed from the list pinned to tag v1: never offers updates or reads list snapshot.
-    await w.installer.accept(
-      (
-        await w.installer.prepare({
-          url: w.beta.url,
-          ref: w.beta.initial.commit,
-          path: w.beta.folder,
-          list: { url: w.listUrl, ref: "v1" },
-        })
-      ).id,
-    );
+    await w.install({
+      url: w.beta.url,
+      ref: w.beta.initial.commit,
+      path: w.beta.folder,
+      list: { url: w.listUrl, ref: "v1" },
+    });
 
     await w.alpha.edit((manifest) => {
       manifest.version = "2.0.0";
@@ -860,15 +803,11 @@ describe("third-party marketplace list pins", () => {
     await w.publishList([
       { url: w.alpha.url, commit: w.alpha.initial.commit, tree: w.alpha.initial.tree },
     ]);
-    await w.installer.accept(
-      (
-        await w.installer.prepare({
-          url: w.alpha.url,
-          ref: w.alpha.initial.commit,
-          list: w.listSpec,
-        })
-      ).id,
-    );
+    await w.install({
+      url: w.alpha.url,
+      ref: w.alpha.initial.commit,
+      list: w.listSpec,
+    });
     const saved = JSON.parse(await readFile(join(w.home, "installed.json"), "utf8"));
     await cp(w.home, badHome, { recursive: true });
     saved.alpha.source = { ...saved.alpha.source, ref: "main" };

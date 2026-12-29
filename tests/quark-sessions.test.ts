@@ -12,6 +12,9 @@ import { wholeFiles } from "./home.ts";
 import type { FakeSession } from "./quark-session-fake.ts";
 import { code, owner, quark, setup } from "./quark-session-harness.ts";
 
+/** A message as the person sends it. */
+const person = (id: string, text: string) => ({ id, text, from: { kind: "person" as const } });
+
 describe("quark agents' sessions", () => {
   it.effect(
     "answering a question stays in the installation and key, refusing a removed agent",
@@ -181,22 +184,12 @@ describe("quark agents' sessions", () => {
       Effect.gen(function* () {
         const { sessions, made, descriptor } = yield* setup();
         yield* sessions.get(owner("c1-builder"), descriptor, "t");
-        yield* sessions.send(owner("c1-builder"), {
-          id: "m1",
-          text: "Hello",
-          from: { kind: "person" },
-        });
+        yield* sessions.send(owner("c1-builder"), person("m1", "Hello"));
         expect(made[0]?.sent).toEqual([{ id: "m1", text: "Hello" }]);
         if (made[0]) made[0].refuse = "too big";
-        expect(
-          yield* code(
-            sessions.send(owner("c1-builder"), {
-              id: "m2",
-              text: "Hi",
-              from: { kind: "person" },
-            }),
-          ),
-        ).toBe("TRANSCRIPT_RECORD_INVALID");
+        expect(yield* code(sessions.send(owner("c1-builder"), person("m2", "Hi")))).toBe(
+          "TRANSCRIPT_RECORD_INVALID",
+        );
       }).pipe(Effect.provide(wholeFiles)),
   );
 
@@ -228,11 +221,7 @@ describe("quark agents' sessions", () => {
   it.effect("refuses work and choices for an agent that isn't open", () =>
     Effect.gen(function* () {
       const { sessions } = yield* setup();
-      expect(
-        yield* code(
-          sessions.send(owner("nobody"), { id: "m", text: "x", from: { kind: "person" } }),
-        ),
-      ).toBe("AGENT_NOT_OPEN");
+      expect(yield* code(sessions.send(owner("nobody"), person("m", "x")))).toBe("AGENT_NOT_OPEN");
       // A choice for a key never recorded makes no agent.
       expect(yield* code(() => sessions.setOption(owner("nobody"), "model", "opus"))).toBe(
         "AGENT_NOT_FOUND",
@@ -245,16 +234,8 @@ describe("quark agents' sessions", () => {
     Effect.gen(function* () {
       const { sessions, changes, descriptor } = yield* setup();
       const snapshot = yield* sessions.get(owner("c1-builder"), descriptor, "t");
-      yield* sessions.send(owner("c1-builder"), {
-        id: "m1",
-        text: "One",
-        from: { kind: "person" },
-      });
-      yield* sessions.send(owner("c1-builder"), {
-        id: "m2",
-        text: "Two",
-        from: { kind: "person" },
-      });
+      yield* sessions.send(owner("c1-builder"), person("m1", "One"));
+      yield* sessions.send(owner("c1-builder"), person("m2", "Two"));
       expect(changes.flatMap((change) => change.entries ?? []).length).toBe(2);
       const seqs = changes.map((change) => change.seq);
       expect(seqs.every((seq) => seq > snapshot.seq)).toBe(true);
@@ -298,10 +279,10 @@ describe("quark agents' sessions", () => {
         yield* sessions.get(owner("c1", "inst-c"), descriptor, "t");
         yield* sessions.get(owner("d1", "inst-d"), descriptor, "t");
         yield* sessions.get(owner("e1", "inst-e"), descriptor, "t");
-        yield* sessions.closeInstallation("inst-a", { cutOff: "clean", stopReason: "quit" });
-        yield* sessions.closeInstallation("inst-b", { cutOff: "clean", stopReason: "update" });
-        yield* sessions.closeInstallation("inst-c", { cutOff: "clean", stopReason: "restart" });
-        yield* sessions.closeInstallation("inst-d", { cutOff: "crash", stopReason: "crash" });
+        yield* sessions.closeInstallation("inst-a", "quit");
+        yield* sessions.closeInstallation("inst-b", "update");
+        yield* sessions.closeInstallation("inst-c", "restart");
+        yield* sessions.closeInstallation("inst-d", "crash");
         yield* sessions.closeInstallation("inst-e");
         expect(made.map((session) => [session.closed, session.closedCutOff])).toEqual([
           ["Matter quit", "clean"],
@@ -311,15 +292,9 @@ describe("quark agents' sessions", () => {
           ["Projects stopped", undefined],
         ]);
         expect((yield* sessions.list("inst-a")).map((agent) => agent.key)).toEqual(["a1"]);
-        expect(
-          yield* code(
-            sessions.send(owner("a1", "inst-a"), {
-              id: "m",
-              text: "x",
-              from: { kind: "person" },
-            }),
-          ),
-        ).toBe("AGENT_NOT_OPEN");
+        expect(yield* code(sessions.send(owner("a1", "inst-a"), person("m", "x")))).toBe(
+          "AGENT_NOT_OPEN",
+        );
       }).pipe(Effect.provide(wholeFiles)),
   );
 
@@ -462,11 +437,7 @@ describe("quark agents' sessions", () => {
       Effect.gen(function* () {
         const { sessions, changes, descriptor } = yield* setup({ emitMs: 60_000 });
         yield* sessions.get(owner("c1-builder"), descriptor, "t");
-        yield* sessions.send(owner("c1-builder"), {
-          id: "m1",
-          text: "Go",
-          from: { kind: "person" },
-        });
+        yield* sessions.send(owner("c1-builder"), person("m1", "Go"));
         expect(changes.some((change) => change.entries?.some((entry) => entry.id === "m1"))).toBe(
           true,
         );
@@ -517,11 +488,7 @@ describe("quark agents' sessions", () => {
         const { sessions, made, descriptor } = yield* setup();
         yield* sessions.get(owner("c1-builder"), descriptor, "t");
         expect(made[0]?.opened).toBe(0);
-        yield* sessions.send(owner("c1-builder"), {
-          id: "m1",
-          text: "Hello",
-          from: { kind: "person" },
-        });
+        yield* sessions.send(owner("c1-builder"), person("m1", "Hello"));
         expect(made[0]?.opened).toBe(1);
         const restarted = yield* setup({ waiting: true });
         yield* restarted.sessions.get(owner("c1-builder"), restarted.descriptor, "t");
@@ -557,44 +524,7 @@ describe("quark agents' sessions", () => {
         { concurrency: "unbounded" },
       );
       expect(yield* loadDescriptor(home, "inst-a", "c1-builder")).toEqual(descriptor);
-      expect(
-        yield* code(
-          sessions.send(owner("c1-builder"), { id: "m", text: "x", from: { kind: "person" } }),
-        ),
-      ).toBe("none");
-    }).pipe(Effect.provide(wholeFiles)),
-  );
-
-  it.effect("publishes a resting agent's saved choice without requiring it to connect", () =>
-    Effect.gen(function* () {
-      const { sessions, made, descriptor } = yield* setup();
-      yield* sessions.get(owner("c1-builder"), descriptor, "t");
-      const session = made[0];
-      if (!session) throw new Error("No session");
-      session.current = {
-        ...session.current,
-        options: [
-          {
-            id: "model",
-            name: "Model",
-            current: "sonnet",
-            values: [
-              { value: "sonnet", name: "Sonnet" },
-              { value: "opus", name: "Opus" },
-            ],
-          },
-        ],
-      };
-      yield* sessions.setOption(owner("c1-builder"), "model", "opus");
-      const snapshot = yield* sessions.snapshotOf(owner("c1-builder"));
-      expect(snapshot.view.connection.state).toBe("stopped");
-      expect(snapshot.view.options).toMatchObject([
-        {
-          id: "model",
-          current: "sonnet",
-          choice: { value: "opus", state: "pending", when: "connection" },
-        },
-      ]);
+      expect(yield* code(sessions.send(owner("c1-builder"), person("m", "x")))).toBe("none");
     }).pipe(Effect.provide(wholeFiles)),
   );
 

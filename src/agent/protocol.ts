@@ -28,6 +28,7 @@ import {
   type AgentDescriptor,
   AgentEngine,
   type AgentForkPlace,
+  type AgentOrigin,
   agentMessageTextSchema,
 } from "../sdk/agents.ts";
 import type { Attachment } from "../sdk/attachments.ts";
@@ -46,7 +47,6 @@ import type {
 } from "../sdk/conversations.ts";
 import { helperAddressSchema } from "../sdk/conversations-schema.ts";
 import type { CopyAsk, CopyOpened, CopyPlan } from "../sdk/copies-schema.ts";
-import type { CutOffKind } from "../sdk/cut-off.ts";
 import type { Problem } from "../sdk/errors.ts";
 import type { GluonRef } from "../sdk/gluons.ts";
 import { carriedGluonsSchema } from "../sdk/gluons-schema.ts";
@@ -54,22 +54,18 @@ import type { JsonValue } from "../sdk/json.ts";
 import type { ServerIdentity } from "../sdk/mcp-apps.ts";
 import type { Person } from "../sdk/person.ts";
 import type { AgentPreferences } from "../sdk/preferences.ts";
+import { saysSomething } from "../sdk/says-something.ts";
 import type { ResetRule } from "../sdk/schedules.ts";
+import type { MatterChange, QuarkAgentChange } from "./conversation-news.ts";
 import type { AppResource } from "./drivers/engine.ts";
 import { AGENT_ACCESS, type EngineId, UPDATE_MANAGERS } from "./engines.ts";
 import type { WindowOrMissed } from "./journal-window.ts";
 import type { ProcessIdentity } from "./process-tree.ts";
-import type {
-  MatterChange,
-  QuarkAgentChange,
-  QuarkAgentOwner,
-  QuarkOrigin,
-} from "./quark-sessions.ts";
+import type { QuarkAgentOwner } from "./quark-sessions.ts";
 import { subagentResultSchema } from "./subagents.ts";
 import type { AgentView } from "./view.ts";
 
-// Matter-owned requests decode with STRICT at the IPC boundary, including
-// question replies and setup requests that previously stripped unknown keys.
+// Matter-owned requests decode with STRICT at the IPC boundary.
 const engine = AgentEngine;
 
 /** New chat from here, as the window asks it (`ForkRequest`). */
@@ -292,14 +288,13 @@ export type ToAgent =
    * (`describeCall`): none when the tool has none, or its quark is slow,
    * fails or isn't running. */
   | { type: "describe-call"; id: string; line?: string }
-  /** The quark stopped: its agents close, their engines ended. `cutOff`:
+  /** The quark stopped: its agents close, their engines ended. `stopReason`:
    * Matter or its quark stopped, updated, restarted, or crashed, so a turn
    * they run carries on once it runs again (`cut-off.ts`). */
   | {
       type: "quark-agents-close";
       id: string;
       installation: string;
-      cutOff?: CutOffKind;
       stopReason?: "quit" | "update" | "restart" | "crash";
     }
   /** Which recorded agents of `installation` aren't open yet and have a
@@ -484,7 +479,7 @@ export type QuarkAgentRequest =
       message: {
         id: string;
         text: string;
-        from: QuarkOrigin;
+        from: AgentOrigin;
         context?: ContextItem[];
         gluons?: GluonRef[];
         attachments?: Attachment[];
@@ -523,17 +518,7 @@ export const windowAgentRequestSchema = Schema.Union([
         .check(Schema.isMaxLength(CONTEXT_ITEMS_PER_MESSAGE)),
     ),
     gluons: Schema.optional(carriedGluonsSchema),
-  }).check(
-    Schema.makeFilter(
-      (send) =>
-        ((send) =>
-          send.text.trim() !== "" ||
-          (send.attachments?.length ?? 0) > 0 ||
-          (send.context?.length ?? 0) > 0 ||
-          (send.gluons?.length ?? 0) > 0)(send) ||
-        "A message has words, attachments, items or gluons",
-    ),
-  ),
+  }).check(saysSomething),
   Schema.Struct({ op: Schema.Literal("stop") }),
   Schema.Struct({
     op: Schema.Literal("send-now"),
@@ -641,7 +626,6 @@ export const LINKED_REPLIES = {
 } as const;
 export type LinkedReply<K extends LinkedRequest["kind"]> = (typeof LINKED_REPLIES)[K]["Type"];
 
-/** What the agent process sends main. */
 /** One call of a tool on another computer, as an agent here asks it:
  * `build` is the server's to add. */
 export type ComputerToolCall = ComputerToolAsked extends infer Each
@@ -650,14 +634,14 @@ export type ComputerToolCall = ComputerToolAsked extends infer Each
     : never
   : never;
 
-/** What the agent process asks of another computer through main: a tool's
- * call, answered within `withinMs`, or a follow of its helpers there. */
 /** What main answers a `computer-ask`: the other computer's answer, or the
  * server's coded failure (`AgentAskFailure`, `src/server/computers.ts`). */
 export type ComputerReply =
   | { ok: true; answer: ComputerToolAnswer | ComputerHelpersAnswer }
   | { ok: false; problem: Problem };
 
+/** What the agent process asks of another computer through main: a tool's
+ * call, answered within `withinMs`, or a follow of its helpers there. */
 export type ComputerAsk =
   | { kind: "tool"; call: ComputerToolCall; withinMs: number }
   | { kind: "follow"; truth: Omit<ComputerHelpersAsked, "build"> };
@@ -669,6 +653,7 @@ export type CopyReply =
   | { ok: true; answer: CopyPlan | CopyOpened }
   | { ok: false; problem: Problem & { detail?: JsonValue } };
 
+/** What the agent process sends main. */
 export type FromAgent =
   | { type: "view"; view: AgentView }
   /** A process the agent runs, for main's one registry; `group` ends its whole

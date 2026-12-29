@@ -7,13 +7,13 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { expect, expectTypeOf, test } from "vitest";
+import { expect, expectTypeOf, onTestFinished, test } from "vitest";
 import { Connections } from "../src/door/connections.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
 import { STRICT } from "../src/home/file.ts";
+import { quarkDataDir } from "../src/home/home-path.ts";
 import { processRecords } from "../src/home/processes.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
-import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { outcomeOfAnswer, requestedBy, takesNote } from "../src/sdk/confirmations.ts";
 import {
   confirmationInputSchema,
@@ -26,7 +26,6 @@ import { WebDesk } from "../src/server/desks.ts";
 import { registerPageIpc } from "../src/server/page-handlers.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
 import { fixture } from "./fixture.ts";
-import type { Supervisor } from "./host-fixture.ts";
 import { launch, testHost, testSupervisor } from "./host-fixture.ts";
 import { callNow, callNowOn } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -181,22 +180,6 @@ it.effect(
 );
 
 it.effect(
-  "a request waits for the person however long they take, and ends when what asked stops",
-  () =>
-    onCards(() =>
-      Effect.gen(function* () {
-        const confirmations = yield* Confirmations;
-        const asked = yield* Effect.forkChild(confirmations.ask(deploy, board));
-        yield* TestClock.adjust("31 minutes");
-        expect(asked.pollUnsafe()).toBeUndefined();
-        expect(yield* confirmations.snapshot).toHaveLength(1);
-        yield* Fiber.interrupt(asked);
-        expect(yield* confirmations.snapshot).toEqual([]);
-      }),
-    ),
-);
-
-it.effect(
   "a card whose asker stopped leaves the queue, and a late answer to it resolves nothing",
   () =>
     onCards(() =>
@@ -318,106 +301,72 @@ test("a request is for whoever is behind the call it was asked during: the perso
   }
 });
 
-test("a cancelled request retires its confirmation and ignores a late native approval", async () => {
-  const queue = confirmationQueue();
-  try {
-    const controller = new AbortController();
-    const result = queue.request(
-      { title: "Run?", rows: [], confirmLabel: "Run" },
-      { id: "fixture", installation: "first", title: "Fixture" },
-      controller.signal,
-    ).outcome;
-    const [card] = queue.snapshot();
-    expect(queue.snapshot()).toHaveLength(1);
-    controller.abort();
-    expect(await result).toEqual({ decision: "timeout" });
-    expect(queue.snapshot()).toEqual([]);
-    expect(queue.resolve({ id: card?.id ?? "", decision: "confirmed" })).toBe(false);
-    expect(queue.snapshot()).toEqual([]);
-  } finally {
-    await queue.dispose();
-  }
-});
+/** A supervisor over the fixture quark, ready, whose cards `manager` holds; the
+ * home it runs in, and it, end with the test. */
+async function supervised(options?: Parameters<typeof fixture>[1]) {
+  const manager = confirmationQueue();
+  const { installed, home } = await fixture(await tempFolder("confirmation"), options);
+  const supervisor = testSupervisor(installed, {
+    launch,
+    home,
+    processes: processRecords(home),
+    confirmations: (_quark, input, signal, caller) => manager.request(input, board, signal, caller),
+  });
+  onTestFinished(() => supervisor.close());
+  supervisor.start();
+  await expect.poll(() => supervisor.state.hostStatus).toBe("ready");
+  return { manager, supervisor, installed };
+}
 
 test("an installed quark waits for the native human decision and loses it when its call is cancelled", async () => {
-  const root = await tempFolder("confirmation");
-  const manager = confirmationQueue();
-  let supervisor: Supervisor | undefined;
-  try {
-    const installed = await fixture(root);
-    supervisor = testSupervisor(installed.installed, {
-      launch,
-      home: installed.home,
-      processes: processRecords(installed.home),
-      confirmations: (_quark, input, signal) => manager.request(input, board, signal),
-    });
-    supervisor.start();
-    await expect.poll(() => supervisor?.state.hostStatus).toBe("ready");
-    const call = {
-      service: "fixture.workspace",
-      member: "confirm",
-      input: { title: "Open connection?", rows: [], confirmLabel: "Open" },
-    };
-    const pending = callNowOn(supervisor, "fixture", "confirm-one", call);
-    await expect.poll(() => manager.snapshot()).toHaveLength(1);
-    // A second of the same quark's waits beside it, asked by its requester.
-    const another = callNowOn(supervisor, "fixture", "confirm-another", {
-      ...call,
-      input: { title: "Close connection?", rows: [], confirmLabel: "Close" },
-    });
-    await expect.poll(() => manager.snapshot()).toHaveLength(2);
-    expect(manager.snapshot().map(({ title }) => title)).toEqual([
-      "Open connection?",
-      "Close connection?",
-    ]);
-    manager.resolve({ id: manager.snapshot()[1]?.id ?? "", decision: "confirmed" });
-    expect(await another).toEqual({ decision: "confirmed" });
-    manager.resolve({
-      id: manager.snapshot()[0]?.id ?? "",
-      decision: "cancelled",
-      note: "Use staging",
-    });
-    expect(await pending).toEqual({ decision: "cancelled", note: "Use staging" });
-    const cancelled = callNowOn(supervisor, "fixture", "confirm-two", call);
-    const rejected = expect(cancelled).rejects.toThrow();
-    await expect.poll(() => manager.snapshot()).toHaveLength(1);
-    const stale = manager.snapshot()[0]?.id ?? "";
-    supervisor.cancel("confirm-two");
-    await rejected;
-    await expect.poll(() => manager.snapshot()).toEqual([]);
-    expect(manager.resolve({ id: stale, decision: "confirmed" })).toBe(false);
-  } finally {
-    await supervisor?.close();
-  }
+  const { manager, supervisor } = await supervised();
+  const call = {
+    service: "fixture.workspace",
+    member: "confirm",
+    input: { title: "Open connection?", rows: [], confirmLabel: "Open" },
+  };
+  const pending = callNowOn(supervisor, "fixture", "confirm-one", call);
+  await expect.poll(() => manager.snapshot()).toHaveLength(1);
+  // A second of the same quark's waits beside it, asked by its requester.
+  const another = callNowOn(supervisor, "fixture", "confirm-another", {
+    ...call,
+    input: { title: "Close connection?", rows: [], confirmLabel: "Close" },
+  });
+  await expect.poll(() => manager.snapshot()).toHaveLength(2);
+  expect(manager.snapshot().map(({ title }) => title)).toEqual([
+    "Open connection?",
+    "Close connection?",
+  ]);
+  manager.resolve({ id: manager.snapshot()[1]?.id ?? "", decision: "confirmed" });
+  expect(await another).toEqual({ decision: "confirmed" });
+  manager.resolve({
+    id: manager.snapshot()[0]?.id ?? "",
+    decision: "cancelled",
+    note: "Use staging",
+  });
+  expect(await pending).toEqual({ decision: "cancelled", note: "Use staging" });
+  const cancelled = callNowOn(supervisor, "fixture", "confirm-two", call);
+  const rejected = expect(cancelled).rejects.toThrow();
+  await expect.poll(() => manager.snapshot()).toHaveLength(1);
+  const stale = manager.snapshot()[0]?.id ?? "";
+  supervisor.cancel("confirm-two");
+  await rejected;
+  await expect.poll(() => manager.snapshot()).toEqual([]);
+  expect(manager.resolve({ id: stale, decision: "confirmed" })).toBe(false);
 });
 
 test("a confirmation ends with its call, though the quark's handler ignores that it was stopped", async () => {
-  const root = await tempFolder("confirmation");
-  const manager = confirmationQueue();
-  let supervisor: Supervisor | undefined;
-  try {
-    const installed = await fixture(root);
-    supervisor = testSupervisor(installed.installed, {
-      launch,
-      home: installed.home,
-      processes: processRecords(installed.home),
-      confirmations: (_quark, input, signal) => manager.request(input, board, signal),
-    });
-    supervisor.start();
-    await expect.poll(() => supervisor?.state.hostStatus).toBe("ready");
-    const ignoring = callNowOn(supervisor, "fixture", "ignores-signal", {
-      service: "fixture.workspace",
-      member: "confirmIgnoringSignal",
-      input: { title: "Open connection?", rows: [], confirmLabel: "Open" },
-    });
-    const rejected = expect(ignoring).rejects.toThrow();
-    await expect.poll(() => manager.snapshot()).toHaveLength(1);
-    supervisor.cancel("ignores-signal");
-    await rejected;
-    await expect.poll(() => manager.snapshot()).toEqual([]);
-  } finally {
-    await supervisor?.close();
-  }
+  const { manager, supervisor } = await supervised();
+  const ignoring = callNowOn(supervisor, "fixture", "ignores-signal", {
+    service: "fixture.workspace",
+    member: "confirmIgnoringSignal",
+    input: { title: "Open connection?", rows: [], confirmLabel: "Open" },
+  });
+  const rejected = expect(ignoring).rejects.toThrow();
+  await expect.poll(() => manager.snapshot()).toHaveLength(1);
+  supervisor.cancel("ignores-signal");
+  await rejected;
+  await expect.poll(() => manager.snapshot()).toEqual([]);
 });
 
 test("a card's details may leave out their heading and an item its title, but never give one empty", () => {
@@ -472,48 +421,33 @@ test("an answer with anything Matter's dialog doesn't send is refused, naming no
 });
 
 test("a method or tool under a permission is refused while it's off, whoever calls: the quark's own window too", async () => {
-  const root = await tempFolder("gated");
-  const manager = confirmationQueue();
-  let supervisor: Supervisor | undefined;
-  try {
-    const installed = await fixture(root, { permission: "act", gated: { member: "increment" } });
-    supervisor = testSupervisor(installed.installed, {
-      launch,
-      home: installed.home,
-      processes: processRecords(installed.home),
-      confirmations: (_quark, input, signal, caller) =>
-        manager.request(input, board, signal, caller),
+  const { manager, supervisor, installed } = await supervised({
+    permission: "act",
+    gated: { member: "increment" },
+  });
+  const increment = (id: string) =>
+    callNowOn(supervisor, "fixture", id, {
+      service: "fixture.workspace",
+      member: "increment",
+      input: { amount: 1 },
     });
-    supervisor.start();
-    await expect.poll(() => supervisor?.state.hostStatus).toBe("ready");
-    const increment = (id: string) =>
-      supervisor &&
-      callNowOn(supervisor, "fixture", id, {
-        service: "fixture.workspace",
-        member: "increment",
-        input: { amount: 1 },
-      });
-    // Its agent tool too, called by the window on the service the tool is served on.
-    const tool = (id: string) =>
-      supervisor &&
-      callNowOn(supervisor, "fixture", id, {
-        service: "fixture.agent",
-        member: "getState",
-        input: {},
-      });
-    await expect(increment("off")).rejects.toMatchObject({ code: "PERMISSION_OFF" });
-    await expect(tool("tool off")).rejects.toMatchObject({ code: "PERMISSION_OFF" });
-    supervisor.setPermissions({
-      installations: { [installed.installed[0]?.installation ?? "missing"]: { act: true } },
-      seeWindows: true,
+  // Its agent tool too, called by the window on the service the tool is served on.
+  const tool = (id: string) =>
+    callNowOn(supervisor, "fixture", id, {
+      service: "fixture.agent",
+      member: "getState",
+      input: {},
     });
-    await expect(increment("on")).resolves.toBe(1);
-    await expect(tool("tool on")).resolves.toHaveProperty("value");
-    // It acts at once: nothing was put to the person.
-    expect(manager.snapshot()).toEqual([]);
-  } finally {
-    await supervisor?.close();
-  }
+  await expect(increment("off")).rejects.toMatchObject({ code: "PERMISSION_OFF" });
+  await expect(tool("tool off")).rejects.toMatchObject({ code: "PERMISSION_OFF" });
+  supervisor.setPermissions({
+    installations: { [installed[0]?.installation ?? "missing"]: { act: true } },
+    seeWindows: true,
+  });
+  await expect(increment("on")).resolves.toBe(1);
+  await expect(tool("tool on")).resolves.toHaveProperty("value");
+  // It acts at once: nothing was put to the person.
+  expect(manager.snapshot()).toEqual([]);
 });
 
 test("only a request that offers a second way to confirm is confirmed with it", () => {

@@ -12,8 +12,6 @@ import { answerSchema, questionOf, unfitFields } from "../src/sdk/agent-question
 import { contextItemSchema } from "../src/sdk/context-items-schema.ts";
 
 const asked = (properties: object, required: string[] = []) => ({
-  mode: "form",
-  sessionId: "s1",
   message: "Which database should the quark use?",
   requestedSchema: { type: "object", properties, required },
 });
@@ -39,7 +37,6 @@ test("a form request becomes a question with each field it asks for", () => {
     ),
   );
   expect(question).toEqual({
-    sessionId: "s1",
     message: "Which database should the quark use?",
     fields: [
       { key: "name", title: "Name", required: true, kind: "text", maxLength: 40 },
@@ -81,7 +78,6 @@ test("a form request becomes a question with each field it asks for", () => {
 });
 
 test("a request Matter can't show isn't a question, so it is declined whole", () => {
-  expect(questionOf({ ...asked({}), mode: "url", url: "https://example.com" })).toBeUndefined();
   expect(questionOf(asked({ file: { type: "file" } }))).toBeUndefined();
   expect(
     questionOf(
@@ -105,70 +101,21 @@ test("an answer must fit the question's fields, and nothing else", () => {
     ),
   );
   const answer = answerSchema(question?.fields ?? []);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "pg",
-        size: 3,
-      }),
-    ),
-  ).toBe(true);
-  // A required text is answered with something; an optional field may be left out.
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({ name: "", engine: "pg" }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({ name: "Books" }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "mysql",
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "pg",
-        size: 2.5,
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "pg",
-        size: 11,
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "pg",
-        email: "nope",
-      }),
-    ),
-  ).toBe(false);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })({
-        name: "Books",
-        engine: "pg",
-        other: 1,
-      }),
-    ),
-  ).toBe(false);
+  const fits = (given: unknown) =>
+    Result.isSuccess(Schema.decodeUnknownResult(answer, { onExcessProperty: "error" })(given));
+  const full = { name: "Books", engine: "pg" };
+  expect(fits({ ...full, size: 3 })).toBe(true);
+  for (const refused of [
+    // A required text is answered with something; an optional field may be left out.
+    { ...full, name: "" },
+    { name: "Books" },
+    { ...full, engine: "mysql" },
+    { ...full, size: 2.5 },
+    { ...full, size: 11 },
+    { ...full, email: "nope" },
+    { ...full, other: 1 },
+  ])
+    expect([refused, fits(refused)]).toEqual([refused, false]);
 });
 
 test("a draft starts at the defaults, and an empty field is left out of the answer", () => {

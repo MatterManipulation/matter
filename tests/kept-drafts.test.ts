@@ -6,22 +6,9 @@ import {
   keptAttached,
   keptDraft,
 } from "../src/ui/conversation/kept-drafts.ts";
+import { storage } from "./map-storage.ts";
 import { HERE } from "./window-fixture.ts";
 
-/** Browser storage, as a window has it. */
-function storage() {
-  const items = new Map<string, string>();
-  return {
-    items,
-    get length() {
-      return items.size;
-    },
-    key: (index: number) => [...items.keys()][index] ?? null,
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => void items.set(key, value),
-    removeItem: (key: string) => void items.delete(key),
-  };
-}
 const matter = { kind: "matter" } as const;
 const writer = { kind: "quark", installation: "inst", key: "writer" } as const;
 

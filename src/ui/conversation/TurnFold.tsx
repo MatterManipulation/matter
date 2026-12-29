@@ -103,7 +103,7 @@ export function TurnFold({
       )}
       {fold && (
         <FindFold foldKey={`turn:${id}`} open={open} className="conversation-turn-steps">
-          <AgentFlow parts={thoughtsTogether(fold.steps)} opened />
+          <AgentFlow parts={thoughtsTogether(fold.steps)} />
         </FindFold>
       )}
     </div>

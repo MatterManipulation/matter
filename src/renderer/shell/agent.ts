@@ -225,13 +225,6 @@ const chose = (ask: () => Promise<AgentReply>): Promise<Chose> =>
     ),
   );
 
-/** The asks of a part drawn for no computer: each refused. */
-const UNREACHED: Pick<AgentState, "request" | "act" | "choose"> = {
-  request: async () => NO_AGENT,
-  act: async () => NO_AGENT,
-  choose: async () => ({ problem: NO_AGENT }),
-};
-
 /** A computer's agents as a part drawn for `connection` reads them: their
  * status there, and the asks, made of that computer's Matter; none reported,
  * and every ask refused, with no computer. */
@@ -241,20 +234,17 @@ function useAgentOn(connection: Connection | null): AgentState {
   // The asks stay the same while the agents do, however their status moves:
   // a part that asks as it shows asks once.
   const asks = useMemo(
-    () =>
-      connection
-        ? {
-            request: (next: AgentRequest) =>
-              settled(agent ? replied(() => agent.request(next)) : Effect.fail(NO_AGENT)),
-            act: (act: PersonAct) =>
-              settled(agent ? replied(() => agent.act(MATTER, act)) : Effect.fail(NO_AGENT)),
-            choose: (engine: EngineId): Promise<Chose> =>
-              agent
-                ? chose(() => agent.request({ type: "choose", engine }))
-                : Promise.resolve({ problem: NO_AGENT }),
-          }
-        : UNREACHED,
-    [connection, agent],
+    () => ({
+      request: (next: AgentRequest) =>
+        settled(agent ? replied(() => agent.request(next)) : Effect.fail(NO_AGENT)),
+      act: (act: PersonAct) =>
+        settled(agent ? replied(() => agent.act(MATTER, act)) : Effect.fail(NO_AGENT)),
+      choose: (engine: EngineId): Promise<Chose> =>
+        agent
+          ? chose(() => agent.request({ type: "choose", engine }))
+          : Promise.resolve({ problem: NO_AGENT }),
+    }),
+    [agent],
   );
   return useMemo(
     () => ({ ...status, request: asks.request, act: asks.act, choose: asks.choose }),

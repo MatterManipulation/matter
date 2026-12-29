@@ -100,12 +100,14 @@ function FolderChooser({ choosing }: { choosing: Choosing }) {
   // that computer resolves by its own system's rules (`listFolder`); again
   // as the switch or the filter change, where it is.
   const at = listing?.path;
+  /** The path Go asked for as it emptied the filter, whose change lists it. */
+  const going = useRef<string | undefined>(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: lists again only for what narrows it
-  useEffect(
-    () =>
-      void (at === undefined && ask.kind === "show" ? list(`${ask.path}/..`, marked) : list(at)),
-    [hidden, filter],
-  );
+  useEffect(() => {
+    const path = going.current ?? at;
+    going.current = undefined;
+    void (path === undefined && ask.kind === "show" ? list(`${ask.path}/..`, marked) : list(path));
+  }, [hidden, filter]);
   // A long path shows its end: the folder the person is in.
   const pathField = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
@@ -122,8 +124,9 @@ function FolderChooser({ choosing }: { choosing: Choosing }) {
   }, [shown]);
   const go = (event: FormEvent) => {
     event.preventDefault();
+    if (!filter) return void list(typed);
+    going.current = typed;
     setFilter("");
-    void list(typed);
   };
   const close = () => answer(null);
   const what = files ? "file" : "folder";

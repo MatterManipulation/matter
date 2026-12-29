@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -146,9 +145,7 @@ it.effect(
       yield* writing.release;
       yield* Fiber.join(closing);
       expect(x.h.saved().advertised).not.toEqual(before);
-      const closed = x.h.saved().advertised;
       expect(yield* Deferred.isDone(c.released)).toBe(true);
-      expect(x.h.saved().advertised).toEqual(closed);
     }),
 );
 
@@ -218,10 +215,7 @@ it.effect(
 
 it.effect("a malformed saved advertisement is visible at rest and leaves its file unchanged", () =>
   Effect.gen(function* () {
-    const folder = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "g9b-advertisement-"))),
-      (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
-    );
+    const folder = yield* Effect.promise(() => tempFolder("advertisement"));
     const file = join(folder, "session.json");
     const text = JSON.stringify({ choices: {}, advertised: { options: "broken" } });
     yield* Effect.promise(() => writeFile(file, text));

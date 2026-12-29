@@ -1,11 +1,10 @@
 import { fork, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer, type Socket } from "node:net";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -17,30 +16,12 @@ import { endSession, groupLeader, groupOf } from "../src/process-group.ts";
 import { PTY_OUTPUT_WINDOW, type PtyHostMessage } from "../src/quark-host/command-protocol.ts";
 import { type OwnedPty, startPty } from "../src/quark-host/owned-pty.ts";
 import { underRosetta } from "../src/rosetta.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
+import { end, running } from "./pids.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const posix = process.platform !== "win32";
-const root = () =>
-  Effect.acquireRelease(
-    Effect.promise(() => mkdtemp(join(tmpdir(), "matter-ownership-"))),
-    (folder) => removeTree(folder).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-  );
-function alive(pid: number) {
-  if (process.platform === "linux") {
-    try {
-      if (readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1)?.startsWith("Z "))
-        return false;
-    } catch {
-      return false;
-    }
-  }
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
+const root = () => Effect.promise(() => tempFolder("ownership"));
+
 it.live.skipIf(!posix || underRosetta())(
   "the next start reaps a dead Matter's session and its separate job groups",
   () =>
@@ -83,20 +64,14 @@ it.live.skipIf(!posix || underRosetta())(
       const jobs = [...printed.matchAll(/(?:job|deaf):(\d+)/g)].map((m) => Number(m[1]));
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          for (const pid of jobs)
-            if (pid > 1)
-              try {
-                process.kill(pid, "SIGKILL");
-              } catch {
-                /* ended */
-              }
+          for (const pid of jobs) end(pid);
         }),
       );
       expect(jobs).toHaveLength(2);
-      expect(jobs.every(alive)).toBe(true);
+      expect(jobs.every(running)).toBe(true);
       processRecords(home).track(shell.pid, "session");
       expect(yield* Effect.promise(() => processRecords(home).reap())).toEqual([]);
-      expect([shell.pid, ...jobs].some(alive)).toBe(false);
+      expect([shell.pid, ...jobs].some(running)).toBe(false);
       expect(
         JSON.parse(yield* Effect.promise(() => readFile(join(home, "processes.json"), "utf8"))),
       ).toEqual([]);
@@ -140,7 +115,7 @@ it.live.skipIf(!posix)("a stop during PTY recording never releases its program",
     expect(yield* Effect.flip(pty.started)).toBeDefined();
     yield* Effect.ignore(pty.end);
     expect(leader).toBeGreaterThan(1);
-    expect(alive(leader)).toBe(false);
+    expect(running(leader)).toBe(false);
     expect(existsSync(marker)).toBe(false);
   }),
 );
@@ -196,18 +171,11 @@ it.live.skipIf(!posix)("a command's whole tree ends when its Matter dies outrigh
       (owner) =>
         Effect.sync(() => {
           owner.kill("SIGKILL");
-          for (const pid of pids) {
-            if (pid > 1)
-              try {
-                process.kill(pid, "SIGKILL");
-              } catch {
-                /* ended */
-              }
-          }
+          for (const pid of pids) end(pid);
         }),
     );
     yield* Effect.promise(() => connected);
-    expect(pids.every(alive)).toBe(true);
+    expect(pids.every(running)).toBe(true);
     const closed = Promise.all(sockets.map((socket) => once(socket, "close")));
     owner.kill("SIGKILL");
     yield* Effect.promise(() => closed);
@@ -233,6 +201,20 @@ const terminal = (home: string, code: string) =>
     ),
     (pty) => Effect.ignore(pty.end),
   );
+it.live.skipIf(!posix)("a terminal whose program ignores the hang-up closes, and is gone", () =>
+  Effect.gen(function* () {
+    const home = yield* root();
+    const pty = yield* terminal(
+      home,
+      `process.on('SIGHUP',()=>{});setInterval(()=>{},1000);process.stdout.write(String(process.pid))`,
+    );
+    yield* pty.started;
+    const pid = Number(Buffer.from((yield* pty.read) ?? "", "base64").toString());
+    expect(running(pid)).toBe(true);
+    yield* pty.end;
+    expect(running(pid)).toBe(false);
+  }),
+);
 it.live("a second PTY write is PTY_BUSY while the first waits", () =>
   Effect.gen(function* () {
     const home = yield* root();

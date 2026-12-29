@@ -47,7 +47,7 @@ export const quarkSettings = Effect.fn("Settings.start")(function* (definition: 
         initial: {},
       })
     : undefined;
-  const handles = new Map<SettingRef<unknown>, object>();
+  const handles = new Map<SettingRef<unknown>, ReturnType<typeof projectedState>>();
   const handlers: Record<string, unknown> = {};
   for (const ref of refs) {
     const handle = projectedState(store as object, (snapshot) => {
@@ -81,9 +81,7 @@ export const quarkSettings = Effect.fn("Settings.start")(function* (definition: 
   const settings: typeof Settings.Service = {
     get: Effect.fn("Settings.get")(function* (ref) {
       const handle = yield* listed(ref);
-      const watched = watchedOf(handle);
-      if (!watched) throw new TypeError("Missing setting state");
-      return watched.snapshot;
+      return yield* handle.get;
     }),
     changes: (ref) => Stream.unwrap(Effect.map(listed(ref), changes)),
   };

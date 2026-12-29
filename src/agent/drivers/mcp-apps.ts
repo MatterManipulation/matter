@@ -329,6 +329,14 @@ export const untilStarted = Effect.fn("McpApps.untilStarted")(function* <E, R>(
   }).pipe(Effect.ensuring(Effect.sync(() => unsubscribe?.())));
 });
 
+/** An app's server that gave no answer Matter could use, as Matter says it. */
+export const unanswered = (cause: unknown) =>
+  new AppUnavailable({
+    message: "The app's server didn't answer",
+    guidance: "Try again once the conversation's engine runs.",
+    cause,
+  });
+
 /** What the engine said when it couldn't read an app's document or call its
  * tool, as Matter says it; a coded failure stays as it was. */
 export function appUnavailable(
@@ -341,11 +349,7 @@ export function appUnavailable(
     error instanceof AppServerStopped
   )
     return error;
-  return new AppUnavailable({
-    message: "The app's server didn't answer",
-    guidance: "Try again once the conversation's engine runs.",
-    cause: error,
-  });
+  return unanswered(error);
 }
 
 /** A `resources/read` answer's first content, as an app's document: its text,

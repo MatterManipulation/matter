@@ -1,9 +1,9 @@
-import { readdir } from "node:fs/promises";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { problemText } from "../sdk/errors.ts";
-import { FileError, fileCause, missingFile, removeTree } from "../sdk/files.ts";
+import { fileCause, removeTree } from "../sdk/files.ts";
+import { namesIn } from "./file.ts";
 import { quarkDataDir } from "./home-path.ts";
 
 // A quark's data folder, `<home>/quarks/<id>`, stays when the quark is removed
@@ -12,14 +12,7 @@ import { quarkDataDir } from "./home-path.ts";
 
 /** Whether `quarkId`'s data folder holds anything. */
 const holdsData = Effect.fn(function* (home: string, quarkId: string) {
-  const entries = yield* Effect.tryPromise({
-    try: () => readdir(quarkDataDir(home, quarkId)),
-    catch: (cause) => new FileError({ cause }),
-  }).pipe(
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed<string[]>([]),
-    ),
+  const entries = yield* namesIn(quarkDataDir(home, quarkId)).pipe(
     Effect.catch(({ cause }) => Effect.die(cause)),
   );
   return entries.length > 0;

@@ -53,11 +53,6 @@ import {
   AgentNotOpen,
   AgentOptionUnavailable,
 } from "./conversation-failures.ts";
-import type { LimitedTurn } from "./limits.ts";
-import { draftOf, fixed, folderOf, startedAs } from "./quark-session-descriptor.ts";
-
-export { deliver } from "./conversation-delivery.ts";
-
 import {
   type ConversationFeed,
   type FeedNews,
@@ -69,10 +64,12 @@ import type { OptionsReadFailure } from "./engine-options.ts";
 import type { EngineSession } from "./engine-session.ts";
 import { engineSpec } from "./engines.ts";
 import { makeFork } from "./forks.ts";
+import type { LimitedTurn } from "./limits.ts";
 import type { Parent } from "./own-conversations.ts";
 import type { AskedDescriptor, ConversationItem } from "./protocol.ts";
 import { answeredOf, publicState, settledOf } from "./public-agent.ts";
 import { checkFork } from "./quark-fork-check.ts";
+import { draftOf, fixed, folderOf, startedAs } from "./quark-session-descriptor.ts";
 
 /** One of a quark's agents: the installation that runs it and the key it
  * chose, with the quark's ID and title to say who set it up. */
@@ -84,83 +81,23 @@ export interface QuarkAgentOwner {
 const nameOf = (owner: Pick<QuarkAgentOwner, "installation" | "key">) =>
   `${owner.installation}/${owner.key}`;
 
-/** Who a message is from, as a quark may say. Matter stamps tasks' and its own. */
-export type QuarkOrigin = AgentOrigin;
-
 /** A message to one of a quark's agents, by its ID. */
 interface QuarkMessage {
   id: string;
   text: string;
-  from: QuarkOrigin;
+  from: AgentOrigin;
   context?: ContextItem[];
   gluons?: GluonRef[];
   attachments?: Attachment[];
 }
 
-export type {
-  AgentAbout,
-  MatterChange,
-  MatterSnapshot,
-  QuarkAgentChange,
-  QuarkAgentSnapshot,
-} from "./conversation-news.ts";
-
 import { checked, makeFolder } from "../home/file.ts";
+import { withoutKey } from "../without-key.ts";
 import type { ConversationError } from "./conversation-failures.ts";
 import type { QuarkAgentChange, QuarkAgentSnapshot } from "./conversation-news.ts";
 
 /** What one agent runs on: the Matter agent's session service, with hooks for its news. */
-export type QuarkSession = Pick<
-  EngineSession,
-  | "view"
-  | "transcript"
-  | "load"
-  | "continueCutOff"
-  | "open"
-  | "send"
-  | "fromMatter"
-  | "carried"
-  | "uncarried"
-  | "underCall"
-  | "turnNow"
-  | "scheduled"
-  | "note"
-  | "limitOf"
-  | "lastIs"
-  | "letGo"
-  | "appDocument"
-  | "appCall"
-  | "appClosed"
-  | "stop"
-  | "sendNow"
-  | "setOption"
-  | "setMode"
-  | "plan"
-  | "followAccess"
-  | "implement"
-  | "compact"
-  | "continueTurn"
-  | "stopSubagent"
-  | "stopCommand"
-  | "takeBack"
-  | "copyBack"
-  | "page"
-  | "answer"
-  | "reply"
-  | "answerQuestion"
-  | "retryWrites"
-  | "signedIn"
-  | "reconnect"
-  | "rest"
-  | "close"
-  | "release"
-  | "leave"
-  | "helperBound"
-  | "helperRow"
-  | "helperAsks"
-  | "helperWait"
-  | "subagent"
->;
+export type QuarkSession = Omit<EngineSession, "use" | "firstWords">;
 /** What every session of one agent tells, whichever engine it is on: they
  * reach the agent, never the session that was current when it was made. */
 export interface SessionHooks {
@@ -818,11 +755,7 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     reason: string,
     cutOff?: CutOffKind,
   ) {
-    yield* Ref.update(agents, (all) => {
-      const next = new Map(all);
-      next.delete(nameOf(running.owner));
-      return next;
-    });
+    yield* Ref.update(agents, (all) => withoutKey(all, nameOf(running.owner)));
     const { installation, key } = running.owner;
     yield* deps.closing(
       { kind: "quark", installation, key, record: running.record },
@@ -846,51 +779,42 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
         yield* deleteAgent(deps.home, owner.installation, owner.key);
       }),
     );
-  /** Closes the installation's agents, each saying its quark `what`, by the quark's title. */
-  const closeAllOf = (installation: string, what: "stopped" | "was removed") =>
-    Effect.forEach(
-      [...agents.ref.current.values()].filter(
-        (running) => running.owner.installation === installation,
+  /** Closes the installation's agents, each saying `why`, by its quark's title. */
+  const closeAllOf = (installation: string, why: (title: string) => string, cutOff?: CutOffKind) =>
+    Effect.suspend(() =>
+      Effect.forEach(
+        [...agents.ref.current.values()].filter(
+          (running) => running.owner.installation === installation,
+        ),
+        (running) => close(running, why(running.owner.quark.title), cutOff),
+        { concurrency: 8, discard: true },
       ),
-      (running) => close(running, `${running.owner.quark.title} ${what}`),
-      { concurrency: 8, discard: true },
     );
   /** The quark stopped: each of its agents closes, its turn interrupted and
    * its engine ended. Its records stay for the quark's next start. When
-   * `cutOff` is set (Matter quit/updated, or quark restarted/crashed), a turn
+   * `stopReason` is set (Matter quit/updated, or quark restarted/crashed), a turn
    * it runs carries on once it starts again (`cut-off.ts`). */
   const closeInstallation = (
     installation: string,
-    stop?: {
-      readonly cutOff?: CutOffKind;
-      readonly stopReason?: "quit" | "update" | "restart" | "crash";
-    },
-  ) =>
-    lane(
-      installation,
-      Effect.suspend(() => {
-        if (!stop?.cutOff) return closeAllOf(installation, "stopped");
-        const { cutOff, stopReason } = stop;
-        return Effect.forEach(
-          [...agents.ref.current.values()].filter(
-            (running) => running.owner.installation === installation,
-          ),
-          (running) => {
-            const title = running.owner.quark.title;
-            const why =
-              stopReason === "update"
-                ? "Matter updated"
-                : stopReason === "quit"
-                  ? "Matter quit"
-                  : stopReason === "crash"
-                    ? `${title} crashed`
-                    : `${title} restarted`;
-            return close(running, why, cutOff);
-          },
-          { concurrency: 8, discard: true },
-        );
-      }),
-    );
+    stopReason?: "quit" | "update" | "restart" | "crash",
+  ) => {
+    const why = (title: string) => {
+      switch (stopReason) {
+        case undefined:
+          return `${title} stopped`;
+        case "update":
+          return "Matter updated";
+        case "quit":
+          return "Matter quit";
+        case "crash":
+          return `${title} crashed`;
+        case "restart":
+          return `${title} restarted`;
+      }
+    };
+    const cutOff = stopReason && (stopReason === "crash" ? "crash" : "clean");
+    return lane(installation, closeAllOf(installation, why, cutOff));
+  };
   /** Matter quits or updates: a turn each agent runs carries on once Matter starts again. */
   const closeAll = (reason: string, cutOff: CutOffKind = "clean") =>
     Effect.suspend(() =>
@@ -933,7 +857,7 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
       yield* lane(
         installation,
         Effect.gen(function* () {
-          yield* closeAllOf(installation, "was removed");
+          yield* closeAllOf(installation, (title) => `${title} was removed`);
           yield* deleteInstallation(deps.home, installation);
         }),
       );

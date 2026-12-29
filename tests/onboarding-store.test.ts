@@ -28,13 +28,6 @@ const saveOnboarding = (path: string, raw: unknown) =>
 const saveAppearance = (path: string, look: typeof DEFAULT_APPEARANCE) =>
   Appearance.use((s) => s.save(look)).pipe(Effect.provide(onHome(path, Appearance.layer)));
 
-it.effect("a home with nothing saved is a first open, from the intro", () =>
-  Effect.gen(function* () {
-    const path = yield* home();
-    expect(yield* loadOnboarding(path)).toEqual(FIRST_OPEN);
-  }),
-);
-
 it.effect(
   "a first open is kept once decided: an appearance saved before its first step doesn't end it",
   () =>

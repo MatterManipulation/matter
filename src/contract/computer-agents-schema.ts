@@ -106,7 +106,6 @@ export type ComputerToolAsked = typeof computerToolAskedSchema.Type;
  * `codedResult` makes it, which X hands its agent unchanged. `task`: the call
  * goes on here as this task, of the asker's, `waiting` for the person or
  * `running`; its text is how it stands, and `matter_task` reads its end. */
-/** X's half decodes it (`links-x`). @public */
 export const computerToolAnswerSchema = Schema.Struct({
   content: Schema.Array(
     Schema.Union([

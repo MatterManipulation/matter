@@ -291,7 +291,9 @@
 .skill-note-link:hover {
   text-decoration-color: currentColor;
 }
-.skill-note-link:focus-visible {
+.skill-note-link:focus-visible,
+.skill-file-name:focus-visible,
+.skills-only-toggle:focus-visible {
   outline: none;
   box-shadow: var(--matter-focus-ring);
 }
@@ -373,10 +375,6 @@
 .skill-file-name:is([aria-expanded], [aria-current="page"]) {
   color: var(--matter-text);
 }
-.skill-file-name:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
-}
 .skill-file-turn > svg {
   width: 12px;
   height: 12px;
@@ -454,10 +452,6 @@
   width: 16px;
   height: 16px;
   margin-inline-end: -2px;
-}
-.skills-only-toggle:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
 }
 .skills-only-count {
   color: var(--matter-text-secondary);

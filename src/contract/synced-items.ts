@@ -110,15 +110,6 @@ export type ReconcileAction =
       readonly name: string;
       readonly hash: string;
       readonly version: ItemVersion;
-    }
-  /** Local has a newer removal (and remote lacks this tombstone): tell remote to remove/record it. */
-  | { readonly kind: "removeRemote"; readonly name: string; readonly version: ItemVersion }
-  /** Local has a newer version with identical content (or both removed): remote adopts without transfer. */
-  | {
-      readonly kind: "peerAdoptVersion";
-      readonly name: string;
-      readonly hash: string | null;
-      readonly version: ItemVersion;
     };
 
 /** Compares two manifests and returns the minimal actions to converge them.
@@ -140,46 +131,16 @@ export function reconcileItems(
     if (skipLocal?.has(name)) continue;
     const here = Object.hasOwn(local, name) ? local[name] : undefined;
     const there = Object.hasOwn(remote, name) ? remote[name] : undefined;
-    if (!here && !there) continue;
-    if (!here && there) {
-      if (there.hash === null) {
-        actions.push({ kind: "removeLocal", name, version: there.version });
-      } else {
-        actions.push({ kind: "pull", name, hash: there.hash, version: there.version });
-      }
-      continue;
-    }
-    if (here && !there) {
-      if (skipRemote?.has(name)) continue;
-      if (here.hash === null) {
-        actions.push({ kind: "removeRemote", name, version: here.version });
-      } else {
-        actions.push({ kind: "push", name, hash: here.hash, version: here.version });
-      }
-      continue;
-    }
-    if (!here || !there) continue;
-    const order = compareVersion(here.version, there.version);
-    if (order === 0) continue;
-    if (order < 0) {
-      // Remote wins.
-      if (here.hash === there.hash) {
-        actions.push({ kind: "adoptVersion", name, hash: there.hash, version: there.version });
-      } else if (there.hash === null) {
-        actions.push({ kind: "removeLocal", name, version: there.version });
-      } else {
-        actions.push({ kind: "pull", name, hash: there.hash, version: there.version });
-      }
-    } else {
-      // Local wins.
-      if (skipRemote?.has(name)) continue;
-      if (here.hash === there.hash) {
-        actions.push({ kind: "peerAdoptVersion", name, hash: here.hash, version: here.version });
-      } else if (here.hash === null) {
-        actions.push({ kind: "removeRemote", name, version: here.version });
-      } else {
-        actions.push({ kind: "push", name, hash: here.hash, version: here.version });
-      }
+    if (there && (!here || compareVersion(here.version, there.version) < 0)) {
+      const { hash, version } = there;
+      if (here?.hash === hash) actions.push({ kind: "adoptVersion", name, hash, version });
+      else if (hash === null) actions.push({ kind: "removeLocal", name, version });
+      else actions.push({ kind: "pull", name, hash, version });
+    } else if (here && (!there || compareVersion(here.version, there.version) > 0)) {
+      // The peer finds this side's removals and versions in the manifest it is sent.
+      const { hash, version } = here;
+      if (hash === null || hash === there?.hash || skipRemote?.has(name)) continue;
+      actions.push({ kind: "push", name, hash, version });
     }
   }
   return actions;

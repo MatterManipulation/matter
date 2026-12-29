@@ -1,6 +1,6 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/TimelineWorkGroupRows.tsx
 
-import { memo, useContext, useMemo } from "react";
+import { memo, useContext } from "react";
 import type { AgentEntry } from "../../sdk/agent-entries.ts";
 import { AGENT_STANDING_WORDS } from "../../sdk/agent-state.ts";
 import { Icon } from "../icons.tsx";
@@ -126,21 +126,9 @@ export const AgentOutput = memo(function AgentOutput({
   // The step it is on, drawn where it comes; one waiting on the person stays
   // as it is, its card under it, and the live row says it waits.
   const step = live && !waiting ? liveStep(visible) : undefined;
-  const stepId = step?.id;
   const thought = parts
     .flatMap((part) => (part.kind === "tools" ? part.parts : [part]))
     .findLast((part) => part.kind === "thought");
-  const thoughtRecord = thought?.key ?? id;
-  const thoughtText = thought?.kind === "thought" ? thought.text : doing;
-  const onStep = useMemo(
-    () =>
-      stepId === undefined
-        ? undefined
-        : {
-            id: stepId,
-          },
-    [stepId],
-  );
   // In Zen, a turn at work shows one line of what it does, and its words once it ends.
   const drawn = zen && live ? visible.filter((part) => part.kind !== "text") : visible;
   // A finished turn's done plan sits with the work above its closing words
@@ -166,13 +154,12 @@ export const AgentOutput = memo(function AgentOutput({
             unsaid={starting !== undefined}
           />
         )}
-        <LiveStep.Provider value={onStep}>
+        <LiveStep.Provider value={step?.id}>
           {/* One keyed list whether or not the plan's line is among it: when
               the turn ends, only that line is put in, and nothing drawn is
               drawn anew or moved. */}
           <AgentFlow
             parts={drawn}
-            opened
             live={live && !waiting}
             streaming={streaming}
             thinking={live && !waiting && lastPart?.kind === "thought" ? lastPart.key : undefined}
@@ -190,11 +177,7 @@ export const AgentOutput = memo(function AgentOutput({
         {live &&
           !step &&
           (zen ? (
-            <LiveRow
-              record={thoughtRecord}
-              waiting={waiting}
-              said={retried ?? zenLine(parts, doing)}
-            />
+            <LiveRow record={id} waiting={waiting} said={retried ?? zenLine(parts, doing)} />
           ) : (
             (waiting ||
               retried ||
@@ -202,8 +185,8 @@ export const AgentOutput = memo(function AgentOutput({
                 lastPart?.kind !== "tools" &&
                 (doing || !endsOnSubagentAtWork(visible)))) && (
               <LiveRow
-                record={thoughtRecord}
-                doing={thought ? undefined : thoughtText}
+                record={id}
+                doing={thought ? undefined : doing}
                 waiting={waiting}
                 said={retried}
               />
@@ -233,7 +216,7 @@ export const AgentOutput = memo(function AgentOutput({
                   aria-label={`Quote ${name}'s answer${ordinal ? ` ${ordinal}` : ""} “${opening(text)}”`}
                   onClick={() => quote(text, name, source)}
                 >
-                  <ActionIcon kind="quote" />
+                  <ActionIcon name="quote" />
                 </button>
               </Tooltip>
             )}
@@ -257,7 +240,7 @@ export const AgentOutput = memo(function AgentOutput({
 
 /**
  * What a turn at work draws under its work between steps, where the person
- * follows: its sign with "Thinking", opening the latest thought, or that it
+ * follows: its sign with "Thinking", opening to what it does now, or that it
  * waits for the person. What it says in place of Thinking (`said`): in Zen,
  * the last line of what it says or thinks; and that its engine tries again. A
  * step it is on draws in its own place (`LiveStep`).
@@ -277,7 +260,7 @@ function LiveRow({
   const says = waiting === "asked" ? undefined : waiting;
   return (
     <>
-      {doing && <LiveThought record={record} doing={doing} working={!waiting} />}
+      {doing && <Thought key={record} text={doing} record={record} working={!waiting} />}
       {(said || (waiting !== "asked" && (!doing || says))) && (
         <div className="conversation-live" title={said}>
           <Sign working={!waiting} />
@@ -291,19 +274,6 @@ function LiveRow({
       )}
     </>
   );
-}
-
-/** A turn's latest thought, over what it does now. */
-function LiveThought({
-  record,
-  doing,
-  working = true,
-}: {
-  record: string;
-  doing: string;
-  working?: boolean;
-}) {
-  return <Thought key={record} text={doing} record={record} title="Thinking" working={working} />;
 }
 
 function sameAnswer(a: AnswerProps, b: AnswerProps): boolean {

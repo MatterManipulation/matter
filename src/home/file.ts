@@ -2,10 +2,10 @@ import { mkdir, open, readdir, readFile, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
+import { ifMissing } from "../file-step.ts";
 import { type CodedFailure, isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { problemText } from "../sdk/errors.ts";
-import { fileCause, missingFile, removeTree, syncFolder, writeWhole } from "../sdk/files.ts";
+import { fileCause, removeTree, syncFolder, writeWhole } from "../sdk/files.ts";
 
 /** A format a file of Matter's home holds: its value, and the JSON it is
  * written as. */
@@ -110,12 +110,7 @@ export const namesIn = (folder: string): Effect.Effect<string[], HomeFileUnreada
   Effect.tryPromise({
     try: () => readdir(folder),
     catch: (error) => fileFailure(folder, error),
-  }).pipe(
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed<string[]>([]),
-    ),
-  );
+  }).pipe(ifMissing<string[]>([]));
 
 /** The existing coded failures a checked home record can raise. */
 export type StoredFailure = CodedFailure | HomeFileUnreadable | Unsaved;
@@ -154,10 +149,7 @@ export function readStored<T>(
     Effect.flatMap((json) =>
       Effect.mapError(Schema.decodeUnknownEffect(format)(json, STRICT), unreadable),
     ),
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed(undefined),
-    ),
+    ifMissing(undefined),
   );
 }
 
@@ -185,33 +177,12 @@ export const writeText = (path: string, text: string) =>
     .pipe(Effect.uninterruptible);
 
 // What follows is for the formats whose owners aren't services yet (the agent
-// process's, the CLI's): each of their files has one writer,
-// which takes these lanes and never the home's. These span independent CLI
-// calls with no shared scope; makeLanes belongs to one owner's scope.
-const lanes = new Map<string, { lane: Semaphore.Semaphore; waiting: number }>();
-function inLane<A, E>(path: string, work: Effect.Effect<A, E>): Effect.Effect<A, E> {
-  return Effect.suspend(() => {
-    const key = resolve(path);
-    const held = lanes.get(key) ?? { lane: Semaphore.makeUnsafe(1), waiting: 0 };
-    lanes.set(key, held);
-    held.waiting += 1;
-    return held.lane
-      .withPermits(1)(work)
-      .pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            held.waiting -= 1;
-            if (held.waiting === 0) lanes.delete(key);
-          }),
-        ),
-      );
-  });
-}
-
-/** Writes `value` whole as `path`'s `format`, after every write to it asked before. */
+// process's, the CLI's): each of their files has one writer, which never
+// writes it twice at once.
+/** Writes `value` whole as `path`'s `format`. */
 export const writeStored = <T>(
   path: string,
   format: Stored<T>,
   value: T,
 ): Effect.Effect<void, Unsaved> =>
-  Effect.flatMap(encoded(path, format, value), (text) => inLane(path, writeText(path, text)));
+  Effect.flatMap(encoded(path, format, value), (text) => writeText(path, text));

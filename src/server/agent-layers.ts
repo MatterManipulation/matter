@@ -53,10 +53,10 @@ import {
   helperReadiness,
   quarksReadiness,
   readinessOf,
-  ScheduledQuarkNotInstalled,
   Scheduler,
   SchedulerPorts,
 } from "./scheduler.ts";
+import { ScheduledQuarkNotInstalled } from "./scheduler-failures.ts";
 import { ToldStates } from "./told-states.ts";
 
 /** An ask of another computer the agent gave up on, ended here: its answer

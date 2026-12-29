@@ -19,16 +19,16 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import { ifMissing } from "../file-step.ts";
 import { STRICT } from "../home/file.ts";
 import { ownProcess } from "../owned-process.ts";
 import { errorOf, recover } from "../sdk/build/effects.ts";
 import { KIT_PACKAGES } from "../sdk/build/kit-packages.ts";
 import { isSnapshot, readyFor, SNAPSHOT_READY } from "../sdk/build/snapshot-path.ts";
-import type { CodedFailure } from "../sdk/coded-error.ts";
 import { systemTar } from "../sdk/commands.ts";
 import { problemOf, problemText } from "../sdk/errors.ts";
-import { fileCause, missingFile, removeTree, replace } from "../sdk/files.ts";
-import { DiskFailed, diskFailed, KitUnavailable, onDisk } from "./failures.ts";
+import { fileCause, removeTree, replace } from "../sdk/files.ts";
+import { type DiskFailed, diskFailed, KitUnavailable, onDisk } from "./failures.ts";
 import { entryOf, HOME_COMMANDS, writeHomeLaunchers, writeNodeTools } from "./launchers.ts";
 import { collectSnapshots, removeSnapshot, selectSnapshot } from "./snapshots.ts";
 
@@ -116,8 +116,7 @@ export const kitDigest = Effect.fn("kitDigest")(function* (folder: string) {
         return [
           `l${field(name)}${field(yield* Effect.tryPromise({ try: () => readlink(at), catch: diskFailed }))}`,
         ];
-      const closing = yield* Deferred.make<void, DiskFailed>();
-      const read = yield* Effect.acquireUseRelease(
+      return yield* Effect.acquireUseRelease(
         Effect.tryPromise({ try: () => open(at), catch: diskFailed }),
         (file) =>
           Effect.gen(function* () {
@@ -130,27 +129,17 @@ export const kitDigest = Effect.fn("kitDigest")(function* (folder: string) {
               catch: diskFailed,
             });
             return [`f${field(name)}${mode & 0o100 ? "x" : "-"}${bytes.length}:`, bytes];
-          }).pipe(Effect.exit),
-        (file) =>
-          Deferred.complete(
-            closing,
-            Effect.tryPromise({ try: () => file.close(), catch: diskFailed }),
-          ),
+          }),
+        (file) => Effect.tryPromise({ try: () => file.close(), catch: diskFailed }),
       );
-      // As the former finally did, a failed close takes precedence over the read.
-      yield* Deferred.await(closing);
-      return yield* read;
     }).pipe(Effect.uninterruptible);
   const hash = createHash("sha256");
   yield* Stream.fromIterable(names).pipe(
-    // Observe failures in path order too, as the former ordered read promises did.
-    Stream.mapEffect((entry) => fields(entry).pipe(Effect.exit), { concurrency: READS_AT_ONCE }),
-    Stream.runForEach((read) =>
-      Effect.flatMap(read, (parts) =>
-        Effect.sync(() => {
-          for (const part of parts) hash.update(part);
-        }),
-      ),
+    Stream.mapEffect(fields, { concurrency: READS_AT_ONCE }),
+    Stream.runForEach((parts) =>
+      Effect.sync(() => {
+        for (const part of parts) hash.update(part);
+      }),
     ),
   );
   return hash.digest("hex");
@@ -217,33 +206,20 @@ const planned = Effect.fn("planned")(function* (home: string, archiveFolder: str
       ),
     );
   const kits = join(home, "kit");
-  if (
-    (yield* onDisk(() => lstat(kits)).pipe(
-      Effect.catch(() => Effect.succeed(undefined)),
-    ))?.isSymbolicLink()
-  )
-    return yield* Effect.fail(
-      diskFailed(new Error(`${kits} links elsewhere; choose a home of its own`)),
+  /** What is at `path`, if anything: a link would lead Matter to unpack or
+   * collect somewhere else. */
+  const notLinked = (path: string) =>
+    onDisk(() => lstat(path)).pipe(
+      ifMissing(undefined),
+      Effect.filterOrFail(
+        (found) => !found?.isSymbolicLink(),
+        () => diskFailed(new Error(`${path} links elsewhere; choose a home of its own`)),
+      ),
     );
+  yield* notLinked(kits);
   const kit = join(kits, manifest.sha256);
-  const missing = (error: DiskFailed | CodedFailure) =>
-    error instanceof DiskFailed && missingFile(error.cause);
-  const present = yield* onDisk(() => lstat(kit)).pipe(
-    Effect.catchIf(missing, () => Effect.succeed(undefined)),
-  );
-  if (present?.isSymbolicLink())
-    return yield* Effect.fail(
-      diskFailed(new Error(`${kit} links elsewhere; choose a home of its own`)),
-    );
-  const bin = join(home, "bin");
-  if (
-    (yield* onDisk(() => lstat(bin)).pipe(
-      Effect.catchIf(missing, () => Effect.succeed(undefined)),
-    ))?.isSymbolicLink()
-  )
-    return yield* Effect.fail(
-      diskFailed(new Error(`${bin} links elsewhere; choose a home of its own`)),
-    );
+  const present = yield* notLinked(kit);
+  yield* notLinked(join(home, "bin"));
   let current = present
     ? yield* Effect.gen(function* () {
         const text = yield* onDisk(() => readFile(join(kit, "kit.json"), "utf8"));

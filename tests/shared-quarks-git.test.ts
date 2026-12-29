@@ -1,42 +1,26 @@
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
+import { identityOf } from "../src/contract/quark-identity.ts";
 import { packageRuntime } from "../src/installer/package-runtime.ts";
 import { Repositories } from "../src/installer/repositories.ts";
-import { identityOf } from "../src/quark-host/identity.ts";
 import { KIT } from "../src/sdk/kit-version.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
-import { cleanups, packages, registry, secondVersion, world } from "./shared-quarks-world.ts";
+import { packages, registry, secondVersion, world } from "./shared-quarks-world.ts";
 
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-describe("installing a quark from Git", () => {
-  test("is built again at the commit it records, however its branch moved", async () => {
-    const w = await world(undefined, { keptBuilds: true });
-    await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
-    await secondVersion(w);
-    const [before] = await loadInstalledQuarks(w.home);
-    if (!before) throw new Error("Nothing installed");
-    const next = installerOn({
-      home: w.home,
-      ...buildEnvironment,
-      keptBuilds: true,
-      installed: () => loadInstalledQuarks(w.home),
-    });
-    cleanups.push(() => next.leave());
-    expect(await next.rebuild(before)).toMatchObject({
-      version: "1.0.0",
-      runtime: packageRuntime(),
-    });
-    const [after] = await loadInstalledQuarks(w.home);
-    expect(after).toMatchObject({ installation: before.installation, source: before.source });
+/** The installer of a Matter started later on the same home. */
+const later = (home: string, keptBuilds = false) =>
+  installerOn({
+    home,
+    ...buildEnvironment,
+    ...(keptBuilds ? { keptBuilds } : {}),
+    installed: () => loadInstalledQuarks(home),
   });
 
+describe("installing a quark from Git", () => {
   test("resolves the ref to a commit, builds it, stores that package with its source, and it activates", async () => {
     const w = await world();
     const review = await w.installer.prepare({ url: w.url, path: "greeter" });
@@ -70,7 +54,7 @@ describe("installing a quark from Git", () => {
     const installed = await loadInstalledQuarks(w.home);
     expect(installed[0]?.error).toBeUndefined();
     const host = testHost(installed, w.home);
-    cleanups.push(() => host.dispose());
+    onTestFinished(() => host.dispose());
     await host.start();
     expect(host.state.quarks[0]).toMatchObject({ status: "ready", manifest: { id: "greeter" } });
   });
@@ -118,14 +102,13 @@ describe("installing a quark from Git", () => {
     // No marketplace lists it, so Matter reads no copy of the repository.
     expect(await readdir(join(w.home, "cache", "repositories")).catch(() => [])).toEqual([]);
     await rm(w.url, { recursive: true });
-    const next = installerOn({
-      home: w.home,
-      ...buildEnvironment,
-      keptBuilds: true,
-      installed: () => loadInstalledQuarks(w.home),
+    expect(await later(w.home, true).rebuild(before)).toMatchObject({
+      id: "greeter",
+      version: "1.0.0",
+      runtime: packageRuntime(),
     });
-    cleanups.push(() => next.leave());
-    expect(await next.rebuild(before)).toMatchObject({ id: "greeter", runtime: packageRuntime() });
+    const [after] = await loadInstalledQuarks(w.home);
+    expect(after).toMatchObject({ installation: before.installation, source: before.source });
   });
 
   test("keeps the files of the version installed, and drops them with the quark", async () => {
@@ -167,17 +150,7 @@ describe("installing a quark from Git", () => {
       ),
     );
     await rm(w.url, { recursive: true });
-    const again = () => {
-      const next = installerOn({
-        home: w.home,
-        ...buildEnvironment,
-        keptBuilds: true,
-        installed: () => loadInstalledQuarks(w.home),
-      });
-      cleanups.push(() => next.leave());
-      return next;
-    };
-    await again().rebuild(before);
+    await later(w.home, true).rebuild(before);
     expect(await readdir(join(w.home, "cache", "installed"))).toEqual([
       `${before.source.tree}.tar`,
     ]);
@@ -185,7 +158,7 @@ describe("installing a quark from Git", () => {
     await rm(join(w.home, "cache", "repositories"), { recursive: true });
     const [after] = await loadInstalledQuarks(w.home);
     if (!after) throw new Error("Nothing installed");
-    expect(await again().rebuild(after)).toMatchObject({ runtime: packageRuntime() });
+    expect(await later(w.home, true).rebuild(after)).toMatchObject({ runtime: packageRuntime() });
   });
 
   test("one Matter builds again that fails before it builds, as for want of its host, says why on the card", async () => {
@@ -196,12 +169,7 @@ describe("installing a quark from Git", () => {
     // Nothing kept, and the host gone.
     await rm(join(w.home, "cache", "installed"), { recursive: true });
     await rm(w.url, { recursive: true });
-    const next = installerOn({
-      home: w.home,
-      ...buildEnvironment,
-      installed: () => loadInstalledQuarks(w.home),
-    });
-    cleanups.push(() => next.leave());
+    const next = later(w.home);
     await expect(next.rebuild(before)).rejects.toMatchObject({ code: expect.any(String) });
     const [failure] = next.failed;
     expect(failure).toMatchObject({ quark: "greeter", kind: "rebuild" });
@@ -224,12 +192,7 @@ describe("installing a quark from Git", () => {
     });
     w.publish("Greeter 1.1.0");
     await w.installer.accept((await w.installer.prepareUpdate("greeter")).id);
-    const next = installerOn({
-      home: w.home,
-      ...buildEnvironment,
-      installed: () => loadInstalledQuarks(w.home),
-    });
-    cleanups.push(() => next.leave());
+    const next = later(w.home);
     await expect(next.rebuild(stale)).rejects.toMatchObject({ code: "QUARK_CHANGED" });
     expect(next.failed).toEqual([]);
   });
@@ -284,7 +247,7 @@ describe("installing a quark from Git", () => {
 
     // The new tool is there, and Matter holds it until the person turns on its switch.
     const host = testHost(await loadInstalledQuarks(w.home), w.home);
-    cleanups.push(() => host.dispose());
+    onTestFinished(() => host.dispose());
     await host.start();
     await expect(host.query("matter_greeter_greet", { name: "Ada" })).rejects.toMatchObject({
       code: "PERMISSION_OFF",

@@ -1,6 +1,5 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -48,6 +47,7 @@ import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-con
 import { log, send } from "./agent-wire.ts";
 import { makeClaudeSdk, type SdkReadiness } from "./claude-sdk-fetch.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
+import { deliver } from "./conversation-delivery.ts";
 import type { ConversationError } from "./conversation-failures.ts";
 import {
   AgentGone,
@@ -56,6 +56,7 @@ import {
   OwnConversationGone,
 } from "./conversation-failures.ts";
 import { makeConversationFeed, windowRequest } from "./conversation-feed.ts";
+import type { MatterSnapshot } from "./conversation-news.ts";
 import { makeCallDescriptions } from "./described-calls.ts";
 import { connectorEngine, onOwnEngine } from "./drivers/connector-calls.ts";
 import { type EngineDriver, EngineRefused, usedFor } from "./drivers/engine.ts";
@@ -113,8 +114,6 @@ import type {
 } from "./protocol.ts";
 import { answeredOf, publicOptions, settledOf } from "./public-agent.ts";
 import {
-  deliver,
-  type MatterSnapshot,
   makeQuarkSessions,
   type QuarkSession,
   type QuarkSessions,
@@ -133,9 +132,6 @@ import {
 } from "./view.ts";
 
 /** One scoped agent service; only agent-process.ts executes its Effects. */
-/** The one ask of which devices are paired, at the start. */
-const PAIRED_ASKED = "linked-paired";
-
 export const makeAgent = Effect.fn("Agent.make")(function* (
   start: Extract<ToAgent, { type: "start" }>,
   failedStart: (error: unknown) => Effect.Effect<void>,
@@ -168,8 +164,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   const skillsAsked = yield* makeMainAsk<string[]>();
   const helperTokensAsked = yield* makeMainAsk<string>();
   const computersAsked = yield* makeMainAsk<ComputerReply>();
-  /** Which devices are paired here, as main says once at the start. */
-  const paired = yield* Deferred.make<readonly string[] | null>();
+  const pairedAsked = yield* makeMainAsk<readonly string[] | null>();
   const copiesAsked = yield* makeMainAsk<CopyReply>();
   const readsAsked = yield* makeMainAsk<{ tools: string[]; asking: string[] }>();
   const descriptions = yield* makeCallDescriptions;
@@ -908,6 +903,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   const handle = Effect.fn("Agent.handle")(function* (message: ToAgent) {
     switch (message.type) {
       case "start":
+      case "quit":
         return;
       case "open": {
         const session = yield* matter.live();
@@ -1034,49 +1030,47 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return yield* greet();
       case "quark-agent": {
         const { owner, request } = message;
-        return yield* Effect.gen(function* () {
-          switch (request.op) {
-            case "get":
-              return yield* quarks.get(owner, request.descriptor, request.token);
-            case "open":
-              return yield* quarks.open(owner, request.descriptor, request.token);
-            case "fork": {
-              const { record } = yield* quarks.snapshotOf(owner);
-              const from = {
-                kind: "quark" as const,
-                installation: owner.installation,
-                key: owner.key,
-                record,
-              };
-              const parent = yield* quarks.parentOf(from);
-              yield* quarks.fork(from, parent, request.turn, request.into, false);
-              return;
-            }
-            case "send":
-              return yield* quarks.send(owner, request.message);
-            case "snapshot":
-              return yield* quarks.snapshotOf(owner);
-            case "stop":
-              return yield* quarks.stop(owner);
-            case "retry":
-              return yield* quarks.retry(owner);
-            case "answer-question":
-              return yield* quarks.answerQuestion(
-                owner,
-                request.question,
-                request.answers,
-                request.by,
-              );
-            case "set-option":
-              return yield* quarks.setOption(owner, request.option, request.value);
-            case "switch-engine":
-              return yield* quarks.switchEngine(owner, request.engine, request.model);
-            case "delete":
-              return yield* quarks.delete(owner);
-            default:
-              return request satisfies never;
+        switch (request.op) {
+          case "get":
+            return yield* quarks.get(owner, request.descriptor, request.token);
+          case "open":
+            return yield* quarks.open(owner, request.descriptor, request.token);
+          case "fork": {
+            const { record } = yield* quarks.snapshotOf(owner);
+            const from = {
+              kind: "quark" as const,
+              installation: owner.installation,
+              key: owner.key,
+              record,
+            };
+            const parent = yield* quarks.parentOf(from);
+            yield* quarks.fork(from, parent, request.turn, request.into, false);
+            return;
           }
-        });
+          case "send":
+            return yield* quarks.send(owner, request.message);
+          case "snapshot":
+            return yield* quarks.snapshotOf(owner);
+          case "stop":
+            return yield* quarks.stop(owner);
+          case "retry":
+            return yield* quarks.retry(owner);
+          case "answer-question":
+            return yield* quarks.answerQuestion(
+              owner,
+              request.question,
+              request.answers,
+              request.by,
+            );
+          case "set-option":
+            return yield* quarks.setOption(owner, request.option, request.value);
+          case "switch-engine":
+            return yield* quarks.switchEngine(owner, request.engine, request.model);
+          case "delete":
+            return yield* quarks.delete(owner);
+          default:
+            return request satisfies never;
+        }
       }
       case "generate":
         return yield* generate(message.installation, message.title, message.request);
@@ -1173,14 +1167,12 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       // Everything main addresses to one conversation: that conversation alone takes it.
       case "conversation": {
         const { to, item } = message;
-        return yield* Effect.gen(function* () {
-          if (to.kind === "quark") return yield* quarks.deliver(to, item);
-          if (to.kind === "side" || to.kind === "helper") return yield* own.deliver(to, item);
-          const session = yield* matter.chosen();
-          return item.kind === "window"
-            ? yield* windowRequest(item.request, { conversation: matter, feed: feed })
-            : yield* deliver(session, item);
-        });
+        if (to.kind === "quark") return yield* quarks.deliver(to, item);
+        if (to.kind === "side" || to.kind === "helper") return yield* own.deliver(to, item);
+        const session = yield* matter.chosen();
+        return item.kind === "window"
+          ? yield* windowRequest(item.request, { conversation: matter, feed: feed })
+          : yield* deliver(session, item);
       }
       case "quark-skills":
         return yield* skillsAsked.answer(message.id, message.folders);
@@ -1192,15 +1184,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       case "describe-call":
         return yield* descriptions.answered(message);
       case "quark-agents-close":
-        return yield* quarks.closeInstallation(
-          message.installation,
-          message.cutOff
-            ? {
-                cutOff: message.cutOff,
-                ...(message.stopReason ? { stopReason: message.stopReason } : {}),
-              }
-            : undefined,
-        );
+        return yield* quarks.closeInstallation(message.installation, message.stopReason);
       case "quark-agents-cut-off":
         return yield* Effect.flatMap(continues(), (mode) =>
           quarks.cutOffKeys(message.installation, mode),
@@ -1218,27 +1202,21 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         return yield* SubscriptionRef.set(tasksWorking, message.conversations);
       case "tools-moved":
         return yield* Ref.update(toolsMoved, (moves) => moves + 1);
-      case "quit":
-        yield* quit(message.reason);
-        send({ type: "quit-done" });
-        return;
-      case "fork":
-        return yield* Effect.gen(function* () {
-          const parent = yield* parentOf(message.from);
-          return yield* quarks.fork(
-            message.from,
-            parent,
-            message.turn,
-            message.into,
-            message.summary,
-          );
-        });
+      case "fork": {
+        const parent = yield* parentOf(message.from);
+        return yield* quarks.fork(
+          message.from,
+          parent,
+          message.turn,
+          message.into,
+          message.summary,
+        );
+      }
       // With the folder it works in, as its parent's was then.
-      case "side-open":
-        return yield* Effect.gen(function* () {
-          const parent = yield* parentOf(message.from);
-          return { side: yield* own.side(parent), folder: parent.folder };
-        });
+      case "side-open": {
+        const parent = yield* parentOf(message.from);
+        return { side: yield* own.side(parent), folder: parent.folder };
+      }
       case "side-close":
         return yield* own.closeSide(message.side);
       case "helper-token":
@@ -1248,8 +1226,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       case "computer-asked":
         return yield* computersAsked.answer(message.id, message.reply);
       case "linked-paired":
-        if (message.id === PAIRED_ASKED) yield* Deferred.succeed(paired, message.devices);
-        return;
+        return yield* pairedAsked.answer(message.id, message.devices);
       default:
         // Every message has a case: one added without one doesn't compile.
         message satisfies never;
@@ -1270,7 +1247,6 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     }).pipe(
       Effect.catch((error) => Effect.logWarning("Reconnecting after a sign-in failed", error)),
     );
-  /** An engine's options, the held catalogue first (`heldFirst`). */
   /** An engine's choices as main asks for them: for Matter's window, its
    * pickers and Settings, a quark's agents and `matter_engines`, each of
    * which lists engines, so none makes one download what it needs to be
@@ -1288,7 +1264,6 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       reader,
     );
   };
-  // An install and a sign-in remain independently cancellable; neither holds the request lane.
   /** `fresh`: the person's Check again, which reads the program's version anew. */
   const buildEngine = Effect.fn("Agent.ensureEngine")(function* (engine: EngineId, fresh = false) {
     const installation = yield* implementations.installation(engine, fresh);
@@ -1449,8 +1424,12 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
   }
   // Trees other computers' agents started here carry on, as helpers do,
   // once main has said which of their devices are paired: no other resumes.
-  send({ type: "linked-paired", id: PAIRED_ASKED });
-  yield* spawn(Effect.flatMap(Deferred.await(paired), linked.resume));
+  yield* spawn(
+    Effect.flatMap(
+      pairedAsked.ask((id) => send({ type: "linked-paired", id })),
+      linked.resume,
+    ),
+  );
   // Every installed engine's choices, read ahead of a picker: a listing.
   for (const engine of engines.ref.current.keys())
     if (engineOf(engine).installed)

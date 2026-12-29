@@ -8,8 +8,7 @@ import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { ComputerAwayContext } from "@matter/ui/host";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import type { QuarkAgentActivity } from "../src/agent/bridge.ts";
 import type { AgentView } from "../src/agent/view.ts";
 import type { Computer } from "../src/contract/computers.ts";
@@ -25,9 +24,8 @@ import { ApprovalOptions } from "../src/ui/conversation/ApprovalOptions.tsx";
 import { ConfirmationForm } from "../src/ui/conversation/ConfirmationForm.tsx";
 import { sessionOn, viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const STUDIO = {
   id: "00000000-0000-4000-8000-0000000000aa",
@@ -37,18 +35,10 @@ const STUDIO = {
 const MINI = { id: "00000000-0000-4000-8000-0000000000bb", name: "mini", icon: "desktop" as const };
 const NOW = 1_800_000_000_000;
 
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.restoreAllMocks();
 });
+rootPerTest();
 
 /** `computer`'s connection as the page holds it, its quark agents doing `activity`. */
 const heldWith = (

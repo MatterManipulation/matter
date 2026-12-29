@@ -5,8 +5,9 @@ import { basename, dirname, extname, isAbsolute, join, relative } from "node:pat
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SkillDocument, SkillEntry } from "../contract/skills.ts";
+import { fileStep, ifMissing } from "../file-step.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
-import { FileError, missingFile, replace } from "../sdk/files.ts";
+import { FileError, replace } from "../sdk/files.ts";
 import { rasterType } from "../sdk/images.ts";
 import { readFrontField, splitSkillDocument } from "./skill-frontmatter.ts";
 
@@ -14,20 +15,27 @@ import { readFrontField, splitSkillDocument } from "./skill-frontmatter.ts";
 export const SKILL_TEXT_MAX_BYTES = 2 * 1024 * 1024;
 /** Maximum bytes read for inline image/PDF preview and content hashing (10 MiB). */
 const SKILL_PREVIEW_MAX_BYTES = 10 * 1024 * 1024;
-/** Maximum directory nesting walked inside a skill. */
+/** Folders deep a skill's path and the walk of its tree may go, so neither
+ * runs on without end. */
 const MAX_TREE_DEPTH = 64;
-/** Maximum entries returned in one skill's tree listing. */
+/** Entries a skill's tree lists at most, which bounds its reads and what the
+ * page draws; a folder with more counts as holding something unlisted. */
 const MAX_TREE_ENTRIES = 2_000;
 
+/** What Finder and Explorer put in folders by themselves: left out of a skill's
+ * tree, and of what sync hashes and packs, so neither ever causes spurious
+ * churn. A name added here changes the hash of every skill that holds it. */
 const OS_JUNK = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
 
-const attempt = <A>(call: () => Promise<A>) =>
-  Effect.tryPromise({ try: call, catch: (cause) => new FileError({ cause }) });
+/** What is at `path`, never followed when a link; none where nothing is. */
+export const lstatIfThere = (path: string) =>
+  fileStep(() => lstat(path)).pipe(ifMissing(undefined));
 
 const errnoOf = (cause: unknown): string =>
   (cause as NodeJS.ErrnoException | undefined)?.code ?? "";
 
-const reasonOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
+export const reasonOf = (cause: unknown) =>
+  cause instanceof Error ? cause.message : String(cause);
 
 export class SkillLinked extends matterFailure<SkillLinked>()("SKILL_LINKED", {
   message: "This skill or file is a link, which Matter doesn't open or edit here.",
@@ -86,8 +94,17 @@ export class SkillUnreadable extends matterFailure<SkillUnreadable>()("SKILL_UNR
   guidance: "Try again.",
 }) {}
 
-const unreadable = (cause: unknown) => new SkillUnreadable({ report: reasonOf(cause), cause });
-const writeFailed = (cause: unknown) => new SkillWriteFailed({ report: reasonOf(cause), cause });
+export const unreadable = (cause: unknown) =>
+  new SkillUnreadable({ report: reasonOf(cause), cause });
+export const writeFailed = (cause: unknown) =>
+  new SkillWriteFailed({ report: reasonOf(cause), cause });
+
+/** `lstatIfThere`, for a look at a skill's files. */
+export const infoAt = (path: string) =>
+  lstatIfThere(path).pipe(Effect.mapError(({ cause }) => unreadable(cause)));
+/** `fileStep`, for a read of a skill's files. */
+const reading = <A>(call: () => Promise<A>) =>
+  fileStep(call).pipe(Effect.mapError(({ cause }) => unreadable(cause)));
 
 const isInside = (parent: string, child: string): boolean => {
   const rel = relative(parent, child);
@@ -129,19 +146,11 @@ export const ensureRealSkillDir = (
   folder: string,
 ): Effect.Effect<string, SkillEntryGone | SkillLinked | SkillUnreadable> =>
   Effect.gen(function* () {
-    const info = yield* attempt(() => lstat(folder)).pipe(
-      Effect.catchIf(
-        (failure) => missingFile(failure.cause),
-        () => Effect.succeed(undefined),
-      ),
-      Effect.mapError(({ cause }) => unreadable(cause)),
-    );
+    const info = yield* infoAt(folder);
     if (!info) return yield* new SkillEntryGone();
     if (info.isSymbolicLink()) return yield* new SkillLinked();
     if (!info.isDirectory()) return yield* new SkillEntryGone();
-    return yield* attempt(() => realpath(folder)).pipe(
-      Effect.mapError(({ cause }) => unreadable(cause)),
-    );
+    return yield* reading(() => realpath(folder));
   });
 
 /** Walks every path component inside `skillDir` with `lstat`, refusing any
@@ -149,7 +158,7 @@ export const ensureRealSkillDir = (
 export const verifyPathSegments = (
   skillDir: string,
   segments: readonly string[],
-  options: { readonly allowMissingTail?: boolean; readonly allowMissingParents?: boolean } = {},
+  options: { readonly allowMissing?: boolean } = {},
 ): Effect.Effect<
   Stats | undefined,
   SkillLinked | SkillPathInvalid | SkillEntryGone | SkillUnreadable
@@ -160,16 +169,9 @@ export const verifyPathSegments = (
     for (let i = 0; i < segments.length; i++) {
       current = join(current, segments[i] as string);
       const isTail = i === segments.length - 1;
-      const info = yield* attempt(() => lstat(current)).pipe(
-        Effect.catchIf(
-          (failure) => missingFile(failure.cause),
-          () => Effect.succeed(undefined),
-        ),
-        Effect.mapError(({ cause }) => unreadable(cause)),
-      );
+      const info = yield* infoAt(current);
       if (!info) {
-        if (isTail && options.allowMissingTail) return undefined;
-        if (!isTail && options.allowMissingParents) return undefined;
+        if (options.allowMissing) return undefined;
         return yield* new SkillEntryGone();
       }
       if (info.isSymbolicLink()) return yield* new SkillLinked();
@@ -205,7 +207,7 @@ export const readSafeFile = (
     const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
     return yield* Effect.acquireUseRelease(
-      attempt(() => open(target, flags)).pipe(
+      fileStep(() => open(target, flags)).pipe(
         Effect.mapError(({ cause }) => {
           const code = errnoOf(cause);
           if (code === "ELOOP") return new SkillLinked();
@@ -216,19 +218,13 @@ export const readSafeFile = (
       ),
       (handle) =>
         Effect.gen(function* () {
-          const opened = yield* attempt(() => handle.stat()).pipe(
-            Effect.mapError(({ cause }) => unreadable(cause)),
-          );
+          const opened = yield* reading(() => handle.stat());
           if (!opened.isFile()) return yield* new SkillPathInvalid();
-          const realTarget = yield* attempt(() => realpath(target)).pipe(
-            Effect.mapError(({ cause }) => unreadable(cause)),
-          );
+          const realTarget = yield* reading(() => realpath(target));
           if (!isInside(realRoot, realTarget)) return yield* new SkillLinked();
           if (opened.size > SKILL_PREVIEW_MAX_BYTES) {
             const headBuf = Buffer.alloc(16);
-            const { bytesRead } = yield* attempt(() => handle.read(headBuf, 0, 16, 0)).pipe(
-              Effect.mapError(({ cause }) => unreadable(cause)),
-            );
+            const { bytesRead } = yield* reading(() => handle.read(headBuf, 0, 16, 0));
             return {
               stat: opened,
               bytes: undefined,
@@ -237,9 +233,7 @@ export const readSafeFile = (
               revision: entryRevision(opened),
             };
           }
-          const bytes = yield* attempt(() => handle.readFile()).pipe(
-            Effect.mapError(({ cause }) => unreadable(cause)),
-          );
+          const bytes = yield* reading(() => handle.readFile());
           if (bytes.byteLength > SKILL_PREVIEW_MAX_BYTES) {
             return {
               stat: opened,
@@ -257,19 +251,19 @@ export const readSafeFile = (
             revision: hashBytes(bytes),
           };
         }),
-      (handle) => Effect.ignore(attempt(() => handle.close())),
+      (handle) => Effect.ignore(fileStep(() => handle.close())),
     );
   });
 
 const byCodePoint = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
 
-const isJunk = (name: string) => OS_JUNK.has(name.toLowerCase());
+export const isJunk = (name: string) => OS_JUNK.has(name.toLowerCase());
 const skipTreeName = (name: string) => name.startsWith(".") || isJunk(name);
 
 /** Whether `folder` holds anything the tree leaves out, other than what the
  * system itself puts in folders: it can't go unseen with the rest. */
 export const holdsUnlisted = (folder: string): Effect.Effect<boolean, SkillUnreadable> =>
-  attempt(() => readdir(folder, { recursive: true, withFileTypes: true })).pipe(
+  fileStep(() => readdir(folder, { recursive: true, withFileTypes: true })).pipe(
     Effect.map(
       (found) =>
         found.length > MAX_TREE_ENTRIES ||
@@ -297,14 +291,10 @@ const walkVisibleTree = (
   Effect.gen(function* () {
     const current = relDir ? join(skillDir, ...relDir.split("/")) : skillDir;
     if (relDir) {
-      const real = yield* attempt(() => realpath(current)).pipe(
-        Effect.mapError(({ cause }) => unreadable(cause)),
-      );
+      const real = yield* reading(() => realpath(current));
       if (!isInside(realRoot, real)) return yield* unreadable("The folder moved");
     }
-    const rawEntries = yield* attempt(() => readdir(current)).pipe(
-      Effect.mapError(({ cause }) => unreadable(cause)),
-    );
+    const rawEntries = yield* reading(() => readdir(current));
     const names = rawEntries.filter((name) => !skipTreeName(name)).sort(byCodePoint);
 
     const collected: SkillEntry[] = [];
@@ -314,7 +304,7 @@ const walkVisibleTree = (
       if (budget.count >= MAX_TREE_ENTRIES) break;
       const rel = relDir ? `${relDir}/${name}` : name;
       const full = join(current, name);
-      const info = yield* attempt(() => lstat(full)).pipe(
+      const info = yield* fileStep(() => lstat(full)).pipe(
         Effect.catch(() => Effect.succeed(undefined)),
       );
       if (!info || info.isSymbolicLink()) continue;
@@ -484,9 +474,6 @@ export function documentFromBytes(
   }
   const raster = rasterType(bytes) ?? (isAvif(bytes) ? "image/avif" : undefined);
   if (raster) {
-    if (bytes.byteLength > SKILL_PREVIEW_MAX_BYTES) {
-      return { kind: "binary", content: "", revision };
-    }
     return {
       kind: "image",
       content: `data:${raster};base64,${Buffer.from(bytes).toString("base64")}`,
@@ -494,7 +481,7 @@ export function documentFromBytes(
     };
   }
   const ext = extname(relativePath).toLowerCase();
-  if (ext === ".svg" && bytes.byteLength <= SKILL_PREVIEW_MAX_BYTES) {
+  if (ext === ".svg") {
     const svgText = decodeUtf8Strict(bytes);
     if (svgText !== undefined && /<svg[\s/>]/i.test(svgText)) {
       return {
@@ -563,11 +550,7 @@ export const writeSkillFileAtomic = (
 ): Effect.Effect<void, SkillFileChanged | SkillLinked | SkillEntryGone | SkillWriteFailed> =>
   Effect.gen(function* () {
     const verifyUnchanged = Effect.gen(function* () {
-      const info = yield* attempt(() => lstat(target)).pipe(
-        Effect.catchIf(
-          (failure) => missingFile(failure.cause),
-          () => Effect.succeed(undefined),
-        ),
+      const info = yield* lstatIfThere(target).pipe(
         Effect.mapError(({ cause }) => writeFailed(cause)),
       );
       if (!info) return yield* new SkillEntryGone();
@@ -575,7 +558,7 @@ export const writeSkillFileAtomic = (
       if (!info.isFile()) return yield* new SkillFileChanged();
       const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
       const current = yield* Effect.acquireUseRelease(
-        attempt(() => open(target, flags)).pipe(
+        fileStep(() => open(target, flags)).pipe(
           Effect.mapError(({ cause }) => {
             const code = errnoOf(cause);
             if (code === "ELOOP") return new SkillLinked();
@@ -584,8 +567,10 @@ export const writeSkillFileAtomic = (
           }),
         ),
         (handle) =>
-          attempt(() => handle.readFile()).pipe(Effect.mapError(({ cause }) => writeFailed(cause))),
-        (handle) => Effect.ignore(attempt(() => handle.close())),
+          fileStep(() => handle.readFile()).pipe(
+            Effect.mapError(({ cause }) => writeFailed(cause)),
+          ),
+        (handle) => Effect.ignore(fileStep(() => handle.close())),
       );
       if (hashBytes(current) !== expectedRevision) return yield* new SkillFileChanged();
       return info.mode & 0o777;
@@ -594,7 +579,7 @@ export const writeSkillFileAtomic = (
     const mode = yield* verifyUnchanged;
     const temporary = join(dirname(target), `.${basename(target)}.${process.pid}.${randomUUID()}`);
     yield* Effect.gen(function* () {
-      yield* attempt(async () => {
+      yield* fileStep(async () => {
         await writeFile(temporary, nextBytes, { flag: "wx", mode });
         if (process.platform !== "win32") await chmod(temporary, mode);
       }).pipe(Effect.mapError(({ cause }) => writeFailed(cause)));
@@ -605,7 +590,7 @@ export const writeSkillFileAtomic = (
       );
     }).pipe(
       Effect.catch((failure) =>
-        Effect.ignore(attempt(() => rm(temporary, { force: true }))).pipe(
+        Effect.ignore(fileStep(() => rm(temporary, { force: true }))).pipe(
           Effect.andThen(Effect.fail(failure)),
         ),
       ),

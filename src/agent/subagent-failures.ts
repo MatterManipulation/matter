@@ -6,7 +6,6 @@ const fields = {
   words: Schema.String,
   hint: Schema.optionalKey(Schema.String),
   agentHint: Schema.optionalKey(Schema.String),
-  report: Schema.optionalKey(Schema.String),
 };
 export class SubagentQuestionGone extends matterFailure<SubagentQuestionGone>()(
   "SUBAGENT_QUESTION_GONE",
@@ -78,50 +77,27 @@ export class SubagentChoiceRefused extends matterFailure<SubagentChoiceRefused>(
   "SUBAGENT_CHOICE_REFUSED",
   {
     fields,
+    unsent: ["words", "hint", "agentHint"],
     message: ({ words }) => words,
+    agentGuidance: ({ agentHint }) => agentHint,
   },
-) {
-  get guidance() {
-    return this.hint;
-  }
-  get agentGuidance() {
-    return this.agentHint;
-  }
-  get detail() {
-    return this.report ? { report: this.report } : undefined;
-  }
-}
+) {}
 export class SubagentEngineUnavailable extends matterFailure<SubagentEngineUnavailable>()(
   "SUBAGENT_ENGINE_UNAVAILABLE",
   {
     fields,
+    unsent: ["words", "hint", "agentHint"],
     message: ({ words }) => words,
+    guidance: ({ hint }) => hint,
+    agentGuidance: ({ agentHint }) => agentHint,
   },
-) {
-  get guidance() {
-    return this.hint;
-  }
-  get agentGuidance() {
-    return this.agentHint;
-  }
-  get detail() {
-    return this.report ? { report: this.report } : undefined;
-  }
-}
+) {}
 export class SubagentUnknown extends matterFailure<SubagentUnknown>()("SUBAGENT_UNKNOWN", {
   fields,
+  unsent: ["words", "hint", "agentHint"],
   message: ({ words }) => words,
-}) {
-  get guidance() {
-    return this.hint;
-  }
-  get agentGuidance() {
-    return this.agentHint;
-  }
-  get detail() {
-    return this.report ? { report: this.report } : undefined;
-  }
-}
+  agentGuidance: ({ agentHint }) => agentHint,
+}) {}
 /** A name two helpers of the tree share: neither is chosen for the caller. */
 export class SubagentNameShared extends matterFailure<SubagentNameShared>()(
   "SUBAGENT_NAME_SHARED",
@@ -136,33 +112,17 @@ export class SubagentNotWorking extends matterFailure<SubagentNotWorking>()(
   "SUBAGENT_NOT_WORKING",
   {
     fields,
+    unsent: ["words", "hint", "agentHint"],
     message: ({ words }) => words,
+    agentGuidance: ({ agentHint }) => agentHint,
   },
-) {
-  get guidance() {
-    return this.hint;
-  }
-  get agentGuidance() {
-    return this.agentHint;
-  }
-  get detail() {
-    return this.report ? { report: this.report } : undefined;
-  }
-}
+) {}
 export class SubagentInputInvalid extends matterFailure<SubagentInputInvalid>()("SUBAGENT_INPUT", {
   fields,
+  unsent: ["words", "hint", "agentHint"],
   message: "The subagent couldn't use those details.",
-}) {
-  get guidance() {
-    return this.hint;
-  }
-  get agentGuidance() {
-    return this.agentHint ? `${this.agentHint} ${this.words}` : this.words;
-  }
-  get detail() {
-    return this.report ? { report: this.report } : undefined;
-  }
-}
+  agentGuidance: ({ agentHint, words }) => (agentHint ? `${agentHint} ${words}` : words),
+}) {}
 
 /** A subagent another computer's agent started here, whose work here was
  * closed: that computer stopped following it, or was unpaired. */
