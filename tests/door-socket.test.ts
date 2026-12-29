@@ -3,15 +3,18 @@
 // bridge built over it as its page builds it. It waits on events alone: a
 // reply, a close.
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { createConnection } from "node:net";
+import { WebSocket as NodeWebSocket } from "@effect/platform-node/NodeWS";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { doorClient } from "../src/contract/door-client.ts";
-import { written } from "../src/contract/frames.ts";
+import { readToClient, written } from "../src/contract/frames.ts";
 import {
   BUILD_CLOSE,
   browserStart,
+  PRESENCE_PACE_MS,
   QUITTING_CLOSE,
   type Start,
   WINDOW_REQUEST,
@@ -466,4 +469,73 @@ test("a device that closes while a large frame is on its way to it is let go of 
   await new Promise((resolve) => setTimeout(resolve, 300));
   tcp.write(frame(8, new Uint8Array()));
   expect((await lines(2))[1]).toMatch(/^iPhone, Safari disconnected: closed/);
+});
+
+test("a message coming in slowly holds its device's connection past every silence limit, its page told so meanwhile; once it is whole, a page that says nothing more is ended, though its client pinged and still answers pings", async () => {
+  vi.useFakeTimers({ toFake: ["performance", "setInterval", "clearInterval"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const door = makeDoor<never>(() => {});
+  door.answer("matter.presence", (presence) =>
+    Connection.use((connection) => Effect.sync(() => connection.report(presence))),
+  );
+  const { port, adjust } = await served(door, undefined, undefined, false, {
+    clock: true,
+    device: {
+      kind: "device",
+      device: "d",
+      name: () => "iPhone, Safari",
+      leaves: Effect.sync(() => Deferred.makeUnsafe<Leaving>()),
+    },
+  });
+  // A pong waits behind the message, as on a slow uplink.
+  const page = new NodeWebSocket(`ws://127.0.0.1:${port}/?renderer=this-build`, {
+    autoPong: false,
+  });
+  onTestFinished(() => page.terminate());
+  const closed = once(page, "close");
+  const heard: string[] = [];
+  page.on("message", (data: Buffer) => heard.push(readToClient(new Uint8Array(data)).type));
+  const count = (type: string) => heard.filter((each) => each === type).length;
+  const pass = async () => {
+    vi.advanceTimersByTime(PRESENCE_PACE_MS);
+    await adjust(PRESENCE_PACE_MS);
+  };
+  const shows = written({
+    type: "call",
+    id: 0,
+    path: "matter.presence",
+    args: [{ visible: true, focused: true }],
+  });
+  await once(page, "open");
+  page.send(shows);
+  await vi.waitUntil(() => count("reply") === 1);
+
+  let sent = 0;
+  for (let step = 0; step < 4; step++) {
+    await pass();
+    const told = count("cancel");
+    await vi.waitUntil(() => {
+      page.send(shows.subarray(sent, ++sent), { fin: false });
+      vi.advanceTimersByTime(2_000);
+      return count("cancel") > told;
+    });
+  }
+  page.send(shows.subarray(sent));
+  await vi.waitUntil(() => count("reply") === 2);
+
+  const before = heard.length;
+  page.ping();
+  await once(page, "pong");
+  page.on("ping", () => page.pong());
+  // The page pings no more, so each pong from here on is one the door read.
+  const read = vi.spyOn(NodeWebSocket.prototype, "emit");
+  onTestFinished(() => read.mockRestore());
+  for (let step = 1; step <= 2; step++) {
+    await pass();
+    await vi.waitUntil(() => read.mock.calls.filter(([type]) => type === "pong").length === step);
+  }
+  await pass();
+  const [code, reason] = await closed;
+  expect([code, String(reason)]).toEqual([1008, "CLIENT_SILENT"]);
+  expect(heard.length).toBe(before);
 });
