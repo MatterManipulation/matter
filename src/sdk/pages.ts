@@ -25,18 +25,3 @@ export const PAGE_THEME_NAMES = [...COLOR_ROLES, "color-scheme"];
 export function paletteTheme(palette: ThemePalette): PageTheme {
   return { ...themeVariables(palette), "color-scheme": palette.mode };
 }
-
-/** A line a page wrote to its console. */
-export interface ConsoleLine {
-  level: "info" | "warning" | "error" | "debug";
-  text: string;
-}
-/** A page drawn in a hidden window at `PAGE_WIDTH`: its height in CSS
- * pixels, its first console lines (`more` counts the rest), and, when it was
- * asked to be seen, a PNG of its top, as base64. */
-export interface DrawnPage {
-  height: number;
-  console: ConsoleLine[];
-  more?: number;
-  png?: string;
-}

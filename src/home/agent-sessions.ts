@@ -5,7 +5,7 @@ import { matterFailure } from "../sdk/coded-error.ts";
 import { ENGINE_SESSION_ID_LIMIT } from "../sdk/engine-session-id.ts";
 import { problemText } from "../sdk/errors.ts";
 import type { ConversationFiles } from "./conversation-files.ts";
-import { type AdvertisedOptions, advertisedSchema } from "./engine-options.ts";
+import { advertisedSchema } from "./engine-options.ts";
 import { checked, STRICT, type StoredFailure, text } from "./file.ts";
 import { HomeFiles } from "./home-files.ts";
 
@@ -28,19 +28,6 @@ const originSchema = Schema.Union([
     compactFirst: Schema.optional(Schema.Literal(true)),
   }),
 ]);
-type SessionOrigin = typeof originSchema.Type;
-
-export interface SessionFile {
-  origin: SessionOrigin;
-  choices: Record<string, string>;
-  mode?: string;
-  /** The mode the person had when they chose plan mode: Implement returns to it. */
-  beforePlan?: string;
-  seen?: string | null;
-  /** The digest of the instructions the session was last told. */
-  told?: string;
-  advertised?: AdvertisedOptions;
-}
 
 const formatSchema = Schema.Struct({
   /** Where this engine's session comes from as it next opens: fresh, resumed
@@ -71,43 +58,17 @@ const formatSchema = Schema.Struct({
       "A session must say what of the conversation it has seen",
   ),
 );
-type Format = typeof formatSchema.Type;
+export type SessionFile = typeof formatSchema.Type;
 
-const EMPTY: Format = { origin: { kind: "fresh" }, choices: {} };
-
-const cloneOrigin = (origin: SessionOrigin): SessionOrigin =>
-  origin.kind === "fresh"
-    ? { kind: "fresh" }
-    : origin.kind === "resume"
-      ? { kind: "resume", session: origin.session }
-      : {
-          kind: "fork",
-          session: origin.session,
-          at: origin.at,
-          ...(origin.folder !== undefined ? { folder: origin.folder } : {}),
-          ...(origin.ephemeral ? { ephemeral: true as const } : {}),
-          ...(origin.compactFirst ? { compactFirst: true as const } : {}),
-        };
-
-const normalize = (value: SessionFile): Format => ({
-  origin: cloneOrigin(value.origin),
-  choices: { ...value.choices },
-  ...(value.mode !== undefined ? { mode: value.mode } : {}),
-  ...(value.beforePlan !== undefined ? { beforePlan: value.beforePlan } : {}),
-  ...(value.seen !== undefined ? { seen: value.seen } : {}),
-  ...(value.told !== undefined ? { told: value.told } : {}),
-  ...(value.advertised !== undefined ? { advertised: value.advertised } : {}),
-});
+const EMPTY: SessionFile = { origin: { kind: "fresh" }, choices: {} };
 
 export const loadSession = Effect.fn("loadSession")((path: string) =>
-  HomeFiles.use((files) =>
-    Effect.map(files.readFile(path, formatSchema), (read) => normalize(read ?? EMPTY)),
-  ),
+  HomeFiles.use((files) => Effect.map(files.readFile(path, formatSchema), (read) => read ?? EMPTY)),
 );
 /** Writes a session file whole, for the one that makes it. Whoever changes
  * it after uses `changeSession`. */
 export const saveSession = Effect.fn("saveSession")((path: string, value: SessionFile) =>
-  HomeFiles.use((files) => files.writeFile(path, formatSchema, normalize(value))),
+  HomeFiles.use((files) => files.writeFile(path, formatSchema, value)),
 );
 /** Changes a session file, which its engine session and others change too:
  * `change` gets the file as it is when its turn comes, its answer is written
@@ -120,14 +81,8 @@ export const changeSession: (
 ) => Effect.Effect<SessionFile, StoredFailure, HomeFiles> = Effect.fn("changeSession")(
   (path: string, change: (now: SessionFile) => SessionFile) =>
     HomeFiles.use((files) =>
-      files.changeFile(path, formatSchema, EMPTY, (now) => {
-        const before = normalize(now);
-        return Effect.map(
-          checked(() => change(before)),
-          (after) => (after === before ? now : normalize(after)),
-        );
-      }),
-    ).pipe(Effect.map(normalize)),
+      files.changeFile(path, formatSchema, EMPTY, (now) => checked(() => change(now))),
+    ),
 );
 
 /** A conversation moves from one engine's session to another's: the one it
@@ -180,7 +135,7 @@ export class SessionInvalid extends matterFailure<SessionInvalid>()("AGENT_SESSI
 
 export function validateSession(value: SessionFile): SessionFile {
   try {
-    return normalize(Schema.decodeUnknownSync(formatSchema)(normalize(value), STRICT));
+    return Schema.decodeUnknownSync(formatSchema)(value, STRICT);
   } catch (error) {
     throw new SessionInvalid({ report: problemText(error) });
   }

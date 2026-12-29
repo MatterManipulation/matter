@@ -73,6 +73,12 @@ export function placeRefusal(place: WindowLocation): WindowFailure | undefined {
   return undefined;
 }
 
+/** Of `ids`, in the order shown, the window the person is in, else was in last, else the first. */
+const lastOf = (now: WindowArea, ids: readonly WindowId[]): WindowId | undefined =>
+  now.active && ids.includes(now.active)
+    ? now.active
+    : (now.recent.findLast((id) => ids.includes(id)) ?? ids[0]);
+
 /** The quark's window the person is in, or was in last, of those shown and `wanted`. */
 function lastWindow(
   now: WindowArea,
@@ -80,11 +86,10 @@ function lastWindow(
   quarks: Reached,
   wanted: (id: WindowId) => boolean = () => true,
 ): WindowId | undefined {
-  const shown = shownIn(now, quarks);
-  const mine = (id: WindowId) =>
-    shown.includes(id) && ownerOf(now, id, quarks) === quark && wanted(id);
-  if (now.active && mine(now.active)) return now.active;
-  return now.recent.findLast(mine) ?? shown.find(mine);
+  return lastOf(
+    now,
+    shownIn(now, quarks).filter((id) => ownerOf(now, id, quarks) === quark && wanted(id)),
+  );
 }
 
 /** The quark a request opens: of the computer it names, or of the window it
@@ -159,12 +164,7 @@ export function planOpen(
     // A view with one window: the window that shows it, at whatever params.
     if (!there.length && viewsOf(quark.manifest)[place.view]?.oneWindow)
       there = at((location) => location?.view === place.view);
-    target =
-      (now.active && there.includes(now.active)
-        ? now.active
-        : now.recent.findLast((id) => there.includes(id))) ??
-      there[0] ??
-      freshWindow(now, quark.manifest.id, quark.computer);
+    target = lastOf(now, there) ?? freshWindow(now, quark.manifest.id, quark.computer);
   } else {
     // Not one of its other places, such as an agent's own window.
     const first = Object.keys(viewsOf(quark.manifest))[0];
@@ -219,7 +219,6 @@ export function planOneAtATime(
 ): OpenPlan {
   if (request.view !== undefined || request.window !== undefined)
     return planOpen(now, request, options);
-  const shown = shownIn(now, options.quarks);
   const its = (id: WindowId) => {
     const owner = ownerOf(now, id, options.quarks);
     return (
@@ -227,10 +226,7 @@ export function planOneAtATime(
       (request.computer === undefined || owner.computer === request.computer)
     );
   };
-  const last =
-    (now.active && shown.includes(now.active) && its(now.active) ? now.active : undefined) ??
-    now.recent.findLast((id) => shown.includes(id) && its(id)) ??
-    shown.find(its);
+  const last = lastOf(now, shownIn(now, options.quarks).filter(its));
   const quark = last && ownerOf(now, last, options.quarks);
   return last && quark
     ? { ok: true, quark, target: last, id: last }

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -6,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
-import { installQuark, loadInstalledQuarks } from "./home.ts";
+import { gitIn } from "./git-in.ts";
 import { buildEnvironment } from "./host-fixture.ts";
-import { installerOn } from "./installer-services.ts";
-import { writePackage } from "./package-fixture.ts";
+import { installerIn, installerOn } from "./installer-services.ts";
+import { replacing } from "./replacing-quark.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
 test("a prepared replacement left by a test releases its scratch copy at test end", async () => {
@@ -25,31 +24,9 @@ test("a prepared replacement left by a test releases its scratch copy at test en
       }
     }
   });
-  const root = await tempFolder("installer-scope");
-  const home = join(root, "home");
-  const installed = join(root, "installed");
-  await writePackage(installed);
-  await installQuark(home, installed, { source: { kind: "folder", path: installed } });
-  const folder = join(root, "replacement");
-  await mkdir(join(folder, "src"), { recursive: true });
-  await writeFile(
-    join(folder, "quark.json"),
-    JSON.stringify({
-      id: "sample",
-      title: "Sample",
-      description: "Its replacement.",
-      version: "2.0.0",
-      kit: "2026.11.30.05",
-    }),
-  );
-  await writeFile(join(folder, "src/index.ts"), "");
+  const { folder, installer } = await replacing();
   const marker = randomUUID();
   await writeFile(join(folder, marker), "This test owns the copy.");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
   const prepared = await installer.prepareFolder(folder, { by: "agent", replace: true });
   expect(prepared.replaces).toBeDefined();
   const copies = (await readdir(tmpdir()))
@@ -69,18 +46,11 @@ test("a review's copy is kept in the home, and one a crash left there goes as Ma
   await writeFile(join(left, "quark", "quark.json"), "{}");
   const source = join(root, "greeter");
   await cp(resolve("tests/fixtures/greeter"), source, { recursive: true, filter: sourceOnly });
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", source, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      stdio: "pipe",
-    });
+  const git = (...args: string[]) => gitIn(source, ...args);
   git("init", "-q", "-b", "main");
   git("add", "--force", ".");
   git("commit", "-qm", "Greeter");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   const review = await installer.prepare({ url: source });
   expect(existsSync(left)).toBe(false);
   expect(review.folder.startsWith(join(home, "cache", "reviews") + sep)).toBe(true);

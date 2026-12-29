@@ -12,6 +12,7 @@ import {
   type WebPermission,
   type WebRequestOfPage,
 } from "../sdk/web.ts";
+import { withoutKey } from "../without-key.ts";
 import { liveGuest, type Surface, tell } from "./web-surface.ts";
 
 class WebRequestGone extends matterFailure<WebRequestGone>()("WEB_REQUEST_GONE", {
@@ -42,11 +43,7 @@ type Deadlines = FiberMap.FiberMap<string>;
  * goes with it, unless it is the deadline that ends it. */
 const ending = (pending: Pending, deadlines: Deadlines, id: string, byDeadline = false) =>
   Effect.gen(function* () {
-    const found = yield* Ref.modify(pending, (all) => {
-      const rest = new Map(all);
-      rest.delete(id);
-      return [all.get(id), rest];
-    });
+    const found = yield* Ref.modify(pending, (all) => [all.get(id), withoutKey(all, id)]);
     if (!found) return;
     if (!byDeadline) yield* FiberMap.remove(deadlines, id);
     found.settle(undefined);
@@ -102,11 +99,7 @@ const answering = Effect.fn("WebRequests.answer")(function* (
     return yield* new InvalidInput({
       description: `That request takes a ${found.request.kind} answer.`,
     });
-  yield* Ref.update(pending, (all) => {
-    const rest = new Map(all);
-    rest.delete(id);
-    return rest;
-  });
+  yield* Ref.update(pending, (all) => withoutKey(all, id));
   yield* FiberMap.remove(deadlines, id);
   found.settle(answer);
 });

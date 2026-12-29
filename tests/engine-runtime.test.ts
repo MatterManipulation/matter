@@ -40,66 +40,49 @@ it.effect.runIf(posix)(
     }).pipe(Effect.scoped),
 );
 
-it.effect.runIf(posix)(
-  "on Windows, Claude is the person's own claude.exe on their Path, never npm's shim before it",
-  () =>
-    Effect.gen(function* () {
-      const windows = { platform: "win32-x64", pathName: "Path" } as const;
-      const claude = 'echo "2.1.330 (Claude Code)"';
-      const shimOnly = yield* computer({
-        ...windows,
-        programs: { "claude.cmd": claude, claude },
-      });
-      expect((yield* shimOnly.runtime.installation("claude")).shown).toEqual({ by: "none" });
-      const exe = yield* computer({
-        ...windows,
-        programs: { "claude.cmd": claude, "claude.exe": claude },
-      });
-      expect((yield* exe.runtime.installation("claude")).program).toEqual({
-        by: "person",
-        path: join(exe.tools, "claude.exe"),
-        version: "2.1.330",
-      });
-      yield* exe.open("claude");
-      // Each of its starts is claude.exe.
-      expect(new Set(exe.started.map((each) => each.command))).toEqual(
-        new Set([join(exe.tools, "claude.exe")]),
-      );
-    }).pipe(Effect.scoped),
-);
-
-it.effect.runIf(posix)(
-  "on Windows, Antigravity offers its PowerShell installer and runs agy.exe (never a .cmd shim)",
-  () =>
-    Effect.gen(function* () {
-      const windows = { platform: "win32-x64", pathName: "Path" } as const;
-      const greet =
-        'read line; echo \'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.5.27"}}}\'';
-      const shimOnly = yield* computer({
-        ...windows,
-        programs: { "agy.cmd": greet, agy: greet },
-      });
-      const absent = yield* shimOnly.runtime.installation("antigravity");
-      expect(absent.shown).toEqual({ by: "none" });
-      expect(absent.get).toEqual({
-        by: "installer",
-        command: "irm https://antigravity.google/cli/install.ps1 | iex",
-      });
-      const exe = yield* computer({
-        ...windows,
-        programs: { "agy.cmd": greet, "agy.exe": greet },
-      });
-      expect((yield* exe.runtime.installation("antigravity")).program).toEqual({
-        by: "person",
-        path: join(exe.tools, "agy.exe"),
-        version: "1.5.27",
-      });
-      yield* exe.open("antigravity");
-      expect(new Set(exe.started.map((each) => each.command))).toEqual(
-        new Set([join(exe.tools, "agy.exe")]),
-      );
-    }).pipe(Effect.scoped),
-);
+for (const { engine, command, says, version, installer } of [
+  {
+    engine: "claude",
+    command: "claude",
+    says: 'echo "2.1.330 (Claude Code)"',
+    version: "2.1.330",
+    installer: "irm https://claude.ai/install.ps1 | iex",
+  },
+  {
+    engine: "antigravity",
+    command: "agy",
+    says: 'read line; echo \'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.5.27"}}}\'',
+    version: "1.5.27",
+    installer: "irm https://antigravity.google/cli/install.ps1 | iex",
+  },
+] as const)
+  it.effect.runIf(posix)(
+    `on Windows, ${engine} is the person's own ${command}.exe on their Path, never npm's shim before it, and its installer runs in PowerShell`,
+    () =>
+      Effect.gen(function* () {
+        const windows = { platform: "win32-x64", pathName: "Path" } as const;
+        const shimOnly = yield* computer({
+          ...windows,
+          programs: { [`${command}.cmd`]: says, [command]: says },
+        });
+        const absent = yield* shimOnly.runtime.installation(engine);
+        expect(absent.shown).toEqual({ by: "none" });
+        expect(absent.get).toEqual({ by: "installer", command: installer });
+        const exe = yield* computer({
+          ...windows,
+          programs: { [`${command}.cmd`]: says, [`${command}.exe`]: says },
+        });
+        const own = join(exe.tools, `${command}.exe`);
+        expect((yield* exe.runtime.installation(engine)).program).toEqual({
+          by: "person",
+          path: own,
+          version,
+        });
+        yield* exe.open(engine);
+        // Each of its starts is the .exe.
+        expect(new Set(exe.started.map((each) => each.command))).toEqual(new Set([own]));
+      }).pipe(Effect.scoped),
+  );
 
 it.effect.runIf(posix)(
   "a program of theirs that doesn't start runs nothing, with its last line",

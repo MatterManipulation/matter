@@ -9,26 +9,18 @@ import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import { Connection } from "../src/door/connection.ts";
-import { type Approves, Devices, type Pairing } from "../src/door/devices.ts";
+import { type Approves, Devices } from "../src/door/devices.ts";
 import { type TailnetFailure, TailscaleMissing } from "../src/door/tailnet.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentRemoteAccess } from "../src/server/agent-remote-access.ts";
-import { CODE, yes } from "./pairing-fixture.ts";
-import { fakeTailscale, NAME } from "./tailscale-fixture.ts";
+import { CODE, pairing, tokenOf, yes } from "./pairing-fixture.ts";
+import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const PORT = ADDRESS_PORT;
-const ORIGIN = `https://${NAME}:${PORT}`;
-const pairing = (token: string): Pairing => ({
-  token,
-  origin: ORIGIN,
-  name: "iPhone, Safari",
-  code: CODE,
-});
-const tokenOf = (link: string) => new URL(link).hash.slice(1);
 
 /** The person's answers to the device's card, in order: yes, no, or none. */
 type Answer = boolean | "none";

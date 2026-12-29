@@ -5,12 +5,15 @@ import { type AgentView, type Entry, isQueued, keepEntry } from "../src/agent/vi
 import type { PageBridge } from "../src/contract/channels.ts";
 import { APP_SERVED } from "../src/contract/start.ts";
 import type { AboutBridge, UpdatesBridge } from "../src/renderer/bridges.ts";
+import type { Connection } from "../src/renderer/connections.ts";
 import type {
   AgentControlResult,
   AgentWindowRequest,
   ConversationNews,
   ConversationRead,
 } from "../src/sdk/agent-controls.ts";
+import type { AgentEntry } from "../src/sdk/agent-entries.ts";
+import type { AgentState } from "../src/sdk/agent-state.ts";
 import type { AgentEngine } from "../src/sdk/agents.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { failureOf, problemOf } from "../src/sdk/errors.ts";
@@ -18,6 +21,7 @@ import type { GluonRef } from "../src/sdk/gluons.ts";
 import { IPC_FAILURE, type IpcFailure } from "../src/sdk/ipc-failure.ts";
 import { ONBOARDED } from "../src/sdk/onboarding.ts";
 import type { ConversationHost, EngineRead } from "../src/ui/conversation/host.ts";
+import { EMPTY_DRAFT } from "../src/ui/conversation/message-draft.ts";
 import type { GluonHost, GluonShowing } from "../src/ui/gluons/host.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import type { QuarkHost } from "./host-fixture.ts";
@@ -300,7 +304,6 @@ export function desktopBridge({
       linkLeft: async () => null,
       onLink: () => () => {},
       unpair: async () => {},
-      unpairOthers: async () => 0,
       rename: async () => {},
     },
     computer: { id: HERE, name: "computer", icon: "desktop" },
@@ -344,7 +347,6 @@ export function desktopBridge({
     updates: {
       snapshot: async () => ({ version: "2026.11.01.10", status: { kind: "off" } }),
       subscribe: nothing,
-      apply: async () => {},
       applyReviewed: async () => true,
       download: async () => {},
       restart: async () => true,
@@ -461,6 +463,39 @@ export function agentBridge(overrides: Partial<AgentBridge> = {}): AgentBridge {
   };
 }
 
+/** Another computer as the page holds it, live unless `state` says: `matter`
+ * on the computer that bridge says it is. */
+export const heldAs = (
+  matter: DesktopBridge,
+  agent?: AgentBridge,
+  state: Connection["state"] = { kind: "live" },
+): Connection => ({
+  computer: matter.computer,
+  matter,
+  agent,
+  base: `/computers/${matter.computer.id}`,
+  state,
+});
+
+/** An agent at rest, on Claude, with nothing waiting. */
+export const agentState = (more: Partial<AgentState> = {}): AgentState => ({
+  engine: "claude",
+  connection: "ready",
+  running: false,
+  settled: true,
+  options: [],
+  waiting: [],
+  ...more,
+});
+/** What an agent said in the turn `t1`. */
+export const replied = (id: string, text: string): AgentEntry => ({
+  kind: "reply",
+  id,
+  at: 1,
+  turn: "t1",
+  text,
+});
+
 /** No conversation to read: a test of something else. */
 export const noConversation: AgentBridge["conversation"] = {
   snapshot: async () => ({ ok: false, problem: { message: "No conversation here" } }),
@@ -555,6 +590,17 @@ export function matterConversation() {
   };
   return conversation;
 }
+
+/** A box with nothing in it, over a conversation at rest. */
+export const idleComposer = {
+  conversation: "c",
+  draft: EMPTY_DRAFT,
+  onDraftChange: () => {},
+  onSend: async () => {},
+  running: false,
+  onStop: async () => {},
+  availability: { kind: "ready" as const },
+};
 
 /** What Matter's page gives the conversations it draws: nothing to offer
  * unless given. Its engines' reads are kept as the page keeps them: the

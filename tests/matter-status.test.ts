@@ -4,30 +4,14 @@ import { markHeading, setupNeeds } from "../src/renderer/matter-status.tsx";
 import type { WaitingItem } from "../src/renderer/waiting.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import type { UnseenNotification } from "../src/sdk/notifications.ts";
+import { quarkOf } from "./window-fixture.ts";
 
-const quark = (
-  id: string,
-  manifest: Partial<QuarkDescriptor["manifest"]> = {},
-): QuarkDescriptor => ({
-  manifest: {
+const quark = (id: string, manifest: Partial<QuarkDescriptor["manifest"]> = {}) =>
+  quarkOf(
     id,
-    title: id.toUpperCase(),
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    renderer: "ui.js",
-    description: id,
-    operations: [],
-    ...manifest,
-  },
-  installation: id,
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: `/quarks/${id}` },
-  rendererUrl: `app://matter/quarks/${id}/ui.js`,
-});
+    { title: id.toUpperCase(), renderer: "ui.js", ...manifest },
+    { rendererUrl: `app://matter/quarks/${id}/ui.js` },
+  );
 
 test("a quark needs setup at the page of the first thing its backend still needs", () => {
   const keys = {

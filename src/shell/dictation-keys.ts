@@ -51,14 +51,7 @@ type State =
  * it as a release would. `start` comes
  * from a timer, so it reaches `on` rather than a key's outcome.
  */
-export function dictationKeys(
-  on: (effect: KeyEffect) => void,
-  timers: Timers = {
-    set: (run, ms) => setTimeout(run, ms),
-    clear: (timer) => clearTimeout(timer as NodeJS.Timeout),
-    now: () => performance.now(),
-  },
-) {
+export function dictationKeys(on: (effect: KeyEffect) => void, timers: Timers) {
   let state: State = { kind: "idle" };
   const listening = () => state.kind === "held" || state.kind === "hands-free";
   const disarm = () => {

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { read } from "./antigravity-outcome.ts";
 import { LAUNCH_TOOL } from "./antigravity-turns.ts";
 
 /**
@@ -42,11 +43,6 @@ const Message = Schema.fromJsonString(
   }),
 );
 const Child = Schema.fromJsonString(Schema.Struct({ state: Schema.String }));
-
-const read = <A>(run: () => Promise<A>) =>
-  Effect.tryPromise({ try: run, catch: () => "unreadable" as const }).pipe(
-    Effect.orElseSucceed(() => undefined),
-  );
 
 /** The records of one kind a conversation keeps, by their files' names. */
 const recordsIn = Effect.fn("Antigravity.recordsIn")(function* <T>(

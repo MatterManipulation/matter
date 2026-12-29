@@ -194,11 +194,7 @@ async function mainOn(
   const testClock = timers;
   if (!testClock) throw new Error("The test's clock wasn't made");
   await run(testClock.setTime(start));
-  const scheduler = await run(
-    Effect.gen(function* () {
-      return yield* Scheduler;
-    }),
-  );
+  const scheduler = await run(Scheduler);
   // No schedule here is a check: checks.test.ts has those.
   const starting = scheduler.start({} as Scripts["Service"]);
   if (options.started !== false) await run(starting);
@@ -221,7 +217,6 @@ async function mainOn(
       collect: () => run(scheduler.collect),
       check: () => run(scheduler.check),
       start: () => run(starting),
-      views: () => runtime.runSync(scheduler.views),
       /** Matter quits: its scope's end ends what is on its way. */
       close: () => runtime.dispose(),
     },
@@ -284,7 +279,7 @@ test("a run is recorded before it goes: a quit on its way never sends it again",
     },
   });
   await first.scheduler.add({ kind: "matter" }, DAILY_NINE);
-  const [schedule] = first.scheduler.views();
+  const [schedule] = first.shown();
   expect(schedule?.next).toBe(at("2026-10-26T08:00:00Z"));
   await first.advance(60 * 60_000);
   await first.whenSent(1);
@@ -579,41 +574,30 @@ test("a run its schedule was switched off, removed or changed under, while its c
 test("a run is let go when its schedule is still being written as it would go; once it goes, a change doesn't call it back", async () => {
   const home = await tempFolder("schedule-submission");
   const queue = conversationQueue();
-  const gate = () => {
-    let open = () => {};
-    const shut = new Promise<void>((resolve) => {
-      open = resolve;
-    });
-    return { shut, open };
-  };
-  let readying: ReturnType<typeof gate> | undefined;
-  let asking: ReturnType<typeof gate> | undefined;
-  let writing: ReturnType<typeof gate> | undefined;
-  let _prepared = 0;
+  let readying: PromiseWithResolvers<void> | undefined;
+  let asking: PromiseWithResolvers<void> | undefined;
+  let writing: PromiseWithResolvers<void> | undefined;
   const main = await mainOn(home, at("2026-10-26T07:59:00Z"), queue, {
-    prepare: () => {
-      _prepared += 1;
-      return readying?.shut ?? Promise.resolve();
-    },
+    prepare: () => readying?.promise ?? Promise.resolve(),
     readiness: async () => {
-      await asking?.shut;
+      await asking?.promise;
       return { kind: "ready" };
     },
-    hold: () => writing?.shut ?? Promise.resolve(),
+    hold: () => writing?.promise ?? Promise.resolve(),
   });
   await main.scheduler.add({ kind: "matter" }, DAILY_NINE);
   const id = main.shown()[0]?.id ?? "";
 
   // Switched off, its write still on its way as the run would go.
-  asking = gate();
+  asking = Promise.withResolvers();
   await main.advance(60_000);
   await main.whenAsked(1);
-  writing = gate();
+  writing = Promise.withResolvers();
   const off = main.scheduler.update(id, { ...DAILY_NINE, on: false });
-  asking.open();
+  asking.resolve();
   // The run comes to the writes' lane, which the change holds.
   await main.turns();
-  writing.open();
+  writing.resolve();
   await off;
   await main.advance(60_000);
   await main.settle();
@@ -623,11 +607,11 @@ test("a run is let go when its schedule is still being written as it would go; o
   asking = undefined;
   writing = undefined;
   await main.scheduler.update(id, DAILY_NINE);
-  readying = gate();
+  readying = Promise.withResolvers();
   await main.advance(24 * 60 * 60_000 - 60_000);
   await main.whenPrepared(1);
   await main.scheduler.update(id, { ...DAILY_NINE, on: false });
-  readying.open();
+  readying.resolve();
   await main.whenSent(1);
   await main.scheduler.close();
 });
@@ -711,33 +695,29 @@ test("a schedule set on an agent that was made again under its key is refused, a
   await expect(
     main.scheduler.add({ ...BUILDER, record: "b".repeat(32) }, DAILY_NINE),
   ).rejects.toMatchObject({ code: "AGENT_REPLACED" });
-  expect(main.scheduler.views()).toEqual([]);
+  expect(main.shown()).toEqual([]);
   await main.scheduler.close();
 });
 
+/** Matter with the Builder's quark at `status`. */
+const state = (
+  status: MatterState["quarks"][number]["status"],
+  hostStatus: MatterState["hostStatus"] = "ready",
+) =>
+  ({
+    hostStatus,
+    quarks: [{ installation: "code-1", status, manifest: { title: "Code" } }],
+  }) as Pick<MatterState, "quarks" | "hostStatus">;
+
 test("a quark agent's conversation takes a run while its quark runs, waits while it settles, and is gone with its record", () => {
-  const conversation = {
-    kind: "quark" as const,
-    installation: "code-1",
-    key: "builder",
-    record: "a".repeat(32),
-  };
-  const state = (
-    status: MatterState["quarks"][number]["status"],
-    hostStatus: MatterState["hostStatus"] = "ready",
-  ) =>
-    ({
-      hostStatus,
-      quarks: [{ installation: "code-1", status, manifest: { title: "Code" } }],
-    }) as Pick<MatterState, "quarks" | "hostStatus">;
-  expect(readinessOf(conversation, "a".repeat(32), state("ready")).kind).toBe("ready");
-  expect(readinessOf(conversation, "a".repeat(32), state("starting")).kind).toBe("waiting");
-  expect(readinessOf(conversation, "a".repeat(32), state("stopping")).kind).toBe("waiting");
-  expect(readinessOf(conversation, "a".repeat(32), state("starting", "failed")).kind).toBe("skip");
-  expect(readinessOf(conversation, "a".repeat(32), state("disabled")).kind).toBe("skip");
-  expect(readinessOf(conversation, "a".repeat(32), state("failed")).kind).toBe("skip");
-  expect(readinessOf(conversation, "b".repeat(32), state("ready")).kind).toBe("gone");
-  expect(readinessOf(conversation, undefined, state("ready")).kind).toBe("gone");
+  expect(readinessOf(BUILDER, "a".repeat(32), state("ready")).kind).toBe("ready");
+  expect(readinessOf(BUILDER, "a".repeat(32), state("starting")).kind).toBe("waiting");
+  expect(readinessOf(BUILDER, "a".repeat(32), state("stopping")).kind).toBe("waiting");
+  expect(readinessOf(BUILDER, "a".repeat(32), state("starting", "failed")).kind).toBe("skip");
+  expect(readinessOf(BUILDER, "a".repeat(32), state("disabled")).kind).toBe("skip");
+  expect(readinessOf(BUILDER, "a".repeat(32), state("failed")).kind).toBe("skip");
+  expect(readinessOf(BUILDER, "b".repeat(32), state("ready")).kind).toBe("gone");
+  expect(readinessOf(BUILDER, undefined, state("ready")).kind).toBe("gone");
 });
 
 test("a run due as Matter opens waits for a quark not listed yet, and one never installed doesn't hold it", () => {
@@ -755,23 +735,12 @@ test("a run due as Matter opens waits for a quark not listed yet, and one never 
 });
 
 test("a helper's schedule goes with its files, and with the life of the quark agent its tree is; else it runs as its tree takes runs", () => {
-  const life = {
-    kind: "quark" as const,
-    installation: "code-1",
-    key: "builder",
-    record: "a".repeat(32),
-  };
-  const state = (status: MatterState["quarks"][number]["status"]) =>
-    ({
-      hostStatus: "ready",
-      quarks: [{ installation: "code-1", status, manifest: { title: "Code" } }],
-    }) as Pick<MatterState, "quarks" | "hostStatus">;
   const ofMatter = {
     kind: "helper" as const,
     parent: { kind: "matter" as const },
     helper: "c".repeat(32),
   };
-  const ofQuark = { kind: "helper" as const, parent: life, helper: "c".repeat(32) };
+  const ofQuark = { kind: "helper" as const, parent: BUILDER, helper: "c".repeat(32) };
   expect(helperReadiness(ofMatter, true, undefined, state("ready"), false).kind).toBe("ready");
   expect(helperReadiness(ofMatter, false, undefined, state("ready"), false).kind).toBe("gone");
   expect(helperReadiness(ofQuark, true, "a".repeat(32), state("ready"), false).kind).toBe("ready");

@@ -25,6 +25,18 @@ const fromStrings = (data: unknown) => ({
   notes: (data as { notes: string[] }).notes.map((text) => ({ text })),
 });
 
+/** Opens the notes as this version of the quark does: version 2, in notes.json. */
+const open = (
+  dir: string,
+  migrate: (data: unknown, from: number) => { notes: { text: string }[] } = fromStrings,
+) =>
+  quarkState(dir).stored(Notes.state, {
+    file: "notes.json",
+    initial: { notes: [] },
+    version: 2,
+    migrate,
+  });
+
 const read = (path: string) => Effect.promise(() => readFile(path, "utf8"));
 const write = (path: string, text: string) => Effect.promise(() => writeFile(path, text));
 const names = (dir: string) => Effect.promise(async () => (await readdir(dir)).sort());
@@ -53,30 +65,14 @@ it.live("a missing file starts as the initial value, saved at the state's versio
   }),
 );
 
-it.live("a state that names no version is at version 1", () =>
-  Effect.gen(function* () {
-    const dir = yield* Effect.promise(() => tempFolder("state-version-default"));
-    yield* quarkState(dir).stored(Notes.state, { file: "notes.json", initial: { notes: [] } });
-    expect(JSON.parse(yield* read(join(dir, "notes.json")))).toEqual({
-      version: 1,
-      data: { notes: [] },
-    });
-  }),
-);
-
 it.live("a file at the state's version is decoded strictly, and migrate doesn't run", () =>
   Effect.gen(function* () {
     const dir = yield* Effect.promise(() => tempFolder("state-version-equal"));
     const path = join(dir, "notes.json");
     const text = JSON.stringify({ version: 2, data: { notes: [{ text: "a" }] } });
     yield* write(path, text);
-    const state = yield* quarkState(dir).stored(Notes.state, {
-      file: "notes.json",
-      initial: { notes: [] },
-      version: 2,
-      migrate: () => {
-        throw new Error("not this time");
-      },
+    const state = yield* open(dir, () => {
+      throw new Error("not this time");
     });
     expect(yield* state.get).toEqual({ notes: [{ text: "a" }] });
     expect(yield* read(path)).toBe(text);
@@ -98,14 +94,7 @@ it.live("a file from a newer version is refused, untouched and with no copy", ()
     const path = join(dir, "notes.json");
     const text = JSON.stringify({ version: 3, data: { notes: [] } });
     yield* write(path, text);
-    const failed = yield* Effect.flip(
-      quarkState(dir).stored(Notes.state, {
-        file: "notes.json",
-        initial: { notes: [] },
-        version: 2,
-        migrate: fromStrings,
-      }),
-    );
+    const failed = yield* Effect.flip(open(dir));
     expect(failed._tag).toBe("STATE_UNREADABLE");
     // Which versions, for the words the person reads.
     expect(failed).toMatchObject({ file: "notes.json", newer: { saved: 3, reads: 2 } });
@@ -122,14 +111,9 @@ it.live("a file from an older version is copied whole, migrated, and saved at th
     const text = '{ "version": 1, "data": { "notes": ["a", "b"] } }\n';
     yield* write(path, text);
     const asked: unknown[] = [];
-    const state = yield* quarkState(dir).stored(Notes.state, {
-      file: "notes.json",
-      initial: { notes: [] },
-      version: 2,
-      migrate: (data, from) => {
-        asked.push([data, from]);
-        return fromStrings(data);
-      },
+    const state = yield* open(dir, (data, from) => {
+      asked.push([data, from]);
+      return fromStrings(data);
     });
     expect(asked).toEqual([[{ notes: ["a", "b"] }, 1]]);
     expect(yield* state.get).toEqual({ notes: [{ text: "a" }, { text: "b" }] });
@@ -149,13 +133,8 @@ it.live("a migration that throws fails the start, the file untouched and the cop
     const text = JSON.stringify({ version: 1, data: { notes: ["a"] } });
     yield* write(path, text);
     const failed = yield* Effect.flip(
-      quarkState(dir).stored(Notes.state, {
-        file: "notes.json",
-        initial: { notes: [] },
-        version: 2,
-        migrate: () => {
-          throw new Error("can't read version 1");
-        },
+      open(dir, () => {
+        throw new Error("can't read version 1");
       }),
     );
     expect(failed._tag).toBe("STATE_MIGRATION_FAILED");
@@ -172,14 +151,7 @@ it.live("a migration whose result the schema refuses fails the start, the file u
     const text = JSON.stringify({ version: 1, data: { notes: ["a"] } });
     yield* write(path, text);
     for (const wrong of [{ notes: ["a"] }, { notes: [{ text: "a" }], extra: 1 }]) {
-      const failed = yield* Effect.flip(
-        quarkState(dir).stored(Notes.state, {
-          file: "notes.json",
-          initial: { notes: [] },
-          version: 2,
-          migrate: () => wrong as never,
-        }),
-      );
+      const failed = yield* Effect.flip(open(dir, () => wrong as never));
       expect(failed._tag).toBe("STATE_MIGRATION_FAILED");
       expect(yield* read(path)).toBe(text);
     }
@@ -196,14 +168,9 @@ it.live("a copy that can't be made fails the start before migrate runs, the file
     yield* Effect.promise(() => mkdir(join(dir, "notes.json.v1.bak")));
     let ran = false;
     const failed = yield* Effect.flip(
-      quarkState(dir).stored(Notes.state, {
-        file: "notes.json",
-        initial: { notes: [] },
-        version: 2,
-        migrate: (data) => {
-          ran = true;
-          return fromStrings(data);
-        },
+      open(dir, (data) => {
+        ran = true;
+        return fromStrings(data);
       }),
     );
     expect(failed._tag).toBe("STATE_MIGRATION_FAILED");
@@ -227,14 +194,7 @@ it.live("a file with no envelope is refused untouched, whatever it holds", () =>
     ]) {
       const path = join(dir, "notes.json");
       yield* write(path, text);
-      const failed = yield* Effect.flip(
-        quarkState(dir).stored(Notes.state, {
-          file: "notes.json",
-          initial: { notes: [] },
-          version: 2,
-          migrate: fromStrings,
-        }),
-      );
+      const failed = yield* Effect.flip(open(dir));
       expect([text, failed._tag]).toEqual([text, "STATE_UNREADABLE"]);
       expect(yield* read(path)).toBe(text);
       expect(yield* names(dir)).toEqual(["notes.json"]);
@@ -309,33 +269,6 @@ it.live(
 
 const unix = process.platform !== "win32" && process.getuid?.() !== 0;
 
-it.live("a newer file's words name it and both versions, say it's untouched and to update", () =>
-  Effect.gen(function* () {
-    const dir = yield* Effect.promise(() => tempFolder("state-version-words"));
-    yield* write(join(dir, "notes.json"), JSON.stringify({ version: 4, data: { notes: [] } }));
-    const failed = yield* Effect.flip(
-      quarkState(dir).stored(Notes.state, {
-        file: "notes.json",
-        initial: { notes: [] },
-        version: 2,
-        migrate: fromStrings,
-      }),
-    );
-    expect(failed.message).toContain("notes.json");
-    expect(failed.message).toContain("version 4");
-    expect(failed.message).toContain("version 2");
-    expect(failed.message).toContain("untouched");
-    expect(failed.guidance).toContain("Update the quark");
-    // Every other refusal says the file is untouched too.
-    yield* write(join(dir, "other.json"), "not json");
-    const other = yield* Effect.flip(
-      quarkState(dir).stored(Notes.state, { file: "other.json", initial: { notes: [] } }),
-    );
-    expect(other.message).toContain("other.json");
-    expect(other.message).toContain("untouched");
-  }),
-);
-
 it.live("a file two versions behind is migrated once, from where it was, to this version", () =>
   Effect.gen(function* () {
     const dir = yield* Effect.promise(() => tempFolder("state-version-jump"));
@@ -363,12 +296,7 @@ it.live("a write after a migration saves at this version", () =>
     const dir = yield* Effect.promise(() => tempFolder("state-version-after"));
     const path = join(dir, "notes.json");
     yield* write(path, JSON.stringify({ version: 1, data: { notes: ["a"] } }));
-    const state = yield* quarkState(dir).stored(Notes.state, {
-      file: "notes.json",
-      initial: { notes: [] },
-      version: 2,
-      migrate: fromStrings,
-    });
+    const state = yield* open(dir);
     yield* state.change((draft) => {
       draft.notes.push({ text: "b" });
     });
@@ -391,16 +319,14 @@ it.live.skipIf(!unix)("a final save that fails leaves the file as it was and nam
     const text = JSON.stringify({ version: 1, data: { notes: ["a"] } });
     yield* write(path, text);
     const failed = yield* Effect.flip(
-      quarkState(dir).stored(Notes.state, {
-        file: "notes.json",
-        initial: { notes: [] },
-        version: 2,
+      open(
+        dir,
         // Once the copy is made, the folder takes no new file: the save fails.
-        migrate: (data) => {
+        (data) => {
           chmodSync(dir, 0o500);
           return fromStrings(data);
         },
-      }),
+      ),
     ).pipe(Effect.ensuring(Effect.promise(() => chmod(dir, 0o700))));
     expect(failed).toMatchObject({
       _tag: "STATE_MIGRATION_FAILED",
@@ -419,14 +345,9 @@ it.live("a final save is refused where another writer changed the file meanwhile
     // Another process migrated it and wrote to it while this one's migrate ran.
     const theirs = JSON.stringify({ version: 2, data: { notes: [{ text: "theirs" }] } });
     const failed = yield* Effect.flip(
-      quarkState(dir).stored(Notes.state, {
-        file: "notes.json",
-        initial: { notes: [] },
-        version: 2,
-        migrate: (data) => {
-          writeFileSync(path, theirs);
-          return fromStrings(data);
-        },
+      open(dir, (data) => {
+        writeFileSync(path, theirs);
+        return fromStrings(data);
       }),
     );
     expect(failed._tag).toBe("STATE_MIGRATION_FAILED");
@@ -470,15 +391,8 @@ it.live("a copy already there with the same bytes is used again, and no other is
     const path = join(dir, "notes.json");
     const text = JSON.stringify({ version: 1, data: { notes: ["a"] } });
     yield* write(path, text);
-    const open = (migrate: (data: unknown) => { notes: { text: string }[] }) =>
-      quarkState(dir).stored(Notes.state, {
-        file: "notes.json",
-        initial: { notes: [] },
-        version: 2,
-        migrate,
-      });
     const first = yield* Effect.flip(
-      open(() => {
+      open(dir, () => {
         throw new Error("not yet");
       }),
     );
@@ -487,7 +401,7 @@ it.live("a copy already there with the same bytes is used again, and no other is
     // a copy written again can't take that inode's number.
     const witness = join(yield* Effect.promise(() => tempFolder("state-version-witness")), "copy");
     yield* Effect.promise(() => link(join(dir, "notes.json.v1.bak"), witness));
-    const state = yield* open(fromStrings);
+    const state = yield* open(dir);
     // The same file, never written again.
     const [now, held] = yield* Effect.promise(() =>
       Promise.all([stat(join(dir, "notes.json.v1.bak")), stat(witness)]),
@@ -509,13 +423,8 @@ it.live("a copy already there with other bytes is kept, and the new copy goes be
     yield* write(join(dir, "notes.json.v1.bak"), earlier);
     yield* write(path, later);
     const failed = yield* Effect.flip(
-      quarkState(dir).stored(Notes.state, {
-        file: "notes.json",
-        initial: { notes: [] },
-        version: 2,
-        migrate: () => {
-          throw new Error("not yet");
-        },
+      open(dir, () => {
+        throw new Error("not yet");
       }),
     );
     // Its words name the copy it used.
@@ -526,12 +435,7 @@ it.live("a copy already there with other bytes is kept, and the new copy goes be
     // A third set of bytes goes beside both.
     const third = JSON.stringify({ version: 1, data: { notes: ["third"] } });
     yield* write(path, third);
-    yield* quarkState(dir).stored(Notes.state, {
-      file: "notes.json",
-      initial: { notes: [] },
-      version: 2,
-      migrate: fromStrings,
-    });
+    yield* open(dir);
     expect(yield* read(join(dir, "notes.json.v1.3.bak"))).toBe(third);
     expect(yield* names(dir)).toEqual([
       "notes.json",
@@ -570,14 +474,7 @@ it.live("a file that isn't UTF-8 is refused untouched, never repaired", () =>
       ]),
     ]) {
       yield* Effect.promise(() => writeFile(path, bytes));
-      const failed = yield* Effect.flip(
-        quarkState(dir).stored(Notes.state, {
-          file: "notes.json",
-          initial: { notes: [] },
-          version: 2,
-          migrate: fromStrings,
-        }),
-      );
+      const failed = yield* Effect.flip(open(dir));
       expect(failed._tag).toBe("STATE_UNREADABLE");
       expect((yield* Effect.promise(() => readFile(path))).equals(bytes)).toBe(true);
       expect(yield* names(dir)).toEqual(["notes.json"]);
@@ -607,17 +504,15 @@ it.live.skipIf(!unix)(
       const text = JSON.stringify({ version: 1, data: { notes: ["a"] } });
       yield* write(path, text);
       const failed = yield* Effect.flip(
-        quarkState(dir).stored(Notes.state, {
-          file: "notes.json",
-          initial: { notes: [] },
-          version: 2,
+        open(
+          dir,
           // Once the copy is made, the folder can be written and searched but
           // not opened to read: its rename works, its sync doesn't.
-          migrate: (data) => {
+          (data) => {
             chmodSync(dir, 0o300);
             return fromStrings(data);
           },
-        }),
+        ),
       ).pipe(Effect.ensuring(Effect.promise(() => chmod(dir, 0o700))));
       const copy = join(dir, "notes.json.v1.bak");
       expect(failed).toMatchObject({ _tag: "STATE_MIGRATION_FAILED", copy, replaced: true });

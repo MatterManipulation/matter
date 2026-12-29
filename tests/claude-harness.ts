@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { PassThrough, Readable } from "node:stream";
 import type {
@@ -13,7 +12,6 @@ import type {
   SDKRateLimitInfo,
   SDKUserMessage,
   SlashCommand,
-  SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -195,7 +193,7 @@ export const frame = {
       parent_tool_use_id: null,
       message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] },
     }) as unknown as SDKMessage,
-  said: (text: string, parent: string) =>
+  said: (text: string, parent: string | null = null) =>
     ({
       type: "assistant",
       uuid: randomUUID(),
@@ -219,15 +217,7 @@ export const frame = {
     }) as unknown as SDKMessage,
 };
 
-export const ownWork = (text: string) =>
-  ({
-    type: "assistant",
-    uuid: randomUUID(),
-    session_id: "s",
-    parent_tool_use_id: null,
-    message: { id: `m-${randomUUID()}`, content: [{ type: "text", text }] },
-  }) as unknown as SDKMessage;
-
+/** Claude Code's reading, with the windows its public type doesn't declare yet. */
 export const limit = (info: SDKRateLimitInfo & Record<string, unknown>): SDKMessage => ({
   type: "rate_limit_event",
   uuid: randomUUID(),
@@ -258,7 +248,6 @@ export function fakeEngine({
   /** The sessions Claude Code keeps for the folder. */
   sessions?: string[];
   usage?: () => Promise<{ totalTokens: number; maxTokens: number }>;
-  /** Its MCP servers, with their tools' `_meta`, as `mcpServerStatus` says. */
   /** Its MCP servers, or how a status reading goes, which may throw. */
   servers?: McpServerStatus[] | (() => McpServerStatus[]);
   /** What `readMcpResource` serves, by server and URI. */
@@ -369,11 +358,7 @@ export function fakeEngine({
       return Deferred.await(done);
     },
     waitWritten(count: number) {
-      const message = written[count - 1];
-      if (message) return Promise.resolve(message);
-      const done = Deferred.makeUnsafe<SDKUserMessage>();
-      writes.set(count, done);
-      return run(Deferred.await(done));
+      return run(this.writtenAt(count));
     },
     calls,
     state,
@@ -455,28 +440,16 @@ export function hostFor(
 
 /** A process as Matter's launcher hands it over: it prints what it is given
  * and exits, or, given nothing, prints nothing until it is ended. */
-class FakeProcess extends EventEmitter {
-  stdin = new PassThrough();
+class FakeProcess {
   stdout: Readable;
-  killed = false;
-  exitCode: number | null = null;
-  looks = 0;
   /** Ended with every process it started, as the launcher's `end` does. */
   ended = false;
   readonly exited = Deferred.makeUnsafe<Ended>();
   constructor(output: string | undefined) {
-    super();
     this.stdout = output === undefined ? new PassThrough() : Readable.from([output]);
     this.stdout.once("end", () =>
       Deferred.doneUnsafe(this.exited, Exit.succeed({ code: 0, signal: null })),
     );
-  }
-  kill() {
-    this.killed = true;
-    return true;
-  }
-  async track() {
-    this.looks += 1;
   }
   async end() {
     this.ended = true;
@@ -489,8 +462,8 @@ function launcher(status: object | "silent" = { loggedIn: true, email: "person@e
   const started: FakeProcess[] = [];
   return {
     started,
-    spawn: (options: SpawnOptions) => {
-      const auth = options.args[0] === "auth";
+    spawn: (args: readonly string[]) => {
+      const auth = args[0] === "auth";
       const child = new FakeProcess(
         !auth || status === "silent" ? undefined : JSON.stringify(status),
       );
@@ -515,31 +488,22 @@ export function driverWith(
   const launchService: EngineLauncher["Service"] = {
     launch: (options) =>
       Effect.gen(function* () {
-        const child = processes.spawn({
-          ...options,
-          args: [...options.args],
-          env: { ...options.env },
-          signal: new AbortController().signal,
-        });
+        const child = processes.spawn(options.args);
         yield* Effect.addFinalizer(() => Effect.promise(() => child.end()));
         return {
           output: Stream.fromAsyncIterable(child.stdout, () => undefined).pipe(
             Stream.map((data) => Buffer.from(data)),
             Stream.orDie,
           ),
-          write: (data: string | Uint8Array) =>
-            Effect.sync(() => {
-              child.stdin.write(data);
-            }),
+          write: () => Effect.void,
           exited: Deferred.await(child.exited),
-          track: Effect.promise(() => child.track()),
+          track: Effect.void,
         };
       }),
   };
   const driver = Effect.runSync(
     claudeDriver({
       executable: "/claude",
-      version: "2.1.319",
       env: {},
       identifying: Semaphore.makeUnsafe(1),
       sdk: sdkSource(engine.sdk),

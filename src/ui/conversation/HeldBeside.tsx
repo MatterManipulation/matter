@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { type GluonRef, gluonKey } from "../../sdk/gluons.ts";
 import { GluonChip } from "../gluons/GluonChip.tsx";
+import { GluonWays } from "../gluons/GluonWays.tsx";
 import { useHeldItem } from "../gluons/held-item.tsx";
 import { GluonHostContext, type GluonShowing, useGluonShowings } from "../gluons/host.ts";
 import { LargeContext } from "../gluons/large.ts";
@@ -96,27 +97,13 @@ export function HeldBeside({
           })}
         </div>
         <span className="conversation-held-ways">
-          {large && (
-            <Tooltip label="Open large">
-              <Button
-                size="sm"
-                aria-label={`Open ${frontTitle} large`}
-                icon={<Icon name="focus" />}
-                onClick={() => large.open(active)}
-              />
-            </Tooltip>
-          )}
-          <Tooltip label={`Open in ${active.quark.title}`}>
-            <Button
-              size="sm"
-              aria-label={`Open ${frontTitle} in ${active.quark.title}`}
-              icon={
-                // A box with an arrow out of it: its own window.
-                <Icon name="ownWindow" />
-              }
-              onClick={() => host.open(active)}
-            />
-          </Tooltip>
+          <GluonWays
+            gluon={active}
+            title={frontTitle}
+            size="sm"
+            large={large && (() => large.open(active))}
+            open={() => host.open(active)}
+          />
           <Tooltip label="Close">
             <Button
               size="sm"

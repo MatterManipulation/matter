@@ -1,8 +1,9 @@
 import { lstat, mkdir, readdir, readlink, rmdir, stat, symlink, unlink } from "node:fs/promises";
 import { join, posix, resolve, win32 } from "node:path";
 import * as Effect from "effect/Effect";
+import { fileStep } from "../../file-step.ts";
 import { failureAccount } from "../../sdk/errors.ts";
-import { FileError, missingFile } from "../../sdk/files.ts";
+import { type FileError, missingFile } from "../../sdk/files.ts";
 import { engineFolder } from "./engine-folder.ts";
 
 /** Where Claude Code keeps its skills folder: `<CLAUDE_CONFIG_DIR>/skills`
@@ -19,27 +20,20 @@ export function claudeSkillsDir(
 }
 
 /** Strips Windows's `\\?\` prefix, which `readlink` returns for directory junctions. */
-function stripExtendedPrefix(raw: string, platform: NodeJS.Platform): string {
-  if (platform !== "win32") return raw;
+function stripExtendedPrefix(raw: string): string {
+  if (process.platform !== "win32") return raw;
   if (raw.startsWith("\\\\?\\UNC\\")) return `\\\\${raw.slice("\\\\?\\UNC\\".length)}`;
   return raw.startsWith("\\\\?\\") ? raw.slice("\\\\?\\".length) : raw;
 }
 
 /** Whether `rawTarget` from a link in `targetDir` points to `expected`. */
-function pointsTo(
-  targetDir: string,
-  rawTarget: string,
-  expected: string,
-  platform: NodeJS.Platform = process.platform,
-): boolean {
-  const api = platform === "win32" ? win32 : posix;
-  const resolved = api.resolve(targetDir, stripExtendedPrefix(rawTarget, platform));
-  const want = api.resolve(expected);
-  return platform === "win32" ? resolved.toLowerCase() === want.toLowerCase() : resolved === want;
+function pointsTo(targetDir: string, rawTarget: string, expected: string): boolean {
+  const resolved = resolve(targetDir, stripExtendedPrefix(rawTarget));
+  const want = resolve(expected);
+  return process.platform === "win32"
+    ? resolved.toLowerCase() === want.toLowerCase()
+    : resolved === want;
 }
-
-const fileStep = <A>(work: () => Promise<A>) =>
-  Effect.tryPromise({ try: work, catch: (cause) => new FileError({ cause }) });
 
 const codeOf = (cause: unknown): string | undefined =>
   cause !== null && typeof cause === "object" && "code" in cause && typeof cause.code === "string"

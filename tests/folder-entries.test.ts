@@ -4,16 +4,17 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { expect, test } from "vitest";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
-import { folderMatches } from "../src/server/folder-entries.ts";
+import { matchListing, readFolder } from "../src/server/folder-entries.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** No bound: a test that isn't about the bound never depends on the machine's speed. */
 const UNBOUNDED = { names: Number.POSITIVE_INFINITY, ms: Number.POSITIVE_INFINITY };
 
 /** What `@` finds for `query` under `root`, as main finds it, its Git recorded nowhere. */
-const find = (root: string, query: string, options?: Parameters<typeof folderMatches>[2]) =>
+const find = (root: string, query: string, options?: Parameters<typeof readFolder>[1]) =>
   Effect.runPromise(
-    folderMatches(root, query, { bound: UNBOUNDED, ...options }).pipe(
+    readFolder(root, { bound: UNBOUNDED, ...options }).pipe(
+      Effect.map((listing) => matchListing(listing, query)),
       Effect.provideService(
         ProcessLedger,
         ledgerOf(() => () => {}),

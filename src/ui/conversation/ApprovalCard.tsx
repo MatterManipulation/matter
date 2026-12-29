@@ -110,13 +110,7 @@ export function ApprovalPending({
           .map((path) => targetPath(path, folder).short)
           .join(", ")
       : what.exact;
-  const full =
-    edit && what.exact
-      ? what.exact
-          .split("\n")
-          .map((path) => targetPath(path, folder).full)
-          .join("\n")
-      : undefined;
+  const full = edit ? what.exact : undefined;
   const input = carried !== undefined && carried.trim() !== what.exact ? carried : undefined;
   const opens = diffs.length > 0 || input !== undefined || full !== undefined;
   return (

@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { afterEach, expect, onTestFinished } from "vitest";
+import { expect, onTestFinished } from "vitest";
 import { matterPackages } from "../src/installer/build.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
 import { buildQuarkPackage, checkSkills } from "../src/sdk/build/quark-build.ts";
@@ -16,23 +16,12 @@ import { testHost, toolValue } from "./host-fixture.ts";
 import { writePackage } from "./package-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const roots: string[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
-const cleanups: (() => Promise<unknown>)[] = [];
-async function root() {
-  const folder = await tempFolder("parts");
-  return folder;
-}
-
 it.live("a headless quark runs and serves its tools, and has no window", () =>
   Effect.promise(async () => {
-    const folder = await root();
+    const folder = await tempFolder("parts");
     const { home, installed } = await fixture(folder, { ui: false });
     const host = testHost(installed, home);
-    cleanups.push(() => host.dispose());
+    onTestFinished(() => host.dispose());
     await host.start();
     const [quark] = host.state.quarks;
     expect(quark?.status, quark?.error).toBe("ready");
@@ -60,13 +49,13 @@ it.live("a headless quark runs and serves its tools, and has no window", () =>
 
 it.live("a package with a UI and no backend is ready with nothing running", () =>
   Effect.promise(async () => {
-    const folder = await root();
+    const folder = await tempFolder("parts");
     const source = join(folder, "clock");
     await writePackage(source, { id: "clock", backend: undefined });
     const home = join(folder, "home");
     await installQuark(home, source);
     const host = testHost(await loadInstalledQuarks(home), home);
-    cleanups.push(() => host.dispose());
+    onTestFinished(() => host.dispose());
     await host.start();
     const [quark] = host.state.quarks;
     expect(quark?.status, quark?.error).toBe("ready");
@@ -81,9 +70,9 @@ it.live(
   "the build copies a quark's skills, with Windows line endings too, and refuses one that doesn't name itself",
   () =>
     Effect.promise(async () => {
-      const folder = await root();
+      const folder = await tempFolder("parts");
       const directory = join(resolve("artifacts"), `parts-${Date.now()}`, "greeter");
-      roots.push(join(directory, ".."));
+      onTestFinished(() => rm(join(directory, ".."), { recursive: true, force: true }));
       await cp(resolve("tests/fixtures/greeter"), directory, { recursive: true });
       const skill = join(directory, "skills", "greet", "SKILL.md");
       const build = (output: string) =>
@@ -126,6 +115,11 @@ it.live(
         expect(said).toContain(`skills/${manifest}`);
         await rm(join(file, ".."), { recursive: true });
       }
+      // Folded over lines, which would list the skill as ">-".
+      await writeFile(skill, "---\nname: greet\ndescription: >-\n  Say hello.\n---\n");
+      await expect(Effect.runPromise(checkSkills(directory, "greeter"))).rejects.toThrow(
+        /one-line description/,
+      );
       await writeFile(skill, "---\nname: wave\ndescription: Wave.\n---\n");
       await expect(Effect.runPromise(checkSkills(directory, "greeter"))).rejects.toThrow();
       // A quark with no skills is no plugin.
@@ -140,7 +134,7 @@ it.live(
   () =>
     Effect.promise(async () => {
       const directory = join(resolve("artifacts"), `long-${Date.now()}`, "theme");
-      roots.push(join(directory, ".."));
+      onTestFinished(() => rm(join(directory, ".."), { recursive: true, force: true }));
       await cp(resolve("templates/examples/theme"), directory, { recursive: true });
       const name = "s".repeat(64);
       await mkdir(join(directory, "skills", name), { recursive: true });
@@ -168,9 +162,9 @@ it.live(
 
 it.live("the build lists method tools and agent forks", () =>
   Effect.promise(async () => {
-    const folder = await root();
+    const folder = await tempFolder("parts");
     const directory = join(resolve("artifacts"), `tools-${Date.now()}`, "starter");
-    roots.push(join(directory, ".."));
+    onTestFinished(() => rm(join(directory, ".."), { recursive: true, force: true }));
     await cp(resolve("templates/quark"), directory, { recursive: true });
     const build = (name: string) =>
       Effect.runPromise(
@@ -218,9 +212,9 @@ it.live(
   "a package of themes builds, installs with nothing running, and its themes join the list under its own IDs",
   () =>
     Effect.promise(async () => {
-      const folder = await root();
+      const folder = await tempFolder("parts");
       const source = join(resolve("artifacts"), `themes-${Date.now()}`, "dawn");
-      roots.push(join(source, ".."));
+      onTestFinished(() => rm(join(source, ".."), { recursive: true, force: true }));
       await mkdir(join(source, "themes", "first-light"), { recursive: true });
       await writeFile(
         join(source, "quark.json"),
@@ -244,7 +238,7 @@ it.live(
       const [quark] = await loadInstalledQuarks(home);
       expect(quark?.manifest.themes).toEqual(["first-light"]);
       const host = testHost(await loadInstalledQuarks(home), home);
-      cleanups.push(() => host.dispose());
+      onTestFinished(() => host.dispose());
       await host.start();
       expect(host.state.quarks[0]?.status).toBe("ready");
       expect(host.state.quarks[0]?.rendererUrl).toBeUndefined();
@@ -283,7 +277,7 @@ it.live(
   "a consumer in a folder of its own builds against its installed provider's contract by name, and records the members of the version its source names",
   () =>
     Effect.promise(async () => {
-      const folder = await root();
+      const folder = await tempFolder("parts");
       const home = join(folder, "home");
       const write = async (path: string, text: string) => {
         await mkdir(join(path, ".."), { recursive: true });

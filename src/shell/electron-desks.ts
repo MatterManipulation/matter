@@ -35,13 +35,10 @@ import { WindowRecorder } from "./window-recording.ts";
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
 
-const escapeHtml = (text: string) =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
 /** The HTML shown in the starting window for `message` (either
  * `STARTING_NOTICE` or `RESTORING_NOTICE`). */
 export const startingPage = (message: string) =>
-  `<!doctype html><meta charset="utf-8"><title>Matter</title><style>${PLAIN_STYLE}</style><body class="matter-plain"><span role="status">${escapeHtml(message)}</span>`;
+  `<!doctype html><meta charset="utf-8"><title>Matter</title><style>${PLAIN_STYLE}</style><body class="matter-plain"><span role="status">${message}</span>`;
 
 /** What shows while Matter starts, from two seconds in — or at once when a
  * migration restore runs — until its window opens (`Starting`), in Matter's
@@ -193,12 +190,9 @@ export const chooserDesk = Effect.map(MainWindow, (window): DeskService<"chooser
       if (!over) return undefined;
       // Linux's GTK save dialog replaces an existing file without asking unless
       // `showOverwriteConfirmation` is set; macOS and Windows confirm by themselves.
-      const properties: NonNullable<SaveDialogOptions["properties"]> = options.properties?.includes(
-        "showOverwriteConfirmation",
-      )
-        ? options.properties
-        : ["showOverwriteConfirmation", ...(options.properties ?? [])];
-      const choice = yield* chooser(() => dialog.showSaveDialog(over, { ...options, properties }));
+      const choice = yield* chooser(() =>
+        dialog.showSaveDialog(over, { ...options, properties: ["showOverwriteConfirmation"] }),
+      );
       return choice.canceled || !choice.filePath ? undefined : choice.filePath;
     });
   return {
@@ -277,19 +271,25 @@ const updateDesk = (
   verify: loaderCheck(verify),
 });
 
+/** What main.ts gives the desk of Matter's end and its loader. */
+export interface DeskMaking {
+  /** Gives Install's installer to Matter's end. */
+  readonly handOff: (handoff: Handoff) => boolean;
+  /** This version started well, as the loader marks it: whether that is on disk. */
+  readonly started: () => boolean;
+  /** The loader's check of `latest.json`, which throws its refusal. */
+  readonly verify: (text: string) => Manifest;
+}
+
 /** What the desk answers the server with, every call of its table:
  * attention, choosers, files and links opened, Matter's window as the
  * desktop draws it, Matter's own update, handed to its end by `handOff` and
  * verified by the loader, dictation's shell half, and the web surfaces and
  * pages. Each reads nothing of the server's: what it is told comes in its
  * calls. */
-export const deskServices = (shell: {
-  readonly handOff: (handoff: Handoff) => boolean;
-  /** This version started well, as the loader marks it: whether that is on disk. */
-  readonly started: () => boolean;
-  /** The loader's check of `latest.json`, which throws its refusal. */
-  readonly verify: (text: string) => Manifest;
-}): Effect.Effect<
+export const deskServices = (
+  shell: DeskMaking,
+): Effect.Effect<
   DeskServices,
   never,
   MainWindow | DeskLink | DictationShell | WebPages | Pages | WindowRecorder | LoopbackViews

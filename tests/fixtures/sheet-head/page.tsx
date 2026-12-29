@@ -2,14 +2,7 @@
 // sheet open (the kit's ModalBackdrop and ModalPanel, as a quark uses them):
 // what the window's head opens over it, in a real browser.
 import { ModalBackdrop, ModalPanel } from "@matter/ui";
-import { createRoot } from "react-dom/client";
-import { saveArea } from "../../../src/home/window-area.ts";
-import { MatterApp } from "../../../src/renderer/App.tsx";
-import { started } from "../../../src/renderer/window-area.ts";
-import type { QuarkUiModule } from "../../../src/sdk/contracts.ts";
-import { defineUi } from "../../../src/sdk/ui.ts";
-import { computer, views } from "../../spans-fixture.tsx";
-import { HERE, quarkWindow } from "../../window-fixture.ts";
+import { drawBoard, frame } from "../phone-page/drawn.tsx";
 import "../../../src/renderer/index.css";
 
 /** Board's place, with New board's form open over it until it is closed. */
@@ -22,18 +15,8 @@ function Home() {
     </ModalBackdrop>
   );
 }
-const board = (): QuarkUiModule => ({
-  default: defineUi({ views, components: { home: Home, item: Home } }),
-});
+drawBoard(Home);
 
-const mac = computer(HERE, "mac", []);
-localStorage.clear();
-saveArea(started([quarkWindow("board", 1, HERE)]));
-createRoot(document.body.appendChild(document.createElement("div"))).render(
-  <MatterApp bridge={mac.matter} agentBridge={mac.agent} loadQuark={async () => board()} />,
-);
-
-const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 const centre = (element: Element) => {
   const box = element.getBoundingClientRect();
   return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };

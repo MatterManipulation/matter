@@ -143,12 +143,6 @@ export function Integrations({
     };
   }, [shown]);
 
-  useEffect(
-    () => () => {
-      request.current = null;
-    },
-    [],
-  );
   const open = async (url: string, id?: string) => {
     const job = Symbol();
     request.current = job;

@@ -4,7 +4,7 @@ import { matterFailure } from "../sdk/coded-error.ts";
 import type { RequestCaller } from "../sdk/confirmations.ts";
 import { type HelperConversation, sameConversation } from "../sdk/conversations.ts";
 import type { ToolCaller } from "../sdk/tool-caller.ts";
-import { addressOf } from "./agent-address.ts";
+import { addressOf } from "./agent-address-format.ts";
 
 /** One of a quark's agents, as its token names it: whichever life of the
  * key holds it. */
@@ -91,7 +91,7 @@ export class AgentGone extends matterFailure<AgentGone>()("AGENT_GONE", {
  * its name and place may have changed since, the life may not. One made
  * again under the key is another agent, so the one that called is gone and
  * its call ends here: nothing of it names or reaches the new one. */
-const describeLife = <E>(
+export const describeLife = <E>(
   life: QuarkAgentCaller & { record: string },
   describe: DescribeAgent<E>,
 ): Effect.Effect<AgentDescription, E | AgentGone> =>

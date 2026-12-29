@@ -61,7 +61,6 @@ import {
 } from "../sdk/conversations.ts";
 import { problemOf } from "../sdk/errors.ts";
 import type { ConnectorEngine, ResetRule } from "../sdk/schedules.ts";
-import { isThrown } from "../unmoved.ts";
 import type { Agent } from "./agent.ts";
 import { Attachments } from "./attachments.ts";
 import { codexDirectory } from "./codex-directory.ts";
@@ -90,10 +89,10 @@ class ForkUnsupported extends matterFailure<ForkUnsupported>()("FORK_UNSUPPORTED
   message: "This quark can't start a new chat from here.",
 }) {}
 
-/** A failure as the window reads it: what code not yet an Effect threw, whole. */
+/** A failure as the window reads it. */
 const failed = (error: unknown) => ({
   ok: false as const,
-  problem: problemOf(isThrown(error) ? error.error : error),
+  problem: problemOf(error),
 });
 /** Done, or why not, as the window reads it: the request never fails. */
 const done = <E, R>(work: Effect.Effect<unknown, E, R>) =>

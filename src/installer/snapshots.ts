@@ -2,9 +2,10 @@ import { lstat, readdir, rm, stat, utimes } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { ifMissing } from "../file-step.ts";
 import { SNAPSHOT_READY } from "../sdk/build/snapshot-path.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
-import { fileCause, inUse, missingFile, removeTree } from "../sdk/files.ts";
+import { fileCause, inUse, removeTree } from "../sdk/files.ts";
 import { DiskFailed, diskFailed, onDisk } from "./failures.ts";
 
 /** How many files of a folder being removed are removed at once, in the
@@ -34,13 +35,7 @@ const filesUnder = (folder: string): Effect.Effect<string[], CodedFailure | Disk
 export const removeSnapshot = (directory: string) =>
   Effect.gen(function* () {
     yield* onDisk(() => rm(join(directory, SNAPSHOT_READY), { force: true }));
-    const present = yield* onDisk(() => lstat(directory)).pipe(
-      Effect.as(true),
-      Effect.catchIf(
-        (error) => error instanceof DiskFailed && missingFile(error.cause),
-        () => Effect.succeed(false),
-      ),
-    );
+    const present = yield* onDisk(() => lstat(directory)).pipe(Effect.as(true), ifMissing(false));
     if (!present) return;
     const files = yield* filesUnder(directory);
     yield* Effect.forEach(
@@ -101,10 +96,7 @@ const collect = (root: string, selected: string) =>
         Effect.gen(function* () {
           const directory = join(root, entry.name);
           const ready = yield* onDisk(() => stat(join(directory, SNAPSHOT_READY))).pipe(
-            Effect.catchIf(
-              (error) => error instanceof DiskFailed && missingFile(error.cause),
-              () => Effect.succeed(undefined),
-            ),
+            ifMissing(undefined),
           );
           return { directory, ready };
         }),

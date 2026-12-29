@@ -3,80 +3,39 @@
 // device this computer is paired as there. The other computer's agent
 // process is the fake (`fixtures/fake-agent.mjs`): it starts a tree once
 // per ID and ends it at the first follow.
-import { watch } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as Option from "effect/Option";
-import * as Result from "effect/Result";
-import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import { expect, onTestFinished } from "vitest";
-import type { HelpersDeps } from "../src/agent/helpers.ts";
-import type { ComputerToolCall } from "../src/agent/protocol.ts";
-import type { ComputerHelpersAnswer, ComputerToolAnswer } from "../src/contract/computer-agents.ts";
 import { COMPUTER_PATH } from "../src/contract/computer-paths.ts";
 import { Devices } from "../src/door/devices.ts";
-import { ThisComputer } from "../src/home/computer.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
-import { Home } from "../src/home/home.ts";
-import { HomeFiles } from "../src/home/home-files.ts";
 import { startHome } from "../src/home/home-format.ts";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
-import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { Agent } from "../src/server/agent.ts";
-import { type AgentAskFailure, Computers } from "../src/server/computers.ts";
 import { ConfirmationAnswers } from "../src/server/confirmation-answers.ts";
-import { Confirmations } from "../src/server/confirmations.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
-import { Updates } from "../src/updates/updates.ts";
+import { askingFrom } from "./computers-fixture.ts";
 import { agentRequest, testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
 import { call, helperHarness, row } from "./helper-harness.ts";
 import { installQuark } from "./home.ts";
-import { owners } from "./main-owners.ts";
+import { holding, owners, quarksReady } from "./main-owners.ts";
 import { editPackage } from "./package-fixture.ts";
-import { CODE } from "./pairing-fixture.ts";
-import { fakeTailscale, tailscaleIn } from "./tailscale-fixture.ts";
+import { cardsWaiting, pairedComputer, remoteAccessOn } from "./pairing-fixture.ts";
+import { tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const MAC = { id: "0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b", name: "mac" };
 const STUDIO = { id: "00000000-0000-4000-8000-0000000000a1", name: "studio" };
 const BUILD = { engine: "codex", description: "Fix the build", prompt: "Fix it." };
 
-/** Answers once `file` holds a line with `fragment` in it, as it is written. */
-const holding = (file: string, fragment: string) =>
-  new Promise<void>((resolved) => {
-    const holds = () =>
-      readFile(file, "utf8").then(
-        (text) => text.includes(fragment),
-        () => false,
-      );
-    const watcher = watch(dirname(file), () => {
-      void holds().then((yes) => {
-        if (yes) {
-          watcher.close();
-          resolved();
-        }
-      });
-    });
-    void holds().then((yes) => {
-      if (yes) {
-        watcher.close();
-        resolved();
-      }
-    });
-  });
-
-/** The Mac: a real Matter server and door, with the fake agent process,
- * this computer paired at it as a device; and its session there. */
 /** The Mac's quark: none, the fixture whose operation asks the person
  * "Ship it?", or that one with a card that draws while its call runs. */
 type MacQuark = "none" | "asks" | "asks with a running card";
@@ -119,51 +78,17 @@ const theMacWith = (quark: MacQuark) =>
     const { port } = await runtime.runPromise(Effect.service(WindowDoor));
     await runtime.runPromise(Agent.use((agent) => agent.request({ type: "open" })));
     const origin = `https://mac.example.ts.net:${ADDRESS_PORT}`;
-    const paired = await runtime.runPromise(
-      Effect.gen(function* () {
-        const devices = yield* Devices;
-        yield* devices.listening({ address: ADDRESS_PORT, door: port });
-        yield* devices.serve(true);
-        const link = new URL(yield* devices.link("terminal", () => Effect.succeed(true)));
-        return yield* devices.redeem({
-          token: link.hash.slice(1),
-          origin,
-          name: "Matter on studio",
-          code: CODE,
-        });
-      }),
-    );
+    await runtime.runPromise(remoteAccessOn(port));
+    const { paired } = await runtime.runPromise(pairedComputer(origin));
     const unpair = () =>
       runtime.runPromise(Devices.use((devices) => devices.unpair(paired.device.id)));
     /** The cards waiting there, once there are `count`. */
-    const cards = (count: number) =>
-      runtime.runPromise(
-        Confirmations.use((confirmations) =>
-          confirmations.changes.pipe(
-            Stream.filter((waiting) => waiting.length === count),
-            Stream.runHead,
-            Effect.map(Option.getOrThrow),
-          ),
-        ),
-      );
+    const cards = (count: number) => runtime.runPromise(cardsWaiting(count));
     const answer = (id: string) =>
       runtime.runPromise(
         ConfirmationAnswers.use((answers) => answers.resolve({ id, decision: "confirmed" })),
       );
-    if (withQuark)
-      await runtime.runPromise(
-        QuarkStates.use((states) =>
-          SubscriptionRef.changes(states.state).pipe(
-            Stream.filter(
-              (state) =>
-                state.hostStatus === "ready" &&
-                state.quarks.length > 0 &&
-                state.quarks.every((quark) => quark.status === "ready"),
-            ),
-            Stream.runHead,
-          ),
-        ),
-      );
+    if (withQuark) await runtime.runPromise(quarksReady);
     return {
       port,
       origin,
@@ -177,65 +102,9 @@ const theMacWith = (quark: MacQuark) =>
   });
 const theMac = theMacWith("none");
 
-/** This computer's Computers, with the Mac added as it is kept: its
- * address and its session there. */
+/** This computer, with the Mac added as it is kept: its address and its session there. */
 const thisComputer = (mac: { port: number; origin: string; session: string }) =>
-  Effect.promise(async () => {
-    const home = await tempFolder("x-join-studio");
-    await writeFile(join(home, "computer.json"), JSON.stringify(STUDIO));
-    await writeFile(
-      join(home, "computers.json"),
-      JSON.stringify({
-        computers: [{ ...MAC, origin: mac.origin, session: mac.session }],
-      }),
-    );
-    const runtime = ManagedRuntime.make(
-      Computers.layerWith(() => new URL(`http://127.0.0.1:${mac.port}`)).pipe(
-        Layer.provideMerge(Updates.layerOff("0.0.0-test", false)),
-        Layer.provideMerge(ThisComputer.layer),
-        Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-        Layer.provideMerge(HomeFiles.layer),
-        Layer.provide(Home.layerTest(home)),
-      ),
-    );
-    onTestFinished(() => runtime.dispose());
-    // What the agent process asks main, main asks the Mac.
-    const ask: HelpersDeps["elsewhere"]["ask"] = (computer, asked) =>
-      Effect.promise(() =>
-        runtime.runPromise(
-          Effect.result(
-            Computers.use(
-              (
-                computers,
-              ): Effect.Effect<ComputerToolAnswer | ComputerHelpersAnswer, AgentAskFailure> =>
-                asked.kind === "tool"
-                  ? computers.tool(computer, asked.call, Duration.millis(asked.withinMs))
-                  : computers.follow(computer, asked.truth),
-            ),
-          ),
-        ),
-      ).pipe(
-        Effect.flatMap((result) =>
-          Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure),
-        ),
-      );
-    const knownAs = (id: string) =>
-      Effect.promise(() => runtime.runPromise(Computers.use((computers) => computers.knownAs(id))));
-    /** What a tool of main's asks the Mac, main asks it. */
-    const toolThere = (computer: string, call: ComputerToolCall) =>
-      Effect.promise(() =>
-        runtime.runPromise(
-          Effect.result(
-            Computers.use((computers) => computers.tool(computer, call, Duration.seconds(65))),
-          ),
-        ),
-      ).pipe(
-        Effect.flatMap((result) =>
-          Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure),
-        ),
-      );
-    return { ask, knownAs, toolThere };
-  });
+  askingFrom(STUDIO, { ...MAC, origin: mac.origin, session: mac.session }, mac.port);
 
 // tailscaleIn writes a #!/bin/sh stand-in; tailnet.ts looks for tailscale.exe on Windows.
 it.live.skipIf(process.platform === "win32")(
@@ -281,8 +150,8 @@ it.live.skipIf(process.platform === "win32")(
       expect(yield* h.helpers.computerAct(MAC.id, "stop")).toBe(0);
       yield* Effect.promise(() => holding(mac.told, `"helpers":[]`));
       expect(h.index.current).toEqual([]);
-      // HEADER (links-y-9a): unpaired there, the Mac says so in Matter's own
-      // word (`NOT_PAIRED_HEADER`), which this computer reads as unpaired.
+      // Unpaired there, the Mac says so in Matter's own word
+      // (`NOT_PAIRED_HEADER`), which this computer reads as unpaired.
       yield* Effect.promise(() => mac.unpair());
       const refused = yield* Effect.flip(
         ask(MAC.id, {

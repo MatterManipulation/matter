@@ -10,7 +10,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { type AgentJournal, type AgentNews, agentSnapshotSchema } from "../sdk/agent-entries.ts";
-import { AgentJournalKeeper } from "../sdk/agent-journal.ts";
+import { AgentJournalKeeper, keptWhereEqual } from "../sdk/agent-journal.ts";
 import { agentStampOf } from "../sdk/agent-stamp.ts";
 import {
   type AgentState,
@@ -43,10 +43,15 @@ interface Standing {
   readonly seq: number;
   readonly status?: AgentStatus;
 }
-const standingAt = ({ seq, state }: { seq: number; state: AgentState }): Standing => ({
-  seq,
-  status: agentStatusOf(state),
-});
+/** `before`'s own status where nothing in it changed: main sends the state
+ * with every batch of words, and `sameStatuses` compares by identity. */
+const standingAt = (
+  { seq, state }: { seq: number; state: AgentState },
+  before: Standing | undefined,
+): Standing => {
+  const status = agentStatusOf(state);
+  return { seq, status: before?.status ? keptWhereEqual(before.status, status) : status };
+};
 const statusesOf = (all: ReadonlyMap<string, Standing>): ReadonlyMap<string, AgentStatus> =>
   new Map([...all].flatMap(([key, { status }]) => (status ? [[key, status] as const] : [])));
 const sameStatuses = (a: ReadonlyMap<string, AgentStatus>, b: ReadonlyMap<string, AgentStatus>) =>
@@ -107,10 +112,10 @@ export const agentsOf = Effect.fn("Agents.make")(function* (native: Native, worl
       stand(event.key, (before) => {
         if (!before) return before;
         // Numbered afresh, in a new agent process.
-        if (event.type === "reopened") return standingAt(event.snapshot);
+        if (event.type === "reopened") return standingAt(event.snapshot, before);
         if (event.type === "change")
           return event.change.state && event.change.seq > before.seq
-            ? standingAt({ seq: event.change.seq, state: event.change.state })
+            ? standingAt({ seq: event.change.seq, state: event.change.state }, before)
             : before;
         // Matter couldn't open it again: it stands as it did, with why.
         return before.status
@@ -180,7 +185,7 @@ export const agentsOf = Effect.fn("Agents.make")(function* (native: Native, worl
       Effect.onError(() => stand(key, (before) => (before?.status ? before : undefined))),
     );
     yield* stand(key, (before) =>
-      before?.status && before.seq >= answer.seq ? before : standingAt(answer),
+      before?.status && before.seq >= answer.seq ? before : standingAt(answer, before),
     );
     // Read once, by whoever first asks; a read that failed is asked again.
     const kept = yield* Ref.make<Journal | undefined>(undefined);

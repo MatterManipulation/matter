@@ -40,7 +40,7 @@ import {
 import type { Arrived } from "./endpoint-access.ts";
 import { readText } from "./matter-tools/table.ts";
 import type { MatterTools } from "./matter-tools.ts";
-import { type MainRequests, type OwnAgents, unthrown } from "./ports.ts";
+import type { MainRequests, OwnAgents } from "./ports.ts";
 import type { QuarkLogs } from "./quark-log.ts";
 import type { QuarkStates } from "./quark-states.ts";
 import { callQuarkTool, cardVisibleTo, listedTools, type QuarksStarting } from "./quark-tools.ts";
@@ -255,7 +255,7 @@ export const mcpAnswer = ({
                 ),
                 input,
               );
-            }).pipe(Effect.catch((failure) => Effect.succeed(failureContent(unthrown(failure))))),
+            }).pipe(Effect.catch((failure) => Effect.succeed(failureContent(failure)))),
           ).pipe(Effect.catchCause(answerDefect)),
           signal,
         );

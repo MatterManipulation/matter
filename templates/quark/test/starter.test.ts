@@ -106,7 +106,7 @@ it.effect("two removals of one item leave one visible failure", () =>
 it.effect("an agent marks items done and removes them in one call, as the window does", () =>
   Effect.gen(function* () {
     const quark = yield* runQuark({ folder: join(import.meta.dirname, "..") });
-    const first = yield* quark.agent.call(List.add, { title: "Buy milk" });
+    const first = yield* quark.agent.call(List.add, { title: " Buy milk " });
     const second = yield* quark.agent.call(List.add, { title: "Walk dog" });
     yield* quark.agent.call(List.setDone, { ids: [first.id], done: true });
     // Marking both done keeps the one already done checked.

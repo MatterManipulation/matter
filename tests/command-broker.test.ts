@@ -53,6 +53,44 @@ const unwritten = matterFailureOf({
   message: "The recorded group ended, but its record couldn't be dropped.",
 });
 
+const brokerHere = makeCommandBroker(
+  { node: process.execPath, entry: "unused" },
+  { track: () => () => {} },
+  () => Effect.void,
+);
+/** The next command started: its outcome is `settled`'s, its group ends as
+ * `end` says, `finish` when asked to; `released` once the broker lets it go. */
+const recordedCommand = Effect.fnUntraced(function* (
+  end: Effect.Effect<void, EndFailure>,
+  finish = end,
+) {
+  const released = yield* Deferred.make<void>();
+  const settled = yield* Deferred.make<CommandExit | CodedFailure>();
+  const delivered = {
+    stdout: yield* Deferred.make<void>(),
+    stderr: yield* Deferred.make<void>(),
+  };
+  vi.mocked(startCommand).mockReturnValue(
+    Effect.gen(function* () {
+      yield* Effect.addFinalizer(() => Deferred.succeed(released, undefined));
+      return {
+        started: Effect.succeed(4242),
+        outcome: settled,
+        drained: Effect.asVoid(Effect.all(Object.values(delivered).map(Deferred.await))),
+        end: finish,
+        ended: end,
+        read: (pipe: "stdout" | "stderr") =>
+          Effect.as(Deferred.succeed(delivered[pipe], undefined), null),
+        discardPipe: (pipe: "stdout" | "stderr") =>
+          Effect.asVoid(Deferred.succeed(delivered[pipe], undefined)),
+        write: () => Effect.succeed(null),
+        closeInput: Effect.succeed(null),
+      };
+    }),
+  );
+  return { released, settled };
+});
+
 const stopCases: readonly {
   name: string;
   outcome: CommandExit | CodedFailure;
@@ -88,12 +126,6 @@ for (const { name, outcome, end, failure } of stopCases)
   for (const release of ["output", "broker"] as const)
     it.effect(`stop remembers ${name} after ${release} closes`, () =>
       Effect.gen(function* () {
-        const released = yield* Deferred.make<void>();
-        const delivered = {
-          stdout: yield* Deferred.make<void>(),
-          stderr: yield* Deferred.make<void>(),
-        };
-        const settled = yield* Deferred.make<CommandExit | CodedFailure>();
         const ending = yield* Deferred.make<void>();
         const releaseEnd = yield* Deferred.make<void>();
         const finish: Effect.Effect<void, EndFailure> =
@@ -102,29 +134,8 @@ for (const { name, outcome, end, failure } of stopCases)
                 Effect.andThen(end),
               )
             : end;
-        vi.mocked(startCommand).mockReturnValue(
-          Effect.gen(function* () {
-            yield* Effect.addFinalizer(() => Deferred.succeed(released, undefined));
-            return {
-              started: Effect.succeed(4242),
-              outcome: settled,
-              drained: Effect.asVoid(Effect.all(Object.values(delivered).map(Deferred.await))),
-              end: finish,
-              ended: end,
-              read: (pipe: "stdout" | "stderr") =>
-                Effect.as(Deferred.succeed(delivered[pipe], undefined), null),
-              discardPipe: (pipe: "stdout" | "stderr") =>
-                Effect.asVoid(Deferred.succeed(delivered[pipe], undefined)),
-              write: () => Effect.succeed(null),
-              closeInput: Effect.succeed(null),
-            };
-          }),
-        );
-        const broker = yield* makeCommandBroker(
-          { node: process.execPath, entry: "unused" },
-          { track: () => () => {} },
-          () => Effect.void,
-        );
+        const { released, settled } = yield* recordedCommand(end, finish);
+        const broker = yield* brokerHere;
         const command = randomUUID();
         yield* broker.receive({
           action: "start",
@@ -199,11 +210,7 @@ for (const { name, outcome, end, failure } of stopCases)
 
 it.effect("stopping an ID the broker never knew fails explicitly", () =>
   Effect.gen(function* () {
-    const broker = yield* makeCommandBroker(
-      { node: process.execPath, entry: "unused" },
-      { track: () => () => {} },
-      () => Effect.void,
-    );
+    const broker = yield* brokerHere;
     const failure = yield* Effect.flip(broker.receive({ action: "end", command: randomUUID() }));
     expect(failure.code).toBe("COMMAND_CLOSED");
   }),
@@ -213,37 +220,10 @@ it.effect(
   "the broker keeps a bounded number of ended results: an older stop is told its ID isn't known",
   () =>
     Effect.gen(function* () {
-      const broker = yield* makeCommandBroker(
-        { node: process.execPath, entry: "unused" },
-        { track: () => () => {} },
-        () => Effect.void,
-      );
+      const broker = yield* brokerHere;
       /** One command, started, exited, read out and let go. */
       const ranToItsEnd = Effect.fnUntraced(function* () {
-        const released = yield* Deferred.make<void>();
-        const delivered = {
-          stdout: yield* Deferred.make<void>(),
-          stderr: yield* Deferred.make<void>(),
-        };
-        const settled = yield* Deferred.make<CommandExit | CodedFailure>();
-        vi.mocked(startCommand).mockReturnValue(
-          Effect.gen(function* () {
-            yield* Effect.addFinalizer(() => Deferred.succeed(released, undefined));
-            return {
-              started: Effect.succeed(4242),
-              outcome: settled,
-              drained: Effect.asVoid(Effect.all(Object.values(delivered).map(Deferred.await))),
-              end: Effect.void,
-              ended: Effect.void,
-              read: (pipe: "stdout" | "stderr") =>
-                Effect.as(Deferred.succeed(delivered[pipe], undefined), null),
-              discardPipe: (pipe: "stdout" | "stderr") =>
-                Effect.asVoid(Deferred.succeed(delivered[pipe], undefined)),
-              write: () => Effect.succeed(null),
-              closeInput: Effect.succeed(null),
-            };
-          }),
-        );
+        const { released, settled } = yield* recordedCommand(Effect.void);
         const command = randomUUID();
         yield* broker.receive({
           action: "start",
@@ -317,11 +297,7 @@ test("command boundary preserves strict nested fields and byte limits", () => {
 
 it.effect("a quark holds thirty-two terminals: one more is refused until one of them ends", () =>
   Effect.gen(function* () {
-    const broker = yield* makeCommandBroker(
-      { node: process.execPath, entry: "unused" },
-      { track: () => () => {} },
-      () => Effect.void,
-    );
+    const broker = yield* brokerHere;
     yield* Effect.addFinalizer(() => Effect.ignore(broker.close));
     const startPty = (command: string) =>
       broker.receive({

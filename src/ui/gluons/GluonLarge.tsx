@@ -7,6 +7,7 @@ import { Button } from "../primitives.tsx";
 import { Tooltip } from "../Tooltip.tsx";
 import { BesideContext } from "./beside.ts";
 import { GluonChip } from "./GluonChip.tsx";
+import { GluonWays } from "./GluonWays.tsx";
 import { useHeldItem } from "./held-item.tsx";
 import { GluonHostContext, type GluonShowing, useGluonShowings } from "./host.ts";
 
@@ -42,30 +43,22 @@ export function GluonLarge({ gluon, onClose }: { gluon: GluonRef; onClose(): voi
             <GluonChip gluon={gluon} item={item} />
           </div>
           <span className="conversation-gluon-large-ways">
-            {beside && (
-              <Tooltip label="Open beside">
-                <Button
-                  size="sm"
-                  aria-label={`Open ${title} beside`}
-                  icon={<Icon name="endPanel" />}
-                  onClick={() => {
-                    beside.open(gluon);
-                    onClose();
-                  }}
-                />
-              </Tooltip>
-            )}
-            <Tooltip label={`Open in ${gluon.quark.title}`}>
-              <Button
-                size="sm"
-                aria-label={`Open ${title} in ${gluon.quark.title}`}
-                icon={<Icon name="ownWindow" />}
-                onClick={() => {
-                  host.open(gluon);
+            <GluonWays
+              gluon={gluon}
+              title={title}
+              size="sm"
+              beside={
+                beside &&
+                (() => {
+                  beside.open(gluon);
                   onClose();
-                }}
-              />
-            </Tooltip>
+                })
+              }
+              open={() => {
+                host.open(gluon);
+                onClose();
+              }}
+            />
             <Tooltip label="Close">
               <Button
                 size="sm"

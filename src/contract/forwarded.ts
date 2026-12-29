@@ -222,13 +222,7 @@ export const forwarded = (
     if (compress && request.method === "GET" && !("range" in headers)) {
       headers["accept-encoding"] = "br, gzip";
     }
-    let settled = false;
-    const done = (response: Response) => {
-      if (settled) return;
-      settled = true;
-      answer(response);
-    };
-    const away = () => done(new Response(null, { status: 502 }));
+    const away = () => answer(new Response(null, { status: 502 }));
     const idempotent = request.method === "GET" || request.method === "HEAD";
     const send = (fresh: boolean) => {
       let answering = false;
@@ -265,7 +259,7 @@ export const forwarded = (
                     pipeline(response, decode, () => {}),
                   ) as ReadableStream<Uint8Array>)
                 : (Readable.toWeb(response) as ReadableStream<Uint8Array>);
-            done(
+            answer(
               new Response(stream, {
                 status,
                 headers: back,

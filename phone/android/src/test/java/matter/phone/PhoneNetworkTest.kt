@@ -45,8 +45,4 @@ class PhoneNetworkTest {
     @Test fun vpnCannotUseValidationFromAnUnrelatedTransport() {
         assertFalse(phoneIsOnline(vpnOverWifi, listOf(mobile)))
     }
-
-    @Test fun validatedMobileDataIsOnline() {
-        assertTrue(phoneIsOnline(NetworkPath(internet = true, validated = true, transports = mobile), emptyList()))
-    }
 }

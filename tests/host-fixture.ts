@@ -8,6 +8,12 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { onTestFinished } from "vitest";
+import {
+  type CallTarget,
+  identityKey,
+  identityOf,
+  type QuarkIdentity,
+} from "../src/contract/quark-identity.ts";
 import { Connection } from "../src/door/connection.ts";
 import { Home } from "../src/home/home.ts";
 import { type ProcessRecords, processRecords } from "../src/home/processes.ts";
@@ -20,22 +26,14 @@ import { HOST_VIEWER, type ToolViewer } from "../src/quark-host/callers.ts";
 import { describeCall } from "../src/quark-host/described-calls.ts";
 import { searchAborted } from "../src/quark-host/failures.ts";
 import { Gluons } from "../src/quark-host/gluon-hub.ts";
-import {
-  type CallTarget,
-  identityKey,
-  identityOf,
-  type QuarkIdentity,
-} from "../src/quark-host/identity.ts";
 import type { PersonTurns } from "../src/quark-host/person-turns.ts";
-import { type HostPorts, OwnAgents, unthrown } from "../src/quark-host/ports.ts";
-import { untilAborted } from "../src/quark-host/process-calls.ts";
+import { type HostPorts, OwnAgents } from "../src/quark-host/ports.ts";
 import type { QuarkProcessLaunch } from "../src/quark-host/process-protocol.ts";
 import { QuarkHost as Host, type HostServices, hostLayer } from "../src/quark-host/quark-host.ts";
 import { QuarkLogs } from "../src/quark-host/quark-log.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { hostStops, Router } from "../src/quark-host/router.ts";
 import { SetupNeeds } from "../src/quark-host/setup-needs.ts";
-import type { Task } from "../src/quark-host/tasks.ts";
 import type { OwnAgentEvent } from "../src/sdk/agent-journal.ts";
 import type { AgentForkPlace, AgentForkRequest } from "../src/sdk/agents.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
@@ -49,6 +47,7 @@ import type { WebEvent } from "../src/sdk/web.ts";
 import { hostEntriesFolder } from "../src/testing/hosted-home.ts";
 import { ownTasks, type TestEndpoint, type TestMain, testEndpoint } from "./endpoint-on.ts";
 import { hearingOf, portsOf, type TestPorts } from "./host-ports.ts";
+import { untilAborted } from "./until-aborted.ts";
 
 /** Plain Node over this run's build: another Vitest run rebuilding
  * the shared artifacts cannot remove modules from a quark still loading. A
@@ -218,8 +217,6 @@ function hostHandle(runtime: HostRuntime, ports: Context.Context<HostPorts>) {
     restart: (quarks?: readonly InstalledQuark[]) => run(Host.use((host) => host.restart(quarks))),
     checkStopped: () => run(Host.use((host) => host.checkStopped)),
     bound: (identity: QuarkIdentity) => sync(QuarkStates.use((states) => states.bound(identity))),
-    /** Stops every quark and ends the host's runtime; fails as the old host
-     * did when a quark didn't clean up. */
     /** Stops every quark, and settles once what they logged is on disk; fails
      * as the old host did when a quark didn't clean up. The host stays, stopped:
      * what is asked of it after is refused as it was. */
@@ -324,12 +321,6 @@ function hostHandle(runtime: HostRuntime, ports: Context.Context<HostPorts>) {
       sync(AgentTools.use((tools) => tools.tool(name, viewer))),
     operation: (quarkId: string, named: string, viewer: ToolViewer = HOST_VIEWER) =>
       sync(AgentTools.use((tools) => tools.operation(quarkId, named, viewer))),
-    quarkTools: (quarkId: string, viewer: ToolViewer = HOST_VIEWER) =>
-      sync(AgentTools.use((tools) => tools.quarkTools(quarkId, viewer))),
-    cardDocument: (quarkId: string, view: string, viewer: ToolViewer = HOST_VIEWER) =>
-      sync(AgentTools.use((tools) => tools.cardDocument(quarkId, view, viewer))),
-    revisionOf: (installation: string) =>
-      sync(AgentTools.use((tools) => tools.revisionOf(installation))),
     /** What an agent's call of Matter's tool `tool` would do, as its quark describes it. */
     describeCall: (
       tool: string,
@@ -343,7 +334,7 @@ function hostHandle(runtime: HostRuntime, ports: Context.Context<HostPorts>) {
         }),
       ),
     describe: (agent: QuarkAgentCaller) =>
-      runtime.runPromise(Effect.mapError(Context.get(ports, OwnAgents).describe(agent), unthrown)),
+      runtime.runPromise(Context.get(ports, OwnAgents).describe(agent)),
     /** What happened to a surface, for the run of exactly that identity. */
     webEvent: (identity: QuarkIdentity, event: WebEvent) =>
       hearing.web.tellNow(identityKey(identity), event),
@@ -381,29 +372,13 @@ function hostHandle(runtime: HostRuntime, ports: Context.Context<HostPorts>) {
 /** A host as a test runs one: its ports are the test's stand-ins (`portsOf`). */
 export type QuarkHost = ReturnType<typeof hostHandle>;
 
-/** A host as a test runs one: its ports are the test's stand-ins (`portsOf`). */
 export function testHost(
   installed: InstalledQuark[],
   home: string,
   options: TestHostOptions = {},
 ): QuarkHost {
-  const { launch: given, processes, permissions, seen, activationMs, ...stands } = options;
-  const ports = portsOf(stands);
-  return hostHandle(
-    hostRuntime(
-      installed,
-      home,
-      {
-        ...(given ? { launch: given } : {}),
-        ...(processes ? { processes } : {}),
-        ...(permissions ? { permissions } : {}),
-        ...(seen ? { seen } : {}),
-        ...(activationMs === undefined ? {} : { activationMs }),
-      },
-      ports,
-    ),
-    ports,
-  );
+  const ports = portsOf(options);
+  return hostHandle(hostRuntime(installed, home, options, ports), ports);
 }
 
 /** What a test's Matter gives its endpoint and host, as main does. */
@@ -422,7 +397,6 @@ export interface SupervisorOptions extends TestPorts {
   sources?: TestMain["sources"];
   outsideTold?: TestMain["outsideTold"];
   underCalls?: TestMain["underCalls"];
-  turnNow?: TestMain["turnNow"];
   /** Hears each outside session that ends, by its public ID. */
   outsideEnded?: (session: string) => void;
 }
@@ -449,24 +423,11 @@ export function testSupervisor(installed: InstalledQuark[], options: SupervisorO
     permissions,
     ...endpointOptions
   } = options;
-  const ports = portsOf({
-    ...(secrets ? { secrets } : {}),
-    ...(confirmations ? { confirmations } : {}),
-    ...(generate ? { generate } : {}),
-    ...(agents ? { agents } : {}),
-    ...(releaseAgents ? { releaseAgents } : {}),
-    ...(palette ? { palette } : {}),
-    ...(web ? { web } : {}),
-    ...(notify ? { notify } : {}),
-    ...(tellAgent ? { tellAgent } : {}),
-    ...(describeAgent ? { describeAgent } : {}),
-    ...(agentAccess ? { agentAccess } : {}),
-    ...(windows ? { windows } : {}),
-  });
+  const ports = portsOf(options);
   const runtime = hostRuntime(
     installed,
     home,
-    { launch: given, processes, ...(permissions ? { permissions } : {}) },
+    { launch: given, processes, permissions },
     ports,
     Effect.promise(() => processes.reap()),
   );
@@ -575,7 +536,6 @@ export function testSupervisor(installed: InstalledQuark[], options: SupervisorO
     async revokeAgentTokens(installation: string) {
       (await endpoint?.catch(() => undefined))?.revokeAgentTokens(installation);
     },
-    onTaskEnded: (listener: (task: Task) => void) => tasks.handle.onEnded(listener),
     /** Matter quits: tasks are interrupted, the quarks stop, the endpoint closes. */
     async close() {
       quitting = true;

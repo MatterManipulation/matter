@@ -193,14 +193,19 @@ describe("forking and a plan's reset, as the window reads them", () => {
   });
 });
 
-it("queued delivery in public entries carries no revision field", () => {
-  const projected = publicEntry({
-    kind: "user",
-    id: "q1",
-    at: 1,
-    text: "later",
-    delivery: { state: "queued", position: [1] },
-  });
-  expect(projected).toMatchObject({ delivery: { state: "queued", position: [1] } });
-  expect(projected.kind === "message" && "revision" in projected.delivery).toBe(false);
+it("a call keeps its input, which the window draws as its detail or a subagent's brief", () => {
+  const input = '{"prompt":"Find the entry point"}';
+  expect(
+    publicEntry({
+      kind: "tool",
+      id: "a",
+      at: 2,
+      turn: "t1",
+      title: "Task",
+      status: "completed",
+      engine: "claude",
+      input,
+      subagent: { description: "Survey repo", state: "done" },
+    }),
+  ).toMatchObject({ input });
 });

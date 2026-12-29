@@ -3,19 +3,8 @@ import { expect, test } from "vitest";
 import { stripObject } from "../src/sdk/build/strip-object.ts";
 import { windowStore } from "../src/ui/conversation/window-store.ts";
 
-function storage() {
-  const items = new Map<string, string>();
-  return {
-    items,
-    get length() {
-      return items.size;
-    },
-    key: (i: number) => [...items.keys()][i] ?? null,
-    getItem: (k: string) => items.get(k) ?? null,
-    setItem: (k: string, v: string) => void items.set(k, v),
-    removeItem: (k: string) => void items.delete(k),
-  };
-}
+import { storage } from "./map-storage.ts";
+
 test("corrupt entries read as absent and cannot stop oldest-first eviction or its companion cleanup", () => {
   const kept = storage();
   const store = windowStore(

@@ -155,12 +155,12 @@ test("waitingBack returns waiting, resending, and unknown messages to draft with
   });
   box.add({ message: { id: "u1", text: "Unknown one" }, at: 3, standing: unknown });
   const returned = box.waitingBack();
-  expect(returned).toBe(3);
+  expect(returned).toHaveLength(3);
   expect(box.held.draft.text).toContain("Wait one");
   expect(box.held.draft.text).toContain("Resending one");
   expect(box.held.draft.text).toContain("Unknown one");
   expect(box.held.outgoing).toEqual([]);
-  expect(waitingBack(computer)).toBe(0);
+  expect(waitingBack(computer).count).toBe(0);
 });
 
 /** Matter's conversation on a computer as the bar reaches it: its state's

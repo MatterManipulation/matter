@@ -7,7 +7,6 @@ export class Broken extends CodedError<Broken>()("PROBE_BROKEN", {
 
 export const Probe = defineService("probe", {
   state: Schema.Struct({
-    count: Schema.Finite,
     entered: Schema.Finite,
     left: Schema.Finite,
     outside: Schema.String,
@@ -15,8 +14,6 @@ export const Probe = defineService("probe", {
   }),
   askSecond: {},
   stopOutside: {},
-  /** Asks the person, then counts one. */
-  confirmThenCount: { output: Schema.Finite, permission: "count" },
   /** Runs until `open` is in its data folder, whatever its caller does. */
   stubborn: {},
   /** Whether an effect its host made and one it makes are of one Effect. */
@@ -50,9 +47,4 @@ export const Probe = defineService("probe", {
     alive: Schema.Finite,
     peak: Schema.Finite,
   }),
-});
-
-/** A service of live state alone, with no method. */
-export const Notes = defineService("notes", {
-  state: Schema.Struct({ notes: Schema.Array(Schema.String) }),
 });

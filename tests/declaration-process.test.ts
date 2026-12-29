@@ -1,31 +1,21 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { endpointToken, saveEndpoint } from "../src/home/mcp.ts";
-import { KIT_PACKAGES } from "../src/sdk/build/kit-packages.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
 import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
-import { readyFor, SNAPSHOT_READY } from "../src/sdk/build/snapshot-path.ts";
+import { installHomeLaunchers } from "./home-launchers.ts";
 import { KIT_COMMAND } from "./host-fixture.ts";
-import { isSignallable } from "./pids.ts";
+import { alive, isSignallable } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const run = promisify(execFile);
-
-function alive(pid: number) {
-  try {
-    return process.kill(pid, 0);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
-    throw error;
-  }
-}
 
 async function fixture(work: string | ((pids: string) => string)) {
   const root = await tempFolder("declaration-process");
@@ -104,25 +94,7 @@ const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {st
 appendFileSync(${JSON.stringify(pids)}, child.pid + "\\n");`,
   );
   const home = await tempFolder("declaration-dev-home");
-  const snapshot = join(home, "kit", "test");
-  const packages = join(snapshot, "node_modules");
-  await mkdir(join(packages, "@matter/sdk/dist"), { recursive: true });
-  await writeFile(join(snapshot, SNAPSHOT_READY), readyFor("kit"));
-  await cp(KIT_COMMAND, join(packages, "@matter/sdk/dist/matter-quark.mjs"));
-  await cp(
-    resolve("node_modules/@matter/sdk/package.json"),
-    join(packages, "@matter/sdk/package.json"),
-  );
-  for (const { name } of KIT_PACKAGES) {
-    if (name === "@matter/sdk") continue;
-    const target = join(packages, name);
-    await mkdir(dirname(target), { recursive: true });
-    await symlink(
-      resolve("node_modules", name),
-      target,
-      process.platform === "win32" ? "junction" : "dir",
-    );
-  }
+  const { packages } = await installHomeLaunchers(home);
   const cli = join(packages, "@matter/sdk/dist/matter-quark.mjs");
   const built: string[][] = [];
   const failures: unknown[] = [];

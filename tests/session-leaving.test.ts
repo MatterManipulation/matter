@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import { expect } from "vitest";
-import { EngineStartFailed } from "../src/agent/drivers/engine.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
 import { agentEntry, gate, userEntry, writtenOf } from "./session-port-helpers.ts";
 
@@ -171,8 +170,10 @@ it.effect("Reconnect lets go of a connect stuck on its way at once, and starts a
     yield* h.session.reconnect();
     yield* Fiber.join(opening);
     expect(yield* Deferred.isDone(c.released)).toBe(true);
-    yield* h.opened;
+    const next = yield* h.opened;
     expect((yield* h.session.view).connection).toEqual({ state: "ready" });
+    yield* h.session.send({ text: "Use the new connection" });
+    expect(textOf(yield* Queue.take(next.prompts))).toBe("Use the new connection");
   }),
 );
 
@@ -188,12 +189,16 @@ it.effect("a connect still on its way when the conversation closes ends what it 
   }),
 );
 
-it.effect("an engine whose start fails is ended, not left running", () =>
+it.effect("an engine that opened, then failed in its setup, is ended, not left running", () =>
   Effect.gen(function* () {
     const h = yield* sessionHarness({
-      session: () => Effect.fail(new EngineStartFailed({ message: "Failed" })),
+      session: () =>
+        Effect.sync(() => {
+          h.disk.refusingSession = true;
+          return {};
+        }),
     });
-    yield* h.session.open();
+    yield* Effect.ignore(h.session.open());
     const c = yield* h.opened;
     expect((yield* h.session.view).connection).toMatchObject({ state: "failed" });
     expect(yield* Deferred.isDone(c.released)).toBe(true);

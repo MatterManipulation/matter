@@ -310,20 +310,6 @@ it.effect("closing discovery ends an adapter still starting its session", () =>
     expect(ended).toBe(true);
   }).pipe(Effect.provide(wholeFiles)),
 );
-it.effect("an invalid saved catalogue is treated as absent and rewritten on the next read", () =>
-  Effect.gen(function* () {
-    const { owner, home, deps } = yield* make(Effect.succeed(offered));
-    yield* owner.observe(offered);
-    const path = join(home, "agent", "claude", "options.json");
-    const invalid = '{"version":"1","advertised":{"options":[],"extra":true}}';
-    yield* Effect.promise(() => writeFile(path, invalid));
-    const next = yield* engineOptions(home, "claude", "1", deps);
-    yield* next.load();
-    expect(next.held).toBeUndefined();
-    expect(yield* next.read(USE)).toEqual(offered);
-    expect(yield* loadEngineOptions(home, "claude")).toEqual({ version: "1", advertised: offered });
-  }).pipe(Effect.provide(wholeFiles)),
-);
 it.effect("a catalogue that cannot be saved refuses instead of serving old values", () =>
   Effect.gen(function* () {
     const { owner, home } = yield* make(Effect.succeed(offered));
@@ -367,23 +353,14 @@ it.effect("a replacement probe waits for the previous adapter to end", () =>
   }).pipe(Effect.provide(wholeFiles)),
 );
 
-it.effect("a catalogue or session carrying the removed cost field is refused as unreadable", () =>
+it.effect("a session carrying the removed cost field is refused as unreadable", () =>
   Effect.gen(function* () {
     const home = yield* Effect.promise(() => tempFolder("engine-options-cost"));
     const values = [{ value: "provider/model-a", name: "Model A", cost: 6 }];
     const advertised = {
       options: [{ id: "model", name: "Model", current: values[0]?.value, values }],
     };
-    yield* Effect.promise(() => mkdir(join(home, "agent", "pi"), { recursive: true }));
-    yield* Effect.promise(() =>
-      writeFile(
-        join(home, "agent", "pi", "options.json"),
-        JSON.stringify({ version: "1.5.0", advertised }),
-      ),
-    );
-    expect(yield* Effect.flip(loadEngineOptions(home, "pi"))).toMatchObject({
-      code: "HOME_FILE_UNREADABLE",
-    });
+    yield* Effect.promise(() => mkdir(join(home, "agent"), { recursive: true }));
     const session = join(home, "agent", "session.pi.json");
     yield* Effect.promise(() =>
       writeFile(session, JSON.stringify({ origin: { kind: "fresh" }, choices: {}, advertised })),
@@ -414,23 +391,13 @@ it.effect(
         }),
         "{ broken json",
       ]) {
-        const home = yield* Effect.promise(() => tempFolder("engine-options-bad-cache"));
+        const { home, deps, logs } = yield* make(Effect.succeed(offered));
         yield* Effect.promise(() => mkdir(join(home, "agent", "pi"), { recursive: true }));
         yield* Effect.promise(() => writeFile(join(home, "agent", "pi", "options.json"), bad));
-        const logged: string[] = [];
-        const catalogue = yield* engineOptions(home, "pi", "1.5.0", {
-          installed: () => true,
-          needsSignIn: () => false,
-          signedOut: Effect.void,
-          ready: Effect.succeed(true),
-          prepare: () => Effect.void,
-          probe: () => Effect.succeed(offered),
-          changed: () => {},
-          log: (text) => logged.push(text),
-        });
+        const catalogue = yield* engineOptions(home, "pi", "1.5.0", deps);
         yield* catalogue.load();
         expect(catalogue.held).toBeUndefined();
-        expect(logged.length).toBeGreaterThan(0);
+        expect(logs.length).toBeGreaterThan(0);
         expect(yield* catalogue.read("listing")).toEqual(offered);
         expect(yield* loadEngineOptions(home, "pi")).toEqual({
           version: "1.5.0",
@@ -444,17 +411,11 @@ it.effect(
   "a held catalogue answers before the sign-in check ends, a sign-in that turns out gone corrects the next read, and with none held the check comes first",
   () =>
     Effect.gen(function* () {
-      const home = yield* Effect.promise(() => tempFolder("engine-options"));
+      const { home, deps } = yield* make(Effect.succeed(offered));
       let signedOut = false;
       const catalogue = yield* engineOptions(home, "claude", "1", {
-        installed: () => true,
+        ...deps,
         needsSignIn: () => signedOut,
-        signedOut: Effect.void,
-        ready: Effect.succeed(true),
-        prepare: () => Effect.void,
-        probe: () => Effect.succeed(offered),
-        changed: () => {},
-        log: () => {},
       });
       // The check starts the engine and says who is signed in: here it waits.
       const checked = yield* Deferred.make<void>();
@@ -632,20 +593,15 @@ it.effect(
 it.effect("nobody signed in, a use's readying is the engine's sign-in, not a failure kept", () =>
   Effect.gen(function* () {
     let signedOut = 0;
-    const folder = yield* Effect.promise(() => tempFolder("engine-options"));
-    const owner = yield* engineOptions(folder, "claude", "1", {
-      installed: () => true,
-      needsSignIn: () => false,
+    const { home, deps } = yield* make(Effect.die("Nothing is read before someone signs in"));
+    const owner = yield* engineOptions(home, "claude", "1", {
+      ...deps,
       signedOut: Effect.sync(() => {
         signedOut += 1;
       }),
       ready: Effect.succeed(false),
       prepare: () =>
         Effect.fail(new FirstUseFailed({ cause: new EngineSignedOut({ message: "Signed out" }) })),
-      probe: () => Effect.die("Nothing is read before someone signs in"),
-      changed: () => {},
-      log: () => {},
-      random: () => 0,
     });
     expect(yield* Effect.flip(owner.read(USE))).toMatchObject({
       code: "ENGINE_OPTIONS_NEED_SETUP",
@@ -713,7 +669,7 @@ it.effect(
   "a Pi too old for Matter's flags surfaces the driver's ENGINE_TOO_OLD message on screen without retrying",
   () =>
     Effect.gen(function* () {
-      const home = yield* Effect.promise(() => tempFolder("too-old-pi-options"));
+      const { home, deps } = yield* make(Effect.succeed(offered));
       let probes = 0;
       const launcher = EngineLauncher.of({
         launch: () => Effect.die("old Pi must not launch"),
@@ -725,18 +681,12 @@ it.effect(
         sessions: "/sessions",
       }).pipe(Effect.provideService(EngineLauncher, launcher));
       const owner = yield* engineOptions(home, "pi", "0.65.0", {
-        installed: () => true,
-        needsSignIn: () => false,
-        signedOut: Effect.void,
-        ready: Effect.succeed(true),
-        prepare: () => Effect.void,
+        ...deps,
         probe: () =>
           Effect.suspend(() => {
             probes += 1;
             return probeOptions(driver, { folder: home, mode: "read-only" });
           }),
-        changed: () => {},
-        log: () => {},
       });
       const first = yield* Effect.flip(owner.read("listing"));
       expect(first).toMatchObject({

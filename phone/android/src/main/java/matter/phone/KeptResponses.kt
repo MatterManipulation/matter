@@ -34,7 +34,7 @@ internal class ForwardedAnswer(
 internal class KeptResponseFailure(cause: IOException) : IOException(cause)
 
 internal class KeptResponses(
-    private val cacheDir: File,
+    cacheDir: File,
     private val capacity: Long = 64 * MIB,
     private val answerLimit: Long = 16 * MIB,
     private val logFailure: (Failure) -> Unit = {},
@@ -274,12 +274,8 @@ internal class KeptResponses(
 
     private fun open() {
         if (opened) return
-        val previous = cacheIo(Failure.LIST) {
-            children(cacheDir).filter { it.name.startsWith("forwarded-answers-") && it != root }
-        }
         val stored = cacheIo(Failure.LIST) { storedFiles() }
         cacheIo(Failure.EVICT) {
-            previous.forEach(erase)
             stored.filter { it.name.startsWith(INCOMING) }.forEach(erase)
         }
         lastUse = stored.filter { it.name.endsWith(ENTRY) }.maxOfOrNull(File::lastModified) ?: 0L

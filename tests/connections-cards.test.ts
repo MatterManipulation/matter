@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ReachedComputer } from "../src/contract/computers.ts";
-import { initialsOf, joined, latest, turnOf } from "../src/renderer/settings/connections/cards.ts";
+import { joined, latest } from "../src/renderer/settings/connections/cards.ts";
 import type { ComputerRecord } from "../src/renderer/shell/computers.ts";
 import type { PairedDevice } from "../src/sdk/devices.ts";
 
@@ -50,29 +50,4 @@ test("latest is the pairing used last, or paired last where it wasn't used since
   expect(latest([old, newer])).toBe(old);
   expect(latest([newer, old])).toBe(old);
   expect(latest([old, fresh, newer])).toBe(fresh);
-});
-
-test("initialsOf takes the first letter of the name's first two words, or a one-word name's first two, in capitals", () => {
-  expect(initialsOf("studio in the back room")).toBe("SI");
-  expect(initialsOf("  Mac   mini ")).toBe("MM");
-  expect(initialsOf("Tower")).toBe("TO");
-  expect(initialsOf("x")).toBe("X");
-  expect(initialsOf("ägir öland")).toBe("ÄÖ");
-  expect(initialsOf("")).toBe("");
-});
-
-test("turnOf turns a computer's colour by a step of 30 degrees its ID alone decides", () => {
-  const ids = Array.from(
-    { length: 48 },
-    (_, at) => `00000000-0000-4000-8000-${String(at).padStart(12, "0")}`,
-  );
-  const turns = ids.map(turnOf);
-  expect(turns.map((each) => [each % 30, each >= 0 && each < 360])).toEqual(
-    ids.map(() => [0, true]),
-  );
-  expect(ids.map(turnOf)).toEqual(turns);
-  // Different IDs fall on different colours: more than a handful of the twelve.
-  expect(new Set(turns).size).toBeGreaterThan(6);
-  expect(turnOf("")).toBe(0);
-  expect(turnOf("a")).toBe((97 % 12) * 30);
 });

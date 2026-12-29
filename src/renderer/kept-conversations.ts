@@ -6,10 +6,7 @@ import {
   type ConversationTarget,
   targetKey,
 } from "../sdk/conversations.ts";
-import {
-  conversationAddressSchema,
-  conversationTargetSchema,
-} from "../sdk/conversations-schema.ts";
+import { conversationTargetSchema, sideFromSchema } from "../sdk/conversations-schema.ts";
 import { isKeptEntry, keptEntry } from "./kept-entries.ts";
 
 // What Matter's phone app keeps of the conversations it drew live, so a
@@ -44,7 +41,7 @@ const recordSchema = Schema.Struct({
   format: Schema.Literal(1),
   computer: NAME,
   conversation: conversationTargetSchema,
-  owner: conversationAddressSchema,
+  owner: sideFromSchema,
   name: NAME,
   at: Schema.Finite,
   /** The window it was drawn in last, at the place it was drawn at: a
@@ -85,7 +82,6 @@ const opensOn = (conversation: ConversationTarget) =>
 
 /** Whether an already-kept entry holds fuller content than a freshly trimmed snapshot entry. */
 function isFullerKeptEntry(kept: AgentEntry, incoming: AgentEntry): boolean {
-  if (kept.kind !== incoming.kind) return false;
   if (kept.kind === "thought" && incoming.kind === "thought") {
     return kept.text.length > incoming.text.length && kept.text.startsWith(incoming.text);
   }
@@ -140,7 +136,6 @@ const holds = (record: KeptRecord) =>
   opensOn(record.conversation) &&
   lifeOf(record.conversation, record.owner) &&
   record.entries.length > 0 &&
-  record.entries.length <= ENTRIES_KEPT &&
   record.entries.every(isKeptEntry) &&
   bytesOf(record.entries) <= CONVERSATION_BYTES &&
   (record.place === undefined || bytesOf(record.place) <= PLACE_BYTES);
@@ -407,9 +402,7 @@ export function phoneKept(
         const place = places.get(key);
         const existing = next.get(key)?.record;
         const previous =
-          existing &&
-          targetKey(existing.conversation) === targetKey(each.conversation) &&
-          JSON.stringify(existing.owner) === JSON.stringify(each.owner)
+          existing && JSON.stringify(existing.owner) === JSON.stringify(each.owner)
             ? new Map(existing.entries.map((entry) => [entry.id, entry]))
             : undefined;
         const record = recordOf({

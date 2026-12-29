@@ -7,25 +7,30 @@ const gluon = (id: string): GluonAddress => ({
   kind: "session",
   id,
 });
-const settled = () => new Promise<void>((resolve) => queueMicrotask(resolve));
-
-test("the page asks main to watch each gluon it shows once, however many places show it, and hears its state", async () => {
+const described = { type: "described" as const, description: { title: "Fix login" } };
+/** A connected page, the gluons it told main to watch, each time, and main's news to it. */
+function connected() {
   const told: GluonAddress[][] = [];
-  let push: (changes: GluonChange[]) => void = () => {};
+  let heard: (changes: GluonChange[]) => void = () => {};
   const page = new PageGluons({
     watch: async (gluons) => void told.push(gluons),
     onChange: (listener) => {
-      push = listener;
+      heard = listener;
       return () => {};
     },
   });
   page.connect();
+  return { page, told, push: (changes: GluonChange[]) => heard(changes) };
+}
+const settled = () => new Promise<void>((resolve) => queueMicrotask(resolve));
+
+test("the page asks main to watch each gluon it shows once, however many places show it, and hears its state", async () => {
+  const { page, told, push } = connected();
   const row = page.show(gluon("s1"));
   const box = page.show({ ...gluon("s1") });
   const other = page.show(gluon("s2"));
   await settled();
   expect(told).toEqual([[gluon("s1"), gluon("s2")]]);
-  const described = { type: "described" as const, description: { title: "Fix login" } };
   push([{ gluon: gluon("s1"), state: described }]);
   expect(page.state(gluon("s1"))).toEqual(described);
   expect(page.state(gluon("s2"))).toBeNull();
@@ -43,19 +48,9 @@ test("the page asks main to watch each gluon it shows once, however many places 
 });
 
 test("a gluon hidden and shown again before main hears keeps its state, which goes once main stops watching it", async () => {
-  const told: GluonAddress[][] = [];
-  let push: (changes: GluonChange[]) => void = () => {};
-  const page = new PageGluons({
-    watch: async (gluons) => void told.push(gluons),
-    onChange: (listener) => {
-      push = listener;
-      return () => {};
-    },
-  });
-  page.connect();
+  const { page, told, push } = connected();
   const row = page.show(gluon("s1"));
   await settled();
-  const described = { type: "described" as const, description: { title: "Fix login" } };
   push([{ gluon: gluon("s1"), state: described }]);
   // A list drawn again: its row stops and starts in the same moment.
   row();
@@ -92,20 +87,10 @@ test("a gluon main couldn't watch shows unwatched with why, and opens again once
 });
 
 test("past the most gluons one watch names, main keeps watching only what it watched that still shows, and each new one shows why", async () => {
-  const told: GluonAddress[][] = [];
-  let push: (changes: GluonChange[]) => void = () => {};
-  const page = new PageGluons({
-    watch: async (gluons) => void told.push(gluons),
-    onChange: (listener) => {
-      push = listener;
-      return () => {};
-    },
-  });
-  page.connect();
+  const { page, told, push } = connected();
   page.show(gluon("s0"));
   const hide = page.show(gluon("gone-from-view"));
   await settled();
-  const described = { type: "described" as const, description: { title: "Fix login" } };
   push([{ gluon: gluon("s0"), state: described }]);
   hide();
   const more = Array.from({ length: GLUON_LIMITS.watches }, (_, at) =>

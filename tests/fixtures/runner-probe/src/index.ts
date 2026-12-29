@@ -10,8 +10,6 @@ import {
   Web,
 } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
-import * as FiberMap from "effect/FiberMap";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import { Probe } from "./service.js";
@@ -45,7 +43,6 @@ export default defineQuark({
     const held = yield* State.memory(Probe.held, { message: null });
     const delivery = yield* State.memory(Probe.delivery, { count: 0 });
     const event = yield* State.memory(Probe.event, { count: 0 });
-    const jobs = yield* FiberMap.make<string>();
     const handle = yield* Web.create({
       id: "00000000-0000-4000-8000-000000000001",
       kind: "persistent",
@@ -67,25 +64,12 @@ export default defineQuark({
         }),
         sendOwn: ({ text }) => scribe.tell(text),
         answerQuestion: ({ question, answers }) => scribe.answerQuestion(question, answers),
-        dayOff: ({ day }) => Effect.succeed(day),
-        scribeJournal: () =>
-          Effect.map(scribe.read(0), (entries) => entries.map((entry) => entry.id)),
         held,
         sendAsPerson: Effect.fn(function* ({ message }) {
           yield* held.set({ message });
           const kept = (yield* held.get).message;
           if (kept) yield* scribe.send(kept);
         }),
-        // One piece of work per key, on a module the quark shares with Matter.
-        countOnce: ({ key }) =>
-          FiberMap.run(
-            jobs,
-            key,
-            event.change((draft) => {
-              draft.count++;
-            }),
-            { onlyIfMissing: true },
-          ).pipe(Effect.flatMap(Fiber.join)),
         delivery,
         deliver: Effect.fn(function* ({ addressed, text }) {
           yield* Agents.tell(
@@ -113,17 +97,9 @@ export default defineQuark({
         provenance: Effect.fn(function* () {
           const call = yield* Call;
           return {
-            own: call.ownAgent ?? null,
-            caller: call.caller.kind,
-            agent: call.agent?.kind ?? null,
             id: call.agent?.id ?? null,
           };
         }),
-        forkAgent: () =>
-          scribe.fork({ key: "branch", turn: "ended" }).pipe(
-            Effect.map((agent) => agent.key),
-            Effect.scoped,
-          ),
         openAgent: (descriptor) => Agents.open(descriptor).pipe(Effect.asVoid),
         event,
         code: Effect.fn(function* () {

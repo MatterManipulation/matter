@@ -5,11 +5,11 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Logger from "effect/Logger";
 import { vi } from "vitest";
 import { processRecords } from "../src/home/processes.ts";
 import { ledgerOf, ownProcess, ProcessLedger } from "../src/owned-process.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
+import { loggedTo } from "./logged-to.ts";
 import { isSignallable, pidIn, pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -241,15 +241,7 @@ it.effect("dropping a process record keeps the coded diagnosis in the log", () =
     const forget = yield* ledger.track(421);
     yield* forget;
     expect(logged.join("\n")).toContain("/home/matter/processes.json: EACCES.");
-  }).pipe(
-    Effect.provide(
-      Logger.layer([
-        Logger.make(({ message }) => {
-          logged.push(String(message));
-        }),
-      ]),
-    ),
-  );
+  }).pipe(Effect.provide(loggedTo(logged)));
 });
 
 it.live("a scope's unverified process stop keeps the coded diagnosis in the log", () => {
@@ -276,13 +268,7 @@ it.live("a scope's unverified process stop keeps the coded diagnosis in the log"
       ProcessLedger,
       ledgerOf(() => () => {}),
     ),
-    Effect.provide(
-      Logger.layer([
-        Logger.make(({ message }) => {
-          logged.push(String(message));
-        }),
-      ]),
-    ),
+    Effect.provide(loggedTo(logged)),
     Effect.ensuring(
       Effect.sync(() => {
         stopFailure.error = undefined;

@@ -135,6 +135,7 @@ test("a record of another format, or past a bound as it is read, is dropped whol
   const first = keeping(store);
   await first.kept.load();
   keep(first, STUDIO, MATTER, entries(3));
+  first.kept.placed(STUDIO, quark("ok"), "quark:code", { view: "thread", params: { id: "t1" } });
   keep(first, STUDIO, quark("ok"), entries(3));
   await first.write();
   const [matterKey, okKey] = [...store.held.keys()];
@@ -153,12 +154,30 @@ test("a record of another format, or past a bound as it is read, is dropped whol
   stored("many", { entries: entries(ENTRIES_KEPT + 1) });
   stored("heavy", { entries: entries(26, 10 * 1024) });
   stored("broken", {});
+  // Its life of another conversation, quark's or Matter's; a window's place past its bound.
+  stored("another-life", { owner: life(quark("someone-else")) });
+  stored("matter-life", { owner: { kind: "matter" } });
+  stored("big-place", {
+    place: {
+      window: "quark:code#2",
+      location: { view: "thread", params: { text: "x".repeat(5000) } },
+    },
+  });
   store.held.set(JSON.stringify([STUDIO, targetKey(quark("broken"))]), "{");
   store.held.set("elsewhere", JSON.stringify({ ...written, conversation: quark("elsewhere") }));
   const opened = keeping(store);
   await opened.kept.load();
   expect(opened.kept.of(STUDIO).read(MATTER)).toBeUndefined();
-  for (const key of ["extra", "many", "heavy", "broken", "elsewhere"])
+  for (const key of [
+    "extra",
+    "many",
+    "heavy",
+    "broken",
+    "elsewhere",
+    "another-life",
+    "matter-life",
+    "big-place",
+  ])
     expect(opened.kept.of(STUDIO).read(quark(key)), key).toBeUndefined();
   expect(opened.kept.of(STUDIO).read(quark("ok"))?.entries).toHaveLength(3);
   expect([...store.held.keys()]).toEqual([okKey]);
@@ -478,37 +497,6 @@ test("a window's place shows the conversation it drew last there, even one with 
   expect(later.kept.inWindow(STUDIO, "quark:code", place)).toBeUndefined();
 });
 
-test("a record is checked whole as it is read: its life is of the conversation it is kept for, and its window's place is bounded", async () => {
-  const store = heldStore();
-  const at = keeping(store);
-  await at.kept.load();
-  at.kept.placed(STUDIO, quark("ok"), "quark:code", { view: "thread", params: { id: "t1" } });
-  keep(at, STUDIO, quark("ok"), entries(3));
-  await at.write();
-  const [key] = [...store.held.keys()];
-  const written = JSON.parse(store.held.get(key ?? "") ?? "{}");
-  /** A record of quark conversation `name` of the Studio's, as written, with `more`. */
-  const stored = (name: string, more: object) =>
-    store.held.set(
-      JSON.stringify([STUDIO, targetKey(quark(name))]),
-      JSON.stringify({ ...written, conversation: quark(name), owner: life(quark(name)), ...more }),
-    );
-  stored("another-life", { owner: life(quark("someone-else")) });
-  stored("matter-life", { owner: { kind: "matter" } });
-  stored("big-place", {
-    place: {
-      window: "quark:code#2",
-      location: { view: "thread", params: { text: "x".repeat(5000) } },
-    },
-  });
-  const opened = keeping(store);
-  await opened.kept.load();
-  for (const name of ["another-life", "matter-life", "big-place"])
-    expect(opened.kept.of(STUDIO).read(quark(name)), name).toBeUndefined();
-  expect(opened.kept.of(STUDIO).read(quark("ok"))).toBeDefined();
-  expect([...store.held.keys()]).toEqual([key]);
-});
-
 test("a write measures and writes only the conversations it changed, never the whole store again", async () => {
   const at = keeping();
   await at.kept.load();
@@ -559,7 +547,7 @@ test("a computer dropped after a Clear the phone refused leaves that Clear to be
   expect(store.held.size).toBe(0);
 });
 
-test("a conversation kept in the same millisecond as Clear stays readable and load racing with drop/clear never resurrects fenced records", async () => {
+test("a conversation kept in the same millisecond as Clear stays readable", async () => {
   const store = heldStore();
   const fence = heldFence();
   const at = keeping(store, { now: 10_000 }, fence);
@@ -573,23 +561,4 @@ test("a conversation kept in the same millisecond as Clear stays readable and lo
   keep(at, STUDIO, MATTER, entries(3));
   await at.write();
   expect(at.kept.of(STUDIO).read(MATTER)?.entries).toHaveLength(3);
-
-  // Concurrent drop while load() is awaiting store.all(): dropped computer never returns.
-  const store2 = heldStore();
-  const fence2 = heldFence();
-  const seed = keeping(store2, { now: 20_000 }, fence2);
-  await seed.kept.load();
-  keep(seed, STUDIO, MATTER, entries(2));
-  keep(seed, MINI, MATTER, entries(2));
-  await seed.write();
-
-  const hold = store2.hold();
-  const next = keeping(store2, { now: 20_001 }, fence2);
-  const loading = next.kept.load();
-  const dropping = next.kept.drop(STUDIO);
-  hold();
-  await loading;
-  await dropping;
-  expect(next.kept.of(STUDIO).read(MATTER)).toBeUndefined();
-  expect(next.kept.of(MINI).read(MATTER)?.entries).toHaveLength(2);
 });

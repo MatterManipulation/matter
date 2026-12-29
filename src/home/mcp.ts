@@ -51,9 +51,7 @@ export const endpointCredentials = Effect.fn("endpointCredentials")(function* (h
   if (!endpoint) return undefined;
   const tokenPath = join(home, TOKEN_FILE);
   const token = yield* readToken(tokenPath).pipe(
-    Effect.mapError((error) =>
-      fileFailure(tokenPath, error instanceof MissingToken ? error.cause : error),
-    ),
+    Effect.catchTag("MissingToken", ({ cause }) => Effect.fail(fileFailure(tokenPath, cause))),
   );
   return { url: endpoint.url, token };
 });
@@ -79,9 +77,6 @@ export const endpointToken = (home: string) =>
 const loadOrCreateToken = Effect.fn(function* (home: string) {
   const tokenPath = join(home, TOKEN_FILE);
   return yield* readToken(tokenPath).pipe(
-    Effect.mapError((error) =>
-      error instanceof MissingToken ? error : fileFailure(tokenPath, error),
-    ),
     Effect.catchTag("MissingToken", () =>
       Effect.gen(function* () {
         const token = randomBytes(32).toString("hex");

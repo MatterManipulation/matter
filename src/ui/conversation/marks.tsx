@@ -164,21 +164,9 @@ export function StepIcon({ owner, kind }: Step) {
   return <Glyph kind={kind ?? "other"} />;
 }
 
-/** The faces of the small buttons on an answer and a code block. */
-const ACTION_GLYPHS = {
-  copy: "copy",
-  copied: "check",
-  quote: "quote",
-  wrap: "wrap",
-  run: "run",
-  code: "code",
-} as const satisfies Record<string, IconName>;
-
 /** A small button's face, drawn in its text's colour. */
-export function ActionIcon({ kind }: { kind: keyof typeof ACTION_GLYPHS }) {
-  return (
-    <Icon name={ACTION_GLYPHS[kind]} className="matter-conversation conversation-action-icon" />
-  );
+export function ActionIcon({ name }: { name: IconName }) {
+  return <Icon name={name} className="matter-conversation conversation-action-icon" />;
 }
 
 /** A kind of step's glyph, also the face of a button that does that: the

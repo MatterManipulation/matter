@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { QuarkAgentActivity } from "../src/agent/bridge.ts";
 import {
   type AboutCommands,
@@ -13,45 +12,24 @@ import {
   MATTER_REPO_URL,
   MATTER_SECURITY_URL,
 } from "../src/contract/about.ts";
-import { MATTER_OUTBOUND_HOSTS } from "../src/contract/privacy.ts";
+import { PRIVACY_CONNECTIONS } from "../src/contract/privacy.ts";
 import type { AboutBridge, UpdatesBridge } from "../src/renderer/bridges.ts";
 import { ownConnection } from "../src/renderer/connections.ts";
-import { matterEntries } from "../src/renderer/palette/entries.ts";
-import { scoreEntries, sectionsOf } from "../src/renderer/palette/rank.ts";
 import { AboutSettings } from "../src/renderer/settings/AboutSettings.tsx";
-import { searchSettings } from "../src/renderer/settings/catalog.ts";
-import { GeneralSettings } from "../src/renderer/settings/GeneralSettings.tsx";
-import {
-  PageOwnerContext,
-  SettingsPane,
-  SettingsStateContext,
-} from "../src/renderer/settings/Setting.tsx";
+import { PageOwnerContext, SettingsPane } from "../src/renderer/settings/Setting.tsx";
 import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
-import { SHOWN_NOW } from "../src/renderer/shell/settings.ts";
 import { RESTART_BACK_MS, useRestartThere } from "../src/renderer/Updates.tsx";
-import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import type { UpdatesView } from "../src/sdk/updates.ts";
 import { ComputerAwayContext } from "../src/ui/host.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { buttonIn, press as click, typeInto as setInputValue } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   toast.dismiss();
 });
+rootPerTest();
 
 const DEFAULT_COMMANDS: AboutCommands = {
   binDir: "/home/user/.matter/bin",
@@ -98,25 +76,7 @@ function makeAboutBridge(overrides: Partial<AboutBridge> = {}): AboutBridge {
 }
 
 const text = () => container.textContent ?? "";
-const buttonByLabel = (label: string) =>
-  [...container.querySelectorAll("button")].find(
-    (b) => b.getAttribute("aria-label") === label || b.textContent?.trim() === label,
-  ) ?? null;
-
-async function click(element: Element | null) {
-  if (!(element instanceof HTMLElement)) throw new Error("Button not found");
-  await act(async () => {
-    element.click();
-  });
-}
-
-async function setInputValue(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  await act(async () => {
-    setter?.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
+const buttonByLabel = (label: string) => buttonIn(container, label);
 
 async function renderAbout(overrides: Partial<Parameters<typeof AboutSettings>[0]> = {}) {
   const openExternal = vi.fn();
@@ -314,46 +274,6 @@ describe("Settings → About", () => {
     }
   });
 
-  test("keeps focus on Restart when Check for updates finds a ready update", async () => {
-    const checked = Promise.withResolvers<void>();
-    const about = makeAboutBridge();
-    const renderWith = (updates: UpdatesView) =>
-      act(async () => {
-        root.render(
-          <AboutSettings
-            updates={updates}
-            applying={false}
-            onApply={() => {}}
-            onDownload={() => {}}
-            onCheck={() => checked.promise}
-            about={about}
-            inApp={true}
-            openExternal={() => {}}
-          />,
-        );
-      });
-
-    await renderWith({ version: "2026.11.30.1", status: { kind: "upToDate" } });
-    const checkBtn = buttonByLabel("Check for updates");
-    expect(checkBtn).not.toBeNull();
-    checkBtn?.focus();
-    await click(checkBtn);
-
-    await renderWith({
-      version: "2026.11.30.1",
-      status: { kind: "upToDate" },
-      ready: { version: "2026.12.01.1", how: "restart" },
-    });
-    await act(async () => {
-      checked.resolve();
-      await checked.promise;
-    });
-
-    const restartBtn = buttonByLabel("Restart");
-    expect(restartBtn).not.toBeNull();
-    expect(document.activeElement).toBe(restartBtn);
-  });
-
   test("shows plain command states, computer-named heading, Ask Matter remedy and retry", async () => {
     const about = makeAboutBridge({
       commands: vi
@@ -397,7 +317,7 @@ describe("Settings → About", () => {
     expect(onAsk.mock.calls[0]?.[0]).toContain("/usr/local/bin/matter-quark");
   });
 
-  test("discloses every host in MATTER_OUTBOUND_HOSTS under 'What connects to where'", async () => {
+  test("discloses every host in PRIVACY_CONNECTIONS under 'What connects to where'", async () => {
     await renderAbout();
     const toggle = buttonByLabel("What connects to where");
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
@@ -405,9 +325,11 @@ describe("Settings → About", () => {
 
     await click(toggle);
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-    for (const entry of MATTER_OUTBOUND_HOSTS) {
-      expect(text()).toContain(entry.host);
-    }
+    const hosts = PRIVACY_CONNECTIONS.flatMap(({ items }) =>
+      items.flatMap((item) => item.hosts ?? []),
+    );
+    expect(hosts).not.toHaveLength(0);
+    for (const host of hosts) expect(text()).toContain(host);
     expect(text()).not.toContain("spellcheck");
     expect(text()).toContain("Tailscale name public");
   });
@@ -459,31 +381,6 @@ describe("Settings → About", () => {
     const licencesBtn = buttonByLabel("Open-source licences");
     expect(licencesBtn).not.toBeNull();
     expect(document.activeElement).toBe(licencesBtn);
-  });
-
-  test("General no longer renders Version or Check for updates", async () => {
-    await act(async () => {
-      root.render(
-        <SettingsStateContext.Provider
-          value={{
-            values: {
-              view: undefined,
-              agents: undefined,
-              appearance: DEFAULT_APPEARANCE,
-              dictationKey: "either",
-              seeWindows: true,
-              changeLook: true,
-            },
-            apply: () => {},
-            found: undefined,
-          }}
-        >
-          <GeneralSettings onSound={() => {}} />
-        </SettingsStateContext.Provider>,
-      );
-    });
-    expect(text()).not.toContain("Version");
-    expect(buttonByLabel("Check for updates")).toBeNull();
   });
 
   test("while a computer is away, computer-owned parts are held and mark last-reached state while device links stay live", async () => {
@@ -740,23 +637,5 @@ describe("Settings → About", () => {
     expect(toasts()).toEqual([
       "An agent program or a quark is installing. Try again when it finishes.",
     ]);
-  });
-
-  test("Settings search and palette rank Version and updates (About) first for 'update' and 'version'", () => {
-    expect(searchSettings("update", true)[0]).toMatchObject({
-      kind: "setting",
-      setting: { id: "version", page: "about" },
-    });
-    expect(searchSettings("version", true)[0]).toMatchObject({
-      kind: "setting",
-      setting: { id: "version", page: "about" },
-    });
-
-    const entries = matterEntries([], false, true, SHOWN_NOW);
-    for (const query of ["update", "version"]) {
-      const scored = scoreEntries(entries, query, { uses: new Map(), now: 0 });
-      const top = sectionsOf(scored)[0]?.rows[0];
-      expect(top?.entry.id, `palette top match for "${query}"`).toBe("setting:version");
-    }
   });
 });

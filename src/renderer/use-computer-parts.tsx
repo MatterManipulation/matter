@@ -204,6 +204,16 @@ export function useComputerParts({
     peersMade.current.set(id, { key, peers });
     return peers;
   };
+  /** Whether window `id` of `quark` says where its computer stands in its
+   * view's place, as one cleared while away does: away, a window whose quark
+   * can only wait to start (as its computer last said it) waits for nothing,
+   * unless it came there from where it last drew, which it offers (`AwayPlace`). */
+  const coldAway = (id: WindowId, quark: PlacedQuark, connection: Connection) =>
+    clearedAway(connection) ||
+    (connection.state.kind === "away" &&
+      !wayBackOf(registry, id) &&
+      showing(quark, runtimes[quark.installation], { mode: "view", window: id }).kind ===
+        "loading");
   /** What a computer's window, its conversation, cards and gluons, reach it through. */
   const scopeOf = (connection: Connection, part: ReactNode) => (
     <ComputerScope
@@ -244,16 +254,7 @@ export function useComputerParts({
             if (!computer || computer === here?.computer.id) return undefined;
             const conn = connectionOf(held, computer);
             const showsColdAway =
-              !framed ||
-              isKept(framed) ||
-              conn === undefined ||
-              clearedAway(conn) ||
-              (conn.state.kind === "away" &&
-                !wayBackOf(registry, id) &&
-                showing(framed, runtimes[framed.installation], {
-                  mode: "view",
-                  window: id,
-                }).kind === "loading");
+              !framed || isKept(framed) || conn === undefined || coldAway(id, framed, conn);
             const loc = locationOf(id);
             if (showsColdAway && !(loc && device.kept?.inWindow(computer, id, loc)))
               return undefined;
@@ -262,6 +263,7 @@ export function useComputerParts({
   return {
     matterShown,
     clearedAway,
+    coldAway,
     startAgainOn,
     reading,
     standing,

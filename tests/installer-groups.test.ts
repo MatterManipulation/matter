@@ -131,59 +131,38 @@ describe.skipIf(process.platform === "win32")("a tool an install ends", () => {
     );
   }
 
-  test("git answers, and its record goes, only once its group is verified gone", async () => {
-    const { track, recorded } = await recordsHome();
-    const cancel = new AbortController();
-    const { seen, settled } = await hungGit(track, cancel);
-    const pid = await endedWith(cancel);
-    expect(seen.settled).toBe(false);
-    expect(await recorded()).toEqual([pid]);
-    stopping.verified?.();
-    await settled;
-    // Interrupted, which is no failure of git's.
-    expect(seen.failure).toBeDefined();
-    expect(seen.failure).not.toMatchObject({ code: expect.any(String) });
-    expect(await recorded()).toEqual([]);
-  });
+  describe.each([
+    ["git", hungGit],
+    ["a build", hungBuild],
+  ])("%s", (_tool, hung) => {
+    test("answers, and its record goes, only once its group is verified gone", async () => {
+      const { track, recorded } = await recordsHome();
+      const cancel = new AbortController();
+      const { seen, settled } = await hung(track, cancel);
+      const pid = await endedWith(cancel);
+      expect(seen.settled).toBe(false);
+      expect(await recorded()).toEqual([pid]);
+      stopping.verified?.();
+      await settled;
+      // Interrupted, which is no failure of the tool's.
+      expect(seen.failure).toBeDefined();
+      expect(seen.failure).not.toMatchObject({ code: expect.any(String) });
+      expect(await recorded()).toEqual([]);
+    });
 
-  test("git that can't be verified gone keeps its record for the next start", async () => {
-    const { home, track, recorded } = await recordsHome();
-    const cancel = new AbortController();
-    const { seen, settled } = await hungGit(track, cancel);
-    const pid = await endedWith(cancel);
-    stopping.verified?.(matterFailureOf({ code: "PROCESS_STOP_FAILED", message: "still running" }));
-    await settled;
-    // Its caller was interrupted, and hears that; Matter's log says the rest.
-    expect(seen.failure).not.toMatchObject({ code: expect.any(String) });
-    expect(await recorded()).toEqual([pid]);
-    await reapedByNextStart(home, recorded);
-  });
-
-  test("a build answers, and its record goes, only once its group is verified gone", async () => {
-    const { track, recorded } = await recordsHome();
-    const cancel = new AbortController();
-    const { seen, settled } = await hungBuild(track, cancel);
-    const pid = await endedWith(cancel);
-    expect(seen.settled).toBe(false);
-    expect(await recorded()).toEqual([pid]);
-    stopping.verified?.();
-    await settled;
-    // Interrupted, which is no failure of the build's.
-    expect(seen.failure).toBeDefined();
-    expect(seen.failure).not.toMatchObject({ code: expect.any(String) });
-    expect(await recorded()).toEqual([]);
-  });
-
-  test("a build that can't be verified gone keeps its record for the next start", async () => {
-    const { home, track, recorded } = await recordsHome();
-    const cancel = new AbortController();
-    const { seen, settled } = await hungBuild(track, cancel);
-    const pid = await endedWith(cancel);
-    stopping.verified?.(matterFailureOf({ code: "PROCESS_STOP_FAILED", message: "still running" }));
-    await settled;
-    // Its caller was interrupted, and hears that; Matter's log says the rest.
-    expect(seen.failure).not.toMatchObject({ code: expect.any(String) });
-    expect(await recorded()).toEqual([pid]);
-    await reapedByNextStart(home, recorded);
+    test("that can't be verified gone keeps its record for the next start", async () => {
+      const { home, track, recorded } = await recordsHome();
+      const cancel = new AbortController();
+      const { seen, settled } = await hung(track, cancel);
+      const pid = await endedWith(cancel);
+      stopping.verified?.(
+        matterFailureOf({ code: "PROCESS_STOP_FAILED", message: "still running" }),
+      );
+      await settled;
+      // Its caller was interrupted, and hears that; Matter's log says the rest.
+      expect(seen.failure).not.toMatchObject({ code: expect.any(String) });
+      expect(await recorded()).toEqual([pid]);
+      await reapedByNextStart(home, recorded);
+    });
   });
 });

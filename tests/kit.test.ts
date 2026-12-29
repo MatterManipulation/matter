@@ -148,12 +148,8 @@ describe("an installed kit, its home moved", () => {
   async function commandEnv(extra: NodeJS.ProcessEnv = {}): Promise<NodeJS.ProcessEnv> {
     const own = await tempFolder("command-env");
     return {
-      ...Object.fromEntries(
-        Object.entries(process.env).filter(
-          ([name]) => !name.startsWith("VITEST") && name !== "MATTER_HOME",
-        ),
-      ),
-      NO_COLOR: "1",
+      ...env,
+      MATTER_HOME: undefined,
       npm_config_cache: join(own, "npm-cache"),
       npm_config_userconfig: join(own, "npmrc"),
       npm_config_audit: "false",
@@ -389,7 +385,7 @@ describe("an installed kit, its home moved", () => {
   // links into dependencies, including when a new package needs a shared
   // package as a peer.
   test("keeps its links through npm install and ci", async () => {
-    const { root, folder } = await starter({ peer: true });
+    const { folder } = await starter({ peer: true });
     await quark(["link", folder]);
     const widget = join(folder, "widget");
     await mkdir(widget);
@@ -397,33 +393,18 @@ describe("an installed kit, its home moved", () => {
       join(widget, "package.json"),
       JSON.stringify({ name: "widget", version: "1.0.0", peerDependencies: { react: "*" } }),
     );
-    // npm's cache and config the test's own, not the person's.
-    const npmEnv = {
-      ...env,
-      npm_config_cache: join(root, "npm-cache"),
-      npm_config_userconfig: join(root, "npmrc"),
-    };
-    const registry = await reactRegistry(kit.packages);
-    try {
-      const npm = join(kit.packages, "npm/bin/npm-cli.js");
-      const options = [
-        "--registry",
-        registry.url,
-        "--no-audit",
-        "--no-fund",
-        "--strict-allow-scripts",
-      ];
-      await run(process.execPath, [npm, "install", "./widget", ...options], {
-        cwd: folder,
-        env: npmEnv,
-      });
-      const lock = JSON.parse(await readFile(join(folder, "package-lock.json"), "utf8"));
-      expect(lock.packages["node_modules/react"].link).not.toBe(true);
-      expect(Object.keys(lock.packages).filter((name) => name.startsWith(".."))).toEqual([]);
-      await run(process.execPath, [npm, "ci", ...options], { cwd: folder, env: npmEnv });
-    } finally {
-      await registry.close();
-    }
+    const npmEnv = await commandEnv();
+    const registry = await registryOf([join(kit.packages, "react")]);
+    const npm = join(kit.packages, "npm/bin/npm-cli.js");
+    const options = ["--registry", registry, "--no-audit", "--no-fund", "--strict-allow-scripts"];
+    await run(process.execPath, [npm, "install", "./widget", ...options], {
+      cwd: folder,
+      env: npmEnv,
+    });
+    const lock = JSON.parse(await readFile(join(folder, "package-lock.json"), "utf8"));
+    expect(lock.packages["node_modules/react"].link).not.toBe(true);
+    expect(Object.keys(lock.packages).filter((name) => name.startsWith(".."))).toEqual([]);
+    await run(process.execPath, [npm, "ci", ...options], { cwd: folder, env: npmEnv });
     await quark(["check", folder]);
     const { stdout } = await quark(["test", "test/ui.test.tsx"], { cwd: folder });
     expect(stdout).toMatch(ONE_FILE_PASSED);
@@ -528,7 +509,8 @@ describe("an installed kit, its home moved", () => {
     await quark(["test", folder], { env: await commandEnv({ LINKED_KIT_VALUE: "current" }) });
   });
 
-  test("matter-quark new makes a repository named once, whose own tests pass, and refuses a folder already there", async () => {
+  /** The repository `matter-quark new` starts from, and an environment whose registry has its packages. */
+  async function newEnv() {
     const repository = JSON.parse(
       await readFile(
         join(kit.packages, "@matter/sdk/templates/quark-repository/package.json"),
@@ -538,6 +520,11 @@ describe("an installed kit, its home moved", () => {
     const cmdEnv = await commandEnv({
       npm_config_registry: await stubRegistry(repository.devDependencies),
     });
+    return { repository, cmdEnv };
+  }
+
+  test("matter-quark new makes a repository named once, whose own tests pass, and refuses a folder already there", async () => {
+    const { repository, cmdEnv } = await newEnv();
     const root = await tempFolder("new");
     await quark(["new", "my-list"], { cwd: root, env: cmdEnv });
     const folder = join(root, "my-list");
@@ -588,15 +575,7 @@ describe("an installed kit, its home moved", () => {
   });
 
   test("matter-quark new makes a provider from its example, whose contract is the new quark's", async () => {
-    const repository = JSON.parse(
-      await readFile(
-        join(kit.packages, "@matter/sdk/templates/quark-repository/package.json"),
-        "utf8",
-      ),
-    );
-    const cmdEnv = await commandEnv({
-      npm_config_registry: await stubRegistry(repository.devDependencies),
-    });
+    const { cmdEnv } = await newEnv();
     const root = await tempFolder("new-provider");
     await quark(["new", "counter", "--from", "provider"], { cwd: root, env: cmdEnv });
     const folder = join(root, "counter");
@@ -618,7 +597,6 @@ describe("an installed kit's workshop, its home moved", () => {
       },
     ).start([]);
   });
-  afterAll(() => resetWorkshop(kit.home));
   const quark = (args: string[]) => run(process.execPath, [kit.cli, ...args], { env });
   async function consumer() {
     const folder = join(await tempFolder("installed-kit"), "consumer");
@@ -736,7 +714,6 @@ describe("a consumer's repository alone, its provider installed", () => {
       },
     ).start([provider]);
   });
-  afterAll(() => resetWorkshop(kit.home));
   const quark = (args: string[]) => run(process.execPath, [kit.cli, ...args], { env });
 
   test("checks and tests with the installed provider's contract, which package.json doesn't name", async () => {
@@ -761,7 +738,6 @@ describe("an installed kit whose workshop failed, its home moved", () => {
     await resetWorkshop(kit.home);
     await writeFile(join(kit.home, "development.json"), JSON.stringify({ problem }));
   });
-  afterAll(() => resetWorkshop(kit.home));
 
   test("refuses to link, with the workshop's problem", async () => {
     const { folder } = await starter();
@@ -1040,18 +1016,35 @@ test("a kit's digest follows what it holds, not when or in what order it was wri
 });
 
 /** A registry with an empty package for each of `wanted`'s names at its
- * version, as a quark repository's devDependencies name them; no public
- * registry traffic. */
+ * version, as a quark repository's devDependencies name them. */
 async function stubRegistry(wanted: Record<string, string>) {
-  const root = await tempFolder("stub-registry");
-  const tarballs = new Map<string, { bytes: Buffer; integrity: string }>();
+  const root = await tempFolder("stub-packages");
+  const folders: string[] = [];
   for (const [name, version] of Object.entries(wanted)) {
     const folder = join(root, name.replace("/", "-"));
-    await mkdir(join(folder, "package"), { recursive: true });
-    await writeFile(join(folder, "package", "package.json"), JSON.stringify({ name, version }));
+    await mkdir(folder);
+    await writeFile(join(folder, "package.json"), JSON.stringify({ name, version }));
+    folders.push(folder);
+  }
+  return registryOf(folders);
+}
+
+/** A registry with the package in each of `folders`, its whole manifest told,
+ * as npm's peer resolution needs; no public registry traffic. */
+async function registryOf(folders: readonly string[]) {
+  const root = await tempFolder("stub-registry");
+  const packages = new Map<
+    string,
+    { manifest: { name: string; version: string }; bytes: Buffer; integrity: string }
+  >();
+  for (const [index, from] of folders.entries()) {
+    const folder = join(root, `${index}`);
+    await cp(from, join(folder, "package"), { recursive: true });
     await execute(systemTar(), ["-czf", join(folder, "package.tgz"), "-C", folder, "package"]);
     const bytes = await readFile(join(folder, "package.tgz"));
-    tarballs.set(name, {
+    const manifest = JSON.parse(await readFile(join(folder, "package/package.json"), "utf8"));
+    packages.set(manifest.name, {
+      manifest,
       bytes,
       integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
     });
@@ -1060,23 +1053,21 @@ async function stubRegistry(wanted: Record<string, string>) {
   const server = createServer((request, response) => {
     const path = decodeURIComponent(request.url ?? "");
     const name = path.slice(1).replace(/\.tgz$/, "");
-    const version = wanted[name];
-    const tarball = tarballs.get(name);
-    if (!version || !tarball) {
+    const found = packages.get(name);
+    if (!found) {
       response.statusCode = 404;
       response.end();
-    } else if (path.endsWith(".tgz")) response.end(tarball.bytes);
+    } else if (path.endsWith(".tgz")) response.end(found.bytes);
     else {
       response.setHeader("content-type", "application/json");
       response.end(
         JSON.stringify({
           name,
-          "dist-tags": { latest: version },
+          "dist-tags": { latest: found.manifest.version },
           versions: {
-            [version]: {
-              name,
-              version,
-              dist: { tarball: `${url}/${name}.tgz`, integrity: tarball.integrity },
+            [found.manifest.version]: {
+              ...found.manifest,
+              dist: { tarball: `${url}/${name}.tgz`, integrity: found.integrity },
             },
           },
         }),
@@ -1096,47 +1087,4 @@ async function stubRegistry(wanted: Record<string, string>) {
       }),
   );
   return url;
-}
-
-/** A registry fixture for npm's peer resolution; no public registry traffic. */
-async function reactRegistry(packages: string) {
-  const root = await tempFolder("react-registry");
-  await cp(join(packages, "react"), join(root, "package"), { recursive: true });
-  const archive = join(root, "react.tgz");
-  await run(systemTar(), ["-czf", archive, "-C", root, "package"]);
-  const bytes = await readFile(archive);
-  const manifest = JSON.parse(await readFile(join(root, "package/package.json"), "utf8"));
-  const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
-  let url = "";
-  const server = createServer((request, response) => {
-    if (request.url === "/react") {
-      response.setHeader("content-type", "application/json");
-      response.end(
-        JSON.stringify({
-          name: "react",
-          "dist-tags": { latest: manifest.version },
-          versions: {
-            [manifest.version]: { ...manifest, dist: { tarball: `${url}/react.tgz`, integrity } },
-          },
-        }),
-      );
-    } else if (request.url === "/react.tgz") response.end(bytes);
-    else {
-      response.statusCode = 404;
-      response.end();
-    }
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("No registry port");
-  url = `http://127.0.0.1:${address.port}`;
-  return {
-    url,
-    close: () =>
-      new Promise<void>((done, reject) => {
-        server.closeAllConnections();
-        server.close((error) => (error ? reject(error) : done()));
-      }),
-  };
 }

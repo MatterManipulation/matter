@@ -1,6 +1,5 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Queue from "effect/Queue";
 import type { ApprovalRequest, Catalogue } from "../src/agent/drivers/engine.ts";
 
 export const catalogue: Catalogue = {
@@ -34,6 +33,23 @@ export const approval = (id = "a", call?: string): ApprovalRequest => ({
     { id: "no", name: "No", kind: "reject_once" },
   ],
 });
+/** A question an agent asks, its caller may answer it. */
+export const question = {
+  kind: "agent" as const,
+  id: "q1",
+  fields: [
+    {
+      key: "target",
+      title: "Which target?",
+      kind: "choice" as const,
+      required: true,
+      options: [
+        { value: "linux", title: "Linux" },
+        { value: "mac", title: "macOS" },
+      ],
+    },
+  ],
+};
 export const gate = Effect.gen(function* () {
   const entered = yield* Deferred.make<void>();
   const released = yield* Deferred.make<void>();
@@ -41,19 +57,5 @@ export const gate = Effect.gen(function* () {
     entered: Deferred.await(entered),
     release: Deferred.succeed(released, undefined),
     hold: Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(released))),
-  };
-});
-export const diskGate = Effect.gen(function* () {
-  const entered = yield* Queue.unbounded<void>();
-  const done = Promise.withResolvers<void>();
-  const release = Effect.sync(() => done.resolve());
-  yield* Effect.addFinalizer(() => release);
-  return {
-    entered: Queue.take(entered),
-    release,
-    hold: async () => {
-      Queue.offerUnsafe(entered, undefined);
-      await done.promise;
-    },
   };
 });

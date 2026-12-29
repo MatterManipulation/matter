@@ -1,28 +1,9 @@
-import { watch } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { runQuark } from "../src/testing/index.ts";
 import { List } from "../templates/quark/src/service.ts";
-
-it.effect("the Starter's window and agents change one list, kept from before", () =>
-  Effect.gen(function* () {
-    const kept = { id: "kept", title: "Kept", done: false, at: "2026-01-01T00:00:00.000Z" };
-    const quark = yield* runQuark({
-      folder: "templates/quark",
-      data: { "list.json": JSON.stringify({ version: 1, data: { items: [kept] } }) },
-    });
-    const added = yield* quark.call(List.add, { title: " From the window " });
-    yield* quark.call(List.setDone, { ids: [added.id], done: true });
-    yield* quark.agent.call(List.add, { title: "From an agent" });
-    expect(yield* quark.agent.call(List.items)).toMatchObject([
-      { title: "From an agent", done: false },
-      { title: "From the window", done: true },
-      { title: "Kept" },
-    ]);
-  }),
-);
+import { untilWritten } from "./temp-folder.ts";
 
 it.live(
   "saved data the Starter can't read stops its start, and the quark's log says which file and why",
@@ -41,16 +22,3 @@ it.live(
       );
     }),
 );
-
-/** The file once it holds `words`: read again at each change of its folder. */
-const untilWritten = (file: string, words: string) =>
-  Effect.callback<string>((resume) => {
-    const check = () =>
-      void readFile(file, "utf8").then(
-        (text) => text.includes(words) && resume(Effect.succeed(text)),
-        () => {},
-      );
-    const watcher = watch(dirname(file), check);
-    check();
-    return Effect.sync(() => watcher.close());
-  });

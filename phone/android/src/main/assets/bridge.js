@@ -14,17 +14,10 @@
     insets = value;
     const root = document.documentElement;
     if (!root) return;
-    if (!value) {
-      root.style.removeProperty("--matter-inset-top");
-      root.style.removeProperty("--matter-inset-right");
-      root.style.removeProperty("--matter-inset-bottom");
-      root.style.removeProperty("--matter-inset-left");
-      return;
+    for (const side of ["top", "right", "bottom", "left"]) {
+      if (value) root.style.setProperty(`--matter-inset-${side}`, `${value[side]}px`);
+      else root.style.removeProperty(`--matter-inset-${side}`);
     }
-    root.style.setProperty("--matter-inset-top", `${value.top}px`);
-    root.style.setProperty("--matter-inset-right", `${value.right}px`);
-    root.style.setProperty("--matter-inset-bottom", `${value.bottom}px`);
-    root.style.setProperty("--matter-inset-left", `${value.left}px`);
   }
   if (document.documentElement) applyInsets(insets);
   else new MutationObserver((_, observer) => {
