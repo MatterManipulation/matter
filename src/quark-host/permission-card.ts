@@ -56,6 +56,15 @@ export function askedBy(caller: RequestCaller | undefined, engine?: AgentEngine)
   }
 }
 
+/** The most values of its call a card lists. */
+const MOST_FIELDS = 500;
+
+/** What the card says of the values it doesn't list: its yes runs them too. */
+const leftOut = (count: number) =>
+  count === 1
+    ? "1 of its values isn't listed here. The call uses it too."
+    : `${count} of its values aren't listed here. The call uses them too.`;
+
 /** Matter's card for a call of `operation` under the undecided `permission`:
  * what the person reads of it, and what the host stamps on it: who asks,
  * the call as its tool's title and its input as Matter shows it (no quark
@@ -69,9 +78,12 @@ export function permissionCard(
 ): { readonly input: ConfirmationInput; readonly card: PermissionCard } {
   const action = manifest.permissions?.find((each) => each.id === permission)?.title ?? permission;
   const asks = asksFirst(operation);
+  const fields = shownInput(input, operation.inputSchema);
+  const more = fields.length - MOST_FIELDS;
   return {
     input: {
       title: `Turn on “${action}” for ${manifest.title}?`,
+      ...(more > 0 ? { summary: leftOut(more) } : {}),
       rows: [],
       confirmLabel: asks ? "Turn on" : "Turn on and do this",
       declineLabel: "Keep off",
@@ -82,7 +94,7 @@ export function permissionCard(
       action,
       asks,
       askedBy: asker,
-      call: { title: operation.title, fields: shownInput(input, operation.inputSchema) },
+      call: { title: operation.title, fields: fields.slice(0, MOST_FIELDS) },
       covers: coveredTools(manifest, permission),
     },
   };

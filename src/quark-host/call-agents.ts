@@ -8,16 +8,14 @@ import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import type { AgentAccess } from "../sdk/agents.ts";
 import type { CallAgent } from "../sdk/call-agent.ts";
-import { addressOf } from "./agent-address.ts";
-import { outsideAddressOf } from "./agent-address-format.ts";
+import { withoutKey } from "../without-key.ts";
+import { addressOf, outsideAddressOf } from "./agent-address-format.ts";
 import {
-  type AgentDescription,
-  AgentGone,
-  asParent,
+  type AgentGone,
   type Caller,
   computerHelperSession,
   computerSession,
-  type QuarkAgentCaller,
+  describeLife,
 } from "./callers.ts";
 import type { StampedAgent } from "./own-agent.ts";
 import { OwnAgents, type PortFailure } from "./ports.ts";
@@ -137,11 +135,7 @@ export class CallAgents extends Context.Service<
         Effect.gen(function* () {
           for (const [id, each] of yield* Ref.get(heard)) {
             if (!match(each.agent)) continue;
-            yield* Ref.update(heard, (all) => {
-              const next = new Map(all);
-              next.delete(id);
-              return next;
-            });
+            yield* Ref.update(heard, (all) => withoutKey(all, id));
             yield* tell(each.quarks, { agent: id, gone: true });
           }
         });
@@ -170,41 +164,8 @@ export class CallAgents extends Context.Service<
               agent.conversation.parent.kind !== "computer"
                 ? { kind: "agent", conversation: agent.conversation.parent }
                 : agent;
-            const stamped = yield* canonical.kind === "agent" &&
-            canonical.conversation.kind === "helper" &&
-            canonical.conversation.parent.kind === "computer"
-              ? Effect.map(agents.helperAccess(canonical.conversation), (known) => {
-                  const { parent, helper } = canonical.conversation as Extract<
-                    typeof canonical.conversation,
-                    { kind: "helper" }
-                  >;
-                  const tree = parent as Extract<typeof parent, { kind: "computer" }>;
-                  const stable = computerHelperSession(tree.device, tree.tree, helper);
-                  const session = computerHelperSession(
-                    tree.device,
-                    tree.tree,
-                    helper,
-                    canonical.life,
-                  );
-                  return {
-                    known: {
-                      id: outsideAddressOf(session),
-                      kind: "outside" as const,
-                      session,
-                      ...(canonical.from === undefined ? {} : { name: canonical.from }),
-                      ...(canonical.life === undefined
-                        ? {}
-                        : { conversation: outsideAddressOf(stable) }),
-                      access: known ?? ("asks" as const),
-                      // Set only when the helper's mode is known to be Asks,
-                      // never on a read/plan/unknown fallback (fail-closed).
-                      ...(known === "asks" ? { matterAsks: true as const } : {}),
-                    },
-                  } satisfies StampedAgent;
-                })
-              : Effect.flatMap(agents.access(canonical), (now) =>
-                  stampOf(canonical, now, agents.describe),
-                );
+            const access = yield* agents.access(canonical);
+            const stamped = yield* stampOf(canonical, access, agents);
             yield* keep(stamped.known, canonical, quarkId);
             return stamped;
           }),
@@ -219,12 +180,9 @@ export class CallAgents extends Context.Service<
           Effect.acquireRelease(
             Ref.update(hearing, (all) => new Map(all).set(quarkId, process)),
             () =>
-              Ref.update(hearing, (all) => {
-                if (all.get(quarkId) !== process) return all;
-                const next = new Map(all);
-                next.delete(quarkId);
-                return next;
-              }),
+              Ref.update(hearing, (all) =>
+                all.get(quarkId) === process ? withoutKey(all, quarkId) : all,
+              ),
           ),
         refresh,
         gone,
@@ -238,7 +196,7 @@ export class CallAgents extends Context.Service<
 const stampOf = (
   agent: Caller,
   access: AgentAccess,
-  describe: (agent: QuarkAgentCaller) => Effect.Effect<AgentDescription, PortFailure>,
+  agents: Pick<OwnAgents["Service"], "describe" | "helperAccess">,
 ): Effect.Effect<StampedAgent, PortFailure | AgentGone> => {
   if (agent.kind === "outside")
     return Effect.succeed({
@@ -251,7 +209,7 @@ const stampOf = (
       },
     });
   // Another computer's direct call reaches quarks as an outside agent for its
-  // device: no contract of a quark changes. (Linked helpers are stamped above
+  // device: no contract of a quark changes. (Linked helpers are stamped below
   // with their own session, access and matterAsks.)
   if (agent.kind === "computer") {
     const session = computerSession(agent.device);
@@ -259,24 +217,35 @@ const stampOf = (
       known: { id: outsideAddressOf(session), kind: "outside", session, name: agent.name, access },
     });
   }
-  const parent = asParent(agent.conversation);
-  if (parent.kind === "computer") {
-    const session = computerSession(parent.device);
-    return Effect.succeed({
-      known: { id: outsideAddressOf(session), kind: "outside", session, access },
+  const { conversation } = agent;
+  if (conversation.kind === "helper") {
+    const { parent, helper } = conversation;
+    // A local helper acts as its parent agent, which started it.
+    if (parent.kind !== "computer")
+      return stampOf({ kind: "agent", conversation: parent }, access, agents);
+    return Effect.map(agents.helperAccess(conversation), (known) => {
+      const session = computerHelperSession(parent.device, parent.tree, helper, agent.life);
+      const stable = computerHelperSession(parent.device, parent.tree, helper);
+      return {
+        known: {
+          id: outsideAddressOf(session),
+          kind: "outside" as const,
+          session,
+          ...(agent.from === undefined ? {} : { name: agent.from }),
+          ...(agent.life === undefined ? {} : { conversation: outsideAddressOf(stable) }),
+          access: known ?? ("asks" as const),
+          // Set only when the helper's mode is known to be Asks,
+          // never on a read/plan/unknown fallback (fail-closed).
+          ...(known === "asks" ? { matterAsks: true as const } : {}),
+        },
+      };
     });
   }
-  // A local helper acts as its parent agent, which started it.
-  const conversation = parent;
   if (conversation.kind === "matter")
     return Effect.succeed({
       known: { id: addressOf({ kind: "matter" }), kind: "matter", name: "Matter", access },
     });
-  return describe(conversation).pipe(
-    Effect.filterOrFail(
-      (now) => now.record === conversation.record,
-      () => new AgentGone(),
-    ),
+  return describeLife(conversation, agents.describe).pipe(
     Effect.map(({ name, quark }) => ({
       known: { id: addressOf(conversation), kind: "quark" as const, quark, name, access },
       owner: { installation: conversation.installation, key: conversation.key },

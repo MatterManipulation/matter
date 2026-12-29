@@ -24,29 +24,6 @@ import type { ConversationRequest, ConversationTool as ToolEntry } from "./types
 
 type AskedEntry = Extract<AgentEntry, { kind: "asked" }>;
 
-/** Whether two values of one question field's draft are equal. */
-function sameDraftValue(
-  a: QuestionDraft[string] | undefined,
-  b: QuestionDraft[string] | undefined,
-): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) && Array.isArray(b))
-    return a.length === b.length && a.every((item, index) => item === b[index]);
-  if (
-    typeof a === "object" &&
-    a !== null &&
-    !Array.isArray(a) &&
-    typeof b === "object" &&
-    b !== null &&
-    !Array.isArray(b)
-  ) {
-    if (a.own !== b.own) return false;
-    if ("picked" in a && "picked" in b) return sameDraftValue(a.picked, b.picked);
-    return !("picked" in a) && !("picked" in b);
-  }
-  return false;
-}
-
 /** Whether the person has chosen or typed anything into a question beyond its
  * initial draft: untouched or cleared back to defaults counts as none. */
 function hasQuestionDraft(
@@ -55,7 +32,7 @@ function hasQuestionDraft(
 ): boolean {
   if (!draft) return false;
   const start = draftOf(fields);
-  return fields.some((field) => !sameDraftValue(draft[field.key], start[field.key]));
+  return fields.some(({ key }) => JSON.stringify(draft[key]) !== JSON.stringify(start[key]));
 }
 
 /** What waits for the person, and whose it is when it isn't the

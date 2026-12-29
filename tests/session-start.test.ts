@@ -58,6 +58,7 @@ it.effect(
       );
       yield* h.session.open();
       expect((yield* h.session.view).connection).toEqual({ state: "needsAccess" });
+      expect(h.connections.at(-1)).toBe("needsAccess");
       expect((yield* h.session.view).auth).toMatchObject({ state: "signedIn" });
       expect(yield* Queue.size(h.engine.opened)).toBe(0);
       h.choose("asks");
@@ -178,9 +179,16 @@ it.effect("an engine that never sets up its session fails its start where the pe
     });
     const opening = yield* Effect.forkScoped(h.session.open());
     yield* Deferred.await(started);
-    yield* TestClock.adjust(SETUP_MS);
+    yield* TestClock.adjust(SETUP_MS - 1);
+    expect((yield* h.session.view).connection.state).toBe("connecting");
+    yield* TestClock.adjust(1);
     yield* Fiber.join(opening);
-    expect((yield* h.session.view).connection).toMatchObject({ state: "failed" });
+    expect((yield* h.session.view).connection).toMatchObject({
+      state: "failed",
+      problem: { code: "ENGINE_START_FAILED" },
+    });
+    // The window hears it too.
+    expect(h.connections.at(-1)).toBe("failed");
     const connection = yield* h.opened;
     yield* Deferred.await(connection.released);
   }),
@@ -217,23 +225,6 @@ it.effect(
       expect((yield* h.session.view).connection).toEqual({ state: "ready" });
       expect((yield* h.session.view).mode?.current).toBe("auto");
     }),
-);
-
-it.effect("the window hears a start that fails, and one that waits for how agents work", () =>
-  Effect.gen(function* () {
-    const started = yield* Deferred.make<void>();
-    const h = yield* sessionHarness({
-      session: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
-    });
-    const opening = yield* Effect.forkScoped(h.session.open());
-    yield* Deferred.await(started);
-    yield* TestClock.adjust(SETUP_MS);
-    yield* Fiber.join(opening);
-    expect(h.connections.at(-1)).toBe("failed");
-    const waiting = yield* sessionHarness({}, { access: null });
-    yield* waiting.session.open();
-    expect(waiting.connections.at(-1)).toBe("needsAccess");
-  }),
 );
 
 it.effect(

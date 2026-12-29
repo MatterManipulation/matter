@@ -1,17 +1,7 @@
-import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import { signDocument, verifyDocument } from "../src/signatures.ts";
+import { throwawayKey as pairOf } from "./official-listing.ts";
 
-/** A throwaway Ed25519 pair: its public half as Matter compiles one in, its
- * private half as CI holds one. */
-const pairOf = (id: string) => {
-  const pair = generateKeyPairSync("ed25519");
-  return {
-    id,
-    publicKey: pair.publicKey.export({ format: "jwk" }).x as string,
-    privateKeyPem: pair.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
-  };
-};
 const everyday = pairOf("marketplace-1");
 const backup = pairOf("backup-1");
 const stranger = pairOf("marketplace-9");

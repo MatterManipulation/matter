@@ -4,7 +4,9 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import { expect } from "vitest";
+import type { EngineEvent } from "../src/agent/drivers/engine.ts";
 import { greetingState } from "../src/agent/first-greeting.ts";
+import type { Entry } from "../src/home/transcript.ts";
 import { FIRST_OPEN_GREETING_ID } from "../src/sdk/first-open-greeting.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
 import {
@@ -104,76 +106,56 @@ it.effect("what a command went ahead of is still read after a Reconnect or a res
   }),
 );
 
-it.effect(
-  "what the engine says on its own is the session's: taken up again, it isn't told its own words",
-  () =>
-    Effect.gen(function* () {
-      const first = yield* sessionHarness();
-      yield* first.session.send({ text: "Hi" });
-      const c = yield* first.opened;
-      const p = yield* Queue.take(c.prompts);
-      yield* first.finish(c, p.turn);
-      yield* c.emit({
-        kind: "text",
-        turn: null,
-        message: "own",
-        delta: "Answered another session.",
-      });
-      yield* first.whenEntry((e) => e.kind === "agent" && e.text === "Answered another session.");
-      yield* first.session.close("Matter is quitting");
-      const back = yield* sessionHarness({}, { saved: first.saved(), written: first.disk.text });
-      expect(yield* reply(back, "Next")).toBe("Next");
-    }),
-);
-
-it.effect(
-  "a message typed in another client is the session's: taken up again, it isn't told it",
-  () =>
-    Effect.gen(function* () {
-      const first = yield* sessionHarness();
-      yield* first.session.send({ text: "Hi" });
-      const c = yield* first.opened;
-      const p = yield* Queue.take(c.prompts);
-      yield* first.finish(c, p.turn);
-      yield* c.emit({ kind: "remote-message", message: "u1", delta: "From my phone" });
-      yield* first.whenEntry(
-        (e) => e.kind === "user" && e.text === "From my phone" && e.remote === true,
-      );
-      yield* first.session.close("Matter is quitting");
-      expect(first.disk.text).toContain("From my phone");
-      const back = yield* sessionHarness({}, { saved: first.saved(), written: first.disk.text });
-      expect(yield* reply(back, "Next")).toBe("Next");
-    }),
-);
-
-it.effect(
-  "a late word on the engine's older output never moves back how far its session has read",
-  () =>
-    Effect.gen(function* () {
-      const first = yield* sessionHarness();
-      yield* first.session.send({ text: "Hi" });
-      const c = yield* first.opened;
-      const p = yield* Queue.take(c.prompts);
-      yield* first.finish(c, p.turn);
-      yield* c.emit({
-        kind: "tool",
-        turn: null,
-        call: "t1",
-        report: { title: "Look", status: "in_progress" },
-      });
-      yield* c.emit({
-        kind: "text",
-        turn: null,
-        message: "own",
-        delta: "Answered another session.",
-      });
-      yield* c.emit({ kind: "tool", turn: null, call: "t1", report: { status: "completed" } });
-      yield* first.whenEntry((e) => e.kind === "tool" && e.status === "completed");
-      yield* first.session.close("Matter is quitting");
-      expect(first.disk.text).toContain("Answered another session.");
-      const back = yield* sessionHarness({}, { saved: first.saved(), written: first.disk.text });
-      expect(yield* reply(back, "Next")).toBe("Next");
-    }),
+/** What an engine emits outside any turn. */
+const OWN_WORDS = {
+  kind: "text",
+  turn: null,
+  message: "own",
+  delta: "Answered another session.",
+} as const;
+it.effect.each<{
+  title: string;
+  events: readonly EngineEvent[];
+  entry: (entry: Entry) => boolean;
+  kept: string;
+}>([
+  {
+    title:
+      "what the engine says on its own is the session's: taken up again, it isn't told its own words",
+    events: [OWN_WORDS],
+    entry: (e) => e.kind === "agent" && e.text === OWN_WORDS.delta,
+    kept: OWN_WORDS.delta,
+  },
+  {
+    title: "a message typed in another client is the session's: taken up again, it isn't told it",
+    events: [{ kind: "remote-message", message: "u1", delta: "From my phone" }],
+    entry: (e) => e.kind === "user" && e.text === "From my phone" && e.remote === true,
+    kept: "From my phone",
+  },
+  {
+    title: "a late word on the engine's older output never moves back how far its session has read",
+    events: [
+      { kind: "tool", turn: null, call: "t1", report: { title: "Look", status: "in_progress" } },
+      OWN_WORDS,
+      { kind: "tool", turn: null, call: "t1", report: { status: "completed" } },
+    ],
+    entry: (e) => e.kind === "tool" && e.status === "completed",
+    kept: OWN_WORDS.delta,
+  },
+])("$title", ({ events, entry, kept }) =>
+  Effect.gen(function* () {
+    const first = yield* sessionHarness();
+    yield* first.session.send({ text: "Hi" });
+    const c = yield* first.opened;
+    const p = yield* Queue.take(c.prompts);
+    yield* first.finish(c, p.turn);
+    for (const event of events) yield* c.emit(event);
+    yield* first.whenEntry(entry);
+    yield* first.session.close("Matter is quitting");
+    expect(first.disk.text).toContain(kept);
+    const back = yield* sessionHarness({}, { saved: first.saved(), written: first.disk.text });
+    expect(yield* reply(back, "Next")).toBe("Next");
+  }),
 );
 
 it.effect(

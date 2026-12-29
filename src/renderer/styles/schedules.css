@@ -209,10 +209,7 @@
   border: 0;
 }
 .schedule-editor .matter-field-row {
-  display: flex;
-  flex-direction: column;
   gap: 6px;
-  min-width: 0;
 }
 .schedule-editor textarea.matter-field {
   resize: vertical;

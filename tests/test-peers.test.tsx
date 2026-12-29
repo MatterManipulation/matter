@@ -7,8 +7,8 @@ import { RunOn } from "@matter/ui";
 import { QuarkScopeContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, Suspense, useContext } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { createRoot } from "react-dom/client";
+import { expect, test } from "vitest";
 import { defineService } from "../src/sdk/service.ts";
 import { defineUi, type PlaceProps, useWindowName } from "../src/sdk/ui.ts";
 import { defineViews } from "../src/sdk/views.ts";
@@ -21,8 +21,7 @@ import {
   testPeers,
   testWindowPort,
 } from "../src/testing/index.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { container as host, root, rootPerTest } from "./page-root.ts";
 
 const Item = Schema.Struct({ id: Schema.String, title: Schema.String });
 const board = defineService("board", {
@@ -88,17 +87,7 @@ const ui = defineUi({
   },
 });
 
-let host: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-});
+rootPerTest();
 
 function runs() {
   const mac = testWindowPort();

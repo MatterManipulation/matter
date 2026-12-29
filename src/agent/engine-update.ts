@@ -3,7 +3,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import * as FiberHandle from "effect/FiberHandle";
+import * as FiberMap from "effect/FiberMap";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
@@ -12,7 +12,7 @@ import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { failureAccount } from "../sdk/errors.ts";
 import type { SetupFailure } from "./engine.ts";
 import { type EngineProgram, programView } from "./engine-program.ts";
-import { compareVersions, ENGINE_IDS, ENGINES, type EngineId } from "./engines.ts";
+import { compareVersions, ENGINES, type EngineId } from "./engines.ts";
 import type { AgentRequest } from "./protocol.ts";
 import type { EngineRelease, UpdateView } from "./view.ts";
 
@@ -57,18 +57,11 @@ class UpdateRefused extends matterFailure<UpdateRefused>()("ENGINE_UPDATE_FAILED
  */
 export const makeUpdates = Effect.fn("EngineUpdates.make")(function* (deps: UpdateDeps) {
   const views = yield* Ref.make(new Map<EngineId, UpdateView>());
-  const handles = new Map<EngineId, FiberHandle.FiberHandle<void, UpdateRefused>>();
-  for (const engine of ENGINE_IDS)
-    handles.set(engine, yield* FiberHandle.make<void, UpdateRefused>());
+  const running = yield* FiberMap.make<EngineId, void, UpdateRefused>();
   // Serialize shared package managers on this computer even across multiple callers.
   const managerLanes = {
     npm: yield* Semaphore.make(1),
     brew: yield* Semaphore.make(1),
-  };
-  const handleOf = (engine: EngineId) => {
-    const handle = handles.get(engine);
-    if (!handle) throw new Error(`No update for ${engine}`);
-    return handle;
   };
   /** Each engine whose update, sign-in or download runs: one at a time,
    * claimed before anything is read or started. */
@@ -191,7 +184,7 @@ export const makeUpdates = Effect.fn("EngineUpdates.make")(function* (deps: Upda
           words: `${ENGINES[engine].title} is busy. Try again when it's ready.`,
         });
       yield* show(engine, { state: "running" });
-      const fiber = yield* FiberHandle.run(handleOf(engine), work(engine, seen));
+      const fiber = yield* FiberMap.run(running, engine, work(engine, seen));
       const exit = yield* Fiber.await(fiber);
       if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
         return yield* new UpdateRefused({
@@ -216,7 +209,7 @@ export const makeUpdates = Effect.fn("EngineUpdates.make")(function* (deps: Upda
      * looks at what it left. */
     cancel: Effect.fn("EngineUpdates.cancel")(function* (engine: EngineId) {
       if (Ref.getUnsafe(views).get(engine)?.state !== "running") return;
-      yield* FiberHandle.clear(handleOf(engine));
+      yield* FiberMap.remove(running, engine);
     }),
 
     /** Matter found another program for `engine`: what a failure said of the

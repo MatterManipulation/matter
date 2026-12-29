@@ -34,14 +34,6 @@ interface Ask {
 
 const inReach = (slot: HTMLElement) => !slot.closest("[inert]") && !slot.closest("[hidden]");
 
-/**
- * Stand-in for Matter's web pages host in a window test: `wrap(children)`
- * decorates views that render `<WebSurface>`; `places(handle)` lists each
- * active place's standing in order, `handles()` lists requested handles,
- * `over(handle)` returns text drawn over a page's layer, `focusRequests`
- * records accepted focus requests (ignoring inert/hidden/covered slots), and
- * `end(handle)` ends a guest page.
- */
 export function testWebPages(options: TestWebPagesOptions = {}) {
   const saysElsewhere = options.elsewhere ?? "Shown elsewhere";
   const unavailable = options.unavailable;

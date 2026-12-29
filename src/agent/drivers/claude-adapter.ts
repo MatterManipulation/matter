@@ -7,6 +7,7 @@ import type {
   ApprovalRequest,
   EngineEnded,
   EngineEvent,
+  ForkStart,
   QuestionReply,
   QuestionRequest,
   SessionStart,
@@ -21,14 +22,10 @@ export interface SdkCallbacks {
   approve(request: ApprovalRequest): Effect.Effect<ApprovalAnswer, EngineEnded>;
   ask(request: QuestionRequest): Effect.Effect<QuestionReply, EngineEnded>;
 }
-export type SdkStart = Omit<SessionStart, "resume"> & {
-  signal?: AbortSignal;
+export type SdkStart = (SessionStart | ForkStart) & {
   /** A model list starts only policy-required servers. A connector check
    * needs Claude's user settings and can start those servers too. */
-  catalogue?: { readonly managed: boolean } | "connectors";
-  from?:
-    | { kind: "resume"; session: string }
-    | { kind: "fork"; session: string; at: string; ephemeral?: true };
+  readonly catalogue?: { readonly managed: boolean } | "connectors";
 };
 export interface SdkDependencies {
   executable: string;

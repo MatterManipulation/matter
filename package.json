@@ -21,16 +21,13 @@
     "check": "biome check .",
     "knip": "knip --no-progress",
     "validate": "pnpm typecheck && pnpm test:all && pnpm check && pnpm knip && pnpm audit --audit-level high && pnpm build",
-    "audit": "pnpm audit --audit-level high",
     "frozen-package": "node scripts/frozen-package.ts",
     "agent:live": "node scripts/agent-live.ts",
-    "intro-frames": "node scripts/intro-frames.mjs",
     "package": "node scripts/package.mjs",
     "release": "node scripts/release.mjs",
     "release:key": "node scripts/release-key.mjs",
     "release:bucket": "node scripts/release-bucket.ts",
     "rehearse": "node scripts/rehearse-update.mjs",
-    "state:bench": "node scripts/state-bench.ts",
     "probe:untrusted-folder": "node scripts/untrusted-folder-probe.ts",
     "site": "pnpm build && astro dev --root site",
     "site:build": "pnpm build && pnpm site:pages",
@@ -60,7 +57,6 @@
     "@matter/testing": "workspace:*",
     "@matter/ui": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@openai/codex": "0.174.0",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",
@@ -79,6 +75,7 @@
     "katex": "catalog:",
     "knip": "^6.44.2",
     "lean-qr": "2.7.4",
+    "mdast-util-from-markdown": "2.0.3",
     "mermaid": "12.3.0",
     "npm": "12.2.2",
     "pagefind": "1.6.0",
@@ -129,8 +126,7 @@
       "identity": "-",
       "sign": "scripts/sign-mac.mjs",
       "target": [
-        "dmg",
-        "zip"
+        "dmg"
       ],
       "hardenedRuntime": false,
       "extendInfo": {
@@ -155,8 +151,7 @@
     "win": {
       "icon": "src/shell/matter.png",
       "target": [
-        "nsis",
-        "zip"
+        "nsis"
       ]
     },
     "publish": null,

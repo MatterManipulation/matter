@@ -115,9 +115,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.matter-gluon-option .matter-gluon-title {
-  min-width: 0;
-}
 .matter-gluon-status {
   grid-column: 2;
   overflow: hidden;
@@ -323,7 +320,8 @@ button.matter-gluon-chip-main {
 .matter-gluon-chip:has(> button.matter-gluon-chip-main:hover) {
   background: color-mix(in srgb, var(--matter-text) 10%, transparent);
 }
-button.matter-gluon-chip-main:focus-visible {
+button.matter-gluon-chip-main:focus-visible,
+.matter-gluon-peek-way:focus-visible {
   outline: none;
   box-shadow: var(--matter-focus-ring);
 }
@@ -609,7 +607,7 @@ button.matter-gluon-chip-main:focus-visible {
   box-shadow: var(--matter-edge-light), var(--matter-shadow-raised);
   color: var(--matter-text);
   font: 12.5px / 1.4 var(--matter-font);
-  animation: matter-gluon-peek-in var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 .matter-gluon-peek:focus {
   outline: none;
@@ -620,11 +618,6 @@ button.matter-gluon-chip-main:focus-visible {
 .matter-gluon-peek[data-side="above"] {
   top: auto;
   bottom: calc(var(--peek-above, 0px) + 6px);
-}
-@keyframes matter-gluon-peek-in {
-  from {
-    opacity: 0;
-  }
 }
 .matter-gluon-peek-body {
   flex: 1 1 auto;
@@ -708,10 +701,6 @@ button.matter-gluon-chip-main:focus-visible {
 }
 .matter-gluon-peek-way:hover > .matter-icon {
   color: var(--matter-text-strong);
-}
-.matter-gluon-peek-way:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
 }
 .matter-gluon-peek-way-label {
   overflow: hidden;

@@ -5,10 +5,6 @@
 import { matterFailureOf } from "../sdk/coded-error.ts";
 import type { QuarkClient } from "../sdk/contracts.ts";
 
-/**
- * A typed `QuarkClient` fixture for window tests, overriding any methods the
- * test cares about (`openExternal`, `openSettings`, `pickFile`, etc.).
- */
 export function testClient(overrides: Partial<QuarkClient> = {}): QuarkClient {
   return {
     openSettings: () => {},

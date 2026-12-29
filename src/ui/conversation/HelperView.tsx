@@ -16,6 +16,7 @@ import type { ToolPart } from "./flow-types.ts";
 import { ConversationHostContext } from "./host.ts";
 import { useRunsLine } from "./runs-line.ts";
 import { SubagentIcon } from "./SubagentRows.tsx";
+import { openedOver } from "./SubagentView.tsx";
 import { stepOf } from "./tool-steps.ts";
 import {
   INITIAL_SUBAGENT_LIST,
@@ -121,19 +122,7 @@ export function HelperView({
       ref={setSection}
       className="matter-conversation conversation conversation-subagent-view conversation-helper-view"
       aria-label={`Helper: ${label}`}
-      aria-hidden={covered ? true : undefined}
-      inert={covered ? true : undefined}
-      // A press on its words leaves the focus in it, where Escape goes back.
-      tabIndex={-1}
-      data-covered={covered ? "" : undefined}
-      onMouseDown={(event) => {
-        if (event.button === 3) event.preventDefault();
-      }}
-      onAuxClick={(event) => {
-        if (event.button !== 3) return;
-        event.preventDefault();
-        onBack();
-      }}
+      {...openedOver(covered, onBack)}
     >
       <header className="conversation-subagent-head" hidden={nested > 0}>
         <h2 className="conversation-subagent-title" title={label}>

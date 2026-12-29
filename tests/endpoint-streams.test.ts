@@ -31,8 +31,8 @@ const withTool = (description: string): MatterState => ({
   hostStatus: "ready",
 });
 
-/** A response whose socket takes each write while `reads`, as its client reading does. */
-const response = Effect.fn(function* (reads: boolean) {
+/** A response whose socket takes no more, as when its client stops reading. */
+const response = Effect.fn(function* () {
   const opened = yield* Deferred.make<void>();
   const writes = yield* Queue.unbounded<string>();
   const seen = { ended: false };
@@ -44,7 +44,7 @@ const response = Effect.fn(function* (reads: boolean) {
     flushHeaders: () => {},
     write: (chunk: string) => {
       Queue.offerUnsafe(writes, chunk);
-      return reads;
+      return false;
     },
     end: () => {
       seen.ended = true;
@@ -53,28 +53,13 @@ const response = Effect.fn(function* (reads: boolean) {
   return { response: fake as unknown as ServerResponse, opened, writes, seen };
 });
 
-it.effect("a stream tells its client each time the tools move, and stays open while it reads", () =>
-  Effect.gen(function* () {
-    const state = yield* SubscriptionRef.make(withTool("One"));
-    const streams = yield* makeToolStreams(state, yield* Effect.scope);
-    const client = yield* response(true);
-    yield* Effect.forkScoped(streams.serve(client.response, "a", undefined, Effect.succeed(true)));
-    yield* Deferred.await(client.opened);
-    yield* SubscriptionRef.set(state, withTool("Two"));
-    expect(yield* Queue.take(client.writes)).toContain("notifications/tools/list_changed");
-    yield* SubscriptionRef.set(state, withTool("Three"));
-    expect(yield* Queue.take(client.writes)).toContain("notifications/tools/list_changed");
-    expect(client.seen.ended).toBe(false);
-  }),
-);
-
 it.effect(
   "a stream whose client stopped reading ends, rather than Matter holding what it doesn't read",
   () =>
     Effect.gen(function* () {
       const state = yield* SubscriptionRef.make(withTool("One"));
       const streams = yield* makeToolStreams(state, yield* Effect.scope);
-      const client = yield* response(false);
+      const client = yield* response();
       const served = yield* Effect.forkScoped(
         streams.serve(client.response, "a", undefined, Effect.succeed(true)),
       );

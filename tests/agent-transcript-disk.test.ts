@@ -202,8 +202,12 @@ test.each([false, true])(
         yield* value.append(more);
       }),
     };
+    // What the disk said is for agents; the person reads that the conversation wasn't repaired.
     await expect(Effect.runPromise(Transcript.open(failing))).rejects.toMatchObject({
       code: "TRANSCRIPT_REPAIR_FAILED",
+      message: expect.not.stringMatching(/ENOSPC|EACCES/),
+      guidance: expect.any(String),
+      detail: { report: expect.stringContaining(refusingCut ? "EACCES" : "ENOSPC") },
     });
     expect(file.text).toBe(
       original +

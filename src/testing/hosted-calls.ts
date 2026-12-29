@@ -45,10 +45,6 @@ const parsed = (text: string) =>
 type MemberRef = Pick<AnyMethodRef, "service" | "provider">;
 type Serving = Pick<InstalledQuark, "manifest">;
 
-/** Where a ref's member is served, among the quark under test and those
- * beside it. A contract version's ref says whose it is. A quark's own
- * service's doesn't: it is the quark's under test, or else the one quark
- * beside it that serves that name. */
 /** A connection of the test's own, as a window's, for the scope it is made
  * in: the frames of its subscriptions reach `hear`, and its end ends them. */
 const framesTo = (hear: (update: LiveUpdate) => void) =>
@@ -62,6 +58,10 @@ const framesTo = (hear: (update: LiveUpdate) => void) =>
     report: () => {},
   });
 
+/** Where a ref's member is served, among the quark under test and those
+ * beside it. A contract version's ref says whose it is. A quark's own
+ * service's doesn't: it is the quark's under test, or else the one quark
+ * beside it that serves that name. */
 export function servedBy(quark: Serving, installed: readonly Serving[], ref: MemberRef) {
   const at = (each: Serving) => ({
     quark: each.manifest.id,

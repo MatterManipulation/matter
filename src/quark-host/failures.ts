@@ -96,12 +96,6 @@ class QuarkFailed extends matterFailure<QuarkFailed>()("QUARK_NOT_RUNNING", {
   agentGuidance: ({ title, reason }) =>
     `Start it again with ${MATTER_TOOLS.quarkRestart}. If it fails again, its package needs a fix; its log has what happened.\n${title} isn't running${reason ? `: ${reason}` : "."}`,
 }) {}
-class QuarkNotReady extends matterFailure<QuarkNotReady>()("QUARK_NOT_RUNNING", {
-  fields: AT,
-  unsent: ["title"],
-  message: ({ title, status }) => `${title} is ${status}.`,
-  guidance: "Try again in a moment.",
-}) {}
 
 // A quark a change of the running set stops, by what takes its place.
 class QuarkBeingRemoved extends matterFailure<QuarkBeingRemoved>()("QUARK_NOT_RUNNING", {
@@ -161,8 +155,7 @@ export function notRunning(
       step: quark.rebuild?.failed?.guidance,
     });
   if (quark.status === "failed" && cause) return failedWith(at, log, cause);
-  if (quark.status === "failed") return new QuarkFailed({ ...at, log, reason: quark.error });
-  return new QuarkNotReady(at);
+  return new QuarkFailed({ ...at, log, reason: quark.error });
 }
 
 /** What follows a quark's stop: it runs again (a restart or an update), it

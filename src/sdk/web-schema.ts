@@ -1,6 +1,10 @@
 import * as Schema from "effect/Schema";
 import { WEB_HANDLE_PATTERN, WEB_LIMITS, WEB_PERMISSIONS, WEB_RECORDING_LIMITS } from "./web.ts";
 
+const shortText = Schema.String.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(64));
+const side = (minimum: number) =>
+  Schema.Finite.check(Schema.isBetween({ minimum, maximum: 100_000 }));
+
 /**
  * Whose cookies and storage a surface uses: one of the quark's profiles, by
  * an ID it mints (a UUID) and never a label, its data kept on disk apart from
@@ -41,9 +45,7 @@ export const webCommandSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("stop-find"), keep: Schema.optional(Schema.Boolean) }),
   Schema.Struct({
     kind: Schema.Literal("zoom"),
-    factor: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0.25)).check(
-      Schema.isLessThanOrEqualTo(5),
-    ),
+    factor: Schema.Finite.check(Schema.isBetween({ minimum: 0.25, maximum: 5 })),
   }),
   /** Reloads the page; DevTools' own reload would end its `<webview>`'s guest. */
   Schema.Struct({ kind: Schema.Literal("reload") }),
@@ -54,18 +56,10 @@ export const webCommandSchema = Schema.Union([
     kind: Schema.Literal("capture"),
     rect: Schema.optional(
       Schema.Struct({
-        x: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)).check(
-          Schema.isLessThanOrEqualTo(100_000),
-        ),
-        y: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)).check(
-          Schema.isLessThanOrEqualTo(100_000),
-        ),
-        width: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(1)).check(
-          Schema.isLessThanOrEqualTo(100_000),
-        ),
-        height: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(1)).check(
-          Schema.isLessThanOrEqualTo(100_000),
-        ),
+        x: side(0),
+        y: side(0),
+        width: side(1),
+        height: side(1),
       }),
     ),
     background: Schema.optional(Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6}$/))),
@@ -80,9 +74,7 @@ export const webCommandSchema = Schema.Union([
  * One sent may have run even if its answer is lost.
  */
 export const webDispatchSchema = Schema.Struct({
-  expectedRevision: Schema.String.check(Schema.isMinCodePoints(1)).check(
-    Schema.isMaxCodePoints(64),
-  ),
+  expectedRevision: shortText,
   command: webCommandSchema,
 });
 
@@ -144,11 +136,7 @@ export const webDirectivesSchema = Schema.Struct({
           Schema.makeFilter(
             (combination) =>
               SHORTCUT_HELD.some((held) => combination[held]) || FUNCTION_KEY.test(combination.key),
-            {
-              message: {
-                message: "A shortcut holds Cmd, Ctrl or Alt, or is a function key.",
-              }.message,
-            },
+            { message: "A shortcut holds Cmd, Ctrl or Alt, or is a function key." },
           ),
         ),
       ),
@@ -187,16 +175,14 @@ export const webRequestSchema = Schema.Union([
   }),
   Schema.Struct({
     op: Schema.Literal("answer"),
-    id: Schema.String.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(64)),
+    id: shortText,
     answer: webAnswerSchema,
   }),
   /** Starts recording the page, in the revision the quark expects. */
   Schema.Struct({
     op: Schema.Literal("record"),
     handle: webHandleSchema,
-    expectedRevision: Schema.String.check(Schema.isMinCodePoints(1)).check(
-      Schema.isMaxCodePoints(64),
-    ),
+    expectedRevision: shortText,
     ms: Schema.optional(
       Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: WEB_RECORDING_LIMITS.ms })),
     ),
@@ -219,14 +205,12 @@ export const webRequestSchema = Schema.Union([
   Schema.Struct({
     op: Schema.Literal("devtools"),
     handle: webHandleSchema,
-    expectedRevision: Schema.String.check(Schema.isMinCodePoints(1)).check(
-      Schema.isMaxCodePoints(64),
-    ),
+    expectedRevision: shortText,
     open: Schema.Boolean,
   }),
   Schema.Struct({
     op: Schema.Literal("cancel-download"),
-    id: Schema.String.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(64)),
+    id: shortText,
   }),
 ]);
 export type WebHandle = typeof webHandleSchema.Type;

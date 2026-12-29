@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { app, dialog, shell } from "electron";
 import { failureAccount } from "../sdk/errors.ts";
 import type { LoaderRefusal } from "../updates/choose.ts";
@@ -46,3 +49,28 @@ export const refusedThenQuit = (
   problem: LoaderRefusal,
   log: (line: string) => void,
 ): Promise<void> => refusalDialog(title, problem, log).then(() => app.quit());
+
+/**
+ * A home Matter refused: its refusal in the box, then a quit. Nothing is
+ * written to that home, so Electron's files, its lock and logs among them, go
+ * to a folder of their own, removed as Matter quits, and the refusal is said
+ * on stderr. Answers that folder.
+ */
+export const refuseHome = (problem: LoaderRefusal): string => {
+  const temporary = mkdtempSync(join(tmpdir(), "matter-refused-"));
+  app.setPath("userData", temporary);
+  app.on("quit", () => {
+    try {
+      rmSync(temporary, { recursive: true, force: true });
+    } catch {
+      // Windows may still hold Electron's files as the process ends.
+    }
+  });
+  void app.whenReady().then(() => {
+    console.error(`[matter] Matter couldn't start: ${failureAccount(problem)}`);
+    return refusedThenQuit("Matter couldn't start", problem, (line) =>
+      console.error(`[matter] ${line}`),
+    );
+  });
+  return temporary;
+};

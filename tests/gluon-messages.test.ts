@@ -4,6 +4,7 @@ import { markedGluons } from "../src/quark-host/cards.ts";
 import { gluonShowing } from "../src/renderer/gluon-host.tsx";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { GLUON_LIMITS, type GluonRef, gluonLines } from "../src/sdk/gluons.ts";
+import { quarkOf } from "./window-fixture.ts";
 
 const code = { id: "code", installation: "i-code", title: "Code" };
 const gluon = (id: string, title = id): GluonRef => ({ quark: code, kind: "session", id, title });
@@ -25,25 +26,15 @@ describe("what an agent reads of gluons", () => {
 });
 
 /** Code as installed, running unless it says otherwise. */
-const quark = (extra: Partial<QuarkDescriptor> = {}): QuarkDescriptor => ({
-  manifest: {
-    id: "code",
-    title: "Code",
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    description: "Coding sessions.",
-    icon: "icon.svg",
-    operations: [],
-    gluons: { session: { title: "Coding session", place: "session", param: "id" } },
-  },
-  installation: "i-code",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: "/code" },
-  ...extra,
-});
+const quark = (extra: Partial<QuarkDescriptor> = {}) =>
+  quarkOf(
+    "code",
+    {
+      title: "Code",
+      gluons: { session: { title: "Coding session", place: "session", param: "id" } },
+    },
+    { installation: "i-code", ...extra },
+  );
 
 describe("where a gluon stands, as its row says it", () => {
   const described = {

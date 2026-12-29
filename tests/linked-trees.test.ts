@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
@@ -15,6 +15,7 @@ import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import type { MessageDraft } from "../src/home/transcript.ts";
 import type { ComputerTree } from "../src/sdk/conversations.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const DEVICE = "6f0c1a52-1111-4c2b-9a3e-1d2c3b4a5f60";
 const OTHER = "6f0c1a52-2222-4c2b-9a3e-1d2c3b4a5f60";
@@ -104,15 +105,34 @@ const told = (
   return by(message, what);
 };
 
+/** Told that `parent`'s root answered. */
+const toldEnd = (parent: { session: ParentSession }, message: string) =>
+  told(
+    parent,
+    { kind: "matter", id: message, text: "It answered" },
+    { kind: "ended", state: "done" },
+  );
+/** The root `helper`'s row, written in its tree's own agent. */
+const row = (
+  parent: { session: ParentSession },
+  helper: string,
+  state: "running" | "done",
+  more: { summary?: string; waits?: true; endedAt?: number } = {},
+) =>
+  parent.session.helperRow(`call-${helper}`, {
+    helper,
+    description: "Fix the build",
+    runs: { engine: "codex" },
+    state,
+    ...more,
+  });
+
 const homeLayer = (home: string) => HomeFiles.layer.pipe(Layer.provide(Home.layerTest(home)));
 
 /** The trees over a home of their own, with `fake` as Helpers. */
 const trees = (fake = fakeHelpers()) =>
   Effect.gen(function* () {
-    const home = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "linked-trees-"))),
-      (path) => Effect.promise(() => rm(path, { recursive: true, force: true })),
-    );
+    const home = yield* Effect.promise(() => tempFolder("linked-trees"));
     const files = yield* Layer.build(homeLayer(home));
     const closed: string[] = [];
     /** The trees as this home's Matter holds them, made again as it starts again. */
@@ -163,12 +183,28 @@ const trees = (fake = fakeHelpers()) =>
       stop: false,
       ...more,
     });
+    /** Where `helper` stands, as `on` answers the follow. */
+    const standingOf = (helper: string, on = linked) =>
+      Effect.map(
+        on.changes({ device: DEVICE, helpers: [followed(helper)] }),
+        (answer) => answer.helpers[0]?.standing,
+      );
+    const send = (helper: string, message: string, carried: Bound) =>
+      linked.call({
+        device: DEVICE,
+        helper,
+        tool: "send",
+        input: { subagent: helper, message },
+        bound: carried,
+      });
     const treesIn = (device: string) =>
       Effect.promise(() => readdir(join(home, "linked", device)).catch(() => [] as string[]));
     return {
       linked,
       start,
       followed,
+      standingOf,
+      send,
       closed,
       treesIn,
       reached: fake.reached,
@@ -261,17 +297,6 @@ it.effect(
     }),
 );
 
-it.effect("a tree closed, or of a device unpaired, acts no more", () =>
-  Effect.gen(function* () {
-    const { linked, start } = yield* trees();
-    yield* start(id(1));
-    const tree = { kind: "computer", device: DEVICE, tree: id(1) } as const;
-    expect(yield* linked.acts(tree)).toBe(true);
-    yield* linked.closeDevice(DEVICE);
-    expect(yield* linked.acts(tree)).toBe(false);
-  }),
-);
-
 it.effect("a start under X's ID asked twice is one helper, answered as the first was", () =>
   Effect.gen(function* () {
     const { start, reached } = yield* trees();
@@ -337,16 +362,10 @@ it.effect(
 
 it.effect("a tree's tool reaches its own tree alone, and one no tree roots reaches none", () =>
   Effect.gen(function* () {
-    const { linked, start, reached } = yield* trees();
+    const { linked, start, reached, send } = yield* trees();
     yield* start(id(1));
     yield* start(id(2));
-    yield* linked.call({
-      device: DEVICE,
-      helper: id(2),
-      tool: "send",
-      input: { subagent: id(2) },
-      bound: bound("own"),
-    });
+    yield* send(id(2), "More.", bound("own"));
     expect(reached.filter((each) => each.tool === "send").map((each) => each.tree)).toEqual([
       id(2),
     ]);
@@ -398,28 +417,15 @@ it.effect(
   "a root's row that ended settles where it stands only once its starter was told its end",
   () =>
     Effect.gen(function* () {
-      const { linked, start, followed } = yield* trees();
+      const { linked, start, standingOf } = yield* trees();
       yield* start(id(1));
       const parent = yield* linked.parentOf({ kind: "computer", device: DEVICE, tree: id(1) });
-      const standing = () =>
-        Effect.map(
-          linked.changes({ device: DEVICE, helpers: [followed(id(1))] }),
-          (answer) => answer.helpers[0]?.standing,
-        );
-      yield* parent.session.helperRow(`call-${id(1)}`, {
-        helper: id(1),
-        description: "Fix the build",
-        runs: { engine: "codex" },
-        state: "done",
-        summary: "All green",
-      } as never);
-      expect(yield* standing()).not.toHaveProperty("settled");
-      yield* told(
-        parent,
-        { kind: "matter", id: "e1", text: "It answered" },
-        { kind: "ended", state: "done" },
-      );
-      expect(yield* standing()).toMatchObject({ settled: { state: "done", summary: "All green" } });
+      yield* row(parent, id(1), "done", { summary: "All green" });
+      expect(yield* standingOf(id(1))).not.toHaveProperty("settled");
+      yield* toldEnd(parent, "e1");
+      expect(yield* standingOf(id(1))).toMatchObject({
+        settled: { state: "done", summary: "All green" },
+      });
     }),
 );
 
@@ -427,70 +433,40 @@ it.effect(
   "a root that worked again and ended with nothing to tell settles once Helpers says so, never while it works",
   () =>
     Effect.gen(function* () {
-      const { linked, start, followed } = yield* trees();
+      const { linked, start, standingOf } = yield* trees();
       yield* start(id(1));
       const parent = yield* linked.parentOf({ kind: "computer", device: DEVICE, tree: id(1) });
-      const standing = () =>
-        Effect.map(
-          linked.changes({ device: DEVICE, helpers: [followed(id(1))] }),
-          (answer) => answer.helpers[0]?.standing,
-        );
       const settled = parent.session.settled ?? Effect.die(new Error("It settles by its record"));
       const root = (state: "running" | "done") =>
-        parent.session.helperRow(`call-${id(1)}`, {
-          helper: id(1),
-          description: "Fix the build",
-          runs: { engine: "codex" },
-          state,
-          ...(state === "running" ? { waits: true as const } : {}),
-        });
+        row(parent, id(1), state, state === "running" ? { waits: true } : {});
       // It answered, a run of its still going: told, and at work.
       yield* root("running");
-      yield* told(
-        parent,
-        { kind: "matter", id: "e1", text: "It answered" },
-        { kind: "ended", state: "done" },
-      );
+      yield* toldEnd(parent, "e1");
       yield* settled;
-      expect(yield* standing()).not.toHaveProperty("settled");
+      expect(yield* standingOf(id(1))).not.toHaveProperty("settled");
       // Its own turn works, says nothing, and the run is over.
       yield* root("running");
       yield* root("done");
-      expect(yield* standing()).not.toHaveProperty("settled");
+      expect(yield* standingOf(id(1))).not.toHaveProperty("settled");
       yield* settled;
-      expect(yield* standing()).toMatchObject({ settled: { state: "done" } });
+      expect(yield* standingOf(id(1))).toMatchObject({ settled: { state: "done" } });
     }),
 );
 
 it.effect("an end told while its root's row runs isn't the end that row comes to", () =>
   Effect.gen(function* () {
-    const { linked, start, followed } = yield* trees();
+    const { linked, start, standingOf } = yield* trees();
     yield* start(id(1));
     const parent = yield* linked.parentOf({ kind: "computer", device: DEVICE, tree: id(1) });
-    const standing = () =>
-      Effect.map(
-        linked.changes({ device: DEVICE, helpers: [followed(id(1))] }),
-        (answer) => answer.helpers[0]?.standing,
-      );
     const settled = parent.session.settled ?? Effect.die(new Error("It settles by its record"));
-    const root = (state: "running" | "done") =>
-      parent.session.helperRow(`call-${id(1)}`, {
-        helper: id(1),
-        description: "Fix the build",
-        runs: { engine: "codex" },
-        state,
-      });
+    const root = (state: "running" | "done") => row(parent, id(1), state);
     // It answered as a run of its goes on, and the run ends: its row is done first.
     yield* root("running");
-    yield* told(
-      parent,
-      { kind: "matter", id: "e1", text: "It answered" },
-      { kind: "ended", state: "done" },
-    );
+    yield* toldEnd(parent, "e1");
     yield* root("done");
-    expect(yield* standing()).not.toHaveProperty("settled");
+    expect(yield* standingOf(id(1))).not.toHaveProperty("settled");
     yield* settled;
-    expect(yield* standing()).toMatchObject({ settled: { state: "done" } });
+    expect(yield* standingOf(id(1))).toMatchObject({ settled: { state: "done" } });
   }),
 );
 
@@ -578,39 +554,31 @@ it.effect(
   "a message's bound holds before the message runs, and one X read earlier, in this run or the one before, doesn't undo it",
   () =>
     Effect.gen(function* () {
-      const { linked, start, followed, reached } = yield* trees();
+      const { linked, start, followed, reached, send } = yield* trees();
       yield* start(id(1), DEVICE, "own");
       const parent = yield* linked.parentOf({ kind: "computer", device: DEVICE, tree: id(1) });
       const now = parent.session.helperBound();
-      const send = (carried: Bound) =>
-        linked.call({
-          device: DEVICE,
-          helper: id(1),
-          tool: "send",
-          input: { subagent: id(1), message: "More." },
-          bound: carried,
-        });
       const follow = (carried: Bound) =>
         linked.apply({ device: DEVICE, helpers: [followed(id(1), { bound: carried })] });
-      yield* send(bound("read", 3));
+      yield* send(id(1), "More.", bound("read", 3));
       expect(reached.map((each) => each.tool)).toEqual(["start", "narrow", "send"]);
       expect(yield* now).toBe("plan");
       yield* follow(bound("own", 2));
       expect(yield* now).toBe("plan");
-      yield* send(bound("own", 2));
+      yield* send(id(1), "More.", bound("own", 2));
       expect(yield* now).toBe("plan");
       // The person widened its starter: a later read says so.
       yield* follow(bound("own", 4));
       expect(yield* now).toBe("agent-full-access");
-      yield* send(bound("read", 3));
+      yield* send(id(1), "More.", bound("read", 3));
       expect(yield* now).toBe("agent-full-access");
       // X started again: its count starts over, and its last run's is past.
       const next = RUN + 1;
       yield* follow(bound("read", 1, next));
       expect(yield* now).toBe("plan");
-      yield* send(bound("own", 5));
+      yield* send(id(1), "More.", bound("own", 5));
       expect(yield* now).toBe("plan");
-      yield* send(bound("own", 1, RUN - 1));
+      yield* send(id(1), "More.", bound("own", 1, RUN - 1));
       expect(yield* now).toBe("plan");
       // A run X's clock, set back, makes read as earlier: it narrows, and widens nothing.
       yield* follow(bound("own", 2, next));
@@ -626,7 +594,7 @@ it.effect(
   "a closed tree keeps the bound a follow naming it again carries: an older message arriving after it opens it no wider",
   () =>
     Effect.gen(function* () {
-      const { linked, start, followed, reached } = yield* trees();
+      const { linked, start, followed, reached, send } = yield* trees();
       yield* start(id(1), DEVICE, "own");
       yield* linked.apply({ device: DEVICE, helpers: [] });
       yield* linked.apply({
@@ -635,13 +603,7 @@ it.effect(
       });
       const address = { kind: "computer" as const, device: DEVICE, tree: id(1) };
       expect(yield* linked.acts(address)).toBe(false);
-      yield* linked.call({
-        device: DEVICE,
-        helper: id(1),
-        tool: "send",
-        input: { subagent: id(1), message: "More." },
-        bound: bound("own", 2),
-      });
+      yield* send(id(1), "More.", bound("own", 2));
       expect(reached.at(-1)).toMatchObject({ tool: "send" });
       expect(yield* (yield* linked.parentOf(address)).session.helperBound()).toBe("plan");
     }),
@@ -706,16 +668,10 @@ it.effect(
   "a tree closed here and opened by a message runs it within the bound that message carries",
   () =>
     Effect.gen(function* () {
-      const { linked, start, reached } = yield* trees();
+      const { linked, start, reached, send } = yield* trees();
       yield* start(id(1), DEVICE, "own");
       yield* linked.apply({ device: DEVICE, helpers: [] });
-      yield* linked.call({
-        device: DEVICE,
-        helper: id(1),
-        tool: "send",
-        input: { subagent: id(1), message: "More." },
-        bound: bound("read", 2),
-      });
+      yield* send(id(1), "More.", bound("read", 2));
       expect(reached.map((each) => each.tool)).toEqual(["start", "narrow", "send"]);
       const parent = yield* linked.parentOf({ kind: "computer", device: DEVICE, tree: id(1) });
       expect(yield* parent.session.helperBound()).toBe("plan");
@@ -755,15 +711,18 @@ it.effect(
     }),
 );
 
-it.effect("Unpair closes every tree its computer started, and none of another's", () =>
-  Effect.gen(function* () {
-    const { linked, start, closed } = yield* trees();
-    yield* start(id(1));
-    yield* start(id(2));
-    yield* start(id(3), OTHER);
-    yield* linked.closeDevice(DEVICE);
-    expect([...closed].sort()).toEqual([id(1), id(2)]);
-  }),
+it.effect(
+  "Unpair closes every tree its computer started, which acts no more, and none of another's",
+  () =>
+    Effect.gen(function* () {
+      const { linked, start, closed } = yield* trees();
+      yield* start(id(1));
+      yield* start(id(2));
+      yield* start(id(3), OTHER);
+      yield* linked.closeDevice(DEVICE);
+      expect([...closed].sort()).toEqual([id(1), id(2)]);
+      expect(yield* linked.acts({ kind: "computer", device: DEVICE, tree: id(1) })).toBe(false);
+    }),
 );
 
 it.effect(`only the newest ${SETTLED_KEPT} closed trees of a computer stay`, () =>
@@ -814,45 +773,29 @@ it.effect(
   "restarted, a root at work on a follow-up says it works and resumes, its earlier end not taken standing for nothing; one that ended and was told so says it settled",
   () =>
     Effect.gen(function* () {
-      const { linked, start, followed, reached, restarted } = yield* trees();
+      const { linked, start, reached, restarted, standingOf } = yield* trees();
       yield* start(id(1));
       yield* start(id(2));
-      const row = (helper: string, state: string) =>
-        Effect.gen(function* () {
-          const parent = yield* linked.parentOf({ kind: "computer", device: DEVICE, tree: helper });
-          yield* parent.session.helperRow(`call-${helper}`, {
-            helper,
-            description: "Fix the build",
-            runs: { engine: "codex" },
-            state,
-            ...(state === "running" ? {} : { endedAt: 5 }),
-          } as never);
-          return parent;
-        });
+      const parentOf = (tree: string) =>
+        linked.parentOf({ kind: "computer", device: DEVICE, tree });
       // Each ends, told its end, which X hasn't taken.
       for (const helper of [id(1), id(2)]) {
-        const parent = yield* row(helper, "done");
-        yield* told(
-          parent,
-          { kind: "matter", id: `end-${helper}`, text: "It answered" },
-          { kind: "ended", state: "done" },
-        );
+        const parent = yield* parentOf(helper);
+        yield* row(parent, helper, "done", { endedAt: 5 });
+        yield* toldEnd(parent, `end-${helper}`);
       }
       // The first is given a follow-up: it works again.
-      yield* row(id(1), "running");
+      yield* row(yield* parentOf(id(1)), id(1), "running");
       const again = yield* restarted;
       yield* again.resume([DEVICE]);
-      const standing = (helper: string) =>
-        Effect.map(
-          again.changes({ device: DEVICE, helpers: [followed(helper)] }),
-          (answer) => answer.helpers[0]?.standing,
-        );
-      const working = yield* standing(id(1));
+      const working = yield* standingOf(id(1), again);
       expect(working).not.toHaveProperty("settled");
       expect(reached.filter((each) => each.tool === "resume").map((each) => each.tree)).toEqual([
         id(1),
       ]);
-      expect(yield* standing(id(2))).toMatchObject({ settled: { state: "done", endedAt: 5 } });
+      expect(yield* standingOf(id(2), again)).toMatchObject({
+        settled: { state: "done", endedAt: 5 },
+      });
     }),
 );
 
@@ -860,31 +803,19 @@ it.effect(
   "a message to a tree its computer let go opens it again while it is kept; one no longer kept says so",
   () =>
     Effect.gen(function* () {
-      const { linked, start, followed, reached } = yield* trees();
+      const { linked, start, followed, reached, send } = yield* trees();
       yield* start(id(1));
       yield* start(id(2));
       // Its computer names only the second: the first is let go, closed here.
       yield* linked.apply({ device: DEVICE, helpers: [followed(id(2))] });
       const address = { kind: "computer" as const, device: DEVICE, tree: id(1) };
       expect(yield* linked.acts(address)).toBe(false);
-      const sent = yield* linked.call({
-        device: DEVICE,
-        helper: id(1),
-        tool: "send",
-        input: { subagent: id(1), message: "And the tests." },
-        bound: bound("own"),
-      });
+      const sent = yield* send(id(1), "And the tests.", bound("own"));
       expect(sent.failed).toBe(false);
       expect(reached.at(-1)).toMatchObject({ tree: id(1), tool: "send" });
       expect(yield* linked.acts(address)).toBe(true);
       // One never kept here.
-      const none = yield* linked.call({
-        device: DEVICE,
-        helper: id(9),
-        tool: "send",
-        input: { subagent: id(9), message: "Hello." },
-        bound: bound("own"),
-      });
+      const none = yield* send(id(9), "Hello.", bound("own"));
       expect(none.failed).toBe(true);
       expect(none.text).toContain("SUBAGENT_NOT_KEPT");
     }),

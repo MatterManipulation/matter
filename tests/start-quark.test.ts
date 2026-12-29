@@ -1,6 +1,6 @@
 // startQuark runs a quark's start in the test's process on the test clock,
-// with the run's services Matter's process gives it: the spec's two
-// realistic quarks that need no Matter beside them, as their authors test them.
+// with the run's services Matter's process gives it: the watch
+// and tools examples, which need no Matter beside them, and quarks written here.
 
 import { expect, it } from "@effect/vitest";
 import { CodedError, defineService, publicInterface, StateUnreadable } from "@matter/sdk";
@@ -18,11 +18,11 @@ import * as TestClock from "effect/testing/TestClock";
 import { makeWorld, type Native, nativesOf } from "../src/quark-host/quark-natives.ts";
 import { Call, Palette } from "../src/sdk/backend/services.ts";
 import { startQuark } from "../src/testing/index.ts";
-import Outboxes from "./fixtures/effect-sdk/outbox/src/index.ts";
-import { Outbox } from "./fixtures/effect-sdk/outbox/src/service.ts";
-import Watcher from "./fixtures/effect-sdk/watch/src/index.ts";
-import { SiteDown, Watch } from "./fixtures/effect-sdk/watch/src/service.ts";
-import { Site } from "./fixtures/effect-sdk/watch/src/site.ts";
+import Outboxes from "../templates/examples/tools/src/index.ts";
+import { Outbox } from "../templates/examples/tools/src/service.ts";
+import Watcher from "../templates/examples/watch/src/index.ts";
+import { SiteDown, Watch } from "../templates/examples/watch/src/service.ts";
+import { Site } from "../templates/examples/watch/src/site.ts";
 
 it.effect("a paced check runs on the test's clock, and the person is told once it fails", () =>
   Effect.gen(function* () {
@@ -420,7 +420,8 @@ it.effect("startQuark answers confirm, typed input and alternatives outside a ca
         yield* Quark.confirm(card);
         const typed = yield* Quark.ask({ ...card, input: { label: "Password", secret: true } });
         const picked = yield* Quark.pick({ ...card, alternative: { label: "Always allow" } });
-        result = [Redacted.isRedacted(typed), Redacted.value(typed) === "test-credential", picked];
+        const declined = yield* Effect.result(Quark.confirm({ ...card, danger: true }));
+        result = [Redacted.isRedacted(typed), Redacted.value(typed), picked, declined];
         return [];
       }),
     });
@@ -430,10 +431,19 @@ it.effect("startQuark answers confirm, typed input and alternatives outside a ca
           ? { decision: "confirmed", inputValue: "test-credential" }
           : input.alternative
             ? { decision: "confirmed", alternative: true }
-            : "confirmed",
+            : input.danger
+              ? { decision: "cancelled", note: "Stop here" }
+              : "confirmed",
     });
-    expect(result).toEqual([true, true, "alternative"]);
-    expect(quark.asked).toHaveLength(3);
+    expect(result).toEqual([
+      true,
+      "test-credential",
+      "alternative",
+      expect.objectContaining({
+        failure: expect.objectContaining({ _tag: "DECLINED", note: "Stop here" }),
+      }),
+    ]);
+    expect(quark.asked).toHaveLength(4);
     expect(quark.asked[1]?.input.input).toEqual({ label: "Password", secret: true });
   }),
 );

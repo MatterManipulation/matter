@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -16,7 +17,7 @@ import { usePopover } from "./popover.ts";
 import type { Button } from "./primitives.tsx";
 
 /** How long after a letter the next one still adds to the same search. */
-const TYPE_AHEAD_PAUSE = 500;
+export const TYPE_AHEAD_PAUSE = 500;
 const ITEMS =
   '[role="option"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="menuitem"]';
 const CHOSEN = '[role="option"][aria-selected="true"], [role="menuitemradio"][aria-checked="true"]';
@@ -42,6 +43,29 @@ export function typeAhead(
     if (names[at]?.toLowerCase().startsWith(prefix)) return at;
   }
   return undefined;
+}
+
+/** Where a key moves the focus among a menu's `names`, from `at` (-1 for
+ * none); undefined for a key that moves nothing. `typed` keeps the letters. */
+export function movedTo(
+  event: KeyboardEvent,
+  names: readonly string[],
+  at: number,
+  typed: RefObject<{ text: string; at: number }>,
+): number | undefined {
+  const last = names.length - 1;
+  const keyed: Record<string, number> = {
+    ArrowDown: at < 0 || at === last ? 0 : at + 1,
+    ArrowUp: at <= 0 ? last : at - 1,
+    Home: 0,
+    End: last,
+  };
+  const to = keyed[event.key];
+  if (to !== undefined || !isLetter(event)) return to;
+  const fresh = event.timeStamp - typed.current.at > TYPE_AHEAD_PAUSE;
+  const text = (fresh ? "" : typed.current.text) + event.key;
+  typed.current = { text, at: event.timeStamp };
+  return typeAhead(names, at, text);
 }
 
 /** A menu's open state, closed by a press outside, Escape or Tab, with the
@@ -95,20 +119,7 @@ export function usePopoverMenu(disabled = false, drawn = true) {
     }
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>(ITEMS)].filter(enabled);
     const at = items.indexOf(document.activeElement as HTMLElement);
-    const last = items.length - 1;
-    const keyed: Record<string, number> = {
-      ArrowDown: at < 0 || at === last ? 0 : at + 1,
-      ArrowUp: at <= 0 ? last : at - 1,
-      Home: 0,
-      End: last,
-    };
-    let to = keyed[event.key];
-    if (to === undefined && isLetter(event)) {
-      const fresh = event.timeStamp - typed.current.at > TYPE_AHEAD_PAUSE;
-      const text = (fresh ? "" : typed.current.text) + event.key;
-      typed.current = { text, at: event.timeStamp };
-      to = typeAhead(items.map(nameOf), at, text);
-    }
+    const to = movedTo(event, items.map(nameOf), at, typed);
     if (to === undefined) return;
     event.preventDefault();
     items[to]?.focus();

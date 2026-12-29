@@ -108,7 +108,6 @@ export type PtyStart = Extract<CommandRequest, { action: "start-pty" }>;
 
 const recovery = {
   COMMAND_BUSY: "Wait for a command to end, and consume or destroy both of its output streams.",
-  COMMAND_CANCELLED: "Start it again only if the work is still needed.",
   COMMAND_CLOSED: "Use a running command's open streams, or start a new command explicitly.",
   COMMAND_DIED:
     "Read the quark's Log in Settings and check what the command changed before starting it again.",
@@ -128,8 +127,6 @@ const recovery = {
     "It may still be running: check what it holds (its port, its files) before starting it again. The quark's Log has why.",
   COMMAND_END_TIMEOUT: "Read the quark's Log and restart Matter before starting it again.",
   COMMAND_START_TIMEOUT: "Read the quark's Log and restart Matter before starting it again.",
-  COMMAND_UNAVAILABLE:
-    "Restart Matter; check whether earlier work took effect before starting it again.",
   PTY_BUSY:
     "Let earlier input reach the PTY, or the output read waiting finish, before asking again.",
   PTY_CLOSED: "Start a new PTY explicitly.",

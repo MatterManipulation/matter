@@ -8,13 +8,13 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { identityOf } from "../contract/quark-identity.ts";
 import { Home } from "../home/home.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import { failureAccount, failureOf } from "../sdk/errors.ts";
 import { Bindings } from "./bindings.ts";
 import { CallAgents } from "./call-agents.ts";
 import { followsStop, type StopFollows } from "./failures.ts";
-import { identityOf } from "./identity.ts";
 import { JsonCheck } from "./json-check.ts";
 import { OwnAgents, SecretRequests } from "./ports.ts";
 import { type Ended, type QuarkProcess, StartEnded } from "./process-handle.ts";
@@ -108,7 +108,15 @@ export const makeSlotLifecycle = Effect.gen(function* () {
               Effect.raceFirst(
                 agents
                   .ready(identityOf(quark), quark.manifest.title)
-                  .pipe(Effect.catchCause(() => Effect.void)),
+                  .pipe(
+                    Effect.catchCause((cause) =>
+                      Cause.hasInterruptsOnly(cause)
+                        ? Effect.void
+                        : Effect.logWarning(
+                            `${quark.manifest.title}'s agents couldn't reopen: ${failureAccount(Cause.squash(cause))}`,
+                          ),
+                    ),
+                  ),
                 Effect.asVoid(Deferred.await(running.ended)),
               ),
             );

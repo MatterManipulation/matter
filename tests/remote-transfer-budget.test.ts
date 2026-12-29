@@ -7,9 +7,7 @@ import { createServer as createHttpServer, request as httpRequest, type Server }
 import { type AddressInfo, createConnection, createServer as createTcpServer } from "node:net";
 import { dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { afterAll, expect, onTestFinished, test } from "vitest";
 import { journalWindow, missedSince } from "../src/agent/journal-window.ts";
@@ -20,10 +18,7 @@ import { written } from "../src/contract/frames.ts";
 import { holdSocket } from "../src/contract/start.ts";
 import { Devices } from "../src/door/devices.ts";
 import { sessionCookieName } from "../src/door/session.ts";
-import { ThisComputer } from "../src/home/computer.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
-import { Home } from "../src/home/home.ts";
-import { HomeFiles } from "../src/home/home-files.ts";
 import { startHome } from "../src/home/home-format.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
@@ -33,10 +28,10 @@ import { shellRoute, shellServing } from "../src/sdk/shell-hook.ts";
 import { Computers } from "../src/server/computers.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { wireMatterState } from "../src/server/wire-state.ts";
-import { UpdateNotReady, Updates } from "../src/updates/updates.ts";
+import { computersOver } from "./computers-fixture.ts";
 import { owners } from "./main-owners.ts";
 import { CODE } from "./pairing-fixture.ts";
-import { fakeTailscale, NAME, tailscaleIn } from "./tailscale-fixture.ts";
+import { NAME, tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const REMOTE_ID = "11111111-1111-4111-8111-111111111111";
@@ -88,29 +83,6 @@ afterAll(async () => {
     `${JSON.stringify({ version: 1, metrics: collectedMetrics }, null, 2)}\n`,
   );
 });
-
-/** Narrow client layer for `Computers` that never spawns `owners()` or alters `PATH`. */
-function clientComputersLayer(home: string, port: number) {
-  const updates = Layer.succeed(
-    Updates,
-    Updates.of({
-      view: Effect.succeed({ version: "0.0.0-test", status: { kind: "upToDate" } }),
-      views: Stream.empty,
-      startedWell: Effect.void,
-      checkNow: Effect.void,
-      take: () => Effect.fail(new UpdateNotReady()),
-      release: undefined,
-      restartsInto: () => Effect.fail(new UpdateNotReady()),
-    }),
-  );
-  return Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-    Layer.provideMerge(updates),
-    Layer.provideMerge(ThisComputer.layer),
-    Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-    Layer.provideMerge(HomeFiles.layer),
-    Layer.provide(Home.layerTest(home)),
-  );
-}
 
 /** Raw TCP byte-counting proxy so every byte measured is real post-compression wire traffic. */
 interface WireProxy {
@@ -570,7 +542,7 @@ test("Computers.ticket completes in 1 HTTP round trip, falls back for legacy pee
       ],
     }),
   );
-  const runtime = ManagedRuntime.make(clientComputersLayer(home, port));
+  const runtime = ManagedRuntime.make(computersOver(home, port));
   onTestFinished(() => runtime.dispose());
 
   // 1) Current peer: 1 HTTP RTT, populates `knownAs` with 0 extra HTTP requests.
@@ -721,7 +693,7 @@ test.skipIf(process.platform === "win32")(
         ],
       }),
     );
-    const clientRuntime = ManagedRuntime.make(clientComputersLayer(clientHome, proxy.port));
+    const clientRuntime = ManagedRuntime.make(computersOver(clientHome, proxy.port));
     onTestFinished(() => clientRuntime.dispose());
 
     // 1) Machine-to-machine connect handshake (`Computers.ticket`): 1 HTTP RTT.
@@ -765,7 +737,6 @@ test.skipIf(process.platform === "win32")(
 
     // 3) Single quark status change push (`matter.subscribe`).
     const pushedStatuses: (string | undefined)[] = [];
-    const pushedStates: MatterState[] = [];
     const waitForStatus = (expected: string) =>
       new Promise<MatterState>((done) => {
         const stop = client.listen("matter.subscribe", (next) => {
@@ -777,9 +748,7 @@ test.skipIf(process.platform === "win32")(
         });
       });
     client.listen("matter.subscribe", (next) => {
-      const cast = next as MatterState;
-      pushedStates.push(cast);
-      pushedStatuses.push(cast.quarks[0]?.status);
+      pushedStatuses.push((next as MatterState).quarks[0]?.status);
     });
 
     proxy.reset();

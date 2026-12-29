@@ -192,7 +192,6 @@ export type QuarkRemoveRequest = typeof quarkRemoveInputSchema.Type;
 /** The person confirms a removal in Matter's own dialog, however long they
  * take; the change after it has this long. */
 export const QUARK_REMOVE_MS = 30_000;
-/** `guidance` says why a removed quark still runs: it waits for the quarks to restart. */
 export const quarkRemoveReplySchema = Schema.Union([
   stripObject(Schema.Struct({ ok: Schema.Literal(true), removed: Schema.String })),
   codedFailureSchema,

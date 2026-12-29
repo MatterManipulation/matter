@@ -9,15 +9,13 @@ import * as Queue from "effect/Queue";
 import { expect } from "vitest";
 import type { Connections } from "../src/door/connections.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
-import { deviceOf, type ReachingDevice } from "../src/renderer/bridges.ts";
 import { PROBE_LIMIT_MS } from "../src/renderer/come-back.ts";
 import type { Connection } from "../src/renderer/connections.ts";
-import { type ReachLife, reach } from "../src/renderer/reach.ts";
 import type { AgentWindowRequest } from "../src/sdk/agent-controls.ts";
 import { outboxOf } from "../src/ui/conversation/outbox.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
 import { fed } from "./fed-session.ts";
 import { wholeFiles } from "./home.ts";
+import { reached } from "./reached-door.ts";
 import { served } from "./served-door.ts";
 
 const STUDIO = {
@@ -47,47 +45,22 @@ it.effect(
         }),
       );
       let open = yield* Effect.promise(() => served(door));
-      const own = deviceOf(desktopBridge(), undefined);
-      if (own.computers.kind === "none") throw new Error("This device reaches no computer");
-      const device: ReachingDevice = {
-        ...own,
-        computers: {
-          ...own.computers,
-          ticket: async () => {
-            const given = open.start();
-            if (given.kind !== "app") throw new Error("Not an app's start");
-            return { door: given.door, ticket: given.ticket };
-          },
-        },
-      };
       // A probe's limit that runs out only when the test says; no try again by itself.
       const probes: (() => void)[] = [];
-      const life: ReachLife = {
-        after: (ms, then) => {
-          if (ms === PROBE_LIMIT_MS) probes.push(then);
-          return () => {};
-        },
-        shows: () => true,
-        focused: () => true,
-        onPresence: () => () => {},
-        onNetwork: () => () => {},
-        random: () => 0,
-      };
       const told = yield* Queue.unbounded<Connection>();
-      const reacher = reach(
-        { ...STUDIO, origin: "https://studio.example.ts.net:4000" },
-        device,
-        "this-build",
-        {
-          state: () => {},
-          connection: (now) => {
-            if (now) Queue.offerUnsafe(told, now);
-          },
-          trying: () => {},
+      const reaching = reached(
+        STUDIO,
+        () => open,
+        (now) => {
+          if (now) Queue.offerUnsafe(told, now);
         },
-        life,
+        {
+          after: (ms, then) => {
+            if (ms === PROBE_LIMIT_MS) probes.push(then);
+            return () => {};
+          },
+        },
       );
-      yield* Effect.addFinalizer(() => Effect.sync(reacher.stop));
       const first = yield* Queue.take(told);
       expect(first.state.kind).toBe("live");
       // The Studio goes: its probe runs out, and the page holds it away.
@@ -105,7 +78,7 @@ it.effect(
       expect(requests).toBe(0);
       // Back on a new door: the page tries now, and holds it live again.
       open = yield* Effect.promise(() => served(door));
-      reacher.tryNow();
+      reaching.tryNow();
       const back = yield* Queue.take(told);
       expect(back.state.kind).toBe("live");
       const agent = back.agent;
