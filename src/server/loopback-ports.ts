@@ -13,6 +13,7 @@ import { type Connection, perConnection } from "../door/connection.ts";
 import type { Answers } from "../door/dispatch.ts";
 import { LOOPBACK_OPEN_MAX } from "../door/loopback.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
+import { withoutKey } from "../without-key.ts";
 import { Computers } from "./computers.ts";
 import {
   carriersOf,
@@ -118,9 +119,6 @@ export const registerForwardIpc = (answer: Answers<never>["answer"]) =>
     answer("matter.loopback.forwardEnds", (id) => ports.ends(id));
     answer("matter.loopback.unforward", (id) => ports.unforward(id));
   });
-
-const without = <A>(all: ReadonlyMap<string, A>, id: string): ReadonlyMap<string, A> =>
-  new Map([...all].filter(([each]) => each !== id));
 
 /** One port of computer `computer`'s loopback carried here. */
 interface Forward {
@@ -254,7 +252,7 @@ export class LoopbackPorts extends Context.Service<
             Effect.onError(() =>
               Effect.andThen(
                 letGo(forward),
-                forwards.modify((held) => [undefined, without(held, id)]),
+                forwards.modify((held) => [undefined, withoutKey(held, id)]),
               ),
             ),
           );
@@ -264,7 +262,7 @@ export class LoopbackPorts extends Context.Service<
           if (forward) yield* Deferred.await(forward.ended);
         }),
         unforward: Effect.fn("LoopbackPorts.unforward")(function* (id: string) {
-          const forward = yield* forwards.modify((held) => [held.get(id), without(held, id)]);
+          const forward = yield* forwards.modify((held) => [held.get(id), withoutKey(held, id)]);
           if (forward) yield* letGo(forward);
         }),
       });

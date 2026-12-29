@@ -1,5 +1,6 @@
 // Adapted from Chord (MIT, © Earendil Works): @earendil-works/chord 1.0.4, src/delta/index.ts
 import { itemAt } from "./item-at.ts";
+import { defineData } from "./json.ts";
 
 /** A strict JSON value. */
 export type JsonValue =
@@ -37,8 +38,6 @@ export type Op =
   /** Reorder an array in place: `new[i] = old[permutation[i]]`. */
   | readonly ["m", Path, number[]];
 
-// ─── Overlap ─────────────────────────────────────────────────────────────────
-
 /**
  * Longest suffix of `a` that is a prefix of `b`. Probes with indexOf and verifies
  * exact substring equality, so the hot loops are native. A hand-written KMP is
@@ -71,10 +70,6 @@ export function overlap(a: string, b: string, scan: number, probe = 64, maxCandi
   return 0;
 }
 
-// ─── Immutable revision tracking ─────────────────────────────────────────────
-
-// ─── Path safety ─────────────────────────────────────────────────────────────
-
 /**
  * Segments that reach the prototype chain.
  *
@@ -83,8 +78,7 @@ export function overlap(a: string, b: string, scan: number, probe = 64, maxCandi
  * paths are data: `["s", ["__proto__", "isAdmin"], true]` pollutes
  * `Object.prototype` for the whole process.
  *
- * Ops arrive from a facet, a plugin compartment, or a tool whose details may echo
- * model output, so none of it is trusted input.
+ * Ops arrive in frames and may echo model output, so none is trusted input.
  */
 export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set([
   "__proto__",
@@ -93,12 +87,8 @@ export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set([
 ]);
 
 class UnsafePathError extends Error {
-  // Not a parameter property: Node's --experimental-strip-types rejects those,
-  // and these files are meant to run under it directly.
-  readonly segment: Seg;
   constructor(segment: Seg) {
     super(`unsafe path segment: ${String(segment)}`);
-    this.segment = segment;
     this.name = "UnsafePathError";
   }
 }
@@ -191,157 +181,104 @@ function assertIndexInRange(parent: readonly unknown[], index: number): void {
   if (index > parent.length) throw new UnsafePathError(index);
 }
 
-// ─── Applier ─────────────────────────────────────────────────────────────────
-
 class PathError extends Error {
-  readonly path: Path;
   constructor(path: Path) {
     super(`unresolvable path: ${JSON.stringify(path)}`);
-    this.path = path;
     this.name = "PathError";
   }
 }
 
-function applyOps<T>(target: T | undefined, ops: readonly Op[]): T {
-  let root = target as unknown as JsonValue;
-
-  for (const op of ops) {
-    assertValidOp(op);
-    if (op[0] === "r") {
-      // Adopted, not copied. The consumer owns the batch it was handed.
-      //
-      // Fanning one batch out to several consumers in-process therefore makes
-      // their replicas alias each other. That is an ownership rule, not a
-      // defect: copy the batch at the fan-out point, or let each consumer
-      // decode its own. A batch that crosses a real boundary is already
-      // distinct, because serialisation produces fresh objects.
-      root = op[1];
-      continue;
+/** Edits `root` in place by one checked operation (`assertValidOp`): the
+ * containers it changes are the caller's own copies (`copyContainers`). */
+function applyOp(root: JsonValue, op: Exclude<Op, readonly ["r", JsonValue]>): void {
+  const path = op[1];
+  if (op[0] === "p") {
+    const target_ = path.length === 0 ? root : resolve(root, path);
+    if (!Array.isArray(target_)) throw new PathError(path);
+    target_.splice(op[2], op[3]);
+    const chunkSize = 10_000;
+    for (let offset = 0; offset < op[4].length; offset += chunkSize) {
+      target_.splice(op[2] + offset, 0, ...op[4].slice(offset, offset + chunkSize));
     }
+    return;
+  }
+  if (op[0] === "m") {
+    const target_ = path.length === 0 ? root : resolve(root, path);
+    if (!Array.isArray(target_) || target_.length !== op[2].length) throw new PathError(path);
+    const previous = target_.slice();
+    // A validated permutation: every index is in range, each once.
+    for (let index = 0; index < op[2].length; index++)
+      target_[index] = itemAt(previous, itemAt(op[2], index));
+    return;
+  }
 
-    const path = op[1];
-    assertSafePath(path);
-
-    if (op[0] === "p") {
-      const target_ = path.length === 0 ? root : resolve(root, path);
-      if (!Array.isArray(target_)) throw new PathError(path);
-      target_.splice(op[2], op[3]);
-      const chunkSize = 10_000;
-      for (let offset = 0; offset < op[4].length; offset += chunkSize) {
-        target_.splice(op[2] + offset, 0, ...op[4].slice(offset, offset + chunkSize));
-      }
-      continue;
+  // s/d/a/t can never target the root — the type forbids it.
+  const parent = resolve(root, path.slice(0, -1)) as Record<Seg, JsonValue>;
+  const key = path[path.length - 1];
+  if (key === undefined) throw new PathError(path);
+  if (Array.isArray(parent)) {
+    if (typeof key !== "number") throw new UnsafePathError(key);
+    assertIndexInRange(parent, key);
+  }
+  // defineProperty rather than assignment: a setter inherited from the prototype
+  // chain would otherwise run on write.
+  const write = (value: JsonValue) => defineData(parent, key, value);
+  const read = (): unknown => (Object.hasOwn(parent, key) ? parent[key] : undefined);
+  switch (op[0]) {
+    case "s":
+      write(op[2]);
+      break;
+    case "d":
+      if (Array.isArray(parent)) {
+        if (typeof key !== "number" || key >= parent.length) throw new PathError(path);
+        (parent as unknown as JsonValue[]).splice(key, 1);
+      } else delete parent[key];
+      break;
+    case "a": {
+      const current = read();
+      if (typeof current !== "string") throw new PathError(path);
+      write(`${current}${op[2]}`);
+      break;
     }
-    if (op[0] === "m") {
-      const target_ = path.length === 0 ? root : resolve(root, path);
-      if (!Array.isArray(target_) || target_.length !== op[2].length) throw new PathError(path);
-      const previous = target_.slice();
-      // A validated permutation: every index is in range, each once.
-      for (let index = 0; index < op[2].length; index++)
-        target_[index] = itemAt(previous, itemAt(op[2], index));
-      continue;
-    }
-
-    // s/d/a/t can never target the root — the type forbids it.
-    const parent = resolve(root, path.slice(0, -1)) as Record<Seg, JsonValue>;
-    const key = path[path.length - 1];
-    if (key === undefined) throw new PathError(path);
-    if (Array.isArray(parent)) {
-      if (typeof key !== "number") throw new UnsafePathError(key);
-      assertIndexInRange(parent, key);
-    }
-    // defineProperty rather than assignment: a setter inherited from the prototype
-    // chain would otherwise run on write.
-    const write = (value: JsonValue) => {
-      Object.defineProperty(parent, key, {
-        value,
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    };
-    const read = (): unknown => (Object.hasOwn(parent, key) ? parent[key] : undefined);
-    switch (op[0]) {
-      case "s":
-        write(op[2]);
-        break;
-      case "d":
-        if (Array.isArray(parent)) {
-          if (typeof key !== "number" || key >= parent.length) throw new PathError(path);
-          (parent as unknown as JsonValue[]).splice(key, 1);
-        } else delete parent[key];
-        break;
-      case "a": {
-        const current = read();
-        if (typeof current !== "string") throw new PathError(path);
-        write(`${current}${op[2]}`);
-        break;
-      }
-      case "t": {
-        const current = read();
-        if (typeof current !== "string") throw new PathError(path);
-        write(current.slice(op[2]));
-        break;
-      }
+    case "t": {
+      const current = read();
+      if (typeof current !== "string") throw new PathError(path);
+      write(current.slice(op[2]));
+      break;
     }
   }
-  return root as unknown as T;
 }
 
 /** Apply one operation batch without mutating the previous immutable value. */
 export function applyImmutable<T>(target: T | undefined, ops: readonly Op[]): T {
-  return applyImmutableBatches(target, [ops]);
-}
-
-/**
- * Apply operation batches as one final-result-only replay.
- *
- * Containers copied for an earlier batch may be mutated while applying a later
- * batch, so this deliberately exposes no intermediate revisions.
- */
-function applyImmutableBatches<T>(target: T | undefined, batches: Iterable<readonly Op[]>): T {
   let root = target as unknown as JsonValue;
   const owned = new WeakSet<object>();
-  for (const ops of batches) {
-    for (const op of ops) {
-      assertValidOp(op);
-      if (op[0] === "r") {
-        root = op[1];
-        continue;
-      }
-      root = copyContainers(
-        root,
-        op[0] === "p" || op[0] === "m" ? op[1] : op[1].slice(0, -1),
-        owned,
-      );
-      root = applyOps(root, [op]);
+  for (const op of ops) {
+    assertValidOp(op);
+    if (op[0] === "r") {
+      root = op[1];
+      continue;
     }
+    root = copyContainers(root, op[0] === "p" || op[0] === "m" ? op[1] : op[1].slice(0, -1), owned);
+    applyOp(root, op);
   }
   return root as unknown as T;
 }
 
+/** A container's own copy, with an own `__proto__` a field like any other. */
+export function copied<C extends JsonValue[] | { [key: string]: JsonValue }>(container: C): C {
+  if (Array.isArray(container)) return container.slice() as C;
+  return (
+    Object.getPrototypeOf(container) === null ? { __proto__: null, ...container } : { ...container }
+  ) as C;
+}
+
 function copyContainers(root: JsonValue, path: Path, owned: WeakSet<object>): JsonValue {
-  const copy = (value: JsonValue): JsonValue[] | Record<string, JsonValue> => {
-    if (Array.isArray(value)) return value.slice();
-    if (!isObj(value)) throw new PathError(path);
-    const result = Object.create(
-      Object.getPrototypeOf(value) === null ? null : Object.prototype,
-    ) as Record<string, JsonValue>;
-    for (const key of Object.keys(value)) {
-      Object.defineProperty(result, key, {
-        value: (value as Record<string, JsonValue>)[key],
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    }
-    return result;
-  };
   if (!isObj(root)) throw new PathError(path);
   let copiedRoot: JsonValue[] | Record<string, JsonValue>;
   if (owned.has(root)) copiedRoot = root as JsonValue[] | Record<string, JsonValue>;
   else {
-    copiedRoot = copy(root);
+    copiedRoot = copied(root);
     owned.add(copiedRoot);
   }
   let destination = copiedRoot;
@@ -355,20 +292,15 @@ function copyContainers(root: JsonValue, path: Path, owned: WeakSet<object>): Js
       destination = child as JsonValue[] | Record<string, JsonValue>;
       continue;
     }
-    const copiedChild = copy(child);
-    Object.defineProperty(destination, segment, {
-      value: copiedChild,
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
+    const copiedChild = copied(child);
+    defineData(destination, segment, copiedChild);
     owned.add(copiedChild);
     destination = copiedChild;
   }
   return copiedRoot;
 }
 
-function resolveValue(root: JsonValue, path: Path): JsonValue | undefined {
+function resolve(root: JsonValue, path: Path): JsonValue {
   let node: JsonValue | undefined = root;
   for (const seg of path) {
     if (!isObj(node)) throw new PathError(path);
@@ -378,11 +310,6 @@ function resolveValue(root: JsonValue, path: Path): JsonValue | undefined {
     if (!Object.hasOwn(node, seg as PropertyKey)) throw new PathError(path);
     node = (node as Record<Seg, JsonValue | undefined>)[seg];
   }
-  return node;
-}
-
-function resolve(root: JsonValue, path: Path): JsonValue {
-  const node = resolveValue(root, path);
   if (!isObj(node)) throw new PathError(path);
   return node;
 }

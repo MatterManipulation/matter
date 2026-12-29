@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 import type * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import type { AgentEvent } from "../agent/bridge.ts";
+import type { MatterChange, QuarkAgentSnapshot } from "../agent/conversation-news.ts";
 import type { EngineId } from "../agent/engines.ts";
 import { endRecorded } from "../agent/process-tree.ts";
 import {
@@ -34,15 +35,15 @@ import {
   type ResetLimit,
   type UnderCall,
 } from "../agent/protocol.ts";
-import type { MatterChange, QuarkAgentOwner, QuarkAgentSnapshot } from "../agent/quark-sessions.ts";
+import type { QuarkAgentOwner } from "../agent/quark-sessions.ts";
 import type { IntegrationRequest } from "../contract/integrations.ts";
 import type { HomeFileUnreadable, HomeFileWriteFailed, StoredFailure } from "../home/file.ts";
 import { RecordedProcesses } from "../home/processes.ts";
 import { deleteInstallation, recordedInstallations } from "../home/quark-agents.ts";
 import type { MatterReport } from "../home/transcript.ts";
 import { type KeyedListeners, keyedListeners, type Listeners, listeners } from "../listeners.ts";
-import { ProcessLedger } from "../owned-process.ts";
-import { EndpointAccess, unavailableCause } from "../quark-host/endpoint-access.ts";
+import { isStopFailed, ProcessLedger } from "../owned-process.ts";
+import { EndpointAccess } from "../quark-host/endpoint-access.ts";
 import type { AgentsReleaseReason } from "../quark-host/ports.ts";
 import type { AgentForkPlace } from "../sdk/agents.ts";
 import type { Attachment } from "../sdk/attachments.ts";
@@ -56,12 +57,11 @@ import type {
   QuarkConversation,
   SideConversation,
 } from "../sdk/conversations.ts";
-import type { CutOffKind } from "../sdk/cut-off.ts";
 import { type Problem, problemOf } from "../sdk/errors.ts";
 import type { Person } from "../sdk/person.ts";
 import type { AgentPreferences } from "../sdk/preferences.ts";
 import type { QuickAnswerRequest } from "../sdk/quick-answer.ts";
-import { unmoved } from "../unmoved.ts";
+import { withoutKey } from "../without-key.ts";
 import {
   AgentNotRunning,
   AgentNotStarted,
@@ -76,7 +76,7 @@ import {
   makeHeard,
 } from "./agent/heard.ts";
 import { makeKept, ownerName, sameAgent } from "./agent/kept.ts";
-import { type Ended, makeOwned } from "./agent/owned.ts";
+import { type Ended, EndFailed, makeOwned } from "./agent/owned.ts";
 import { type AgentProcess, startProcess } from "./agent/process.ts";
 import { type OpenAgent, type QuarkAgentEvent, reopening } from "./agent/reopen.ts";
 import { Attachments } from "./attachments.ts";
@@ -323,8 +323,10 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
   const { unmovedRecords } = yield* RecordedProcesses;
   const kept = yield* makeKept();
   const owned = yield* makeOwned(unmovedRecords, ports.log, processes, (left) =>
-    // The kill code is still promise code.
-    unmoved(() => endRecorded(left)),
+    Effect.tryPromise({
+      try: () => endRecorded(left),
+      catch: (cause) => (isStopFailed(cause) ? cause : new EndFailed({ cause })),
+    }),
   );
   const events = listeners<AgentEvent>();
   const matterNews = listeners<MatterChange>();
@@ -354,11 +356,7 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
   const enginePorts = yield* Ref.make<ReadonlyMap<number, Scope.Closeable>>(new Map());
   const letGo = (port: number) =>
     Effect.flatMap(
-      Ref.modify(enginePorts, (all) => {
-        const rest = new Map(all);
-        rest.delete(port);
-        return [all.get(port), rest] as const;
-      }),
+      Ref.modify(enginePorts, (all) => [all.get(port), withoutKey(all, port)] as const),
       (held) => (held ? Scope.close(held, Exit.void) : Effect.void),
     );
   const listening = (port: number, open: boolean) =>
@@ -402,7 +400,7 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
       // Matter's endpoint, and Matter's agent's own token for it.
       const mcp = yield* restore(access.address).pipe(
         Effect.map(({ url, agentToken }) => ({ url, token: agentToken })),
-        Effect.mapError((failure) => new AgentNotStarted({ cause: unavailableCause(failure) })),
+        Effect.mapError(({ cause }) => new AgentNotStarted({ cause })),
       );
       // What the last agent process ran has ended before the next runs
       // anything: two engines never work one folder at once.
@@ -630,27 +628,21 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
       if (closing) yield* FiberSet.awaitEmpty(closing.work);
       const now = yield* runningNow;
       const quitKind = yield* Ref.get(quits);
-      const closeInfo: {
-        cutOff?: CutOffKind;
-        stopReason?: "quit" | "update" | "restart" | "crash";
-      } =
-        quitKind === "update"
-          ? { cutOff: "clean", stopReason: "update" }
-          : quitKind === "quit"
-            ? { cutOff: "clean", stopReason: "quit" }
-            : reason?.kind === "crash"
-              ? { cutOff: "crash", stopReason: "crash" }
-              : reason?.kind === "stopped" &&
-                  (reason.follows === "again" || reason.follows === "quarks")
-                ? { cutOff: "clean", stopReason: "restart" }
-                : {};
+      const stopReason =
+        quitKind ||
+        (reason?.kind === "crash"
+          ? "crash"
+          : reason?.kind === "stopped" &&
+              (reason.follows === "again" || reason.follows === "quarks")
+            ? "restart"
+            : undefined);
       if (now && (yield* now.connected))
         yield* now
           .ask((id) => ({
             type: "quark-agents-close",
             id,
             installation,
-            ...closeInfo,
+            ...(stopReason ? { stopReason } : {}),
           }))
           .pipe(
             Effect.catch((error) =>
@@ -883,6 +875,3 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
   yield* Effect.addFinalizer(() => Effect.asVoid(quit));
   return service;
 });
-
-const withoutKey = <V>(map: ReadonlyMap<string, V>, key: string) =>
-  new Map([...map].filter(([each]) => each !== key));

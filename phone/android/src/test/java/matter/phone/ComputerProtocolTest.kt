@@ -309,21 +309,11 @@ class ComputerProtocolTest {
         assertEquals("Desktop", failure.json().getString("computer"))
     }
 
-    @Test fun ticketReportsAnUnpairedComputerOnTheTicketRequest() {
-        val protocol = ComputerProtocol { request ->
-            if (request.method != "POST" || request.url.path != "/computer/ticket") {
-                throw AssertionError("Unexpected request: ${request.method} ${request.url.path}")
-            }
-            unpaired()
-        }
-        val failure = code(FailureCode.COMPUTER_UNPAIRED) { protocol.ticket(paired) {} }
-        assertEquals("Desktop", failure.json().getString("computer"))
-    }
-
     @Test fun ticketSeparatesAnEndedPairingFromABadAnswer() {
-        code(FailureCode.COMPUTER_UNPAIRED) {
+        val ended = code(FailureCode.COMPUTER_UNPAIRED) {
             ComputerProtocol { unpaired() }.ticket(paired) {}
         }
+        assertEquals("Desktop", ended.computer)
         code(FailureCode.COMPUTER_ANSWERED_WRONG) {
             ComputerProtocol { answer(200, """{"ticket":1}""") }.ticket(paired) {}
         }

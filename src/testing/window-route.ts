@@ -60,10 +60,9 @@ export const Bound = defineUi({
 
 export interface RouteDriver<Request extends TestWindowRequest> {
   readonly navigationRequests: Request[];
-  readonly titleChanges: (string | null)[];
-  readonly location: () => WindowLocation | null;
   readonly navigate: (at: WindowLocation) => void;
-  readonly element: (children: ReactNode, quark?: TestQuarkScope) => ReactElement;
+  /** The window's handle, drawing `children` in it. */
+  readonly window: (children: ReactNode, quark?: TestQuarkScope) => TestWindow<Request>;
 }
 
 /** One window's own route state: `initial` is its starting location, and later
@@ -106,16 +105,24 @@ export function routeDriver<Request extends TestWindowRequest>(
   };
   return {
     navigationRequests,
-    titleChanges,
-    location: snapshot,
     navigate: set,
-    element: (children, quark) => {
+    window: (children, quark) => {
       const routed = createElement(
         RouteWindow,
         { subscribe, snapshot, move, open, name },
         children,
       );
-      return quark ? createElement(QuarkScopeContext.Provider, { value: quark }, routed) : routed;
+      return {
+        element: quark
+          ? createElement(QuarkScopeContext.Provider, { value: quark }, routed)
+          : routed,
+        get location() {
+          return current;
+        },
+        navigationRequests,
+        titleChanges,
+        navigate: set,
+      };
     },
   };
 }

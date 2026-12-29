@@ -1,3 +1,5 @@
+import type * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -25,6 +27,30 @@ export const textOf = (prompt: { input: readonly { kind: string; text?: string }
       .map((part) => part.text)
       .join(""),
   );
+
+/** A sign-in command the test scripts: what it prints, what it is typed, how it exits. */
+export const signInProcess = Effect.gen(function* () {
+  const said = yield* Queue.unbounded<string, Cause.Done>();
+  const started = yield* Deferred.make<void>();
+  const exit = yield* Deferred.make<number | null>();
+  const written: string[] = [];
+  const process: EngineCommand = {
+    output: Stream.fromQueue(said),
+    write: (text) =>
+      Effect.sync(() => {
+        written.push(text);
+      }),
+    exited: Deferred.await(exit),
+  };
+  return {
+    start: Deferred.succeed(started, undefined).pipe(Effect.as(process)),
+    written,
+    listening: Deferred.await(started),
+    output: (text: string) => Queue.offer(said, text),
+    /** It exits, its output closed first, as a process's is. */
+    finish: (code: number) => Queue.end(said).pipe(Effect.andThen(Deferred.succeed(exit, code))),
+  };
+});
 
 export const sessionHarness = Effect.fn("SessionHarness.make")(function* (
   script: Parameters<typeof fakeEngine>[0] = {},

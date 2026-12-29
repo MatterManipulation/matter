@@ -1,6 +1,6 @@
 import { constants } from "node:os";
 import * as Schema from "effect/Schema";
-import { isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
+import { isCodedFailure } from "../sdk/coded-error.ts";
 import { type Problem, problemAccount, problemOf } from "../sdk/errors.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { EngineFailure, RequestFailed, type TurnEnd } from "./drivers/engine.ts";
@@ -12,47 +12,22 @@ type FailedHow = Pick<
   "cause" | "signInProvider" | "model" | "ended" | "said" | "tool" | "denied" | "noCredit"
 >;
 
+const MATTERS_OWN: ReadonlySet<string> = new Set(Object.values(MATTER_TOOLS));
+
 /** An engine refused its tools whole because one tool's input holds a
  * pattern it can't read (Antigravity checks every schema with Go's regular
  * expressions, which have no lookaround or backreference): no turn runs
- * until that tool is gone. `whose`: one of Matter's own tools, a quark's
- * through Matter, or another MCP server's that the engine itself loads. */
-class ToolsRefused extends matterFailure<ToolsRefused>()("ENGINE_TOOLS_REFUSED", {
-  fields: {
-    engine: Schema.String,
-    tool: Schema.optionalKey(Schema.String),
-    whose: Schema.Literals(["matter", "quark", "other"]),
-  },
-  unsent: ["engine", "whose"],
-  message: ({ engine, tool }) =>
-    `${engine} refused its tools because ${tool ? `the tool ${tool}` : "one of them"} has a pattern in its input that ${engine} can't read`,
-}) {
-  get guidance() {
-    return {
-      matter: "Choose another agent for this conversation.",
-      quark:
-        "Turn off the quark that tool belongs to in Settings → Quarks, or choose another agent.",
-      other: `Remove that MCP server from ${this.engine}'s own settings, or choose another agent.`,
-    }[this.whose];
-  }
-}
-
-const MATTERS_OWN: ReadonlySet<string> = new Set(Object.values(MATTER_TOOLS));
-
-/** The refusal of `engine`'s tools, from the tool its turn named. */
-function toolsRefused(engine: EngineId, tool: FailedHow["tool"]): ToolsRefused {
-  const whose = !tool
-    ? "matter"
-    : !tool.ours
-      ? "other"
-      : MATTERS_OWN.has(tool.name)
-        ? "matter"
-        : "quark";
-  return new ToolsRefused({
-    engine: engineSpec(engine).title,
-    ...(tool ? { tool: tool.name } : {}),
-    whose,
-  });
+ * until that tool is gone. What to do goes by whose it is: one of Matter's
+ * own tools, a quark's through Matter, or another MCP server's that the
+ * engine itself loads. */
+function toolsRefused(engine: string, tool: FailedHow["tool"]): string {
+  const next =
+    !tool || (tool.ours && MATTERS_OWN.has(tool.name))
+      ? "Choose another agent for this conversation."
+      : tool.ours
+        ? "Turn off the quark that tool belongs to in Settings → Quarks, or choose another agent."
+        : `Remove that MCP server from ${engine}'s own settings, or choose another agent.`;
+  return `${engine} refused its tools because ${tool?.name ? `the tool ${tool.name}` : "one of them"} has a pattern in its input that ${engine} can't read. ${next}`;
 }
 
 /** A turn the engine failed, its model failed, or that ended with the engine,
@@ -74,10 +49,7 @@ export function turnFailure(engine: EngineId, how: FailedHow = {}): string {
       how.said ??
       `Your ${title} account isn't allowed to do this. Choose another model, or ask whoever manages the account`
     );
-  if (how.cause === "toolsRefused") {
-    const refused = toolsRefused(engine, how.tool);
-    return `${refused.message}. ${refused.guidance}`;
-  }
+  if (how.cause === "toolsRefused") return toolsRefused(title, how.tool);
   if (how.cause === undefined && !how.ended)
     return how.said
       ? `${title} couldn't finish this turn: ${how.said}`

@@ -42,7 +42,6 @@ test("thinking and text stream as deltas, and the completed message adds nothing
   });
 });
 
-/** One assistant message streamed in part, then completed. */
 test("a block whose stream was cut short is completed with only what is missing", () => {
   const { said, stream } = listening();
   for (const message of streamedThenCompleted("Hello, ", "Hello, world")) stream.read(message);
@@ -109,45 +108,32 @@ test("Claude stream records exact 1h and 5m prompt-cache expiry from cache_creat
   const { stream } = listening();
   stream.prompted("p1", "turn-1");
   stream.read(frame.echo("p1"));
-  const before1h = Date.now();
-  stream.read({
-    type: "assistant",
-    session_id: "s",
-    parent_tool_use_id: null,
-    uuid: "a1",
-    message: {
-      id: "m1",
-      content: [{ type: "text", text: "hi" }],
-      usage: {
-        input_tokens: 10,
-        output_tokens: 5,
-        cache_creation_input_tokens: 1000,
-        cache_read_input_tokens: 0,
-        cache_creation: { ephemeral_1h_input_tokens: 1000, ephemeral_5m_input_tokens: 0 },
+  /** An answer that wrote this many tokens to each of the prompt cache's buckets. */
+  const answered = (hour: number, fiveMinutes: number) =>
+    ({
+      ...frame.said("hi"),
+      message: {
+        id: `m-${hour}`,
+        content: [{ type: "text", text: "hi" }],
+        usage: {
+          input_tokens: 10,
+          output_tokens: 5,
+          cache_creation_input_tokens: hour + fiveMinutes,
+          cache_read_input_tokens: 0,
+          cache_creation: {
+            ephemeral_1h_input_tokens: hour,
+            ephemeral_5m_input_tokens: fiveMinutes,
+          },
+        },
       },
-    },
-  } as unknown as SDKMessage);
+    }) as unknown as SDKMessage;
+  const before1h = Date.now();
+  stream.read(answered(1000, 0));
   expect(stream.cacheTtlMs).toBe(60 * 60_000);
   expect(stream.cacheExpiresAt).toBeGreaterThanOrEqual(before1h + 60 * 60_000);
 
   const before5m = Date.now();
-  stream.read({
-    type: "assistant",
-    session_id: "s",
-    parent_tool_use_id: null,
-    uuid: "a2",
-    message: {
-      id: "m2",
-      content: [{ type: "text", text: "ok" }],
-      usage: {
-        input_tokens: 10,
-        output_tokens: 5,
-        cache_creation_input_tokens: 500,
-        cache_read_input_tokens: 0,
-        cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 500 },
-      },
-    },
-  } as unknown as SDKMessage);
+  stream.read(answered(0, 500));
   expect(stream.cacheTtlMs).toBe(5 * 60_000);
   expect(stream.cacheExpiresAt).toBeGreaterThanOrEqual(before5m + 5 * 60_000);
   expect(stream.cacheExpiresAt).toBeLessThan(before5m + 10 * 60_000);
@@ -304,7 +290,6 @@ test("Stop takes back a steer still waiting, which no turn took, and the turn en
   expect(command.at(-1)?.report.status).toBe("failed");
 });
 
-/** Hand-built frames, carrying what the driver reads of each. */
 test("Stop's receipt read after the stopped turn ended still takes the steer back to Matter", () => {
   const { said, stream } = listening();
   stream.prompted("p1", "turn-1");

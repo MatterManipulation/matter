@@ -56,8 +56,6 @@ import {
 } from "./shell/facts.ts";
 import { SidebarPicks } from "./sidebar-picks.tsx";
 
-/** What a marketplace is called: "Matter" for Matter's own, its creator's
- * name for any other, never its address. */
 /** A marketplace's name, or, until it has one (unread, or none given), where
  * it is, as the person typed it, less the scheme and a trailing `.git`. */
 const nameOf = (market: MarketplaceView) =>
@@ -74,6 +72,10 @@ const PUBLISHER_FIX = {
 };
 const MARKETPLACE_FIX = {
   message: "Matter can't read this marketplace's listing. It may need a newer Matter.",
+};
+const MARKETPLACE_REMOVED = {
+  message: "This marketplace was removed.",
+  guidance: "Choose a marketplace from the side list.",
 };
 const GIT_ACCESS = new Set(["GIT_UNAVAILABLE", "GIT_AUTH", "GIT_HOST_KEY", "GIT_REPO_NOT_FOUND"]);
 /** A listed quark's key: where it installs from, a repository and a folder in it. */
@@ -327,21 +329,15 @@ export function MarketplaceWindow({
       const { problem } = market.read;
       // The site out of reach, or failing: the head's Reload tries again.
       // A refused listing is no one's here to fix.
-      if (
-        problem.code === "SITE_UNREACHABLE" ||
-        problem.code === "SITE_FAILED" ||
-        !canAskToFix(problem)
-      )
-        return (
-          <div className="marketplace-failure">
-            <ProblemNotice problem={problem} />
-          </div>
-        );
+      const fixable =
+        problem.code !== "SITE_UNREACHABLE" &&
+        problem.code !== "SITE_FAILED" &&
+        canAskToFix(problem);
       return (
         <div className="marketplace-failure">
           <ProblemNotice problem={problem} />
           {/* Whatever kept it from being read, Matter's agent takes it from here. */}
-          {problem.code && GIT_ACCESS.has(problem.code) ? (
+          {!fixable ? null : problem.code && GIT_ACCESS.has(problem.code) ? (
             <Button
               onClick={() =>
                 onAsk(
@@ -634,14 +630,7 @@ export function MarketplaceWindow({
                   ))}
               </>
             ) : (
-              snapshot && (
-                <ProblemNotice
-                  problem={{
-                    message: "This marketplace was removed.",
-                    guidance: "Choose a marketplace from the side list.",
-                  }}
-                />
-              )
+              snapshot && <ProblemNotice problem={MARKETPLACE_REMOVED} />
             )}
           </div>
         ) : (
@@ -661,12 +650,7 @@ export function MarketplaceWindow({
             {snapshot &&
               selected !== undefined &&
               !snapshot.marketplaces.some((market) => market.url === selected) && (
-                <ProblemNotice
-                  problem={{
-                    message: "This marketplace was removed.",
-                    guidance: "Choose a marketplace from the side list.",
-                  }}
-                />
+                <ProblemNotice problem={MARKETPLACE_REMOVED} />
               )}
           </>
         )}

@@ -546,26 +546,6 @@
   align-items: center;
   gap: 6px;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-more {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--matter-radius-small);
-  background: transparent;
-  color: var(--matter-text-faint);
-  cursor: pointer;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-more svg {
-  width: 14px;
-  height: 14px;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-more:hover {
-  background: color-mix(in srgb, var(--matter-text) 8%, transparent);
-  color: var(--matter-text);
-}
 :where(.matter-conversation, .matter-conversation *).conversation-answer-problem {
   color: var(--matter-danger);
   font-weight: 400;
@@ -622,14 +602,9 @@
 }
 /* Words that just arrived fade in; how long is set where they are drawn. */
 :where(.matter-conversation, .matter-conversation *).conversation-arriving {
-  animation-name: conversation-arrive;
+  animation-name: fade-in;
   animation-timing-function: ease-out;
   animation-fill-mode: backwards;
-}
-@keyframes conversation-arrive {
-  from {
-    opacity: 0;
-  }
 }
 
 /* ── Markdown, at reading size ── */
@@ -1047,7 +1022,6 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 3px 0;
   border: 0;
   background: transparent;
   font: inherit;
@@ -1064,13 +1038,11 @@
 :where(.matter-conversation, .matter-conversation *).conversation-tool-row:focus-visible {
   outline: 1px solid var(--matter-accent);
   outline-offset: 1px;
-  border-radius: 3px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-tool-status {
   flex: none;
   display: grid;
   place-items: center;
-  width: 12px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-tool-status > .matter-icon {
   width: 12px;
@@ -1102,18 +1074,6 @@
 ).conversation-tool-status[data-status="declined"] {
   color: var(--matter-text-faint);
 }
-:where(
-  .matter-conversation,
-  .matter-conversation *
-).conversation-tool-status[data-status="running"]::before {
-  content: "";
-  display: inline-block;
-  border-radius: 50%;
-  width: 6px;
-  height: 6px;
-  background: var(--matter-accent);
-  animation: conversation-blink 1.2s steps(1, end) infinite;
-}
 /* A step's sign: what kind of step, Matter's mark, or a quark's icon. */
 :where(.matter-conversation, .matter-conversation *).conversation-step-icon {
   flex: none;
@@ -1127,11 +1087,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-/* A failure is marked by its sign and its count, in the danger ink; its
-   words stay as any step's. */
-:where(.matter-conversation, .matter-conversation *).conversation-tool-failed {
-  color: var(--matter-danger);
 }
 /* How the person answered the step's approval: a word at its row's end, and
    the reason they gave a decline under its words. */
@@ -1253,12 +1208,6 @@
   color: var(--matter-text-faint);
   font-size: 10.5px;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-tool-fold {
-  margin: 4px 0 6px 4px;
-  padding-left: 10px;
-  border-left: 1px solid var(--matter-border-subtle);
-}
-
 /* ── Steps as rows: a sign, what was done, and a chevron that opens it,
    one under another, as a log reads ── */
 :where(.matter-conversation, .matter-conversation *).conversation-tool {
@@ -1270,7 +1219,6 @@
 :where(.matter-conversation, .matter-conversation *).conversation-tool > .conversation-tool-row,
 :where(.matter-conversation, .matter-conversation *).conversation-tool-head:not([data-inline])
   > .conversation-tool-row {
-  gap: 8px;
   padding: 2px 4px 2px 2px;
   border-radius: var(--matter-radius-small);
   font: 13.5px / 22px var(--matter-font);
@@ -1673,7 +1621,6 @@
   gap: 8px;
   min-width: 0;
   min-height: 22px;
-  padding-left: 0;
   font: 13.5px / 22px var(--matter-font);
   color: var(--matter-text-secondary);
 }
@@ -1736,25 +1683,6 @@
   outline-offset: 2px;
   border-radius: 2px;
 }
-/* Above the latest rows, what came before them, drawn on request. */
-:where(.matter-conversation, .matter-conversation *).conversation-earlier {
-  align-self: center;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--matter-text-secondary);
-  font: 11px var(--matter-font-mono);
-  cursor: pointer;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-earlier:hover {
-  color: var(--matter-text);
-}
-:where(.matter-conversation, .matter-conversation *).conversation-earlier:focus-visible {
-  outline: 1px solid var(--matter-accent);
-  outline-offset: 1px;
-}
-
 /* ── What the engine needs before it can talk ── */
 :where(.matter-conversation, .matter-conversation *).conversation-setup {
   display: flex;
@@ -1775,8 +1703,6 @@
 :where(.matter-conversation, .matter-conversation *).conversation-setup p {
   margin: 0;
 }
-/* What the conversation's engine needs, as one quiet line at its edge: the
-   words, then the one thing to do, wrapping in a narrow window. */
 /* The agent before it can speak, where its first words will show: its icon,
    what it is doing or needs, the one thing to do at the line's end, and a
    download's bar under the words. */
@@ -2071,9 +1997,6 @@
 }
 /* A path chip's file or folder, drawn small. */
 :where(.matter-conversation, .matter-conversation *).conversation-file-glyph {
-  flex: none;
-  width: 14px;
-  height: 14px;
   color: var(--matter-text-faint);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-send,
@@ -2230,11 +2153,6 @@
   justify-content: center;
   width: 28px;
   padding: 0;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-switch-icon {
-  flex: none;
-  width: 14px;
-  height: 14px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-switch:hover:not(:disabled),
 :where(.matter-conversation, .matter-conversation *).conversation-switch[aria-expanded="true"] {
@@ -2518,8 +2436,6 @@
     .conversation-picker-stars
   )
   svg {
-  width: 14px;
-  height: 14px;
   fill: var(--star-fill, none);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-picker-star[aria-pressed="true"] {
@@ -2566,11 +2482,6 @@
   color: var(--matter-text-faint);
   font-size: 11px;
 }
-/* The chip: the agent's icon, then the model, then the effort. */
-:where(.matter-conversation, .matter-conversation *).conversation-picker-toggle
-  .conversation-picker-model {
-  min-width: 0;
-}
 /* Its " · " keeps its spaces; the chip's gap would add a second. */
 :where(.matter-conversation, .matter-conversation *).conversation-picker-effort {
   flex: none;
@@ -2615,7 +2526,6 @@
 :where(.matter-conversation, .matter-conversation *):is(
   .conversation-quote,
   .conversation-user-more,
-  .conversation-more,
   .conversation-quote-in-chat,
   .conversation-details,
   .conversation-plan-fold,
@@ -2854,7 +2764,7 @@
   box-shadow: var(--matter-edge-light), var(--matter-shadow-over);
   color: var(--matter-text);
   outline: none;
-  animation: conversation-arrive var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-gluon-large-head {
   display: flex;
@@ -2871,23 +2781,31 @@
   align-items: center;
   min-width: 0;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-ways {
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-ways,
+:where(.matter-conversation, .matter-conversation *).conversation-held-ways {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 2px;
   margin-left: auto;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-view {
+/* The item itself fills the panel under Matter's head, edge to edge: the
+   panel is its frame, so it draws none of its own. */
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-view,
+:where(.matter-conversation, .matter-conversation *).conversation-held-view {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-view > .quark-gluon {
+:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-view > .quark-gluon,
+:where(.matter-conversation, .matter-conversation *).conversation-held-view > .quark-gluon {
   flex: 1;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-gluon-large-view
+:where(.matter-conversation, .matter-conversation *):is(
+    .conversation-gluon-large-view,
+    .conversation-held-view
+  )
   > .quark-gluon
   > .quark-slot-view {
   border: 0;
@@ -3019,7 +2937,7 @@
      and take its presses (titleBarOverlay; nothing on a Mac). */
   padding: env(titlebar-area-height, 0px) 0 0;
   color: var(--page-on-dim);
-  animation: conversation-arrive var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 :root[data-mode="light"] :is(.conversation-page-frame[open], .conversation-viewer-top) {
   --page-on-dim: var(--matter-window);
@@ -3028,7 +2946,7 @@
   background: color-mix(in srgb, var(--matter-shadow-color) 55%, transparent);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
-  animation: conversation-arrive var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 /* Closing, it fades out before it goes back to the reply (PageView's CLOSE_MS). */
 :where(.matter-conversation, .matter-conversation *).conversation-page-frame[data-closing],
@@ -3152,21 +3070,6 @@
   color: var(--matter-text);
 }
 
-/* ── What the agent asks to do ── */
-:where(.matter-conversation, .matter-conversation *).conversation-approval {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--matter-warn) 40%, var(--matter-border));
-  border-radius: var(--matter-radius);
-  background: color-mix(
-    in srgb,
-    var(--matter-warn) 5%,
-    color-mix(in srgb, var(--matter-raised) 70%, transparent)
-  );
-  animation: conversation-enter 0.2s ease-out;
-}
 /* Words cut in the middle: the file they end with stays whole. */
 :where(.matter-conversation, .matter-conversation *).conversation-cut {
   display: flex;
@@ -3526,10 +3429,7 @@
   .conversation-pending {
   margin-bottom: 0;
   padding-bottom: 8px;
-  border-bottom-width: 1px;
-  border-bottom-style: solid;
-  border-bottom-color: color-mix(in srgb, var(--matter-warn) 30%, var(--matter-glass-edge));
-  border-radius: var(--matter-radius-window);
+  border-bottom: 1px solid color-mix(in srgb, var(--matter-warn) 30%, var(--matter-glass-edge));
 }
 /* The box draws over the panel's tucked foot. */
 :where(.matter-conversation, .matter-conversation *).conversation-pending ~ .conversation-composer {
@@ -3617,10 +3517,6 @@
     flex: 1 0 100%;
     max-width: none;
     text-align: start;
-  }
-  :where(.matter-conversation, .matter-conversation *).conversation-pending-tool {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
   :where(.matter-conversation, .matter-conversation *).conversation-pending-whose {
     order: 2;
@@ -3722,10 +3618,6 @@
   cursor: default;
   opacity: 0.55;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-approval-more svg {
-  width: 14px;
-  height: 14px;
-}
 /* A step that waits on the person, its card not the one over the box, says
    so at its row's end, quietly. */
 :where(.matter-conversation, .matter-conversation *).conversation-tool-waiting {
@@ -3788,10 +3680,6 @@
   outline: 1px solid var(--matter-accent);
   outline-offset: 1px;
 }
-:where(.matter-conversation, .matter-conversation *).confirm-input-reveal svg {
-  width: 14px;
-  height: 14px;
-}
 :where(.matter-conversation, .matter-conversation *).confirm-input-source {
   display: flex;
   align-items: center;
@@ -3845,7 +3733,6 @@
 :where(.matter-conversation, .matter-conversation *).conversation-switch[data-applying] {
   animation: conversation-blink 1.2s steps(1, end) infinite;
 }
-/* The context, at a glance: a <meter> drawn as a ring filled as far as it is used. */
 /* How full the context is, as a filled share of a small disc: a measure at
    any fill, never an arc that reads as something loading. */
 :where(.matter-conversation, .matter-conversation *).conversation-ring {
@@ -4097,10 +3984,6 @@
 ).conversation-bar::-webkit-meter-even-less-good-value {
   background: var(--conversation-bar-fill);
 }
-:where(.matter-conversation, .matter-conversation *).conversation-access-key svg {
-  width: 14px;
-  height: 14px;
-}
 :where(.matter-conversation, .matter-conversation *).conversation-access-key[data-on] {
   color: var(--matter-warn);
 }
@@ -4199,10 +4082,6 @@
   position: relative;
   display: inline-flex;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-schedules-toggle svg {
-  width: 14px;
-  height: 14px;
-}
 /* A conversation with a schedule on keeps its clock lit. */
 :where(.matter-conversation, .matter-conversation *).conversation-schedules-toggle[data-on] {
   color: var(--matter-accent);
@@ -4239,20 +4118,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   :where(.matter-conversation, .matter-conversation *).conversation-cursor,
-  :where(
-    .matter-conversation,
-    .matter-conversation *
-  ).conversation-tool-status[data-status="running"]::before,
   :where(.matter-conversation, .matter-conversation *).conversation-stop:disabled,
   :where(.matter-conversation, .matter-conversation *).conversation-switch[data-applying],
   :where(.matter-conversation, .matter-conversation *).conversation-picker-toggle[aria-busy],
   :where(.matter-conversation, .matter-conversation *).conversation-plan[data-live]
     li[data-status="in_progress"]
     > .matter-icon,
-  :where(.matter-conversation, .matter-conversation *).conversation-user,
-  :where(.matter-conversation, .matter-conversation *).conversation-agent,
-  :where(.matter-conversation, .matter-conversation *).conversation-approval,
-  :where(.matter-conversation, .matter-conversation *).conversation-pending,
   :where(.matter-conversation, .matter-conversation *).conversation-tool,
   :where(.matter-conversation, .matter-conversation *).conversation-arriving {
     animation: none;
@@ -4359,26 +4230,8 @@
 /* Who wrote to whom, and while closed the message's first line: one line
    that opens the message in place. */
 :where(.matter-conversation, .matter-conversation *).conversation-agent-message-who {
-  display: flex;
-  align-items: center;
   gap: 7px;
-  min-width: 0;
-  margin: 0 -6px;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: var(--matter-radius-small);
-  background: none;
   font: 500 12px / 20px var(--matter-font);
-  color: var(--matter-text-secondary);
-  text-align: left;
-  cursor: pointer;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-agent-message-who:hover {
-  background: color-mix(in srgb, var(--matter-raised) 70%, transparent);
-}
-:where(.matter-conversation, .matter-conversation *).conversation-agent-message-who:focus-visible {
-  outline: 1px solid var(--matter-accent);
-  outline-offset: 1px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-agent-message-line {
   flex: 1;
@@ -4591,33 +4444,7 @@
   width: 12px;
   height: 12px;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-attach {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--matter-radius-pill);
-  background: transparent;
-  color: var(--matter-text-secondary);
-  cursor: pointer;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-attach:hover:not(:disabled),
-:where(.matter-conversation, .matter-conversation *).conversation-attach[aria-expanded="true"] {
-  color: var(--matter-text);
-  background: var(--matter-hover);
-}
-:where(.matter-conversation, .matter-conversation *).conversation-attach:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-attach svg {
-  width: 16px;
-  height: 16px;
-}
-/* The mic, on the right before Stop and Send: quiet like +, red while it
-   listens in this box, breathing as dictation's own dot does. */
+:where(.matter-conversation, .matter-conversation *).conversation-attach,
 :where(.matter-conversation, .matter-conversation *).conversation-dictate {
   display: grid;
   place-items: center;
@@ -4630,22 +4457,27 @@
   color: var(--matter-text-secondary);
   cursor: pointer;
 }
+:where(.matter-conversation, .matter-conversation *).conversation-attach:hover:not(:disabled),
+:where(.matter-conversation, .matter-conversation *).conversation-dictate:hover:not(:disabled),
+:where(.matter-conversation, .matter-conversation *).conversation-attach[aria-expanded="true"] {
+  color: var(--matter-text);
+  background: var(--matter-hover);
+}
+:where(.matter-conversation, .matter-conversation *).conversation-attach svg,
+:where(.matter-conversation, .matter-conversation *).conversation-dictate svg {
+  width: 16px;
+  height: 16px;
+}
+/* The mic, on the right before Stop and Send: quiet like +, red while it
+   listens in this box, breathing as dictation's own dot does. */
 :where(.matter-conversation, .matter-conversation *).conversation-dictate:disabled {
   opacity: 0.4;
   cursor: default;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-dictate:hover:not(:disabled) {
-  color: var(--matter-text);
-  background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-dictate[data-listening] {
   background: var(--matter-danger);
   color: var(--matter-on-accent);
   animation: dictation-breathe 1.6s ease-in-out infinite;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-dictate svg {
-  width: 16px;
-  height: 16px;
 }
 @media (prefers-reduced-motion: reduce) {
   :where(.matter-conversation, .matter-conversation *).conversation-dictate[data-listening] {
@@ -4684,8 +4516,6 @@
   color: var(--matter-text);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-add-icon {
-  width: 14px;
-  height: 14px;
   color: var(--matter-text-faint);
   transition: color 0.12s;
 }
@@ -4819,13 +4649,8 @@
   mask: var(--matter-quark-icon) center / contain no-repeat;
   background-color: currentColor;
 }
-/* A quark's icon as the sign by its agent's answer, and as a step's. */
-:where(.matter-conversation, .matter-conversation *).conversation-sign > .matter-quark-icon {
-  width: 14px;
-  height: 14px;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-tool-row
-  > :is(.matter-quark-icon, .conversation-matter-sign),
+/* A quark's icon as the sign by its agent's answer, and at the head of what waits on the person. */
+:where(.matter-conversation, .matter-conversation *).conversation-sign > .matter-quark-icon,
 :where(.matter-conversation, .matter-conversation *).conversation-pending-head
   > :is(.matter-quark-icon, .conversation-matter-sign) {
   width: 14px;
@@ -4863,12 +4688,6 @@
     }
   }
 }
-@keyframes conversation-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* A plan proposed in plan mode, which Implement starts. */
 :where(.matter-conversation, .matter-conversation *).conversation-proposal {
   display: flex;
@@ -4884,7 +4703,6 @@
   .matter-conversation,
   .matter-conversation *
 ).conversation-proposal[data-state="implemented"] {
-  border-color: var(--matter-border-subtle);
   background: transparent;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-proposal header {
@@ -4939,23 +4757,11 @@
   text-align: left;
   cursor: pointer;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-subagent-row:hover:not(:disabled),
-:where(
-  .matter-conversation,
-  .matter-conversation *
-).conversation-subagent-row[aria-pressed="true"] {
-  background: var(--matter-raised);
-  color: var(--matter-text);
-}
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-at:where(
     .conversation-subagent-press:has(> .conversation-subagent-row:hover:not(:disabled)) > *
   )
   > :where(.conversation-chevron) {
   color: var(--matter-text);
-}
-:where(.matter-conversation, .matter-conversation *).conversation-subagent-row:focus-visible {
-  outline: 1px solid var(--matter-accent);
-  outline-offset: -1px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-words {
   flex: 1;
@@ -4994,7 +4800,7 @@
   font: 12px / 20px var(--matter-font);
   font-variant-numeric: tabular-nums;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-subagent-row
+:where(.matter-conversation, .matter-conversation *).conversation-subagent-state
   .conversation-elapsed {
   font: 12px / 20px var(--matter-font);
 }
@@ -5120,45 +4926,11 @@
 /* A subagent's starter, as the first row of its Subagents bar: an up-and-back
    arrow, the way back to Lead or the starting subagent by name, and what it
    runs on at the end when the view has no message box bar. */
-:where(.matter-conversation, .matter-conversation *).conversation-starter-row {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--matter-radius-small);
-  background: color-mix(in srgb, var(--matter-window) 55%, transparent);
-  color: var(--matter-text-secondary);
-  font: 13px / 20px var(--matter-font);
-  text-align: left;
-  cursor: pointer;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-starter-row:hover {
-  border-color: var(--matter-border-subtle);
-  color: var(--matter-text);
-}
-:where(.matter-conversation, .matter-conversation *).conversation-starter-row:focus-visible {
-  outline: 1px solid var(--matter-accent);
-}
-:where(.matter-conversation, .matter-conversation *).conversation-now-subagents[data-open]
-  > .conversation-starter-row {
-  min-height: 28px;
-  padding: 2px 6px;
-  background: transparent;
-}
 :where(.matter-conversation, .matter-conversation *).conversation-now-subagents[data-open]
   > .conversation-starter-row:hover {
-  border-color: transparent;
   background: var(--matter-hover);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-starter-icon {
-  flex: none;
-  width: 14px;
-  height: 14px;
   color: var(--matter-text-faint);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-starter-role {
@@ -5179,7 +4951,8 @@
   max-width: 55%;
   margin-left: auto;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-now-row {
+:where(.matter-conversation, .matter-conversation *).conversation-now-row,
+:where(.matter-conversation, .matter-conversation *).conversation-starter-row {
   display: flex;
   flex: none;
   align-items: center;
@@ -5196,11 +4969,13 @@
   text-align: left;
   cursor: pointer;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-now-row:hover {
+:where(.matter-conversation, .matter-conversation *).conversation-now-row:hover,
+:where(.matter-conversation, .matter-conversation *).conversation-starter-row:hover {
   border-color: var(--matter-border-subtle);
   color: var(--matter-text);
 }
-:where(.matter-conversation, .matter-conversation *).conversation-now-row:focus-visible {
+:where(.matter-conversation, .matter-conversation *).conversation-now-row:focus-visible,
+:where(.matter-conversation, .matter-conversation *).conversation-starter-row:focus-visible {
   outline: 1px solid var(--matter-accent);
 }
 :where(.matter-conversation, .matter-conversation *):is(
@@ -5208,7 +4983,6 @@
     .conversation-now-line
   )
   > :where(.conversation-chevron) {
-  flex: none;
   margin-left: auto;
   transform: rotate(180deg);
 }
@@ -5451,13 +5225,13 @@
   backdrop-filter: blur(12px);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-subagents[data-open]
-  > .conversation-now-row {
+  > :is(.conversation-now-row, .conversation-starter-row) {
   min-height: 28px;
   padding: 2px 6px;
   background: transparent;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-now-subagents[data-open]
-  > .conversation-now-row:hover {
+  > :is(.conversation-now-row, .conversation-starter-row):hover {
   border-color: transparent;
 }
 /* While one works the open list is one piece with the box right under it
@@ -5638,12 +5412,6 @@
 :where(.matter-conversation, .matter-conversation *).conversation-command-row {
   cursor: default;
 }
-:where(
-  .matter-conversation,
-  .matter-conversation *
-).conversation-subagent-row.conversation-command-row:hover:not(:disabled) {
-  background: transparent;
-}
 :where(.matter-conversation, .matter-conversation *).conversation-command-text {
   font-family: var(--matter-font-mono);
   font-size: 12px;
@@ -5667,12 +5435,8 @@
 :where(.matter-conversation, .matter-conversation *).conversation-subagent[data-dense]
   .conversation-subagent-row {
   min-height: 28px;
-  padding: 2px 6px;
+  padding: 2px 8px 2px 6px;
   font: 13px / 20px var(--matter-font);
-}
-:where(.matter-conversation, .matter-conversation *).conversation-subagent[data-dense]
-  .conversation-subagent-row {
-  padding-inline-end: 8px;
 }
 /* A command's time is in its row: it ends where a subagent's, beside its row, does. */
 :where(.matter-conversation, .matter-conversation *).conversation-subagent[data-dense]
@@ -5697,10 +5461,6 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-subagent-press
-  > .conversation-subagent-row:is(:hover:not(:disabled), [aria-pressed="true"]) {
-  background: transparent;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-press
   > .conversation-subagent-row:is(:hover:not(:disabled), [aria-pressed="true"])::before {
@@ -5729,18 +5489,12 @@
   gap: 6px;
   padding-inline-end: 6px;
   color: var(--matter-text-faint);
-}
-/* A press anywhere here but on the machine is the row's, under it. */
-:where(.matter-conversation, .matter-conversation *).conversation-subagent-at {
+  /* A press anywhere here but on the machine is the row's, under it. */
   pointer-events: none;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-subagent-at
   > :is(.matter-computer-mark, .conversation-subagent-machine) {
   pointer-events: auto;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-subagent-at
-  .conversation-elapsed {
-  font: 12px / 20px var(--matter-font);
 }
 /* A compact page's machine: a finger's target, pressed while its name shows
    in the row's words. */
@@ -5874,10 +5628,13 @@
   .conversation-subagent-icon {
   margin-inline: 3px;
 }
+/* Above the latest rows, what came before them, drawn on request. */
 .conversation-earlier {
   display: grid;
   justify-items: center;
   gap: 8px;
+  color: var(--matter-text-secondary);
+  font: 11px var(--matter-font-mono);
 }
 /* The parent keeps its layout while another transcript occupies its column. */
 .conversation-stack {
@@ -6333,27 +6090,6 @@
   color: var(--matter-text-secondary);
   font: 500 12px var(--matter-font);
 }
-:where(.matter-conversation, .matter-conversation *).conversation-side-close {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--matter-radius-small);
-  background: none;
-  color: var(--matter-text-secondary);
-  cursor: pointer;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-side-close svg {
-  width: 12px;
-  height: 12px;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-side-close:hover {
-  background: var(--matter-hover);
-  color: var(--matter-text);
-}
 :where(.matter-conversation, .matter-conversation *).conversation-side
   > .conversation-beside-frame {
   flex: 1;
@@ -6402,58 +6138,13 @@
   flex: none;
   max-width: min(240px, 100%);
 }
-:where(.matter-conversation, .matter-conversation *).conversation-held-ways {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-}
-/* The item itself fills the panel under Matter's head, edge to edge: the
-   panel is its frame, so it draws none of its own. */
-:where(.matter-conversation, .matter-conversation *).conversation-held-view {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-held-view > .quark-gluon {
-  flex: 1;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-held-view
-  > .quark-gluon
-  > .quark-slot-view {
-  border: 0;
-  border-radius: 0;
-  background: none;
-}
 /* A side question is a short aside: no rail, whose ticks along the
    panel's edge would also count the turns it inherited and hides. */
 :where(.matter-conversation, .matter-conversation *).conversation-side .conversation-rail {
   display: none;
 }
 
-/* ── Reconnect: the engine's process starts again ── */
-:where(.matter-conversation, .matter-conversation *).conversation-reconnect svg {
-  width: 12px;
-  height: 12px;
-}
-:where(.matter-conversation, .matter-conversation *).conversation-reconnect[data-problem] {
-  color: var(--matter-warn);
-}
-/* While it connects it turns, a few steps a second. */
-:where(.matter-conversation, .matter-conversation *).conversation-reconnect[aria-busy="true"] svg {
-  animation: conversation-spin 1s steps(8, end) infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  :where(.matter-conversation, .matter-conversation *).conversation-reconnect[aria-busy="true"]
-    svg {
-    animation: none;
-  }
-}
-
-/* A narrow box shows permissions and Plan by their signs alone; the menu
-   names them. Its foot's menus and panels open over the whole box. */
+/* In a narrow box the foot menus and panels open over the whole box. */
 @container (max-width: 520px) {
   :where(.matter-conversation, .matter-conversation *).conversation-picker-effort {
     display: none;
@@ -6605,8 +6296,10 @@
   font: 11px var(--matter-font);
   font-variant-numeric: tabular-nums;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-find-button {
+:where(.matter-conversation, .matter-conversation *).conversation-find-button,
+:where(.matter-conversation, .matter-conversation *).conversation-side-close {
   display: grid;
+  flex: none;
   place-items: center;
   width: 24px;
   height: 24px;
@@ -6617,7 +6310,8 @@
   color: var(--matter-text-secondary);
   cursor: pointer;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-find-button:hover:not(:disabled) {
+:where(.matter-conversation, .matter-conversation *).conversation-find-button:hover:not(:disabled),
+:where(.matter-conversation, .matter-conversation *).conversation-side-close:hover:not(:disabled) {
   background: color-mix(in srgb, var(--matter-text) 8%, transparent);
   color: var(--matter-text);
 }
@@ -6625,7 +6319,8 @@
   opacity: 0.4;
   cursor: default;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-find-glyph {
+:where(.matter-conversation, .matter-conversation *).conversation-find-glyph,
+:where(.matter-conversation, .matter-conversation *).conversation-side-close svg {
   width: 12px;
   height: 12px;
 }
@@ -6704,14 +6399,10 @@
   gap: 3px;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-waiting-bubble {
-  max-width: 80%;
-  min-width: 0;
   overflow: hidden;
   border: 1px dashed var(--matter-border);
-  border-radius: min(16px, calc(var(--matter-radius) * 2));
-  padding: 9px 14px;
+  background: transparent;
   color: var(--matter-text);
-  font: 14px / 1.6 var(--matter-font);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-waiting-text {
   max-height: calc(4 * 1.6em);
@@ -6721,32 +6412,14 @@
   overflow-wrap: anywhere;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-waiting-carried {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 9px -14px -9px;
-  padding: 7px 8px;
   border-top: 1px dashed var(--matter-border-subtle);
-  font: 12px / 1.4 var(--matter-font);
-}
-:where(.matter-conversation, .matter-conversation *).conversation-waiting-carried:first-child {
-  margin-top: -9px;
-  border-top: 0;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-waiting-files {
-  justify-content: flex-start;
-  max-width: 100%;
   margin: 0;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-waiting-carried
   .conversation-attachment {
-  min-width: 0;
-  max-width: 280px;
-  padding: 5px 10px 5px 7px;
   border: 1px dashed var(--matter-border);
-  border-radius: var(--matter-radius-small);
-  background: color-mix(in srgb, var(--matter-window) 35%, transparent);
 }
 :where(.matter-conversation, .matter-conversation *).conversation-waiting-meta {
   display: flex;

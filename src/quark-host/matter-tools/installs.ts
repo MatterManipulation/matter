@@ -83,13 +83,11 @@ const quarkInput = Schema.Struct({
 });
 
 /** How an agent reaches a quark it just installed or updated, by whether
- * its engine lists Matter's tools again once they move, or on another computer. */
-export const reachNew = (follows: boolean, on?: string) =>
-  on !== undefined
-    ? `Call them with ${MATTER_TOOLS.quarkCall} and on ${JSON.stringify(on)}.`
-    : follows
-      ? `Your tools list them from your next turn; until then, call them with ${MATTER_TOOLS.quarkCall}.`
-      : `Call them with ${MATTER_TOOLS.quarkCall} until your tools list them.`;
+ * its engine lists Matter's tools again once they move. */
+export const reachNew = (follows: boolean) =>
+  follows
+    ? `Your tools list them from your next turn; until then, call them with ${MATTER_TOOLS.quarkCall}.`
+    : `Call them with ${MATTER_TOOLS.quarkCall} until your tools list them.`;
 
 /** How long starting a failed quark again may take: its start's own deadline, twice. */
 const QUARK_RESTART_MS = 60_000;
@@ -210,7 +208,6 @@ export const installTools = {
         return answeredMain(yield* marketplaceRead(kit, { action: "list", ...input }));
       }),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.marketplaceAdd]: matterTool<never>()({
     description:
       "Ask the person to add a marketplace, a Git repository of quarks, by its URL and optional branch; it is listed and read once they accept in Matter. Answers with a task while they decide; its result is `{ added }` with the URL.",
@@ -232,7 +229,6 @@ export const installTools = {
         (main, context) => main.marketplace({ action: "add", ...input }, context),
       ),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.marketplaceRemove]: matterTool<never>()({
     description:
       "Ask the person to remove a marketplace they added; Matter's own stays, and its quarks stay installed. Answers with a task while they decide; its result is `{ removed }` with the URL.",
@@ -314,7 +310,6 @@ export const installTools = {
         );
       }),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.quarkRemove]: matterTool<never>()({
     description:
       "Remove an installed quark once the person confirms, including its secrets, allowed actions and agents. Its data folder stays.",
@@ -336,7 +331,6 @@ export const installTools = {
         (main, context) => main.remove(input, context),
       ),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.quarkSwitch]: matterTool<never>()({
     description:
       "Turn an installed quark on or off once the person confirms. Off stops it, its agents and its tools.",

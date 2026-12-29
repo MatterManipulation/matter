@@ -7,12 +7,13 @@ import * as Semaphore from "effect/Semaphore";
 import { makeLanes } from "../home/home-files.ts";
 import { type GitQuarkSource, sourceFollows } from "../home/registry.ts";
 import { ProcessLedger } from "../owned-process.ts";
-import { FileError, missingFile, removeTree } from "../sdk/files.ts";
+import { optional } from "../sdk/build/effects.ts";
+import { removeTree } from "../sdk/files.ts";
 import type { TreeEntry } from "../sdk/marketplace.ts";
 import type { GitSourceInput } from "../sdk/quark-installs.ts";
 import { type GitFailure, gitText, isGitError, runGit } from "./git.ts";
 import type { Snapshot, Transport } from "./repositories.ts";
-import { fetchInto, fetchQuark, heldTree, resolveRef } from "./sources.ts";
+import { ENTRY_KINDS, fetchInto, fetchQuark, heldTree, resolveRef } from "./sources.ts";
 
 /** How many repositories are read from their hosts at once. */
 const READS_AT_ONCE = 4;
@@ -20,13 +21,9 @@ const READS_AT_ONCE = 4;
 /** Whether Matter keeps something there: absent is nothing kept, and any
  * other failure to look is unexpected. */
 export const kept = (path: string) =>
-  Effect.tryPromise({ try: () => stat(path), catch: (cause) => new FileError({ cause }) }).pipe(
-    Effect.as(true),
-    Effect.catchIf(
-      ({ cause }) => missingFile(cause),
-      () => Effect.succeed(false),
-    ),
-    Effect.catch(({ cause }) => Effect.die(cause)),
+  Effect.map(
+    optional(() => stat(path)),
+    (found) => found !== undefined,
   );
 
 const hashed = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 32);
@@ -184,7 +181,7 @@ export const makeGitTransport = (home: string) =>
           removeTree(folderOf(url)).pipe(Effect.catch(({ cause }) => Effect.die(cause))),
         ),
     };
-    return { transport, lanes: lanes.size };
+    return { transport };
   });
 
 type ResolvedRefOf = Parameters<Transport["at"]>[1];
@@ -228,13 +225,6 @@ function gitSnapshot(
   };
 }
 
-const KINDS: Record<string, TreeEntry["kind"] | undefined> = {
-  "100644": "file",
-  "100755": "file",
-  "120000": "link",
-  "160000": "submodule",
-};
-
 /** `git ls-tree -r -l -z` as entries: `<mode> <type> <object> <size>\t<path>`,
  * each ended by NUL. A submodule's size is `-`. */
 function parseTreeListing(listing: string): TreeEntry[] {
@@ -244,7 +234,7 @@ function parseTreeListing(listing: string): TreeEntry[] {
     .flatMap((line) => {
       const tab = line.indexOf("\t");
       const [mode = "", , , size = ""] = line.slice(0, tab).split(/ +/);
-      const kind = KINDS[mode];
+      const kind = ENTRY_KINDS[mode];
       if (tab < 0 || !kind) return [];
       return [{ path: line.slice(tab + 1), kind, size: size === "-" ? 0 : Number(size) }];
     });

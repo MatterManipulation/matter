@@ -17,7 +17,7 @@ export function surface<T extends Element>(find: () => T | null): Promise<T> {
   });
 }
 
-export const atSize = (width: number, height: number) =>
+const atSize = (width: number, height: number) =>
   drawn(() =>
     Math.abs(innerWidth - width) < 1 && Math.abs(innerHeight - height) < 1 ? true : undefined,
   );

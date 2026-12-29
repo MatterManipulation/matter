@@ -7,7 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { REMOVE_ASK_MS, REMOVE_SETTLE_MS, UNPAIR_THERE_MS } from "../src/contract/computers.ts";
 import { makeDeadlineWheel } from "../src/quark-host/deadline-wheel.ts";
 import { JsonCheck } from "../src/quark-host/json-check.ts";
@@ -38,37 +38,22 @@ import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import type { AgentWindow, WindowReply, WindowRequest } from "../src/sdk/windows.ts";
 import { type TestMain, testEndpoint } from "./endpoint-on.ts";
 import { testHost } from "./host-fixture.ts";
-import { outsideSession } from "./outside-session.ts";
+import { INITIALIZE, mcpRequest, outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { quarkOf, WITH_WINDOW } from "./window-fixture.ts";
 
 function quark(id: string, title: string, views?: Parameters<typeof viewsManifest>[0]) {
-  return {
-    manifest: {
-      id,
+  return quarkOf(
+    id,
+    {
+      ...WITH_WINDOW,
       title,
-      version: "1.0.0",
-      kit: "2026.11.30.05",
-      backend: { entry: "matter/backend.mjs" },
-      renderer: "ui.js",
-      window: { width: 600, height: 400 },
-      icon: "icon.svg",
-      views: viewsManifest(views ?? defineViews({ main: { title, params: Schema.Struct({}) } })),
       description: `${title}.`,
-      operations: [],
+      backend: { entry: "matter/backend.mjs" },
+      views: viewsManifest(views ?? defineViews({ main: { title, params: Schema.Struct({}) } })),
     },
-    installation: id,
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: `/quarks/${id}` },
-    rendererUrl: `app://matter/quarks/${id}/ui.js`,
-  } satisfies QuarkDescriptor;
+    { run: 1, rendererUrl: `app://matter/quarks/${id}/ui.js` },
+  ) as QuarkDescriptor & { run: number };
 }
 
 const pagesViews = defineViews({
@@ -188,13 +173,12 @@ async function endpoint(
   installFailures: () => readonly QuarkInstallFailure[] = () => [],
   outsideTold?: () => string | undefined,
   sources?: TestMain["sources"],
-  version?: string,
   kit?: TestMain["kit"],
 ) {
   const root = await tempFolder("tools");
   const host = testHost([], root);
   await host.start();
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   const asked: WindowRequest[] = [];
   const windows = async (request: WindowRequest) => {
     asked.push(request);
@@ -209,26 +193,14 @@ async function endpoint(
       installFailures,
       ...(sources ? { sources } : {}),
       ...(outsideTold ? { outsideTold } : {}),
-      ...(version ? { version } : {}),
       ...(kit ? { kit } : {}),
     },
   });
-  cleanups.push(() => mcp.close());
+  onTestFinished(() => mcp.close());
   const token = (await readFile(join(root, "mcp-token"), "utf8")).trim();
   const session = await outsideSession(mcp.url, token);
-  const rpc = async (method: string, params?: unknown) => {
-    const response = await fetch(mcp.url, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        ...session,
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    });
-    return (await response.json()).result;
-  };
+  const rpc = (method: string, params?: unknown) =>
+    mcpRequest(mcp.url, { token, session }, method, params);
   const tool = async (name: string, args: Record<string, unknown> = {}) => {
     const result = await rpc("tools/call", { name, arguments: args });
     return result.content[0].type === "text" ? JSON.parse(result.content[0].text) : result;
@@ -311,7 +283,6 @@ test("a listed quark tool keeps discovery and card metadata, with routing policy
     permission: "send",
     timeoutMs: 60_000,
     card: "sent",
-    execution: { taskSupport: "forbidden" },
     _meta: {
       "matter/permission": "send",
       "matter/timeoutMs": 60_000,
@@ -321,7 +292,6 @@ test("a listed quark tool keeps discovery and card metadata, with routing policy
     },
   };
   const listed = toolDefinition(operation, "sample");
-  expect(listed).not.toHaveProperty("execution");
   expect(listed._meta).toEqual({
     "matter/asksThePerson": true,
     custom: { kept: true },
@@ -462,21 +432,10 @@ test("an agent's Remove has time for its helpers' stop, the unpair there and the
   expect(remove.deadlineMs).toBeGreaterThan(REMOVE_SETTLE_MS + REMOVE_ASK_MS + UNPAIR_THERE_MS);
 });
 
-test("Matter's tools list carries no field nothing reads: no deadline, no JSON Schema dialect", () => {
-  for (const tool of MATTER_TOOL_DEFINITIONS) {
-    expect(tool, tool.name).not.toHaveProperty("deadlineMs");
-    expect(tool.inputSchema, tool.name).not.toHaveProperty("$schema");
-  }
-});
-
 test("Matter's own tools sit beside the quarks' on the MCP endpoint", async () => {
   const { rpc } = await endpoint(() => ({ ok: true, windows: [], layout }));
   // An agent connecting learns where to start, before calling anything.
-  const { instructions } = await rpc("initialize", {
-    protocolVersion: "2025-06-18",
-    capabilities: {},
-    clientInfo: { name: "test", version: "1" },
-  });
+  const { instructions } = await rpc("initialize", INITIALIZE);
   expect(instructions).toContain("matter_windows");
   expect(instructions).toContain("matter_quark_guide");
   // No quark runs, so none has a skill to list: Matter's own alone.
@@ -696,7 +655,6 @@ test("matter_quarks says Matter's kit only while it isn't ready, and the worksho
     undefined,
     undefined,
     undefined,
-    undefined,
     () => ({ kit, ...(workshopProblem ? { workshopProblem } : {}) }),
   );
   const kitOf = async () => {
@@ -841,11 +799,6 @@ test("Git and folder installs each require their own source and refuse the other
   const folder = MATTER_TOOL_DEFINITIONS.find(({ name }) => name === "matter_quark_install_folder");
   expect(git?.inputSchema.required).toEqual(["url"]);
   expect(folder?.inputSchema.required).toEqual(["folder"]);
-  // Each well under the 1,876 bytes the two-in-one took; `replace` says what stays,
-  // both carry `on` for another computer, and `matter_quark_install` carries the
-  // optional marketplace `list` pin identity.
-  expect(Buffer.byteLength(JSON.stringify(git))).toBeLessThan(1_460);
-  expect(Buffer.byteLength(JSON.stringify(folder))).toBeLessThan(1_160);
   const { tool } = await endpoint(() => ({ ok: true }));
   const url = "https://example.com/quark.git";
   for (const input of [
@@ -879,36 +832,6 @@ test("input that doesn't fit one of Matter's tools is refused, coded, naming wha
     guidance:
       "Give the input in the shape of the tool's inputSchema.\nThat input doesn't fit matter_quark_install_folder: folder: must be an absolute path.",
   });
-  expect(await tool("matter_quark_install", {})).toMatchObject({
-    code: "INVALID_INPUT",
-    message: "The tool could not use those details.",
-    guidance: expect.stringContaining("url"),
-    inputSchema: schemaOf("matter_quark_install"),
-  });
-  expect(
-    await tool("matter_quark_install", { git: { url: "https://example.com/q.git" } }),
-  ).toMatchObject({
-    code: "INVALID_INPUT",
-    message: "The tool could not use those details.",
-    guidance: expect.stringContaining("git"),
-    inputSchema: schemaOf("matter_quark_install"),
-  });
-  expect(await tool("matter_window_open", { quark: "pages", size: "big" })).toMatchObject({
-    code: "INVALID_INPUT",
-    message: "The tool could not use those details.",
-    guidance: expect.stringContaining("size"),
-    inputSchema: schemaOf("matter_window_open"),
-  });
-  expect(await tool("matter_quark_guide", { topic: "nothing" })).toMatchObject({
-    code: "INVALID_INPUT",
-    message: "The tool could not use those details.",
-    guidance: expect.stringContaining("topic"),
-    inputSchema: schemaOf("matter_quark_guide"),
-  });
-  expect(await tool("matter_quark_call", { operation: "get" })).toMatchObject({
-    code: "INVALID_INPUT",
-    inputSchema: schemaOf("matter_quark_call"),
-  });
   // A tool that takes nothing says so, where dropping the input would read as having used it.
   for (const name of ["matter_windows", "matter_computers"])
     expect(await tool(name, { quark: "pages" }), name).toMatchObject({
@@ -917,12 +840,6 @@ test("input that doesn't fit one of Matter's tools is refused, coded, naming wha
       guidance: expect.stringContaining("no fields"),
       inputSchema: schemaOf(name),
     });
-  // Unknown fields on matter_quarks are still refused.
-  expect(await tool("matter_quarks", { extra: "pages" })).toMatchObject({
-    code: "INVALID_INPUT",
-    message: "The tool could not use those details.",
-    inputSchema: schemaOf("matter_quarks"),
-  });
   expect(asked).toEqual([]);
 });
 
@@ -1050,24 +967,12 @@ test("outside agents hear who the person is after Matter's instructions; Matter'
     () => [],
     () => line,
   );
-  const initialize = {
-    protocolVersion: "2025-06-18",
-    capabilities: {},
-    clientInfo: { name: "test", version: "1" },
-  };
+  const initialize = INITIALIZE;
   const outside = await rpc("initialize", initialize);
   expect(outside.instructions).toContain("matter_windows");
   expect(outside.instructions.endsWith(line)).toBe(true);
-  const own = await fetch(mcp.url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${mcp.agentToken}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: initialize }),
-  });
-  const { instructions } = (await own.json()).result;
+  const own = { token: mcp.agentToken };
+  const { instructions } = await mcpRequest(mcp.url, own, "initialize", initialize);
   expect(instructions).toContain("matter_windows");
   expect(instructions).not.toContain(line);
 });

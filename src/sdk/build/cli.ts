@@ -106,9 +106,6 @@ const outputFolder = Effect.fn("outputFolder")(function* (
   return output;
 });
 
-/** The name a build's folder starts with, beside its output until it
- * replaces it; the repository template's .gitignore names it too. */
-
 /** Builds into a folder beside `output`, at its depth so every relative path
  * and hashed name is the same, and replaces `output` with it only once the
  * build succeeds: a failed build leaves the package built before. */
@@ -425,8 +422,7 @@ const dev = Effect.fn("dev")(function* (folder: string, home: string, replace: b
     process.once("SIGINT", stop);
     return Effect.sync(() => process.removeListener("SIGINT", stop));
   });
-  // The old command's pending timer and requests kept Node alive after
-  // SIGINT. Drain the same admitted work before this scope closes.
+  // A last debounce and the installs it starts end before this scope closes.
   if (debounce) yield* Deferred.await(debounce);
   yield* FiberSet.awaitEmpty(pending);
 });
@@ -626,8 +622,7 @@ const main = Effect.gen(function* () {
   ),
 );
 
-// The two commands that start a program own its cancellation. Dev keeps its
-// existing signal handler: it drains installs.
+// A signal cancels what `new` and `test` run; dev has its own handler, which drains its installs.
 const cancelled = new AbortController();
 const program = Effect.gen(function* () {
   if (command === "new" || command === "test") {
@@ -652,7 +647,7 @@ const program = Effect.gen(function* () {
         }),
     );
   }
-  // As before, a failure selecting the test project precedes command reporting.
+  // Outside `main`: its failure is thrown as it is, past main's own reporting.
   if (command === "test") ({ folder, filters } = yield* testTarget(args, process.cwd()));
   yield* main;
 });

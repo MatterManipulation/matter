@@ -113,21 +113,6 @@ test("Matter's agent moved to another engine takes its mode there with no more a
   expect(kinds).not.toContain("switch");
 });
 
-test("a choice is answered once Matter's conversation is on that engine, which the window already sees", async () => {
-  const home = await tempFolder("agent-start");
-  const agent = await realAgent(home);
-  await agent.request({ type: "open" });
-  expect(await agent.request({ type: "choose", engine: "codex" })).toEqual({
-    ok: true,
-    picked: "applied",
-  });
-  // The view that says so came before the answer: no wait for it.
-  expect(agent.currentView()?.session?.engine).toBe("codex");
-  expect(JSON.parse(await readFile(join(home, "agent", "engine.json"), "utf8"))).toEqual({
-    engine: "codex",
-  });
-});
-
 test.skipIf(process.platform === "win32")(
   "a choice that can't be saved is answered with why, and the conversation stays where it was",
   async () => {
@@ -159,6 +144,7 @@ test("a second choice sent before the first is answered: both are answered, in o
   expect(["applied", "superseded"]).toContain(first.ok ? first.picked : undefined);
   expect(second).toEqual({ ok: true, picked: "applied" });
   expect(answered).toEqual(["claude", "codex"]);
+  // The view that says so came before the answer: no wait for it.
   expect(agent.currentView()?.session?.engine).toBe("codex");
   expect(JSON.parse(await readFile(join(home, "agent", "engine.json"), "utf8"))).toEqual({
     engine: "codex",

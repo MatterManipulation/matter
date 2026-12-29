@@ -5,7 +5,7 @@ import type { ServerStart } from "../src/contract/server.ts";
  * script forks it from the app to check it: no shell started it and no
  * loader runs it, so a pending migration refuses there as for any other
  * owner, and its version is the release's. Every script that forks the
- * server's program takes its values from here (`tests/server-alone.test.ts`).
+ * server's program takes its values from here.
  */
 export const serverAloneStart = (alone: {
   readonly home: string;

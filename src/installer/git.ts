@@ -321,34 +321,15 @@ interface RemoteLinks {
   diff(from: string, to: string): string;
 }
 
-/** The host of a git remote URL; null when the URL has no host (a local path). */
-function remoteHost(url: string): string | null {
-  const scp = /^[^@/]+@([^:/]+):/.exec(url);
-  if (scp?.[1]) return scp[1].toLowerCase();
-  try {
-    return new URL(url).hostname.toLowerCase() || null;
-  } catch {
-    return null;
-  }
-}
-
-function repositoryPath(url: string): string | null {
-  const scp = /^[^@/]+@[^:/]+:(.+)$/.exec(url);
-  let path: string;
-  if (scp?.[1] && !url.includes("://")) path = scp[1];
-  else {
-    try {
-      path = new URL(url).pathname;
-    } catch {
-      return null;
-    }
-  }
-  const parts = path
-    .replace(/^\/+|\/+$/g, "")
-    .replace(/\.git$/, "")
-    .split("/");
-  if (parts.length !== 2 || parts.some((part) => !/^[\w.-]+$/.test(part))) return null;
-  return parts.join("/");
+/** The host and `owner/name` of a Git remote's URL; null for a local path, or
+ * any other that names no repository so. */
+function remoteOf(url: string): { host: string; path: string } | null {
+  // An address holding "://" is never the `user@host:path` form.
+  const [, scpHost, scpPath] = (!url.includes("://") && /^[^@/]+@([^:/]+):(.+)$/.exec(url)) || [];
+  const at = scpHost ? undefined : URL.parse(url);
+  const host = (scpHost ?? at?.hostname)?.toLowerCase();
+  const path = (scpPath ?? at?.pathname)?.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
+  return host && path && /^[\w.-]+\/[\w.-]+$/.test(path) ? { host, path } : null;
 }
 
 const HOSTS: Record<string, (base: string) => RemoteLinks> = {
@@ -368,9 +349,8 @@ const HOSTS: Record<string, (base: string) => RemoteLinks> = {
 const WEB_HOSTS: Record<string, string> = { "ssh.bitbucket.org": "bitbucket.org" };
 
 export function remoteLinks(url: string): RemoteLinks | null {
-  const remote = remoteHost(url);
-  const host = remote ? (WEB_HOSTS[remote] ?? remote) : null;
-  const links = host ? HOSTS[host] : undefined;
-  const path = repositoryPath(url);
-  return links && path ? links(`https://${host}/${path}`) : null;
+  const remote = remoteOf(url);
+  if (!remote) return null;
+  const host = WEB_HOSTS[remote.host] ?? remote.host;
+  return HOSTS[host]?.(`https://${host}/${remote.path}`) ?? null;
 }

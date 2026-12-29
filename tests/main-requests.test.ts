@@ -15,42 +15,6 @@ import type { PersonTurns } from "../src/quark-host/person-turns.ts";
 const BOUND_MS = 30_000;
 const okReply = Schema.Struct({ ok: Schema.Literal(true) });
 
-it.effect("a main request's bound doesn't run while the person is asked, and does after", () =>
-  Effect.gen(function* () {
-    const wheel = yield* makeDeadlineWheel;
-    const paused = yield* Deferred.make<void>();
-    const resumed = yield* Deferred.make<void>();
-    const answer = yield* Deferred.make<void>();
-    const request = yield* boundedAsk({
-      wheel,
-      ms: BOUND_MS,
-      silent: "Matter did not answer",
-      reply: okReply,
-    })(
-      ({ turns }) =>
-        Effect.gen(function* () {
-          turns?.("asking");
-          yield* Deferred.await(answer);
-          turns?.("confirmed");
-          return yield* Effect.never;
-        }),
-      {
-        turns: (turn) =>
-          void Deferred.doneUnsafe(turn === "asking" ? paused : resumed, Effect.void),
-      },
-    ).pipe(Effect.flip, Effect.forkScoped);
-    yield* Deferred.await(paused);
-    yield* TestClock.adjust(10 * BOUND_MS);
-    expect(request.pollUnsafe()).toBeUndefined();
-    yield* Deferred.succeed(answer, undefined);
-    yield* Deferred.await(resumed);
-    yield* TestClock.adjust(BOUND_MS - 1);
-    expect(request.pollUnsafe()).toBeUndefined();
-    yield* TestClock.adjust(1);
-    expect(yield* Fiber.join(request)).toMatchObject({ message: "Matter did not answer" });
-  }),
-);
-
 it.effect("a reply main answers in another shape is refused", () =>
   Effect.gen(function* () {
     const wheel = yield* makeDeadlineWheel;

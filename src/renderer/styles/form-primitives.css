@@ -150,7 +150,6 @@
    in the danger colour, bg="surface" when it sits on a card, no-resize to pin
    a textarea's size. */
 .matter-field {
-  box-sizing: border-box;
   width: 100%;
   padding: 8px 10px;
   border: 1px solid var(--matter-border);
@@ -166,7 +165,6 @@
 }
 .matter-field[data-size="sm"] {
   padding: 5px 8px;
-  border-radius: var(--matter-radius-small);
   font-size: 11px;
 }
 .matter-field[data-no-resize] {
@@ -188,7 +186,6 @@
 /* The one search box: its magnifier, the field and, once something is
    typed, a clear button, one piece that takes the text fields' ring. */
 .matter-search {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -261,10 +258,6 @@
     background: var(--matter-hover);
     color: var(--matter-text);
   }
-}
-.matter-search-clear:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
 }
 
 /* ━━ Buttons ━━
@@ -451,7 +444,10 @@
 .matter-button:active:not(:disabled, [aria-disabled="true"]) {
   scale: 0.97;
 }
-.matter-button:focus-visible {
+.matter-button:focus-visible,
+.matter-search-clear:focus-visible,
+.matter-menu-button:focus-visible,
+.matter-range:focus-visible {
   outline: none;
   box-shadow: var(--matter-focus-ring);
 }
@@ -696,7 +692,6 @@
 }
 @media (hover: hover) {
   .matter-menu-item:hover {
-    outline: none;
     background: var(--matter-hover);
     color: var(--matter-text);
   }
@@ -719,7 +714,8 @@
   height: 12px;
 }
 /* A long name is cut short; the option's title holds all of it. */
-.matter-menu-name {
+.matter-menu-name,
+.matter-menu-value {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -772,11 +768,6 @@
   cursor: pointer;
   anchor-name: --matter-menu;
 }
-/* A button drawn as a field takes the text fields' ring. */
-.matter-menu-button:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
-}
 @media (hover: hover) {
   .matter-menu-button:hover:not(:disabled) {
     border-color: color-mix(in srgb, var(--matter-text) 30%, var(--matter-border));
@@ -785,11 +776,6 @@
 .matter-menu-button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
-}
-.matter-menu-value {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .matter-menu-chevron {
   flex: none;
@@ -1169,7 +1155,6 @@
 }
 .matter-pill[data-size="md"] {
   padding: 3px 8px;
-  font-size: 11px;
 }
 .matter-pill[data-variant="accent"] {
   --matter-pill-tone: var(--matter-accent);
@@ -1550,10 +1535,6 @@
   accent-color: var(--matter-accent);
   background: transparent;
   cursor: pointer;
-}
-.matter-range:focus-visible {
-  outline: none;
-  box-shadow: var(--matter-focus-ring);
 }
 .matter-range:disabled {
   cursor: default;

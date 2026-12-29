@@ -12,7 +12,8 @@ import { hostEffectFile, sharedEffect } from "./host-effect.ts";
  * package carries is the quark's own, resolved from that copy alone with
  * the caller's import or require conditions: Node would go on up the folders for what the copy lacks, to a stray
  * one such as in the person's home. Any other resolves from `alsoFrom` when
- * Matter names one, then Matter's own installation, for its kit packages.
+ * Matter names one, then Matter's own installation: a checkout's has the kit's
+ * packages, an app's only the few Matter itself runs on.
  * Paths, URLs and package imports stay relative to the calling module.
  */
 export function externals(packageDirectory: string, alsoFrom: string | undefined) {

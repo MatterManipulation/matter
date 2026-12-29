@@ -11,8 +11,6 @@ import type { DesktopBridge } from "../../../src/sdk/desktop.ts";
 /** What the fixture's main gave the page for a bridge (`main.ts`). */
 const web = (window as unknown as { matter: { web: DesktopBridge["web"] } }).matter.web;
 export const HANDLE = (window as unknown as { HANDLE: string }).HANDLE;
-/** What the engine asked of the shell, for a scenario to read. */
-export const heard: { entered: string[]; shortcuts: unknown[] } = { entered: [], shortcuts: [] };
 
 export function Pages({
   windows,
@@ -33,10 +31,10 @@ export function Pages({
         web={web}
         windows={windows}
         layout={layout}
-        onFocusEnter={(id) => heard.entered.push(id)}
+        onFocusEnter={() => {}}
         givingBack={(focus) => focus()}
         shortcutKeys={[]}
-        onShortcut={(press) => heard.shortcuts.push(press)}
+        onShortcut={() => {}}
       />
     </WebPagesContext>
   );

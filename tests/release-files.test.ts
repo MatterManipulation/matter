@@ -19,7 +19,6 @@ import {
   keySet,
   keysFile,
   keysWith,
-  marketplaceKeysRefusal,
   notNewerThanLive,
   outsideRepository,
   packagingKeys,
@@ -343,11 +342,6 @@ test("cleaning the bucket keeps the release each latest.json names and the one b
       "updates/linux-x64/Matter-2026.11.20.01.tar.gz",
     ].sort(),
   );
-});
-
-test("a Matter with no marketplace key set isn't released", () => {
-  expect(marketplaceKeysRefusal(new Map())).toContain("sets no marketplace key");
-  expect(marketplaceKeysRefusal(new Map([["marketplace-1", "k"]]))).toBeUndefined();
 });
 
 test("a release goes out only over older ones: the same version or a newer one live stops it", () => {

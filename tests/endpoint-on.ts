@@ -17,11 +17,12 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { UnderCall } from "../src/agent/protocol.ts";
+import type { DrawnPage } from "../src/contract/desk-web.ts";
 import { Home } from "../src/home/home.ts";
 import type { PageDraft } from "../src/home/transcript.ts";
 import { type Caller, outsideCaller, type QuarkAgentCaller } from "../src/quark-host/callers.ts";
 import { endpointLayer } from "../src/quark-host/endpoint.ts";
-import { EndpointAccess, unavailableCause } from "../src/quark-host/endpoint-access.ts";
+import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { Gluons } from "../src/quark-host/gluon-hub.ts";
 import type { LookChange } from "../src/quark-host/matter-tools/appearance.ts";
 import type { QuarkOffer } from "../src/quark-host/matter-tools/quarks.ts";
@@ -45,10 +46,8 @@ import type { ConversationAddress, HelperConversation } from "../src/sdk/convers
 import type { QuarkInstallFailure } from "../src/sdk/desktop.ts";
 import type { GluonPage, GluonSearch } from "../src/sdk/gluons.ts";
 import type { MatterToolName } from "../src/sdk/matter-names.ts";
-import type { DrawnPage } from "../src/sdk/pages.ts";
 import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
 import type { WindowReply, WindowRequest } from "../src/sdk/windows.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { type QuarkHost, testHost } from "./host-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -119,8 +118,6 @@ export interface TestMain {
   readonly underCalls?: (to: ConversationAddress, shown: UnderCall) => void;
   /** A call of the subagent tools, as the caller's conversation answers it. */
   readonly subagents?: (to: ConversationAddress, call: SubagentCall) => SubagentResult;
-  /** The turn a conversation says runs as a call starts; none by default. */
-  readonly turnNow?: (to: ConversationAddress) => string | null;
   /** The computers an agent's `on` names, and their tools' answers. */
   readonly elsewhere?: {
     on(
@@ -136,53 +133,39 @@ export interface TestMain {
 
 const none = (what: string) => () => Promise.reject(new Error(`No ${what} in this test`));
 
-/** A test's main, answering with its promise code as main's still does. */
+/** A stand-in's promise as its port's Effect: what it rejects with is the port's failure. */
+const fromPromise = <A>(work: (signal: AbortSignal) => Promise<A>): Effect.Effect<A, PortFailure> =>
+  Effect.tryPromise({ try: work, catch: (error) => error as PortFailure });
+
+/** A test's main, answering with the test's promises. */
 function mainOf(given: TestMain = {}): MainRequests["Service"] {
   const asked =
     <Request, Reply>(answer: Answer<Request> | undefined, what: string) =>
     (request: Request, context: AskContext) =>
-      unmoved((signal) =>
+      fromPromise((signal) =>
         (answer ?? none(what))(request, signal, context.turns, context.asker),
       ) as Effect.Effect<Reply, PortFailure>;
-  const { sources, pages, underCalls, outsideTold, engines } = given;
+  const said = (answer: () => Promise<unknown>) =>
+    fromPromise(answer) as Effect.Effect<never, PortFailure>;
+  const { sources, pages, underCalls, outsideTold, engines, remoteAccess, computers, look } = given;
   return MainRequests.of({
     install: asked(given.installs, "installs"),
     remove: asked(given.removals, "removals"),
     switchQuark: asked(given.quarkSwitches, "quark switches"),
-    restartQuark: (request) =>
-      unmoved(() => (given.quarkRestarts ?? none("quark restarts"))(request)) as Effect.Effect<
-        never,
-        PortFailure
-      >,
+    restartQuark: (request) => said(() => (given.quarkRestarts ?? none("quark restarts"))(request)),
     marketplace: asked(given.marketplaces, "marketplaces"),
     secret: asked(given.secrets, "secrets"),
     schedule: asked(given.schedules, "schedules"),
-    remoteAccess: given.remoteAccess
-      ? (unmoved(() => given.remoteAccess?.read() ?? Promise.resolve()) as Effect.Effect<
-          never,
-          PortFailure
-        >)
-      : nothing.remoteAccess,
-    remoteAccessSet: asked(given.remoteAccess?.set, "remote access"),
+    remoteAccess: remoteAccess ? said(() => remoteAccess.read()) : nothing.remoteAccess,
+    remoteAccessSet: asked(remoteAccess?.set, "remote access"),
     remoteAccessPair: (context) =>
-      asked<undefined, never>(given.remoteAccess?.pair, "pairing")(undefined, context),
-    computers: given.computers
-      ? (unmoved(() => given.computers?.read() ?? Promise.resolve()) as Effect.Effect<
-          never,
-          PortFailure
-        >)
-      : nothing.computers,
+      asked<undefined, never>(remoteAccess?.pair, "pairing")(undefined, context),
+    computers: computers ? said(() => computers.read()) : nothing.computers,
     computerRename: (change) =>
-      given.computers
-        ? (unmoved(() => given.computers?.rename(change) ?? Promise.resolve()) as Effect.Effect<
-            never,
-            PortFailure
-          >)
-        : nothing.computerRename(change),
-    computerRemove: asked(given.computers?.remove, "computers"),
-    computerUpdate: asked(given.computers?.update, "computers"),
-    computerAdd: (context) =>
-      asked<undefined, never>(given.computers?.add, "adding")(undefined, context),
+      computers ? said(() => computers.rename(change)) : nothing.computerRename(change),
+    computerRemove: asked(computers?.remove, "computers"),
+    computerUpdate: asked(computers?.update, "computers"),
+    computerAdd: (context) => asked<undefined, never>(computers?.add, "adding")(undefined, context),
     computerOn: (on) => given.elsewhere?.on(on) ?? nothing.computerOn(on),
     computerTool: (computer, call, within) =>
       given.elsewhere
@@ -191,37 +174,31 @@ function mainOf(given: TestMain = {}): MainRequests["Service"] {
             return Effect.isEffect(answered) ? answered : Effect.succeed(answered);
           })
         : nothing.computerTool(computer, call, within),
-    appearance: given.look
-      ? (unmoved(() => given.look?.read() ?? Promise.resolve()) as Effect.Effect<
-          never,
-          PortFailure
-        >)
-      : nothing.appearance,
+    appearance: look ? said(() => look.read()) : nothing.appearance,
     appearanceSet: (change) =>
-      given.look
-        ? (unmoved(() => given.look?.set(change) ?? Promise.resolve()) as Effect.Effect<
-            never,
-            PortFailure
-          >)
-        : nothing.appearanceSet(change),
+      look ? said(() => look.set(change)) : nothing.appearanceSet(change),
     installFailures: Effect.sync(() => given.installFailures?.() ?? []),
     kit: given.kit ? Effect.sync(given.kit) : nothing.kit,
     source: (quarkId) =>
-      sources ? unmoved(() => sources.write(quarkId)) : nothing.source(quarkId),
+      sources ? fromPromise(() => sources.write(quarkId)) : nothing.source(quarkId),
     upstream: (quarkId) =>
-      sources ? unmoved(() => sources.upstream(quarkId)) : nothing.upstream(quarkId),
+      sources ? fromPromise(() => sources.upstream(quarkId)) : nothing.upstream(quarkId),
     updateOf: (quarkId) => Effect.sync(() => sources?.updateOf(quarkId)),
     drawPage: (html, seen) =>
-      pages ? unmoved((signal) => pages.draw(html, seen, signal)) : nothing.drawPage(html, seen),
+      pages
+        ? fromPromise((signal) => pages.draw(html, seen, signal))
+        : nothing.drawPage(html, seen),
     showPage: (conversation, page) =>
-      pages ? unmoved(() => pages.show(conversation, page)) : nothing.showPage(conversation, page),
+      pages
+        ? fromPromise(() => pages.show(conversation, page))
+        : nothing.showPage(conversation, page),
     subagent: (conversation, call) =>
       given.subagents
         ? Effect.sync(() => given.subagents?.(conversation, call) ?? { text: "", failed: true })
         : nothing.subagent(conversation, call),
     linked: (caller, call) => nothing.linked(caller, call),
     underCall: underCalls && {
-      turnNow: (to) => Effect.sync(() => given.turnNow?.(to) ?? null),
+      turnNow: () => Effect.succeed(null),
       show: (to, shown) => Effect.sync(() => underCalls(to, shown)),
     },
     outsideTold: Effect.sync(() => outsideTold?.()),
@@ -259,7 +236,7 @@ const toolsOver = (host: QuarkHost, home: string, options: ToolsOptions) => {
       ? [
           Context.make(Windows, {
             request: (request: WindowRequest) =>
-              unmoved((signal) =>
+              fromPromise((signal) =>
                 (main.windows as Answer<WindowRequest>)(request, signal),
               ) as Effect.Effect<WindowReply, PortFailure>,
           }),
@@ -270,9 +247,9 @@ const toolsOver = (host: QuarkHost, home: string, options: ToolsOptions) => {
           Context.make(Gluons, {
             ...Context.get(hostContext, Gluons),
             search: (quarkId: string, request: GluonSearch) =>
-              unmoved((signal) =>
+              fromPromise((signal) =>
                 (main.gluons as NonNullable<TestMain["gluons"]>).search(quarkId, request, signal),
-              ).pipe(Effect.mapError((failure) => failure.error as Error)),
+              ),
           }),
         ]
       : []),
@@ -428,7 +405,9 @@ export async function testEndpoint(
   const runtime = ManagedRuntime.make(routes);
   const access = await runtime.runPromise(EndpointAccess.use(Effect.succeed));
   // A listener that couldn't start says why in its owner's words, and keeps nothing.
-  const address = await runtime.runPromiseExit(Effect.mapError(access.address, unavailableCause));
+  const address = await runtime.runPromiseExit(
+    Effect.mapError(access.address, ({ cause }) => cause),
+  );
   if (Exit.isFailure(address)) {
     await runtime.dispose();
     if (!host) await serving.runtime.dispose();
@@ -482,3 +461,7 @@ export const endpointOn = (
       );
     }),
   );
+
+/** A Matter tool's answer, read as its JSON. */
+export const jsonOf = (result: CallToolResult) =>
+  JSON.parse((result.content[0] as { text: string }).text) as Record<string, unknown>;

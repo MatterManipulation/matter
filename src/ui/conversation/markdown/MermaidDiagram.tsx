@@ -180,7 +180,7 @@ export function MermaidDiagram({ source }: { source: string }) {
               aria-pressed={code}
               onClick={() => setCode((now) => !now)}
             >
-              <ActionIcon kind="code" />
+              <ActionIcon name="code" />
             </button>
           </Tooltip>
         )

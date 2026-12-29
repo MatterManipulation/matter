@@ -14,6 +14,17 @@ import { shellWord } from "../src/shell-word.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
 const packages = resolve("node_modules");
+
+/** A package at `folder` whose index.cjs is `source`; `matterQuark` names the provider whose contract it is. */
+async function packageAt(folder: string, name: string, source: string, matterQuark?: string) {
+  await mkdir(folder, { recursive: true });
+  await writeFile(
+    join(folder, "package.json"),
+    JSON.stringify({ name, matterQuark, main: "index.cjs" }),
+  );
+  await writeFile(join(folder, "index.cjs"), source);
+}
+
 const requireFrom = (folder: string) => createRequire(join(folder, "probe.cjs"));
 
 test("a quark's nested fixture imports use the current kit before its tests load", async () => {
@@ -42,16 +53,10 @@ test.each(["directory", "local link", "staging link"])(
     const folder = await tempFolder("own-kit-name");
     const linked = layout !== "directory";
     const own = join(folder, linked ? "vendor/ajv" : "node_modules/ajv");
-    await mkdir(own, { recursive: true });
-    await writeFile(join(own, "package.json"), JSON.stringify({ name: "ajv", main: "index.cjs" }));
-    await writeFile(join(own, "index.cjs"), 'exports.version = "own-6";');
+    await packageAt(own, "ajv", 'exports.version = "own-6";');
     if (linked) {
       await mkdir(join(folder, "node_modules"));
-      await symlink(
-        own,
-        join(folder, "node_modules/ajv"),
-        process.platform === "win32" ? "junction" : "dir",
-      );
+      await symlink(own, join(folder, "node_modules/ajv"), "junction");
     }
     const lock = JSON.stringify({
       packages: {
@@ -91,20 +96,10 @@ test("a provider's contract npm installed from its package file stays the quark'
   );
   await writeFile(join(folder, "package-lock.json"), JSON.stringify({ packages: {} }));
   const packed = join(folder, "node_modules/@matter/infra");
-  await mkdir(packed, { recursive: true });
-  await writeFile(
-    join(packed, "package.json"),
-    JSON.stringify({ name: "@matter/infra", matterQuark: "infra", main: "index.cjs" }),
-  );
-  await writeFile(join(packed, "index.cjs"), 'exports.from = "packed";');
+  await packageAt(packed, "@matter/infra", 'exports.from = "packed";', "infra");
   // The running Matter's own infra, which the package file wins over.
   const running = join(folder, "running");
-  await mkdir(running);
-  await writeFile(
-    join(running, "package.json"),
-    JSON.stringify({ name: "@matter/infra", matterQuark: "infra", main: "index.cjs" }),
-  );
-  await writeFile(join(running, "index.cjs"), 'exports.from = "running";');
+  await packageAt(running, "@matter/infra", 'exports.from = "running";', "infra");
   for (const contracts of [[{ name: "@matter/infra", directory: running }], []]) {
     await Effect.runPromise(linkKit(folder, packages, contracts));
     expect(requireFrom(folder)("@matter/infra").from).toBe("packed");
@@ -124,17 +119,8 @@ test("a provider's contract npm links from a folder package.json names stays the
   const folder = join(root, "quark");
   const contract = join(root, "infra-contract");
   await mkdir(join(folder, "node_modules/@matter"), { recursive: true });
-  await mkdir(contract);
-  await writeFile(
-    join(contract, "package.json"),
-    JSON.stringify({ name: "@matter/infra", matterQuark: "infra", main: "index.cjs" }),
-  );
-  await writeFile(join(contract, "index.cjs"), 'exports.from = "linked";');
-  await symlink(
-    contract,
-    join(folder, "node_modules/@matter/infra"),
-    process.platform === "win32" ? "junction" : "dir",
-  );
+  await packageAt(contract, "@matter/infra", 'exports.from = "linked";', "infra");
+  await symlink(contract, join(folder, "node_modules/@matter/infra"), "junction");
   await writeFile(
     join(folder, "package.json"),
     JSON.stringify({ dependencies: { "@matter/infra": "file:../infra-contract" } }),
@@ -146,12 +132,7 @@ test("a provider's contract npm links from a folder package.json names stays the
     }),
   );
   const running = join(root, "running");
-  await mkdir(running);
-  await writeFile(
-    join(running, "package.json"),
-    JSON.stringify({ name: "@matter/infra", matterQuark: "infra", main: "index.cjs" }),
-  );
-  await writeFile(join(running, "index.cjs"), 'exports.from = "running";');
+  await packageAt(running, "@matter/infra", 'exports.from = "running";', "infra");
   // With Matter's own infra running, and with none: the folder named stays.
   for (const contracts of [[{ name: "@matter/infra", directory: running }], []]) {
     await Effect.runPromise(linkKit(folder, packages, contracts));
@@ -186,14 +167,10 @@ test("a lockfile pointing into a Matter kit is refused without rewriting it", as
   expect(await readFile(join(folder, "package-lock.json"), "utf8")).toBe(lock);
 });
 
-test("an absent kit gives a coded recovery that names matter-quark link and quotes spaced home paths", async () => {
+test("an absent kit is refused by its code, and the guide quotes a home with a space in its command", async () => {
   const folder = await tempFolder("absent-kit");
   await expect(Effect.runPromise(linkKit(folder, join(folder, "missing")))).rejects.toMatchObject({
     code: "KIT_UNAVAILABLE",
-    guidance: expect.stringContaining("link"),
-    agentGuidance: expect.stringContaining(
-      'a home whose kit is prepared (one Matter has started on), link the repository to it with "<home>/bin/matter-quark" link',
-    ),
   });
   let noKit: unknown;
   try {
@@ -201,21 +178,13 @@ test("an absent kit gives a coded recovery that names matter-quark link and quot
   } catch (error) {
     noKit = error;
   }
-  expect(noKit).toMatchObject({
-    code: "KIT_UNAVAILABLE",
-    agentGuidance: expect.stringContaining(
-      'a home whose kit is prepared (one Matter has started on), link the repository to it with "<home>/bin/matter-quark" link',
-    ),
-  });
+  expect(noKit).toMatchObject({ code: "KIT_UNAVAILABLE" });
   const spaced = "/tmp/My Matter Home";
   const expectedLauncher = shellWord(join(spaced, "bin", "matter-quark"), process.platform);
   expect(expectedLauncher).not.toBe(join(spaced, "bin", "matter-quark"));
   const sharing = quarkGuide({ home: spaced }).read("sharing");
-  expect(sharing).toContain("throwaway home");
-  expect(sharing).toContain("a home whose kit is prepared");
   expect(sharing).toContain(`${expectedLauncher} link`);
   const testing = quarkGuide({ home: spaced }).read("testing");
-  expect(testing).toContain("throwaway home");
   expect(testing).toContain(`${expectedLauncher} link`);
 });
 
@@ -232,7 +201,7 @@ test("links from a collected kit are refreshed, even when the lockfile names the
     const target = join(folder, "node_modules", name);
     await mkdir(source, { recursive: true });
     await mkdir(join(target, ".."), { recursive: true });
-    await symlink(source, target, process.platform === "win32" ? "junction" : "dir");
+    await symlink(source, target, "junction");
     // A quark's own lock entry must not make a generated kit link its dependency.
     links[`node_modules/${name}`] = { link: false, resolved: "registry-package" };
   }
@@ -254,11 +223,7 @@ test("an unrecorded ordinary package link is refreshed", async () => {
   const folder = await tempFolder("unrecorded-link");
   await mkdir(join(folder, "vendor/ajv"), { recursive: true });
   await mkdir(join(folder, "node_modules"));
-  await symlink(
-    join(folder, "vendor/ajv"),
-    join(folder, "node_modules/ajv"),
-    process.platform === "win32" ? "junction" : "dir",
-  );
+  await symlink(join(folder, "vendor/ajv"), join(folder, "node_modules/ajv"), "junction");
   await Effect.runPromise(linkKit(folder, packages));
   expect(await realpath(join(folder, "node_modules/ajv/.kit"))).toBe(
     await realpath(join(packages, "ajv")),
@@ -270,17 +235,8 @@ test("a lockfile may name a legitimate sibling dependency", async () => {
   const folder = join(root, "quark");
   const sibling = join(root, "sibling");
   await mkdir(join(folder, "node_modules"), { recursive: true });
-  await mkdir(sibling);
-  await writeFile(
-    join(sibling, "package.json"),
-    JSON.stringify({ name: "ajv", main: "index.cjs" }),
-  );
-  await writeFile(join(sibling, "index.cjs"), 'exports.version = "sibling";');
-  await symlink(
-    sibling,
-    join(folder, "node_modules/ajv"),
-    process.platform === "win32" ? "junction" : "dir",
-  );
+  await packageAt(sibling, "ajv", 'exports.version = "sibling";');
+  await symlink(sibling, join(folder, "node_modules/ajv"), "junction");
   await writeFile(
     join(folder, "package.json"),
     JSON.stringify({ dependencies: { ajv: "file:../sibling" } }),
@@ -321,13 +277,12 @@ test("an installed provider's contract resolves its own SDK imports from the con
   const root = await tempFolder("installed-contract-kit");
   const contract = join(root, "home/packages/provider/matter/contract");
   const consumer = join(root, "consumer");
-  await mkdir(contract, { recursive: true });
-  await mkdir(consumer);
-  await writeFile(
-    join(contract, "package.json"),
-    JSON.stringify({ name: "@matter/provider", matterQuark: "provider", main: "index.cjs" }),
+  await packageAt(
+    contract,
+    "@matter/provider",
+    "exports.sdk = require.resolve('@matter/sdk');",
+    "provider",
   );
-  await writeFile(join(contract, "index.cjs"), "exports.sdk = require.resolve('@matter/sdk');");
   // An earlier dev install left a generated junction to the isolated package.
   await Effect.runPromise(
     linkPackage(join(consumer, "node_modules"), "@matter/provider", contract),

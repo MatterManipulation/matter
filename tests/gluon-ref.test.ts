@@ -9,7 +9,7 @@ import { afterAll, beforeAll } from "vitest";
 import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import type { GluonRef } from "../src/sdk/gluons.ts";
-import { runQuark, startQuark } from "../src/testing/index.ts";
+import { type QuarkUnderTest, runQuark, startQuark } from "../src/testing/index.ts";
 import Holder from "./fixtures/gluon-holder/src/index.ts";
 import { Hold } from "./fixtures/gluon-holder/src/service.ts";
 import Namer from "./fixtures/gluon-namer/src/index.ts";
@@ -53,6 +53,39 @@ const held = (installation: unknown, id: string): GluonRef => ({
   title: `Item ${id}`,
 });
 
+/** The items the shelf's stand-in describes: any, but those whose ID says it is gone. */
+const shelfItems: NonNullable<Parameters<typeof startQuark>[1]>["gluons"] = {
+  "gluon-provider": {
+    title: "Shelf",
+    kinds: {
+      "shelf-item": (id) => (id.startsWith("gone") ? { gone: true } : { title: `Item ${id}` }),
+    },
+  },
+};
+
+/** What the holder's calls answer, over its real provider or a stand-in alike:
+ * a shelf item is put by `name` and held as `item-jar`. */
+const holdsItsProviders = ({ call }: Pick<QuarkUnderTest, "call">, name: string) =>
+  Effect.gen(function* () {
+    const ref = yield* call(Hold.put, { name });
+    expect(ref).toEqual(held(ref.quark.installation, "item-jar"));
+    expect(ref.quark.installation).toMatch(/\S/);
+    // Another kind than its provider offers is refused, naming those it does.
+    expect(yield* Effect.flip(call(Hold.hold, { kind: "note", id: "x" }))).toMatchObject({
+      code: "GLUON_KIND_UNKNOWN",
+      message: "This quark doesn't offer that kind of gluon.",
+      agentGuidance: expect.stringContaining("shelf-item"),
+    });
+    // An item its owner says is gone is refused.
+    expect(yield* Effect.flip(call(Hold.hold, { kind: "shelf-item", id: "gone-1" }))).toMatchObject(
+      { code: "GLUON_GONE" },
+    );
+    // A provider it doesn't use is refused, whatever its code says.
+    expect(yield* call(Hold.stray, { id: "x" })).toContain(
+      "Undeclared dependency interface: contract-provider",
+    );
+  });
+
 it.live(
   "a quark holds an item its provider made: Matter stamps whose it is, as its owner describes it now",
   () =>
@@ -61,23 +94,7 @@ it.live(
         folder: at("gluon-holder"),
         providers: [at("gluon-provider")],
       });
-      const ref = yield* quark.call(Hold.put, { name: "jar" });
-      expect(ref).toEqual(held(ref.quark.installation, "item-jar"));
-      expect(ref.quark.installation).toMatch(/\S/);
-      // Another kind than its provider offers is refused, naming those it does.
-      expect(yield* Effect.flip(quark.call(Hold.hold, { kind: "note", id: "x" }))).toMatchObject({
-        code: "GLUON_KIND_UNKNOWN",
-        message: "This quark doesn't offer that kind of gluon.",
-        agentGuidance: expect.stringContaining("shelf-item"),
-      });
-      // An item its owner says is gone is refused.
-      expect(
-        yield* Effect.flip(quark.call(Hold.hold, { kind: "shelf-item", id: "gone-1" })),
-      ).toMatchObject({ code: "GLUON_GONE" });
-      // A provider it doesn't use is refused, whatever its code says.
-      expect(yield* quark.call(Hold.stray, { id: "x" })).toContain(
-        "Undeclared dependency interface: contract-provider",
-      );
+      yield* holdsItsProviders(quark, "jar");
     }),
 );
 
@@ -85,30 +102,9 @@ it.effect("a test holds an item of a provider it stands in for, as Matter would 
   Effect.gen(function* () {
     const quark = yield* startQuark(Holder, {
       provide: shelfStandIn,
-      gluons: {
-        "gluon-provider": {
-          title: "Shelf",
-          kinds: {
-            "shelf-item": (id) =>
-              id.startsWith("gone") ? { gone: true } : { title: `Item ${id}` },
-          },
-        },
-      },
+      gluons: shelfItems,
     });
-    const ref = yield* quark.call(Hold.put, { name: "item-jar" });
-    expect(ref).toEqual(held(ref.quark.installation, "item-jar"));
-    expect(ref.quark.installation).toMatch(/\S/);
-    expect(yield* Effect.flip(quark.call(Hold.hold, { kind: "note", id: "x" }))).toMatchObject({
-      code: "GLUON_KIND_UNKNOWN",
-      message: "This quark doesn't offer that kind of gluon.",
-      agentGuidance: expect.stringContaining("shelf-item"),
-    });
-    expect(
-      yield* Effect.flip(quark.call(Hold.hold, { kind: "shelf-item", id: "gone-1" })),
-    ).toMatchObject({ code: "GLUON_GONE" });
-    expect(yield* quark.call(Hold.stray, { id: "x" })).toContain(
-      "Undeclared dependency interface: contract-provider",
-    );
+    yield* holdsItsProviders(quark, "item-jar");
   }),
 );
 
@@ -144,15 +140,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const quark = yield* startQuark(Namer, {
-        gluons: {
-          "gluon-provider": {
-            title: "Shelf",
-            kinds: {
-              "shelf-item": (id) =>
-                id.startsWith("gone") ? { gone: true } : { title: `Item ${id}` },
-            },
-          },
-        },
+        gluons: shelfItems,
       });
       const item = { quark: "gluon-provider", kind: "shelf-item", id: "item-jar" };
       const ref = yield* quark.agent.call(Name.hold, item);

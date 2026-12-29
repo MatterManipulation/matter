@@ -137,6 +137,22 @@ export const drained = (stream: Writable): Effect.Effect<void, DiskFailed> =>
     return Effect.sync(cleanup);
   });
 
+/** Writes one chunk, waiting while `stream` is full. */
+const written = (stream: Writable, chunk: Uint8Array) =>
+  Effect.suspend(() => {
+    if (stream.errored) return Effect.fail(diskFailed(stream.errored));
+    return stream.write(chunk) ? Effect.void : drained(stream);
+  });
+
+/** Gives up what `stream` was writing, once it has let go of its file. */
+const abandoned = (stream: Writable) =>
+  Effect.suspend(() => {
+    stream.destroy();
+    return Effect.tryPromise({ try: () => finished(stream), catch: tarFailure }).pipe(
+      Effect.ignore,
+    );
+  });
+
 /** The entries that only describe the next one (a PAX header, a GNU long
  * name), which tar reads whole before the entry they describe. */
 const META_TYPES: ReadonlySet<string> = new Set([
@@ -390,12 +406,7 @@ export const QuarkTar = {
     const paths = quarkPaths();
     const sizeSoFar = yield* Ref.make({ files: 0, bytes: 0 });
     const write = (chunk: Uint8Array) =>
-      Effect.suspend(() => {
-        if (out.errored) return Effect.fail(tarFailure(out.errored));
-        return out.write(chunk)
-          ? Effect.void
-          : drained(out).pipe(Effect.mapError(({ cause }) => tarFailure(cause)));
-      });
+      written(out, chunk).pipe(Effect.mapError(({ cause }) => tarFailure(cause)));
     const tar: QuarkTar = {
       add: (path, executable, size, content) =>
         Effect.gen(function* () {
@@ -436,13 +447,7 @@ export const QuarkTar = {
         out.end(Buffer.alloc(BLOCK * 2));
         return tryPromiseToEnd({ try: () => finished(out), catch: tarFailure });
       }),
-      abandon: Effect.suspend(() => {
-        out.destroy();
-        return Effect.tryPromise({
-          try: () => finished(out),
-          catch: tarFailure,
-        }).pipe(Effect.ignore);
-      }),
+      abandon: abandoned(out),
     };
     return tar;
   }),
@@ -546,24 +551,14 @@ export const unpackQuark = Effect.fn("unpackQuark")(function* (
                 Stream.runForEach((chunk) =>
                   Effect.suspend(() => {
                     blob.update(chunk);
-                    if (out.errored) return Effect.fail(diskFailed(out.errored));
-                    return out.write(chunk) ? Effect.void : drained(out);
+                    return written(out, chunk);
                   }),
                 ),
               );
               out.end();
               yield* tryPromiseToEnd({ try: () => finished(out), catch: tarFailure });
             }),
-          (out, exit) =>
-            Exit.isSuccess(exit)
-              ? Effect.void
-              : Effect.suspend(() => {
-                  out.destroy();
-                  return Effect.tryPromise({
-                    try: () => finished(out),
-                    catch: tarFailure,
-                  }).pipe(Effect.ignore);
-                }),
+          (out, exit) => (Exit.isSuccess(exit) ? Effect.void : abandoned(out)),
         );
         files.push({ path: entry.path, executable: entry.executable, blob: blob.digest() });
       }),

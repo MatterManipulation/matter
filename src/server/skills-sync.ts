@@ -25,7 +25,6 @@ import {
   type SyncItemPushResponse,
   type SyncManifestRequest,
   type SyncManifestResponse,
-  syncItemPushResponseSchema,
   syncManifestRequestSchema,
   syncManifestResponseSchema,
 } from "../contract/skills-sync.ts";
@@ -33,6 +32,7 @@ import {
   changedVersion,
   compareVersion,
   nextVersion,
+  type ReconcileAction,
   reconcileItems,
   type SyncedItemHead,
   winningSetting,
@@ -67,19 +67,16 @@ import {
 const WATCH_DEBOUNCE_MS = 1_500;
 /** Fallback pace for discovering switch changes and edits on one-way pairings. */
 const FALLBACK_SYNC_PACE = Duration.minutes(5);
-/** Per-request timeout for manifest exchange. */
+/** How long a computer that stopped answering may hold up the next one. */
 const MANIFEST_TIMEOUT_MS = 15_000;
 /** Per-request timeout for transferring one skill bundle (up to 10 MiB). */
 const ITEM_TIMEOUT_MS = 60_000;
-/** Maximum peers synced concurrently during a broadcast pass. */
+/** Computers synced at once: each holds a whole skill in memory as it crosses. */
 const PEER_CONCURRENCY = 2;
 
 const encodeManifestRequest = Schema.encodeSync(Schema.fromJsonString(syncManifestRequestSchema));
 const decodeManifestResponse = Schema.decodeUnknownOption(
   Schema.fromJsonString(syncManifestResponseSchema),
-);
-const decodePushResponse = Schema.decodeUnknownOption(
-  Schema.fromJsonString(syncItemPushResponseSchema),
 );
 
 const sameView = (left: SkillsSyncView, right: SkillsSyncView): boolean => {
@@ -219,6 +216,20 @@ export class SkillsSync extends Context.Service<
 
         const saveRecord = (next: SkillsSyncRecord) =>
           Effect.provideService(writeSkillsSync(next), HomeFiles, files);
+
+        /** Saves `next` inside `stateLane` and takes it as the record: whether
+         * it did. A refused save is logged, and leaves the record as it was. */
+        const commit = (next: SkillsSyncRecord, what: string) =>
+          saveRecord(next).pipe(
+            Effect.andThen(Ref.set(recordRef, next)),
+            Effect.as(true),
+            Effect.catch((error) =>
+              Effect.as(
+                Effect.logWarning(`Skills sync couldn't save ${what}: ${failureAccount(error)}`),
+                false,
+              ),
+            ),
+          );
 
         const buildView = Effect.gen(function* (): Effect.fn.Return<SkillsSyncView> {
           if (Option.isSome(refused)) {
@@ -366,22 +377,7 @@ export class SkillsSync extends Context.Service<
               dirty = true;
             }
 
-            if (dirty) {
-              const nextRecord: SkillsSyncRecord = {
-                ...(record.setting ? { setting: record.setting } : {}),
-                items: pruneTombstones(nextItems),
-              };
-              const saved = yield* saveRecord(nextRecord).pipe(
-                Effect.as(true),
-                Effect.catch((error) =>
-                  Effect.as(
-                    Effect.logWarning(`Skills sync couldn't save state: ${failureAccount(error)}`),
-                    false,
-                  ),
-                ),
-              );
-              if (saved) yield* Ref.set(recordRef, nextRecord);
-            }
+            if (dirty) yield* commit({ ...record, items: pruneTombstones(nextItems) }, "state");
 
             // A peer may already have updated the record by the time the
             // debounced watch fires. Open pages still need to read the files.
@@ -396,21 +392,8 @@ export class SkillsSync extends Context.Service<
           Effect.gen(function* () {
             const record = yield* Ref.get(recordRef);
             const wasEnabled = record.setting?.enabled === true;
-            const nextRecord: SkillsSyncRecord = {
-              ...record,
-              setting: remoteSetting,
-            };
-            const saved = yield* saveRecord(nextRecord).pipe(
-              Effect.as(true),
-              Effect.catch((error) =>
-                Effect.as(
-                  Effect.logWarning(`Skills sync couldn't save setting: ${failureAccount(error)}`),
-                  false,
-                ),
-              ),
-            );
-            if (!saved) return wasEnabled;
-            yield* Ref.set(recordRef, nextRecord);
+            if (!(yield* commit({ ...record, setting: remoteSetting }, "setting")))
+              return wasEnabled;
             if (remoteSetting.enabled && !wasEnabled) {
               yield* scanLocalUnlocked({ switchedOn: true });
             } else if (!remoteSetting.enabled && wasEnabled) {
@@ -419,6 +402,40 @@ export class SkillsSync extends Context.Service<
             }
             yield* publishView();
             return remoteSetting.enabled;
+          });
+
+        /** Applies another computer's newer versions and removals to `items`
+         * inside `stateLane`, before any copy crosses. A skill that became one
+         * to hold back since the scan stays, and is held back from here on. */
+        const settleHeads = (
+          items: Readonly<Record<string, StoredSkill>>,
+          actions: readonly ReconcileAction[],
+        ) =>
+          Effect.gen(function* () {
+            const nextItems: Record<string, StoredSkill> = { ...items };
+            let changed = false;
+            for (const action of actions) {
+              const prev = nextItems[action.name];
+              if (action.kind === "adoptVersion") {
+                if (!prev || prev.hash !== action.hash) continue;
+                nextItems[action.name] = { ...prev, version: action.version };
+                changed = true;
+              } else if (action.kind === "removeLocal") {
+                // A tombstone even where this computer never had the skill, so
+                // A -> B -> C removal propagation works.
+                const removed =
+                  prev && prev.hash !== null
+                    ? yield* removeSkillSafely(skillsRoot, action.name, prev)
+                    : "removed";
+                if (removed === "removed") {
+                  nextItems[action.name] = { hash: null, version: action.version };
+                  changed = true;
+                } else if (removed === "heldBack") {
+                  yield* Ref.update(heldBackRef, (held) => new Map(held).set(action.name, "link"));
+                }
+              }
+            }
+            return { items: nextItems, changed };
           });
 
         const setUnshared = (id: string, entry: UnsharedComputer | undefined) =>
@@ -512,21 +529,11 @@ export class SkillsSync extends Context.Service<
                     const nowEnabled = yield* adoptRemoteSettingUnlocked(remote.setting);
                     record = yield* Ref.get(recordRef);
                     if (!nowEnabled) {
-                      return {
-                        enabled: false as const,
-                        propagated: true,
-                        pulls: [] as { name: string }[],
-                        pushes: [] as { name: string }[],
-                      };
+                      return { enabled: false as const, propagated: true };
                     }
                   }
                   if (record.setting?.enabled !== true) {
-                    return {
-                      enabled: false as const,
-                      propagated: false,
-                      pulls: [] as { name: string }[],
-                      pushes: [] as { name: string }[],
-                    };
+                    return { enabled: false as const, propagated: false };
                   }
 
                   const held = yield* Ref.get(heldBackRef);
@@ -536,70 +543,22 @@ export class SkillsSync extends Context.Service<
                     skipRemote: new Set(remote.heldBack ?? []),
                   });
 
-                  const nextItems: Record<string, StoredSkill> = { ...record.items };
-                  let dirty = false;
-                  let propagated = false;
-                  const pulls: { name: string }[] = [];
-                  const pushes: { name: string }[] = [];
-
-                  for (const action of actions) {
-                    if (action.kind === "adoptVersion") {
-                      const prev = nextItems[action.name];
-                      if (prev && prev.hash === action.hash) {
-                        nextItems[action.name] = { ...prev, version: action.version };
-                        dirty = true;
-                        propagated = true;
-                      }
-                    } else if (action.kind === "removeLocal") {
-                      const prev = nextItems[action.name];
-                      if (prev && prev.hash !== null) {
-                        const removed = yield* removeSkillSafely(skillsRoot, action.name, prev);
-                        if (removed === "removed") {
-                          nextItems[action.name] = { hash: null, version: action.version };
-                          dirty = true;
-                          propagated = true;
-                        } else if (removed === "heldBack") {
-                          yield* Ref.update(heldBackRef, (m) => {
-                            const copy = new Map(m);
-                            copy.set(action.name, "link");
-                            return copy;
-                          });
-                        }
-                      } else {
-                        // Record tombstone even if this computer never had the skill
-                        // so A -> B -> C removal propagation works.
-                        nextItems[action.name] = { hash: null, version: action.version };
-                        dirty = true;
-                        propagated = true;
-                      }
-                    } else if (action.kind === "pull") {
-                      pulls.push({ name: action.name });
-                    } else if (action.kind === "push") {
-                      pushes.push({ name: action.name });
-                    }
-                  }
-
-                  if (dirty) {
-                    const nextRecord: SkillsSyncRecord = {
-                      ...(record.setting ? { setting: record.setting } : {}),
-                      items: pruneTombstones(nextItems),
-                    };
-                    const saved = yield* saveRecord(nextRecord).pipe(
-                      Effect.as(true),
-                      Effect.catch((error) =>
-                        Effect.as(
-                          Effect.logWarning(
-                            `Skills sync couldn't save reconciled state: ${failureAccount(error)}`,
-                          ),
-                          false,
-                        ),
-                      ),
+                  const settled = yield* settleHeads(record.items, actions);
+                  if (settled.changed)
+                    yield* commit(
+                      { ...record, items: pruneTombstones(settled.items) },
+                      "reconciled state",
                     );
-                    if (saved) yield* Ref.set(recordRef, nextRecord);
-                  }
 
                   yield* publishView();
-                  return { enabled: true as const, propagated, pulls, pushes };
+                  const named = (kind: ReconcileAction["kind"]) =>
+                    actions.filter((action) => action.kind === kind).map((action) => action.name);
+                  return {
+                    enabled: true as const,
+                    propagated: settled.changed,
+                    pulls: named("pull"),
+                    pushes: named("push"),
+                  };
                 }),
               );
 
@@ -611,7 +570,7 @@ export class SkillsSync extends Context.Service<
               let anyChanged = plan.propagated;
 
               // Pull newer skills one at a time to bound peak memory.
-              for (const { name: skillName } of plan.pulls) {
+              for (const skillName of plan.pulls) {
                 const got = yield* computers.peerExchange(id, {
                   method: "GET",
                   pathname: COMPUTER_SKILLS_SYNC_ITEM_PATH,
@@ -644,38 +603,28 @@ export class SkillsSync extends Context.Service<
                       );
                     if (outcome.kind !== "applied") return false;
                     const exec = bundle.files.filter((f) => f.exec).map((f) => f.path);
-                    const nextRecord: SkillsSyncRecord = {
-                      ...(record.setting ? { setting: record.setting } : {}),
-                      items: pruneTombstones({
-                        ...record.items,
-                        [skillName]: {
-                          hash: bundle.header.hash,
-                          version: bundle.header.version,
-                          ...(exec.length ? { exec } : {}),
-                          ...(outcome.stat ? { stat: outcome.stat } : {}),
-                        },
-                      }),
-                    };
-                    const saved = yield* saveRecord(nextRecord).pipe(
-                      Effect.as(true),
-                      Effect.catch((error) =>
-                        Effect.as(
-                          Effect.logWarning(
-                            `Skills sync couldn't save pulled skill ${skillName}: ${failureAccount(error)}`,
-                          ),
-                          false,
-                        ),
-                      ),
+                    return yield* commit(
+                      {
+                        ...record,
+                        items: pruneTombstones({
+                          ...record.items,
+                          [skillName]: {
+                            hash: bundle.header.hash,
+                            version: bundle.header.version,
+                            ...(exec.length ? { exec } : {}),
+                            ...(outcome.stat ? { stat: outcome.stat } : {}),
+                          },
+                        }),
+                      },
+                      `pulled skill ${skillName}`,
                     );
-                    if (saved) yield* Ref.set(recordRef, nextRecord);
-                    return saved;
                   }),
                 );
                 if (applied) anyChanged = true;
               }
 
               // Push newer local skills one at a time.
-              for (const { name: skillName } of plan.pushes) {
+              for (const skillName of plan.pushes) {
                 const packed = yield* stateLane.withPermit(
                   Effect.gen(function* () {
                     const record = yield* Ref.get(recordRef);
@@ -701,7 +650,7 @@ export class SkillsSync extends Context.Service<
                   }),
                 );
                 if (!packed) continue;
-                const pushed = yield* computers.peerExchange(id, {
+                yield* computers.peerExchange(id, {
                   method: "POST",
                   pathname: COMPUTER_SKILLS_SYNC_ITEM_PATH,
                   headers: {
@@ -712,9 +661,6 @@ export class SkillsSync extends Context.Service<
                   maxBytes: 4096,
                   timeoutMs: ITEM_TIMEOUT_MS,
                 });
-                if (pushed.kind === "answered" && pushed.status === 200) {
-                  decodePushResponse(pushed.body.toString("utf8"));
-                }
               }
 
               // Propagate newly received changes to other peers (A -> B -> C).
@@ -828,55 +774,13 @@ export class SkillsSync extends Context.Service<
                 skipLocal: new Set(held.keys()),
               });
 
-              const nextItems: Record<string, StoredSkill> = { ...record.items };
-              let dirty = false;
-
-              for (const action of actions) {
-                if (action.kind === "adoptVersion") {
-                  const prev = nextItems[action.name];
-                  if (prev && prev.hash === action.hash) {
-                    nextItems[action.name] = { ...prev, version: action.version };
-                    dirty = true;
-                    shouldPropagate = true;
-                  }
-                } else if (action.kind === "removeLocal") {
-                  const prev = nextItems[action.name];
-                  if (prev && prev.hash !== null) {
-                    const removed = yield* removeSkillSafely(skillsRoot, action.name, prev);
-                    if (removed === "removed") {
-                      nextItems[action.name] = { hash: null, version: action.version };
-                      dirty = true;
-                      shouldPropagate = true;
-                    }
-                  } else {
-                    nextItems[action.name] = { hash: null, version: action.version };
-                    dirty = true;
-                    shouldPropagate = true;
-                  }
-                }
+              const settled = yield* settleHeads(record.items, actions);
+              if (settled.changed) {
+                shouldPropagate = true;
+                const nextRecord = { ...record, items: pruneTombstones(settled.items) };
+                if (yield* commit(nextRecord, "incoming manifest state")) record = nextRecord;
               }
-
-              if (dirty) {
-                const nextRecord: SkillsSyncRecord = {
-                  ...(record.setting ? { setting: record.setting } : {}),
-                  items: pruneTombstones(nextItems),
-                };
-                const saved = yield* saveRecord(nextRecord).pipe(
-                  Effect.as(true),
-                  Effect.catch((error) =>
-                    Effect.as(
-                      Effect.logWarning(
-                        `Skills sync couldn't save incoming manifest state: ${failureAccount(error)}`,
-                      ),
-                      false,
-                    ),
-                  ),
-                );
-                if (saved) {
-                  yield* Ref.set(recordRef, nextRecord);
-                  record = nextRecord;
-                }
-              }
+              yield* publishView();
 
               const latestHeld = yield* Ref.get(heldBackRef);
               const heldBackNames = [...latestHeld.keys()].filter(isPortableSkillName).sort();
@@ -958,19 +862,9 @@ export class SkillsSync extends Context.Service<
                 return { kind: "ok" as const, applied: "older" as const, propagate: false };
               }
               if (prev && prev.hash === hash) {
-                const nextRecord: SkillsSyncRecord = {
-                  ...(record.setting ? { setting: record.setting } : {}),
-                  items: pruneTombstones({
-                    ...record.items,
-                    [name]: { ...prev, version },
-                  }),
-                };
-                const saved = yield* saveRecord(nextRecord).pipe(
-                  Effect.as(true),
-                  Effect.catch(() => Effect.succeed(false)),
-                );
-                if (!saved) return { kind: "failed" as const, propagate: false };
-                yield* Ref.set(recordRef, nextRecord);
+                const items = pruneTombstones({ ...record.items, [name]: { ...prev, version } });
+                if (!(yield* commit({ ...record, items }, `incoming skill ${name}`)))
+                  return { kind: "failed" as const, propagate: false };
                 return { kind: "ok" as const, applied: "applied" as const, propagate: true };
               }
 
@@ -994,24 +888,17 @@ export class SkillsSync extends Context.Service<
               }
 
               const exec = bundle.files.filter((file) => file.exec).map((file) => file.path);
-              const nextRecord: SkillsSyncRecord = {
-                ...(record.setting ? { setting: record.setting } : {}),
-                items: pruneTombstones({
-                  ...record.items,
-                  [name]: {
-                    hash,
-                    version,
-                    ...(exec.length ? { exec } : {}),
-                    ...(applied.stat ? { stat: applied.stat } : {}),
-                  },
-                }),
-              };
-              const saved = yield* saveRecord(nextRecord).pipe(
-                Effect.as(true),
-                Effect.catch(() => Effect.succeed(false)),
-              );
-              if (!saved) return { kind: "failed" as const, propagate: false };
-              yield* Ref.set(recordRef, nextRecord);
+              const items = pruneTombstones({
+                ...record.items,
+                [name]: {
+                  hash,
+                  version,
+                  ...(exec.length ? { exec } : {}),
+                  ...(applied.stat ? { stat: applied.stat } : {}),
+                },
+              });
+              if (!(yield* commit({ ...record, items }, `incoming skill ${name}`)))
+                return { kind: "failed" as const, propagate: false };
               return { kind: "ok" as const, applied: "applied" as const, propagate: true };
             }),
           );
@@ -1032,7 +919,6 @@ export class SkillsSync extends Context.Service<
           Effect.andThen(stopWatcher, stateLane.withPermit(Effect.void)),
         );
 
-        // Debounced folder watch consumer.
         if (watchEnabled || backgroundEnabled) {
           yield* Effect.gen(function* () {
             yield* Queue.take(watchSignals);
@@ -1051,7 +937,6 @@ export class SkillsSync extends Context.Service<
           );
         }
 
-        // Coalesced background peer-sync worker.
         if (backgroundEnabled) {
           yield* Effect.gen(function* () {
             yield* Queue.take(syncTriggers);

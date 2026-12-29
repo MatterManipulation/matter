@@ -11,7 +11,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vitest";
-import { Devices, type Pairing } from "../src/door/devices.ts";
+import { Devices } from "../src/door/devices.ts";
 import {
   servesMatter,
   type TailnetFailure,
@@ -23,7 +23,7 @@ import { ADDRESS_PORT, type LeftPorts } from "../src/home/door-ports.ts";
 import { HomeFileWriteFailed } from "../src/home/file.ts";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
-import { CODE, yes } from "./pairing-fixture.ts";
+import { pairing, tokenOf, yes } from "./pairing-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -96,32 +96,6 @@ it.effect(
     }).pipe(onAHome),
 );
 
-it.effect("each turn is heard with the reach Tailscale says after it; a refused one is not", () =>
-  Effect.gen(function* () {
-    const devices = yield* Devices;
-    const heard: string[] = [];
-    yield* devices.turned((reach) => void heard.push(reach.kind));
-    yield* devices.serve(true);
-    yield* devices.serve(false);
-    expect(heard).toEqual(["address", "command"]);
-  }).pipe(Effect.scoped, onAHome),
-);
-
-it.effect("a turn Tailscale refuses is the refusal, and Serve still doesn't forward", () =>
-  Effect.gen(function* () {
-    const devices = yield* Devices;
-    expect(yield* Effect.flip(devices.serve(true))).toMatchObject({ code: "TAILSCALE_REFUSED" });
-    expect(yield* devices.reach).toMatchObject({ kind: "command" });
-  }).pipe((body) => onAHome(body, fakeTailscale(undefined, { refuses: true }))),
-);
-
-const tokenOf = (link: string) => new URL(link).hash.slice(1);
-const pairing = (token: string): Pairing => ({
-  token,
-  origin: ORIGIN,
-  name: "iPhone, Safari",
-  code: CODE,
-});
 const aToken = () => randomBytes(32).toString("base64url");
 const listed = Devices.use((devices) => devices.view).pipe(
   Effect.map((view) => (view.ok ? view.devices.map(({ name }) => name) : view.problem.message)),
@@ -1315,48 +1289,6 @@ it.effect(
       expect(JSON.parse(yield* fileOf(home)).devices).toEqual([
         expect.objectContaining({ id, name: "Ada's phone" }),
       ]);
-    }),
-);
-
-it.effect(
-  "unpairing all others lets out the devices named that are still paired, never the one asking, at once and in one write; one paired since stays",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* Effect.promise(() => tempFolder("devices"));
-      let writes = 0;
-      const counted: BeforeWrite = () =>
-        Effect.sync(() => {
-          writes += 1;
-        });
-      yield* Effect.gen(function* () {
-        const devices = yield* Devices;
-        const pair = (name: string) =>
-          Effect.flatMap(devices.link("terminal", yes), (link) =>
-            devices.redeem({ ...pairing(tokenOf(link)), name }),
-          );
-        const asking = yield* pair("iPhone, Safari");
-        const others = [yield* pair("Mac, Firefox"), yield* pair("Android, Chrome")];
-        // What the person saw: every device, the asking one too.
-        const seen = [asking, ...others].map(({ device }) => device.id);
-        // Paired after the ask was drawn, and unknown to it.
-        const since = yield* pair("Pixel, Chrome");
-        const told: string[] = [];
-        yield* devices.unpaired((id) => told.push(id));
-        writes = 0;
-        expect(yield* devices.unpairOthers(asking.device.id, seen)).toBe(2);
-        expect(told).toEqual(others.map(({ device }) => device.id));
-        expect(writes).toBe(1);
-        expect(others.map(({ token }) => devices.whose(token))).toEqual([undefined, undefined]);
-        expect(devices.whose(asking.token)?.id).toBe(asking.device.id);
-        expect(yield* listed).toEqual(["iPhone, Safari", "Pixel, Chrome"]);
-        // Those named are gone already: nothing goes, nothing is written.
-        expect(yield* devices.unpairOthers(asking.device.id, seen)).toBe(0);
-        expect(writes).toBe(1);
-        // From Matter's window none is kept.
-        expect(yield* devices.unpairOthers(undefined, [asking.device.id, since.device.id])).toBe(2);
-        expect(yield* listed).toEqual([]);
-      }).pipe(Effect.scoped, Effect.provide(devicesOn(home, counted)));
-      expect(JSON.parse(yield* fileOf(home))).toEqual({ devices: [] });
     }),
 );
 

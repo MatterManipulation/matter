@@ -7,13 +7,13 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { identityOf } from "../contract/quark-identity.ts";
 import { trimCompileCache } from "../home/compile-cache.ts";
 import { Home } from "../home/home.ts";
 import type { InstalledQuark } from "../home/registry.ts";
 import type { CodedFailure } from "../sdk/coded-error.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import { failureAccount } from "../sdk/errors.ts";
-import { unmoved } from "../unmoved.ts";
 import { AgentTools } from "./agent-tools.ts";
 import { Bindings } from "./bindings.ts";
 import { CallAgents } from "./call-agents.ts";
@@ -21,7 +21,6 @@ import { changeOf } from "./change-plan.ts";
 import { dependencyPlan } from "./dependencies.ts";
 import { HELD, type StopFollows, stillHeld } from "./failures.ts";
 import { Gluons } from "./gluon-hub.ts";
-import { identityOf } from "./identity.ts";
 import type { HostPorts } from "./ports.ts";
 import { type QuarkHostOptions, QuarkLaunch } from "./quark-launch.ts";
 import { matterLog, QuarkLogs } from "./quark-log.ts";
@@ -148,7 +147,7 @@ const makeHost = <E>(reap: Effect.Effect<void, E> | undefined) =>
         concurrency: "unbounded",
         discard: true,
       });
-      yield* unmoved(() => mkdir(home, { recursive: true, mode: 0o700 })).pipe(Effect.orDie);
+      yield* Effect.promise(() => mkdir(home, { recursive: true, mode: 0o700 }));
       // A cache: one that can't be trimmed is only bigger, so the host goes on.
       yield* trimCompileCache(home).pipe(
         Effect.catchDefect((error) =>

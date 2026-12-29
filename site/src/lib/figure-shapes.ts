@@ -3,7 +3,8 @@
 // boxes becomes a column on a narrow screen. A figure with a shape of its own
 // is drawn by hand in figures.ts.
 
-const text = (value: string) =>
+/** Text as XML carries it, inside an element. */
+export const xmlText = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 /** One box of a flow: its name, and a line or two under it. */
@@ -24,14 +25,14 @@ export function flow(parts: readonly (FlowBox | string)[]): string {
   for (const part of parts) {
     if (typeof part === "string") {
       if (last !== "box") throw new Error(`A flow's arrow "${part}" needs a box before it`);
-      drawn.push(`<div class="fig-via">${text(part)}</div>`);
+      drawn.push(`<div class="fig-via">${xmlText(part)}</div>`);
       last = "via";
       continue;
     }
     if (last === "box") drawn.push('<div class="fig-via"></div>');
-    const lines = (part.lines ?? []).map((line) => `<span>${text(line)}</span>`).join("");
+    const lines = (part.lines ?? []).map((line) => `<span>${xmlText(line)}</span>`).join("");
     drawn.push(
-      `<div class="fig-node${part.matter ? " fig-node-matter" : ""}"><strong>${text(part.title)}</strong>${lines}</div>`,
+      `<div class="fig-node${part.matter ? " fig-node-matter" : ""}"><strong>${xmlText(part.title)}</strong>${lines}</div>`,
     );
     last = "box";
   }
@@ -67,7 +68,7 @@ export function steps(rows: readonly Step[]): string {
   const drawn = rows
     .map(
       (row) =>
-        `<div class="fig-step${row.matter ? " fig-step-matter" : ""}"><strong>${text(row.who)}</strong><span>${text(row.what)}</span></div>`,
+        `<div class="fig-step${row.matter ? " fig-step-matter" : ""}"><strong>${xmlText(row.who)}</strong><span>${xmlText(row.what)}</span></div>`,
     )
     .join("");
   return `<div class="fig-steps">${drawn}</div>`;

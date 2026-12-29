@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema";
-// Not in `pages.ts`: the window loads that, and holds no Effect Schema until Effect is a module it shares.
 import { COLOR_ROLES, type ColorRole } from "./appearance.ts";
 import { PAGE_HTML_LIMIT, PAGE_TITLE_MAX, PAGE_WIDTH } from "./pages.ts";
 

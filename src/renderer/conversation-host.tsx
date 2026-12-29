@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react/Hooks";
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { Button } from "@matter/ui";
 import type { ConversationHost, EngineRead } from "@matter/ui/host";
+import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -31,7 +32,7 @@ import { EngineSetupHere, engineReadiness, engineSetupShows } from "./EngineSetu
 import { firstUseReadiness } from "./first-use.ts";
 import { McpAppFrame } from "./McpAppFrame.tsx";
 import { WEB_PAGES_ON_THE_COMPUTER } from "./on-the-computer.tsx";
-import { quarkToolIndex, sameIndex } from "./quark-tools.ts";
+import { quarkToolIndex } from "./quark-tools.ts";
 import type { SettingsTarget } from "./SettingsView.tsx";
 import { SourceIcon } from "./SourceIcon.tsx";
 import { agentViewOfAtom } from "./shell/agent.ts";
@@ -49,16 +50,10 @@ import { conversationOpensAtom, openSettingsAtom } from "./shell/settings.ts";
 import { useRequest } from "./shell/use-request.ts";
 import { CardOpener, QuarkCard } from "./ViewSlot.tsx";
 
-/**
- * What Matter's window gives every conversation it draws, its own agent's and
- * each quark agent's (`ConversationHost`): the same object while what it shows
- * stays the same, so moving a window redraws no conversation. What it does, it
- * does with things as they are when it is asked.
- */
 /** A computer's installed quarks' tools by name, indexed again only when
  * one's title, quark, icon or `picturesFor` changes. */
 const quarkToolsAtom = Atom.family((computer: string) =>
-  Atom.withEquality(Atom.map(quarksOfAtom(computer), quarkToolIndex), sameIndex),
+  Atom.withEquality(Atom.map(quarksOfAtom(computer), quarkToolIndex), Equal.equals),
 );
 
 /** Each engine's catalogue on a computer as this page's reads left it, by any
@@ -179,7 +174,9 @@ const runsShellAtom = Atom.family((computer: string) =>
  * `here` is whether that computer is this app's own: only there does an
  * engine's setup show, which that computer's desktop does; its links to
  * Settings open Settings at that computer. Dictation and agents' pages are
- * the app's own computer's, in any conversation of its window.
+ * the app's own computer's, in any conversation of its window. It is the same
+ * object while what it shows stays the same, so moving a window redraws no
+ * conversation; what it does, it does with things as they are when asked.
  */
 export function useConversationHost({
   device,

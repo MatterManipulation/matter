@@ -19,26 +19,20 @@ import {
   skillBundleHeaderSchema,
 } from "../contract/skills-sync.ts";
 import type { ItemVersion } from "../contract/synced-items.ts";
+import { fileStep, ifMissing } from "../file-step.ts";
 import { STRICT } from "../home/file.ts";
 import { failureAccount } from "../sdk/errors.ts";
-import { FileError, missingFile, portable, removeTree, replace } from "../sdk/files.ts";
+import { FileError, portable, removeTree, replace } from "../sdk/files.ts";
 import { skillFolder } from "./person-skills.ts";
+import { isJunk, lstatIfThere } from "./skill-files.ts";
 
 const gzipAsync = promisify(gzip);
-
-/** OS metadata files ignored while scanning, hashing and packing so Finder or
- * Explorer never cause spurious sync churn. */
-const OS_JUNK = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
-const isOsJunk = (name: string) => OS_JUNK.has(name.toLowerCase());
 
 /** Staging directory beside `~/.agents/skills`: stays on the same filesystem
  * for atomic renames while remaining invisible to agent engines scanning the
  * skills folder. */
 const skillsSyncStagingRoot = (skillsRoot: string) =>
   join(dirname(skillsRoot), ".matter-skills-sync");
-
-const fileStep = <A>(work: () => Promise<A>) =>
-  Effect.tryPromise({ try: work, catch: (cause) => new FileError({ cause }) });
 
 const byCodePoint = (left: { path: string }, right: { path: string }) =>
   left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
@@ -51,23 +45,15 @@ interface WalkedFile {
   readonly exec: boolean;
 }
 
+/** A skill as the disk has it. */
+interface LocalSkill {
+  readonly hash: string;
+  readonly exec: readonly string[];
+  readonly stat: string;
+  readonly maxMtimeMs: number;
+}
 type InspectedSkill =
-  | {
-      readonly kind: "unchanged";
-      readonly name: string;
-      readonly hash: string;
-      readonly exec: readonly string[];
-      readonly stat: string;
-      readonly maxMtimeMs: number;
-    }
-  | {
-      readonly kind: "hashed";
-      readonly name: string;
-      readonly hash: string;
-      readonly exec: readonly string[];
-      readonly stat: string;
-      readonly maxMtimeMs: number;
-    }
+  | ({ readonly kind: "present"; readonly name: string } & LocalSkill)
   | {
       readonly kind: "heldBack";
       readonly name: string;
@@ -170,7 +156,7 @@ const walkSkillFolder = (
         }
         for (const entry of entries) {
           if (held !== undefined) return;
-          if (isOsJunk(entry.name)) continue;
+          if (isJunk(entry.name)) continue;
           if (!isPortableSegment(entry.name)) {
             held = "name";
             return;
@@ -254,7 +240,7 @@ const inspectSkill = (
     const stat = statDigest(walked.files);
     if (cached && cached.stat === stat) {
       return {
-        kind: "unchanged",
+        kind: "present",
         name,
         hash: cached.hash,
         exec: cached.exec ?? [],
@@ -268,7 +254,7 @@ const inspectSkill = (
     if (hashed === undefined) return { kind: "heldBack", name, reason: "unreadable" };
     const exec = walked.files.filter((file) => file.exec).map((file) => file.path);
     return {
-      kind: "hashed",
+      kind: "present",
       name,
       hash: hashed,
       exec,
@@ -279,15 +265,7 @@ const inspectSkill = (
 
 export interface ScanSkillsResult {
   readonly missing: boolean;
-  readonly present: ReadonlyMap<
-    string,
-    {
-      readonly hash: string;
-      readonly exec: readonly string[];
-      readonly stat: string;
-      readonly maxMtimeMs: number;
-    }
-  >;
+  readonly present: ReadonlyMap<string, LocalSkill>;
   readonly heldBack: ReadonlyMap<string, HeldBackReason>;
 }
 
@@ -304,10 +282,7 @@ export const scanSkillsFolder = (
 ): Effect.Effect<ScanSkillsResult, FileError> =>
   Effect.gen(function* () {
     const entries = yield* fileStep(() => readdir(skillsRoot, { withFileTypes: true })).pipe(
-      Effect.catchIf(
-        (failure) => missingFile(failure.cause),
-        () => Effect.succeed(undefined),
-      ),
+      ifMissing(undefined),
     );
     const candidates = (entries ?? []).filter(
       (entry) => !entry.name.startsWith(".") && !entry.isFile(),
@@ -327,15 +302,7 @@ export const scanSkillsFolder = (
       if (names.length > 1) for (const name of names) colliding.add(name);
     }
 
-    const present = new Map<
-      string,
-      {
-        readonly hash: string;
-        readonly exec: readonly string[];
-        readonly stat: string;
-        readonly maxMtimeMs: number;
-      }
-    >();
+    const present = new Map<string, LocalSkill>();
     const heldBack = new Map<string, HeldBackReason>();
 
     const results = yield* Effect.forEach(
@@ -352,13 +319,7 @@ export const scanSkillsFolder = (
         return inspectSkill(
           skillsRoot,
           entry.name,
-          prev && prev.hash !== null
-            ? {
-                hash: prev.hash,
-                ...(prev.stat !== undefined ? { stat: prev.stat } : {}),
-                ...(prev.exec !== undefined ? { exec: prev.exec } : {}),
-              }
-            : undefined,
+          prev && prev.hash !== null ? { ...prev, hash: prev.hash } : undefined,
         );
       },
       { concurrency: 6 },
@@ -409,10 +370,7 @@ export const packSkillBundle = (
     if (!folder) return { ok: false as const, reason: "name" as const };
     const exists = yield* fileStep(() => lstat(folder)).pipe(
       Effect.as(true),
-      Effect.catchIf(
-        (failure) => missingFile(failure.cause),
-        () => Effect.succeed(false),
-      ),
+      ifMissing(false),
       Effect.catch(() => Effect.succeed(true)),
     );
     if (!exists) return { ok: false as const, reason: "missing" as const };
@@ -629,16 +587,7 @@ export const applySkillBundle = (
       yield* buildStaged;
       // Staging may take hundreds of writes. Check the local copy only
       // once the replacement is complete, immediately before the swap.
-      const localInfo = yield* fileStep(() => lstat(target)).pipe(
-        Effect.catchIf(
-          (failure) => missingFile(failure.cause),
-          () => Effect.succeed(undefined),
-        ),
-        Effect.catch((error) => Effect.succeed(error)),
-      );
-      if (localInfo instanceof FileError) {
-        return { kind: "failed" as const, cause: localInfo.cause };
-      }
+      const localInfo = yield* lstatIfThere(target);
       const targetExisted = localInfo !== undefined;
       if (targetExisted) {
         if (localInfo.isSymbolicLink()) return { kind: "heldBack" as const };
@@ -646,9 +595,8 @@ export const applySkillBundle = (
           return { kind: "changedLocally" as const };
         }
         const now = yield* inspectSkill(skillsRoot, name, {
+          ...expectedLocal,
           hash: expectedLocal.hash,
-          ...(expectedLocal.stat !== undefined ? { stat: expectedLocal.stat } : {}),
-          ...(expectedLocal.exec ? { exec: expectedLocal.exec } : {}),
         });
         if (now.kind === "heldBack") return { kind: "heldBack" as const };
         if (now.hash !== expectedLocal.hash) return { kind: "changedLocally" as const };
@@ -710,22 +658,15 @@ export const removeSkillSafely = (
   Effect.gen(function* () {
     const target = skillFolder(skillsRoot, name);
     if (!target || !isPortableSkillName(name)) return "heldBack" as const;
-    const info = yield* fileStep(() => lstat(target)).pipe(
-      Effect.catchIf(
-        (failure) => missingFile(failure.cause),
-        () => Effect.succeed(undefined),
-      ),
-      Effect.catch(notRemoved(name)),
-    );
+    const info = yield* lstatIfThere(target).pipe(Effect.catch(notRemoved(name)));
     if (info === undefined) return "removed" as const;
     if (info === "failed") return "failed" as const;
     if (info.isSymbolicLink()) return "heldBack" as const;
     if (!expectedLocal || expectedLocal.hash === null) return "changedLocally" as const;
 
     const now = yield* inspectSkill(skillsRoot, name, {
+      ...expectedLocal,
       hash: expectedLocal.hash,
-      ...(expectedLocal.stat !== undefined ? { stat: expectedLocal.stat } : {}),
-      ...(expectedLocal.exec ? { exec: expectedLocal.exec } : {}),
     });
     if (now.kind === "heldBack") return "heldBack" as const;
     if (now.hash !== expectedLocal.hash) return "changedLocally" as const;
@@ -759,7 +700,7 @@ export const startSkillsWatcher = (skillsRoot: string, onChange: () => void) =>
         watch(skillsRoot, { recursive: true }, (_event, filename) => {
           if (typeof filename === "string") {
             const first = filename.split(/[/\\]/)[0] ?? "";
-            if (first.startsWith(".") || isOsJunk(first)) return;
+            if (first.startsWith(".") || isJunk(first)) return;
           }
           onChange();
         }),

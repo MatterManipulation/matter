@@ -11,7 +11,7 @@ import {
   codesignArgs,
   decodeCertificateLink,
   findMachoBinaries,
-  machoKind,
+  isMacho,
   parseDeveloperIdIdentity,
   parseKeychainList,
   runCancellable,
@@ -41,19 +41,16 @@ function machoFatBE(nfat: number): Buffer {
   return buf;
 }
 
-test("machoKind classifies Mach-O executables and libraries while ignoring Java class and ELF files", () => {
-  expect(machoKind(macho64LE(2), "bin/esbuild", 0o755)).toBe("executable");
-  expect(machoKind(macho64LE(6), "addon.node", 0o644)).toBe("library");
-  expect(machoKind(macho64LE(8), "addon.node", 0o755)).toBe("library");
-  expect(machoKind(machoFatBE(2), "bin/tool", 0o755)).toBe("executable");
-  expect(machoKind(machoFatBE(2), "lib/addon.node", 0o755)).toBe("library");
+test("isMacho takes Mach-O binaries, never Java class or ELF files", () => {
+  expect(isMacho(macho64LE(2))).toBe(true);
+  expect(isMacho(machoFatBE(2))).toBe(true);
   // Java .class file (0xcafebabe + minor=0, major=52 -> uint32BE = 52 > 20).
-  expect(machoKind(machoFatBE(52), "Main.class", 0o644)).toBeUndefined();
+  expect(isMacho(machoFatBE(52))).toBe(false);
   // ELF and plain text.
   const elf = Buffer.alloc(32);
   elf.write("\x7fELF", 0, "latin1");
-  expect(machoKind(elf, "bin/linux-tool", 0o755)).toBeUndefined();
-  expect(machoKind(Buffer.from("#!/usr/bin/env node\n"), "cli.js", 0o755)).toBeUndefined();
+  expect(isMacho(elf)).toBe(false);
+  expect(isMacho(Buffer.from("#!/usr/bin/env node\n"))).toBe(false);
 });
 
 test("decodeCertificateLink accepts https://, ~/, base64, data URL, file path, and file:// URL without leaking secrets", async () => {
@@ -141,7 +138,7 @@ test.runIf(process.platform !== "win32")(
     await writeFile(jsFile, "export const x = 1;\n");
     await symlink(esbuildBin, join(src, "node_modules/esbuild-link"));
 
-    expect((await findMachoBinaries(src)).map((b) => b.kind)).toEqual(["executable", "library"]);
+    expect(await findMachoBinaries(src)).toEqual([esbuildBin, addonFile]);
 
     await mkdir(kitDir, { recursive: true });
     const archive = join(kitDir, "kit.tgz");
@@ -173,15 +170,15 @@ test.runIf(process.platform !== "win32")(
       file: string;
       args: readonly string[];
       env?: NodeJS.ProcessEnv;
-      detached?: boolean;
+      signal?: AbortSignal;
     }> = [];
     let firstCodesignFailed = false;
     const fakeExec = async (
       file: string,
       args: readonly string[],
-      options?: { readonly env?: NodeJS.ProcessEnv; readonly detached?: boolean },
+      options?: { readonly env?: NodeJS.ProcessEnv; readonly signal?: AbortSignal },
     ) => {
-      calls.push({ file, args, env: options?.env, detached: options?.detached });
+      calls.push({ file, args, env: options?.env, signal: options?.signal });
       if (file === systemTar()) {
         return execFileAsync(file, [...args], { encoding: "utf8" });
       }
@@ -221,15 +218,17 @@ test.runIf(process.platform !== "win32")(
 
     const result = await signKitArchive(
       kitDir,
+      join(dir, "cert.p12"),
       {
-        CSC_LINK: Buffer.from("fake-p12").toString("base64"),
+        CSC_LINK: join(dir, "cert.p12"),
         CSC_KEY_PASSWORD: "super-secret-password",
         APPLE_API_KEY: "/tmp/AuthKey.p8",
         APPLE_API_KEY_ID: "KEY1",
         APPLE_API_ISSUER: "ISSUER1",
         PATH: "/usr/bin",
       },
-      { exec: fakeExec, retryDelayMs: 0, cwd: dir },
+      new AbortController().signal,
+      { exec: fakeExec, retryDelayMs: 0 },
     );
     expect(result).toEqual({ signed: 2, identity: hash });
     // Subprocesses never inherit signing or notary env variables.
@@ -248,7 +247,7 @@ test.runIf(process.platform !== "win32")(
     expect(signedTargets.some((p) => p?.endsWith("esbuild"))).toBe(true);
     expect(signedTargets.some((p) => p?.endsWith("fsevents.node"))).toBe(true);
 
-    // Keychain was restored and deleted in cleanup (detached from terminal pgrp).
+    // Keychain was restored and deleted in cleanup with no signal, so an interrupt can't stop it.
     expect(
       calls.some(
         (c) =>
@@ -257,13 +256,15 @@ test.runIf(process.platform !== "win32")(
           c.args.includes("-s") &&
           c.args.at(-1) === "/Users/runner/Library/Keychains/login.keychain-db" &&
           c.args.length === 5 &&
-          c.detached === true,
+          c.signal === undefined,
       ),
     ).toBe(true);
     expect(
       calls.some(
         (c) =>
-          c.file === "/usr/bin/security" && c.args[0] === "delete-keychain" && c.detached === true,
+          c.file === "/usr/bin/security" &&
+          c.args[0] === "delete-keychain" &&
+          c.signal === undefined,
       ),
     ).toBe(true);
 
@@ -298,7 +299,9 @@ test("security failures never leak CSC_KEY_PASSWORD in error messages", async ()
   try {
     await signKitArchive(
       dir,
-      { CSC_LINK: Buffer.from("p12").toString("base64"), CSC_KEY_PASSWORD: secret },
+      join(dir, "cert.p12"),
+      { CSC_KEY_PASSWORD: secret },
+      new AbortController().signal,
       {
         retryDelayMs: 0,
         exec: async (file, args) => {
@@ -324,19 +327,14 @@ test("security failures never leak CSC_KEY_PASSWORD in error messages", async ()
 });
 
 test("HTTPS CSC_LINK fetch redacts URL credentials and query tokens on error", async () => {
-  const dir = await tempFolder("sign-kit-https");
   const secretToken = "top-secret-query-token-777";
   const secretPass = "basic-pass-888";
   let caught = "";
   try {
-    await signKitArchive(
-      dir,
+    await withCertificateFile(
+      `https://user:${secretPass}@example.com/cert.p12?token=${secretToken}`,
+      async () => {},
       {
-        CSC_LINK: `https://user:${secretPass}@example.com/cert.p12?token=${secretToken}`,
-        CSC_KEY_PASSWORD: "p12-password",
-      },
-      {
-        retryDelayMs: 0,
         fetch: async () => {
           throw new Error(`network failure for https://example.com/cert.p12?token=${secretToken}`);
         },
@@ -350,14 +348,48 @@ test("HTTPS CSC_LINK fetch redacts URL credentials and query tokens on error", a
   expect(caught).not.toContain(secretPass);
 });
 
+/** Runs `code` in a Node child that holds the certificate, cancels it once it has written
+ * READY_FILE, and expects the run to reject and the certificate to be gone. */
+async function cancelledOnceReady(
+  dir: string,
+  code: string,
+  { env, graceMs }: { env?: NodeJS.ProcessEnv; graceMs: number },
+) {
+  const readyFile = join(dir, "ready");
+  const controller = new AbortController();
+  let capturedCertPath = "";
+  const runPromise = withCertificateFile(
+    Buffer.from("fake-p12-bytes").toString("base64"),
+    async (certPath, signal) => {
+      capturedCertPath = certPath;
+      await runCancellable(process.execPath, ["-e", code], {
+        cwd: dir,
+        env: { ...process.env, CERT_PATH: certPath, READY_FILE: readyFile, ...env },
+        signal,
+        graceMs,
+        firstSignal: "SIGINT",
+        stdio: "pipe",
+      });
+    },
+    { cwd: dir, signal: controller.signal },
+  );
+
+  const deadline = Date.now() + 5_000;
+  while (!existsSync(readyFile) && Date.now() < deadline) {
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  expect(existsSync(readyFile)).toBe(true);
+
+  controller.abort(new Error("cancelled"));
+  await expect(runPromise).rejects.toThrow("cancelled");
+  expect(existsSync(capturedCertPath)).toBe(false);
+}
+
 test.skipIf(process.platform === "win32")(
   "runCancellable waits for the full process group to exit before releasing the certificate",
   async () => {
     const dir = await tempFolder("sign-kit-cancel");
-    const readyFile = join(dir, "ready");
     const resultFile = join(dir, "result");
-    const controller = new AbortController();
-    let capturedCertPath = "";
 
     const grandchildCode = [
       'const fs = require("node:fs");',
@@ -378,39 +410,12 @@ test.skipIf(process.platform === "win32")(
       'child.on("close", (code) => process.exit(code ?? 0));',
     ].join("\n");
 
-    const runPromise = withCertificateFile(
-      Buffer.from("fake-p12-bytes").toString("base64"),
-      async (certPath, signal) => {
-        capturedCertPath = certPath;
-        await runCancellable(process.execPath, ["-e", parentCode], {
-          cwd: dir,
-          env: {
-            ...process.env,
-            CERT_PATH: certPath,
-            READY_FILE: readyFile,
-            RESULT_FILE: resultFile,
-            GRANDCHILD_CODE: grandchildCode,
-          },
-          signal,
-          graceMs: 1_000,
-          firstSignal: "SIGINT",
-          stdio: "pipe",
-        });
-      },
-      { cwd: dir, signal: controller.signal },
-    );
-
-    const deadline = Date.now() + 5_000;
-    while (!existsSync(readyFile) && Date.now() < deadline) {
-      await new Promise((done) => setTimeout(done, 20));
-    }
-    expect(existsSync(readyFile)).toBe(true);
-
-    controller.abort(new Error("cancelled"));
-    await expect(runPromise).rejects.toThrow("cancelled");
+    await cancelledOnceReady(dir, parentCode, {
+      env: { RESULT_FILE: resultFile, GRANDCHILD_CODE: grandchildCode },
+      graceMs: 1_000,
+    });
     expect(existsSync(resultFile)).toBe(true);
     expect(await readFile(resultFile, "utf8")).toBe("true");
-    expect(existsSync(capturedCertPath)).toBe(false);
   },
 );
 
@@ -418,9 +423,6 @@ test.skipIf(process.platform === "win32")(
   "runCancellable escalates to group.kill() when a child ignores SIGINT and cleans up the certificate",
   async () => {
     const dir = await tempFolder("sign-kit-escalate");
-    const readyFile = join(dir, "ready");
-    const controller = new AbortController();
-    let capturedCertPath = "";
 
     const stubbornCode = [
       'const fs = require("node:fs");',
@@ -429,30 +431,6 @@ test.skipIf(process.platform === "win32")(
       "setInterval(() => {}, 1000);",
     ].join("\n");
 
-    const runPromise = withCertificateFile(
-      Buffer.from("fake-p12-bytes").toString("base64"),
-      async (certPath, signal) => {
-        capturedCertPath = certPath;
-        await runCancellable(process.execPath, ["-e", stubbornCode], {
-          cwd: dir,
-          env: { ...process.env, READY_FILE: readyFile },
-          signal,
-          graceMs: 120,
-          firstSignal: "SIGINT",
-          stdio: "pipe",
-        });
-      },
-      { cwd: dir, signal: controller.signal },
-    );
-
-    const deadline = Date.now() + 5_000;
-    while (!existsSync(readyFile) && Date.now() < deadline) {
-      await new Promise((done) => setTimeout(done, 20));
-    }
-    expect(existsSync(readyFile)).toBe(true);
-
-    controller.abort(new Error("cancelled"));
-    await expect(runPromise).rejects.toThrow("cancelled");
-    expect(existsSync(capturedCertPath)).toBe(false);
+    await cancelledOnceReady(dir, stubbornCode, { graceMs: 120 });
   },
 );

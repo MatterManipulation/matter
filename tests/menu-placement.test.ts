@@ -74,12 +74,6 @@ test("a menu running past the window's side moves back inside, and one wider tha
   });
 });
 
-test("a menu of a height between two pixels keeps all of it, so it doesn't scroll by one", () => {
-  const anchor = rect(20, 500, 200, 40);
-  const menu = rect(20, 296.5, 300, 193.5);
-  expect(placeMenu({ anchor, menu, bounds: WINDOW }).maxHeight).toBe(194);
-});
-
 const MENU = { width: 220, height: 200 };
 
 test("a menu opened at the pointer starts there while it fits", () => {

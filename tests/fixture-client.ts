@@ -6,7 +6,7 @@ import { type Status, Workspace } from "./fixtures/host-quark/src/service.ts";
 
 type Members = (typeof Workspace)[typeof SERVICE]["members"];
 type FixtureService = {
-  [K in keyof Members as K extends "status" | "list" ? never : K]: (
+  [K in keyof Members as K extends "status" ? never : K]: (
     input: InputOf<Members[K]> extends void ? Record<string, never> : InputOf<Members[K]>,
     signal?: AbortSignal,
   ) => Promise<OutputOf<Members[K]>>;
@@ -47,7 +47,7 @@ export function bindFixture(id: string, desktop: DesktopBridge) {
   open();
   const methods = Object.fromEntries(
     Object.keys(Workspace[SERVICE].members)
-      .filter((name) => name !== "status" && name !== "list")
+      .filter((name) => name !== "status")
       .map((member) => [
         member,
         async (input: unknown, signal = new AbortController().signal) => {
