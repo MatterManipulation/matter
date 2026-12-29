@@ -372,8 +372,8 @@ describe("an installed kit, its home moved", () => {
     await writeFile(
       service,
       declared.replace(
-        "  remove: {\n    input: { id: Schema.String },",
-        "  remove: {\n    input: { id: Schema.String, at: Schema.optionalKey(Schema.Number) },",
+        "  remove: {\n    input: { ids: Ids },",
+        "  remove: {\n    input: { ids: Ids, at: Schema.optionalKey(Schema.Number) },",
       ),
     );
     await expect(quark(["check", folder])).rejects.toMatchObject({

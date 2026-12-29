@@ -479,11 +479,27 @@ export function useFollowing({
       if (
         target === document.body ||
         (target instanceof Node && scroller.current?.contains(target))
-      )
+      ) {
+        if (
+          event.key === "End" &&
+          !following.current &&
+          !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) &&
+          // Clicked last beside the conversation, End is that pane's.
+          (target !== document.body ||
+            !document.getSelection()?.anchorNode ||
+            scroller.current?.contains(document.getSelection()?.anchorNode ?? null)) &&
+          !(target instanceof HTMLElement && target.matches("input,textarea,[contenteditable]"))
+        ) {
+          event.preventDefault();
+          setFollowing(true);
+          setFirst(undefined);
+          return;
+        }
         take(
           ["PageUp", "ArrowUp", "Home"].includes(event.key) ||
             (event.key === " " && event.shiftKey),
         );
+      }
     };
     document.addEventListener("visibilitychange", settle);
     motion?.addEventListener("change", settle);
@@ -494,7 +510,7 @@ export function useFollowing({
       document.removeEventListener("keydown", key);
       halt();
     };
-  }, [halt, hold, take]);
+  }, [halt, hold, take, setFollowing, setFirst]);
   // Let go, the view follows again from where it waited.
   useEffect(() => {
     const release = () => {

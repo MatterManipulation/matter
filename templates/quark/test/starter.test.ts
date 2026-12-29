@@ -24,7 +24,7 @@ it.effect("the window and agents change one list, which the quark keeps in its d
     });
     // The window adds one and ticks it off; an agent adds another.
     const added = yield* quark.call(List.add, { title: "From the window" });
-    yield* quark.call(List.toggle, { id: added.id });
+    yield* quark.call(List.setDone, { ids: [added.id], done: true });
     yield* quark.agent.call(List.add, { title: "From an agent" });
     expect(yield* quark.agent.call(List.items)).toMatchObject([
       { title: "From an agent", done: false },
@@ -65,19 +65,22 @@ it.effect(
       expect(quark.opened).toContainEqual({ view: "list", props: {} });
       yield* quark.palette.run(added.id, "done");
       expect(yield* quark.call(List.items)).toMatchObject([{ title: "Buy milk", done: true }]);
-      yield* quark.call(List.remove, { id: added.id });
+      yield* quark.call(List.remove, { ids: [added.id] });
       expect(quark.palette.entries).toEqual([]);
     }),
 );
 
-it.effect("missing items fail without changing the list", () =>
+it.effect("missing items fail without half-applying the change", () =>
   Effect.gen(function* () {
     const quark = yield* runQuark({ folder: join(import.meta.dirname, "..") });
-    for (const method of [List.toggle, List.remove]) {
-      const result = yield* Effect.result(quark.call(method, { id: "missing" }));
-      expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "ITEM_GONE" } });
-    }
-    expect(yield* quark.call(List.items)).toEqual([]);
+    const item = yield* quark.call(List.add, { title: "Still here" });
+    const checked = yield* Effect.result(
+      quark.call(List.setDone, { ids: [item.id, "missing"], done: true }),
+    );
+    expect(checked).toMatchObject({ _tag: "Failure", failure: { _tag: "ITEM_GONE" } });
+    const removed = yield* Effect.result(quark.call(List.remove, { ids: [item.id, "missing"] }));
+    expect(removed).toMatchObject({ _tag: "Failure", failure: { _tag: "ITEM_GONE" } });
+    expect(yield* quark.call(List.items)).toMatchObject([{ id: item.id, done: false }]);
   }),
 );
 
@@ -87,8 +90,8 @@ it.effect("two removals of one item leave one visible failure", () =>
     const item = yield* quark.call(List.add, { title: "One item" });
     const results = yield* Effect.all(
       [
-        Effect.result(quark.call(List.remove, { id: item.id })),
-        Effect.result(quark.call(List.remove, { id: item.id })),
+        Effect.result(quark.call(List.remove, { ids: [item.id] })),
+        Effect.result(quark.call(List.remove, { ids: [item.id] })),
       ],
       { concurrency: 2 },
     );
@@ -100,13 +103,23 @@ it.effect("two removals of one item leave one visible failure", () =>
   }),
 );
 
-it.effect("an agent ticks an item off and removes it, as the window does", () =>
+it.effect("an agent marks items done and removes them in one call, as the window does", () =>
   Effect.gen(function* () {
     const quark = yield* runQuark({ folder: join(import.meta.dirname, "..") });
-    const added = yield* quark.agent.call(List.add, { title: " Buy milk " });
-    yield* quark.agent.call(List.toggle, { id: added.id });
-    expect(yield* quark.agent.call(List.items)).toMatchObject([{ title: "Buy milk", done: true }]);
-    yield* quark.agent.call(List.remove, { id: added.id });
+    const first = yield* quark.agent.call(List.add, { title: " Buy milk " });
+    const second = yield* quark.agent.call(List.add, { title: "Walk dog" });
+    yield* quark.agent.call(List.setDone, { ids: [first.id], done: true });
+    // Marking both done keeps the one already done checked.
+    yield* quark.agent.call(List.setDone, { ids: [first.id, second.id], done: true });
+    expect(yield* quark.agent.call(List.items)).toMatchObject([
+      { title: "Walk dog", done: true },
+      { title: "Buy milk", done: true },
+    ]);
+    expect(yield* quark.agent.describe(List.remove, { ids: [first.id] })).toBe("Remove 1 item");
+    expect(yield* quark.agent.describe(List.remove, { ids: [first.id, second.id] })).toBe(
+      "Remove 2 items",
+    );
+    yield* quark.agent.call(List.remove, { ids: [first.id, second.id] });
     expect(yield* quark.agent.call(List.items)).toEqual([]);
   }),
 );

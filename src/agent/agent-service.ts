@@ -639,7 +639,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
     journal: (helper) =>
       Effect.flatMap(
         checked(() => helperFiles(start.home, helper)),
-        (files) => readEntries(files.journal),
+        (files) => readEntries(files.journal, "helper"),
       ).pipe(Effect.orElseSucceed((): readonly Entry[] => [])),
     open: (helper) =>
       Effect.gen(function* () {

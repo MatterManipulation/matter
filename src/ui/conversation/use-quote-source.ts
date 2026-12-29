@@ -24,6 +24,8 @@ export function useQuoteSource({
   rows,
   earlier,
   from,
+  to,
+  tail,
   calm,
   setFirst,
   scroller,
@@ -35,6 +37,8 @@ export function useQuoteSource({
   rows: readonly Row[];
   earlier: EarlierRead | undefined;
   from: number;
+  to: number;
+  tail: number;
   calm: RefObject<boolean>;
   setFirst: Dispatch<SetStateAction<string | undefined>>;
   scroller: RefObject<HTMLDivElement | null>;
@@ -49,9 +53,11 @@ export function useQuoteSource({
   );
   // With no jump asked for, the same empty one: every fold and call reads it.
   const asked = useMemo(() => (jump ? { calls: reveal, at: jump.at } : NO_JUMP), [reveal, jump]);
+  const jumped = useRef<number>(undefined);
   // A record asked for, in a row not drawn yet, draws from there.
-  const jumpRow = jump ? rows.findIndex((row) => holds(row, reveal)) : -1;
-  if (jumpRow >= 0 && jumpRow < from) {
+  const jumpRow =
+    jump && jumped.current !== jump.at ? rows.findIndex((row) => holds(row, reveal)) : -1;
+  if (jumpRow >= 0 && (jumpRow < from || (jumpRow >= to && jumpRow < tail))) {
     calm.current = true;
     setFirst(rows[jumpRow]?.key);
   }
@@ -85,8 +91,6 @@ export function useQuoteSource({
     setLoaded(undefined);
     void showSource(loaded);
   }, [loaded, showSource]);
-  // A record asked for comes into view once per ask, as soon as it is drawn.
-  const jumped = useRef<number>(undefined);
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element || !jump || jumped.current === jump.at) return;

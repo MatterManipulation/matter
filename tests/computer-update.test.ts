@@ -6,6 +6,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
@@ -357,6 +358,43 @@ it.live(
         },
       ]);
     }),
+);
+
+it.effect(
+  "an agent's read waits 10 s for a computer that says nothing, 2 s once its last ticket failed, and sees it as soon as it answers",
+  () =>
+    Effect.gen(function* () {
+      const asked = yield* Queue.unbounded<string>();
+      const plays: { who: Answer; ticket: Answer } = { who: "silent", ticket: "silent" };
+      const server = yield* studio(plays, (path) => void Queue.offerUnsafe(asked, path));
+      const { port } = server.address() as { port: number };
+      const { layer } = yield* computersWith(port);
+      yield* Effect.gen(function* () {
+        const computers = yield* Computers;
+        /** Where the read says studio stands, still unsaid 1 ms before `ms`. */
+        const saidAt = (ms: number) =>
+          Effect.gen(function* () {
+            const read = yield* Effect.forkChild(computers.standings);
+            yield* Queue.take(asked);
+            yield* TestClock.adjust(ms - 1);
+            expect(read.pollUnsafe()).toBeUndefined();
+            yield* TestClock.adjust(1);
+            expect(read.pollUnsafe(), `said by ${ms} ms`).toBeDefined();
+            return (yield* Fiber.join(read)).map(({ standing }) => standing.kind);
+          });
+        // Nothing known of it yet.
+        expect(yield* saidAt(10_000)).toEqual(["unreachable"]);
+        const ticket = yield* Effect.forkChild(Effect.flip(computers.ticket(STUDIO.id)));
+        yield* Queue.take(asked);
+        yield* TestClock.adjust(10_000);
+        expect(yield* Fiber.join(ticket)).toMatchObject({ code: "COMPUTER_UNREACHABLE" });
+        expect(yield* saidAt(2_000)).toEqual(["unreachable"]);
+        plays.who = who(HERE);
+        expect((yield* computers.standings).map(({ standing }) => standing.kind)).toEqual([
+          "connected",
+        ]);
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
 );
 
 it.live(

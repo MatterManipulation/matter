@@ -238,8 +238,8 @@ export const syncFolder = (
         catch: failed,
       });
 
-/** `syncFolder`, synchronously: for startup stamping and the synchronous
- * process ledger. Windows gives no folder to sync. */
+/** `syncFolder`, synchronously: for startup stamping. Windows gives no folder
+ * to sync. */
 export function syncFolderSync(folder: string, fsync: (handle: number) => void = fsyncSync): void {
   if (process.platform === "win32") return;
   const handle = openSync(folder, "r");
@@ -252,15 +252,14 @@ export function syncFolderSync(folder: string, fsync: (handle: number) => void =
   }
 }
 
-/** `writeWhole`, synchronously: writes a new private temporary file beside
- * `file`, sets its mode and flushes its bytes (with `sync`), renames it over
- * `file` with Windows's hold retries (`replaceSync`), and flushes the folder
- * (with `syncFolder`, defaulting to `sync`). Removes the temporary copy on
- * any failure. */
+/** `writeWhole`, synchronously and never flushed: writes a new private
+ * temporary file beside `file`, sets its mode, and renames it over `file` with
+ * Windows's hold retries (`replaceSync`). Removes the temporary copy on any
+ * failure. */
 export function writeWholeSync(
   file: string,
   text: string | Uint8Array,
-  options: { mode?: number; sync?: boolean; syncFolder?: boolean } = {},
+  options: { mode?: number } = {},
 ): void {
   const target = resolve(file);
   const folder = dirname(target);
@@ -272,17 +271,15 @@ export function writeWholeSync(
     try {
       writeFileSync(handle, text);
       if (process.platform !== "win32") fchmodSync(handle, mode);
-      if (options.sync) fsyncSync(handle);
     } finally {
       closeSync(handle);
     }
     replaceSync(temporary, file);
-    if (options.syncFolder ?? options.sync) syncFolderSync(folder);
   } catch (error) {
     try {
       rmSync(temporary, { force: true });
     } catch {
-      // Keep the original write, flush or rename failure.
+      // Keep the original write or rename failure.
     }
     throw error;
   }

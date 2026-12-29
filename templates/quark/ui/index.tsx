@@ -13,7 +13,7 @@ import { type Item, List } from "../src/service.js";
 import "./styles.css";
 import { views } from "./views.js";
 
-/** One item: its own component, so its toggle runs on its own. Its removal
+/** One item: its own component, so its check runs on its own. Its removal
  * is the list's: Matter sends the list without the item before the call's
  * answer, and a call ends with the component holding it, so a row that held
  * its own removal would be gone before it could hear how it went. */
@@ -26,15 +26,15 @@ function Row({
   removing: boolean;
   onRemove: () => void;
 }) {
-  const toggling = useCall(List.toggle);
+  const marking = useCall(List.setDone);
   return (
     <li data-done={item.done || undefined}>
       <label>
         <input
           type="checkbox"
-          aria-busy={toggling.busy}
+          aria-busy={marking.busy}
           checked={item.done}
-          onChange={() => void toggling.run({ id: item.id })}
+          onChange={() => void marking.run({ ids: [item.id], done: !item.done })}
         />
         {item.title}
       </label>
@@ -48,7 +48,7 @@ function Row({
           onClick={onRemove}
         />
       </Tooltip>
-      <ProblemNotice problem={toggling.problem} />
+      <ProblemNotice problem={marking.problem} />
     </li>
   );
 }
@@ -57,14 +57,10 @@ export function View() {
   const items = useLive(List.state, (list) => list.items);
   const adding = useCall(List.add);
   const removing = useCall(List.remove);
-  const checking = useCall(List.toggle);
+  const checking = useCall(List.setDone);
   const [title, setTitle] = useState("");
   const done = items.filter((item) => item.done);
   const left = items.filter((item) => !item.done);
-  /** One after another, as a call's handle runs one at a time, to the first that fails. */
-  const each = async (some: typeof items, run: typeof removing.run) => {
-    for (const { id } of some) if (!(await run({ id })).ok) return;
-  };
   return (
     <div className="starter">
       <WindowActions
@@ -72,7 +68,7 @@ export function View() {
           label: "Check all",
           disabled: left.length === 0 && "Nothing is left to check",
           busy: checking.busy,
-          onSelect: () => void each(left, checking.run),
+          onSelect: () => void checking.run({ ids: left.map((item) => item.id), done: true }),
         }}
         actions={[
           {
@@ -81,7 +77,7 @@ export function View() {
             danger: true,
             disabled: done.length === 0 && "Nothing is done yet",
             busy: removing.busy,
-            onSelect: () => void each(done, removing.run),
+            onSelect: () => void removing.run({ ids: done.map((item) => item.id) }),
           },
         ]}
       />
@@ -115,7 +111,7 @@ export function View() {
               key={item.id}
               item={item}
               removing={removing.busy}
-              onRemove={() => void removing.run({ id: item.id })}
+              onRemove={() => void removing.run({ ids: [item.id] })}
             />
           ))}
         </ul>

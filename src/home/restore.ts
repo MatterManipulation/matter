@@ -1009,8 +1009,8 @@ export const validateSnapshot = Effect.fn("restore.validateSnapshot")(function* 
 // ---------------------------------------------------------------------------
 
 /** Reaps recorded processes from an earlier run under `home.lock`, reading
- * `processes.json` through `processRecords` (a zero-length file reads as no
- * records; a non-empty unreadable file or any recorded process that still runs
+ * `processes.json` through `processRecords` (one a power cut damaged reads as
+ * no records; one of another format or any recorded process that still runs
  * refuses the restore). */
 const reapBeforeRestore = Effect.fn("restore.reapBeforeRestore")(function* (
   home: string,

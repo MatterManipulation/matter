@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act } from "react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import { PAGES_PARTITION, type PageTheme } from "../src/sdk/pages.ts";
 import { AgentConversationView } from "../src/ui/conversation/AgentConversationView.tsx";
@@ -231,4 +231,37 @@ test("a page's URL goes once the page leaves the conversation", async () => {
   await show([asked, chart(240)], host);
   await show([asked], host);
   expect(dropped).toEqual([served[0]?.url]);
+});
+
+test("a page starts as its box comes near the view, and stays when it leaves", async () => {
+  const watching = new Set<IntersectionObserverCallback>();
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(private readonly tell: IntersectionObserverCallback) {}
+      observe() {
+        watching.add(this.tell);
+      }
+      disconnect() {
+        watching.delete(this.tell);
+      }
+    },
+  );
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const near = (isIntersecting: boolean) =>
+    act(async () => {
+      for (const tell of watching)
+        tell([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+  const { host, served, dropped } = pagesHost();
+  await show([asked, chart(240)], host);
+  await near(false);
+  expect(served).toEqual([]);
+  expect(figure()?.querySelector('[role="status"]')).toBeNull();
+  await near(true);
+  const { frame } = frameIn(figure());
+  expect(frame?.getAttribute("src")).toBe(served[0]?.url);
+  await near(false);
+  expect(frameIn(figure()).frame).toBe(frame);
+  expect(dropped).toEqual([]);
 });

@@ -75,7 +75,8 @@ import {
  * - Dialogs of the person's own Pi extensions are answered cancelled, and
  *   changed arguments visible in execution records interrupt the turn with a warning.
  *   Pi reports execution starts before the gate: later mutations it never
- *   reports cannot be detected here. Only the gate's private namespace identifies Matter.
+ *   reports cannot be detected here. Only the word the gate sent, which
+ *   Matter's endpoint says back, identifies Matter.
  * - A crash leaves an ephemeral fork's session file behind, as a Pi session of the person's.
  */
 export type { PiDriverDeps };

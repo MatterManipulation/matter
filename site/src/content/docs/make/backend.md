@@ -28,21 +28,22 @@ export const List = defineService("list", {
       description: "Adds `title` to the top of the list, and answers with the item.",
     },
   },
-  toggle: {
-    input: { id: Schema.String },
+  setDone: {
+    input: { ids: Ids, done: Schema.Boolean },
     errors: [ItemGone],
     tool: {
-      title: "Tick off an item",
-      description: "Marks item `id` done, or not done again if it was.",
+      title: "Mark items done or not done",
+      description: "Sets `done` on each item in `ids` in one change; fails if any is gone.",
     },
   },
   remove: {
-    input: { id: Schema.String },
+    input: { ids: Ids },
     errors: [ItemGone],
     tool: {
-      title: "Remove an item",
-      description: "Removes item `id` from the list for good.",
+      title: "Remove items",
+      description: "Removes each item in `ids` from the list for good; fails if any is gone.",
       destructive: true,
+      describes: true,
     },
   },
 });
@@ -69,7 +70,7 @@ A schema member is live state, which windows draw. An object member is a method:
 
 - Do no work at import. The build loads the module to read what it declares.
 - Import Effect by module, such as `effect/Schema`. The build refuses `effect` itself.
-- Use a semaphore (`Semaphore.make(1)` and `lane.withPermit`, as the starter's `toggle` and `remove` do) to run one check-and-change at a time.
+- Use a semaphore (`Semaphore.make(1)` and `lane.withPermit`, as the starter's `setDone` and `remove` do) to run one check-and-change at a time.
 - A service of your own, such as an upstream's client, goes in `provide`, where a [test](/docs/make/testing#choose-a-runner) can replace it.
 
 ## Make it a tool
@@ -90,11 +91,11 @@ From the starter's `src/service.ts`:
 
 ```ts
 export class ItemGone extends CodedError<ItemGone>()("ITEM_GONE", {
-  message: "This item is no longer in the list.",
+  message: "Nothing changed: an item is no longer in the list.",
 }) {}
 ```
 
-- List it in the method's `errors`. The handler fails with `return yield* new ItemGone()`, as `toggle` does.
+- List it in the method's `errors`. The handler fails with `return yield* new ItemGone()`, as `setDone` does.
 - A failure can also carry `fields`, `guidance` for the person and agents, and `agentGuidance` for agents alone ([`AlreadySent`](/docs/make/permissions#write-the-tool)).
 - Its `message` is a string, or a function of its `fields`.
 - Matter's own failures, such as `PERMISSION_OFF` and `DECLINED`, need no entry.

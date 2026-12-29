@@ -739,6 +739,8 @@
   overflow-x: auto;
   font: 12px / 1.6 var(--matter-font-mono);
   white-space: pre;
+  /* An iPhone enlarges the text of wide blocks otherwise. */
+  -webkit-text-size-adjust: 100%;
 }
 /* Wrapped, as its own Wrap says, its long lines break at the block's edge. */
 :where(.matter-conversation, .matter-conversation *).conversation-code:where(
@@ -748,11 +750,20 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Each coloured line is a box of its own, so a block growing as it streams
+   lays out its new line and not again every line above it. The code holding
+   them is an inline block, as wide as its longest line: the block's end
+   padding still comes after that line when it scrolls sideways, which a
+   block-level code would lose. */
 :where(.matter-conversation, .matter-conversation *).conversation-code pre code {
+  display: inline-block;
   padding: 0;
   border: 0;
   background: transparent;
   font: inherit;
+}
+:where(.matter-conversation, .matter-conversation *).conversation-code :where(pre code > span) {
+  display: block;
 }
 /* A file's path in an answer, which opens the file: its code as any other,
    inline in the words, taking the accent as the person points at it. */

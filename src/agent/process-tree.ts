@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import * as Schema from "effect/Schema";
@@ -22,6 +23,7 @@ class ExitUnidentified extends matterFailure<ExitUnidentified>()("PROCESS_STOP_F
 // On Windows a group is a job: it holds every descendant, and only its owner
 // ends it. A recorded process is ended alone and outright: Windows has no asking.
 const windows = process.platform === "win32";
+const hasProcChildren = process.platform === "linux" && existsSync("/proc/thread-self/children");
 
 /** How long a process asked to stop has before it is forced. */
 const GRACE_MS = 2_000;
@@ -46,14 +48,22 @@ export function descendantsOf(leader: ProcessIdentity): Promise<ProcessIdentity[
 }
 
 /** Every process below each of `roots` that is still the process recorded,
- * from one look at the process list: a root that ended found nothing. */
-async function below(roots: readonly ProcessIdentity[]): Promise<ProcessIdentity[]> {
+ * from one look at the process list: a root that ended found nothing.
+ * On Linux, tracking walks `children` files; ending processes (`full`) keeps
+ * the whole-`/proc` scan, since proc(5) warns `children` can omit surviving
+ * siblings while others exit. */
+async function below(roots: readonly ProcessIdentity[], full = false): Promise<ProcessIdentity[]> {
   if (windows) return [];
   const still = async (root: ProcessIdentity) => (await startTime(root.pid)) === root.started;
   const live: ProcessIdentity[] = [];
   for (const root of roots) if (await still(root)) live.push(root);
   if (live.length === 0) return [];
-  const walk = process.platform === "linux" ? await linuxWalk() : pgrepDescendantsOf;
+  const walk =
+    process.platform === "linux"
+      ? !full && hasProcChildren
+        ? (pid: number) => walkFrom(pid, linuxChildren)
+        : await linuxWalk()
+      : (pid: number) => walkFrom(pid, pgrepChildren);
   const found = new Map<string, ProcessIdentity>();
   for (const root of live) {
     const under = await walk(root.pid);
@@ -63,9 +73,46 @@ async function below(roots: readonly ProcessIdentity[]): Promise<ProcessIdentity
   return [...found.values()];
 }
 
+/** Walks down from `pid`, asking `childrenOf` for each process's direct children. */
+async function walkFrom(
+  pid: number,
+  childrenOf: (parent: number) => Promise<ProcessIdentity[]>,
+  visited = new Set([pid]),
+): Promise<ProcessIdentity[]> {
+  const found: ProcessIdentity[] = [];
+  for (const child of await childrenOf(pid)) {
+    if (visited.has(child.pid)) continue;
+    visited.add(child.pid);
+    found.push(child, ...(await walkFrom(child.pid, childrenOf, visited)));
+  }
+  return found;
+}
+
+/** On Linux, direct children of `pid` from `/proc/<pid>/task/<tid>/children`,
+ * keeping those whose `stat` still names `pid` as their parent. */
+async function linuxChildren(pid: number): Promise<ProcessIdentity[]> {
+  const found: ProcessIdentity[] = [];
+  const seen = new Set<number>();
+  for (const tid of await readdir(`/proc/${pid}/task`).catch(() => [])) {
+    const text = await readFile(`/proc/${pid}/task/${tid}/children`, "utf8").catch(() => "");
+    for (const token of text.split(" ")) {
+      const child = Number(token);
+      if (!Number.isInteger(child) || child <= 0 || seen.has(child)) continue;
+      seen.add(child);
+      try {
+        const { parent, started } = procProcess(await readFile(`/proc/${child}/stat`, "utf8"));
+        if (parent === pid) found.push({ pid: child, started });
+      } catch {
+        // Ended meanwhile.
+      }
+    }
+  }
+  return found;
+}
+
 /** On Linux, from /proc: every process's parent, read once, then walked down
  * from whichever process is asked. */
-async function linuxWalk(): Promise<(pid: number) => Promise<ProcessIdentity[]>> {
+export async function linuxWalk(): Promise<(pid: number) => Promise<ProcessIdentity[]>> {
   const children = new Map<number, ProcessIdentity[]>();
   for (const entry of await readdir("/proc")) {
     const child = Number(entry);
@@ -83,8 +130,8 @@ async function linuxWalk(): Promise<(pid: number) => Promise<ProcessIdentity[]>>
   return async (pid) => under(pid);
 }
 
-/** On a Mac, from `pgrep`: each process's children, level by level. */
-async function pgrepDescendantsOf(pid: number): Promise<ProcessIdentity[]> {
+/** On a Mac, from `pgrep`: a process's direct children. */
+async function pgrepChildren(pid: number): Promise<ProcessIdentity[]> {
   let children: number[];
   try {
     const { stdout } = await run("/usr/bin/pgrep", ["-P", String(pid)]);
@@ -95,7 +142,7 @@ async function pgrepDescendantsOf(pid: number): Promise<ProcessIdentity[]> {
   const found: ProcessIdentity[] = [];
   for (const child of children) {
     const started = await startTime(child);
-    if (started) found.push({ pid: child, started }, ...(await pgrepDescendantsOf(child)));
+    if (started) found.push({ pid: child, started });
   }
   return found;
 }
@@ -187,7 +234,7 @@ async function signal(each: Ending, how: NodeJS.Signals): Promise<boolean> {
 async function unrecorded(recorded: readonly ProcessIdentity[]): Promise<ProcessIdentity[]> {
   const named = (found: ProcessIdentity) =>
     recorded.some((record) => record.pid === found.pid && record.started === found.started);
-  return (await below(recorded)).filter((found) => !named(found));
+  return (await below(recorded, true)).filter((found) => !named(found));
 }
 
 /** Waits until the process `each` records can no longer write: it is gone,

@@ -23,10 +23,11 @@ export interface MarkPainter {
 
 /** The painter for `canvas`: on the GPU, or with the canvas's own 2D drawing
  * where the window can't draw it there (no WebGL2, as on a machine whose GPU
- * isn't used, such as a virtual one). `restored` is called when a GPU that
- * reset gives the canvas back, for a frame that won't otherwise be painted again. */
-export function markPainter(canvas: HTMLCanvasElement, restored: () => void): MarkPainter {
-  return (onGpu() && glPainter(canvas, restored)) || canvasPainter(canvas);
+ * isn't used, such as a virtual one). `lost` is called when the GPU resets:
+ * the canvas then draws nothing more, and the mark needs a new one, with a
+ * painter of its own. */
+export function markPainter(canvas: HTMLCanvasElement, lost: () => void): MarkPainter {
+  return (onGpu() && glPainter(canvas, lost)) || canvasPainter(canvas);
 }
 
 /** Whether this window draws the mark on its GPU: it has WebGL2, and the
@@ -41,6 +42,10 @@ function onGpu(): boolean {
   }
   return gpu;
 }
+
+/** The mark's canvases lost to GPU resets on this page. After a second one the mark is drawn in
+ * 2D until the page loads again, so a GPU that loses each at once isn't tried on every frame. */
+let losses = 0;
 
 /** Sizes `canvas` for a mark `width` wide at `ratio`, and says where it draws:
  * the canvas in CSS px, and for this frame's growth the unit and the middle. */
@@ -189,7 +194,7 @@ function linked(gl: WebGL2RenderingContext): WebGLProgram | null {
  * theme's dots add their light ("lighter"), a light theme's lay their ink
  * over what is under them, and the hole covers what is behind it. Null when
  * the window has no WebGL2. */
-function glPainter(canvas: HTMLCanvasElement, restored: () => void): MarkPainter | null {
+function glPainter(canvas: HTMLCanvasElement, lost: () => void): MarkPainter | null {
   const context = canvas.getContext("webgl2", {
     alpha: true,
     premultipliedAlpha: true,
@@ -201,7 +206,7 @@ function glPainter(canvas: HTMLCanvasElement, restored: () => void): MarkPainter
   const gl = context;
   const data = new Float32Array(MOST * FLOATS);
 
-  // Built again on a context a GPU reset gave back; one that won't build there paints nothing.
+  // On a context lost as it was made, it won't build and paints nothing.
   function build() {
     const program = linked(gl);
     if (!program) return null;
@@ -236,19 +241,19 @@ function glPainter(canvas: HTMLCanvasElement, restored: () => void): MarkPainter
       light: gl.getUniformLocation(program, "uLight"),
     };
   }
-  let parts = build();
+  const parts = build();
 
-  // A GPU that resets gives the context back, and the mark builds on it again.
-  const onLost = (event: Event) => {
-    event.preventDefault();
-    parts = null;
-  };
-  const onRestored = () => {
-    parts = build();
-    restored();
+  // Not waiting for the context to be restored: after two resets within two minutes Chromium
+  // refuses the page WebGL for a while and never restores it, showing a broken picture instead.
+  // Said at the next frame: a new canvas painted once before the window can show a frame again
+  // leaves the whole window white until something else in it changes.
+  let frame = 0;
+  const onLost = () => {
+    losses += 1;
+    if (losses > 1) gpu = false;
+    frame = requestAnimationFrame(lost);
   };
   canvas.addEventListener("webglcontextlost", onLost);
-  canvas.addEventListener("webglcontextrestored", onRestored);
 
   let count = 0;
   /** Writes the next instance into `data`, in place: this runs for every dot, every frame. */
@@ -338,14 +343,13 @@ function glPainter(canvas: HTMLCanvasElement, restored: () => void): MarkPainter
     // canvas gives only the context it first gave.
     dispose() {
       canvas.removeEventListener("webglcontextlost", onLost);
-      canvas.removeEventListener("webglcontextrestored", onRestored);
+      cancelAnimationFrame(frame);
       if (!parts) return;
       for (const shader of gl.getAttachedShaders(parts.program) ?? []) gl.deleteShader(shader);
       gl.deleteProgram(parts.program);
       gl.deleteVertexArray(parts.vao);
       gl.deleteBuffer(parts.corners);
       gl.deleteBuffer(parts.instances);
-      parts = null;
     },
   };
 }
@@ -353,12 +357,13 @@ function glPainter(canvas: HTMLCanvasElement, restored: () => void): MarkPainter
 type Sprites = Record<Ink, HTMLCanvasElement[]>;
 
 /** A soft dot for each step of each ramp, drawn once per theme and stamped:
- * the mark's dots where it has no GPU, and the motes Matter pours. */
-export function paintSprites(inks: StreamInks): Sprites | null {
+ * the mark's dots where it has no GPU, and the motes Matter pours. `inMemory`,
+ * a GPU reset can't clear them. */
+export function paintSprites(inks: StreamInks, inMemory = false): Sprites | null {
   const one = (color: readonly number[]) => {
     const sprite = document.createElement("canvas");
     sprite.width = sprite.height = 32;
-    const context = sprite.getContext("2d");
+    const context = sprite.getContext("2d", { willReadFrequently: inMemory });
     if (!context) return null;
     const [r, g, b] = color;
     const glow = context.createRadialGradient(16, 16, 0, 16, 16, 16);
@@ -387,9 +392,10 @@ function canvasPainter(canvas: HTMLCanvasElement): MarkPainter {
     paint(frame, inks, width, ratio, unseen = false) {
       // its 2D drawing has no GPU pipeline of its own to meet early
       if (unseen) return;
-      if (sprites?.inks !== inks) sprites = { inks, sprites: paintSprites(inks) };
+      if (sprites?.inks !== inks) sprites = { inks, sprites: paintSprites(inks, true) };
       const stamps = sprites.sprites;
-      const context = canvas.getContext("2d");
+      // In memory: on the GPU, a reset would clear it and tell no one.
+      const context = canvas.getContext("2d", { willReadFrequently: true });
       if (!stamps || !context) return;
       const { box, unit, middle } = laidOut(canvas, frame, width, ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);

@@ -1,0 +1,64 @@
+diff --git a/lib/encoder.js b/lib/encoder.js
+index 66a07f2411b1aeaf548c13b6cf9cddcf75bba855..554e747c04cb2d57cc2ac179210b8244b404caf7 100644
+--- a/lib/encoder.js
++++ b/lib/encoder.js
+@@ -287,6 +287,18 @@ export function writeString(val, w, opts) {
+         w.write(wtf8);
+     }
+     else {
++        // A short ASCII string's UTF-8 is its char codes, written without a
++        // TextEncoder buffer of its own.
++        const n = s.length;
++        if (n < 64) {
++            let i = 0;
++            while (i < n && s.charCodeAt(i) < 0x80) i++;
++            if (i === n) {
++                writeInt(n, w, MT.UTF8_STRING);
++                for (i = 0; i < n; i++) w.writeUint8(s.charCodeAt(i));
++                return;
++            }
++        }
+         const utf8 = TE.encode(s);
+         writeInt(utf8.length, w, MT.UTF8_STRING);
+         w.write(utf8);
+@@ -407,6 +419,18 @@ function writeObject(obj, w, opts) {
+         writeUnknown(obj.toJSON(), w, opts);
+         return;
+     }
++    if (!opts.sortKeys) {
++        // Unsorted, each key goes straight into this writer, the bytes
++        // encode() would give it, without a 4 KB writer of its own.
++        const own = Object.entries(obj);
++        writeLength(obj, own.length, MT.MAP, w, opts);
++        for (const [k, v] of own) {
++            writeString(k, w, opts);
++            // Circular
++            writeUnknown(v, w, opts);
++        }
++        return;
++    }
+     // Note: keys will never be duplicated here.
+     const entries = Object.entries(obj).map(
+     // Circular
+diff --git a/lib/types.js b/lib/types.js
+index 40e08c6a66c793252a73bec0b8d50c1ba613de31..56f3ae4c8237c0296f4ba6408fd646a919cf0db5 100644
+--- a/lib/types.js
++++ b/lib/types.js
+@@ -38,6 +38,17 @@ function assertArray(contents) {
+     }
+ }
+ registerEncoder(Map, (obj, w, opts) => {
++    if (!opts.sortKeys && !opts.rejectDuplicateKeys) {
++        // Unsorted and unchecked, each key goes straight into this writer,
++        // the bytes encode() would give it, without a 4 KB writer of its own.
++        const own = [...obj.entries()];
++        writeLength(obj, own.length, MT.MAP, w, opts);
++        for (const [k, v] of own) {
++            writeUnknown(k, w, opts);
++            writeUnknown(v, w, opts);
++        }
++        return;
++    }
+     const kve = [...obj.entries()].map(e => [e[0], e[1], encode(e[0], opts)]);
+     if (opts.rejectDuplicateKeys) {
+         const dups = new Set();

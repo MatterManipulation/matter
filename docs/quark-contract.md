@@ -245,7 +245,7 @@ From `templates/quark/src/service.ts` and `src/index.ts`:
 
 ```ts
 export class ItemGone extends CodedError<ItemGone>()("ITEM_GONE", {
-  message: "This item is no longer in the list.",
+  message: "Nothing changed: an item is no longer in the list.",
 }) {}
 // …
 export const List = defineService("list", {
@@ -266,8 +266,8 @@ export const List = defineService("list", {
       description: "Adds `title` to the top of the list, and answers with the item.",
     },
   },
-  toggle: { input: { id: Schema.String }, errors: [ItemGone] },
-  remove: { input: { id: Schema.String }, errors: [ItemGone] },
+  setDone: { input: { ids: Ids, done: Schema.Boolean }, errors: [ItemGone] },
+  remove: { input: { ids: Ids }, errors: [ItemGone] },
 });
 // …
 export default defineQuark({
@@ -1327,7 +1327,7 @@ A method with `tool` (`ToolSpec`, `src/sdk/service.ts`) is an agent tool too, se
 The tool needs its method's `permission`: `tool` has none of its own.
 
 - **Name:** `matter_<id>_<snake_case(member)>`: each capital becomes `_` and its lowercase letter, and digits stay, so `waitFor` is `matter_browser_wait_for` (`toolName`, `src/sdk/tool-names.ts`). 48 at most (`TOOL_NAME_MAX`). The name leaves out the service, so two services' tool members must not make the same name: the build refuses it (`src/sdk/build/manifest.ts`). An agent names it apart from its quark by what follows the prefix (`wait_for`): `matter_quark_operations` lists that, or answers one by `{ quark, operation }`, and `matter_quark_call` takes it, never the member.
-- **Transport identity:** a request carrying `x-matter-tool-identity: 1` gets `x-matter-tool` in each listed parameter schema with the exact name above, including `matter_quark_operations`. Pi's private MCP registration asks for it; other listings keep their ordinary representation. It is a schema annotation, adds no argument and grants no access. Pi's gate reads it after Pi renames the tool; a quark supplies nothing extra.
+- **Transport identity:** a request carrying `x-matter-tool-identity: 1` gets `x-matter-tool` in each listed parameter schema with the exact name above, including `matter_quark_operations`. Pi's gate asks for it; other listings keep their ordinary representation. It is a schema annotation, adds no argument and grants no access. Pi's gate reads it after Pi renames the tool; a quark supplies nothing extra.
 - **One thing:** a tool does one thing. What differs by a mode is two tools.
 - **Answer:** JSON, a string as itself, or "Done." for `undefined` or `null`, at most 64 KB (`QUARK_LIMITS.agentResultBytes`). One that can outgrow it gives a page and says how to ask for the next; one thing is answered whole. Past it, the call fails `RESULT_TOO_LARGE`, telling the agent to ask for less where the tool takes a narrower input, else to tell the person. `Call.attach` adds parts after it, for agents alone ([below](#attached-parts)). A window or another quark calling the method gets only its `output`.
 - **Task:** a call that asks the person answers with a task and goes on (`src/quark-host/tasks.ts`). So does one past 30 s (`callMs`) whose method declares a longer `timeout`. One with the default deadline ends at 30 s with `QUARK_TIMEOUT`: declare a `timeout` for slow work. `matter_task` reads a task and `matter_task_cancel` interrupts it, so a cancelled write has an unknown outcome. A task's answer meets the answer's bound as it ends, as a direct one does (`boundedResult`, `src/quark-host/answer-size.ts`).
@@ -1996,7 +1996,7 @@ it.effect("the window and agents change one list, which the quark keeps in its d
     });
     // The window adds one and ticks it off; an agent adds another.
     const added = yield* quark.call(List.add, { title: "From the window" });
-    yield* quark.call(List.toggle, { id: added.id });
+    yield* quark.call(List.setDone, { ids: [added.id], done: true });
     yield* quark.agent.call(List.add, { title: "From an agent" });
     expect(yield* quark.agent.call(List.items)).toMatchObject([
       { title: "From an agent", done: false },
@@ -2052,8 +2052,8 @@ test("clicking Remove calls List.remove and shows its failure", async () => {
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[aria-label="Remove One item"]')?.click(),
   );
-  expect(run.callsOf(List.remove)).toEqual([{ id: "one" }]);
-  expect(container.textContent).toContain("This item is no longer in the list.");
+  expect(run.callsOf(List.remove)).toEqual([{ ids: ["one"] }]);
+  expect(container.textContent).toContain("Nothing changed: an item is no longer in the list.");
   await act(async () => root.unmount());
 });
 ```

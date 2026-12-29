@@ -18,6 +18,8 @@ export function useRail({
   rows,
   entries,
   from,
+  to,
+  tail,
   calm,
   setFirst,
   setFollowing,
@@ -28,6 +30,8 @@ export function useRail({
   rows: readonly Row[];
   entries: readonly AgentEntry[];
   from: number;
+  to: number;
+  tail: number;
   calm: RefObject<boolean>;
   setFirst: Dispatch<SetStateAction<string | undefined>>;
   setFollowing(now: boolean): void;
@@ -74,14 +78,16 @@ export function useRail({
         : { shown, current },
     );
   };
-  // Read again only when where the turns lie in view could have changed:
-  // other rows or turns drawn, or the transcript's box resized. Scrolling and a
-  // glide coming to rest read it too (`Transcript.tsx`). A word streaming into
-  // the last answer moves no turn's start, so it reads nothing.
-  const drawnRows = rows
-    .slice(from)
-    .map((row) => row.key)
-    .join("\n");
+  // Read again once the range starts or finishes filling, not on every slice
+  // inserted in the gap. A word streaming into the last answer moves no turn's
+  // start, so it reads nothing.
+  const drawnRows =
+    to < rows.length
+      ? `${from}`
+      : rows
+          .slice(from)
+          .map((row) => row.key)
+          .join("\n");
   const marked = turns.map((turn) => turn.key).join("\n");
   const remeasure = useEffectEvent(measure);
   useLayoutEffect(() => remeasure(), [drawnRows, marked]);
@@ -99,9 +105,9 @@ export function useRail({
   const land = () => {
     const element = scroller.current;
     if (!element || going === undefined) return;
-    // A turn older than those drawn draws from there first.
+    // A turn outside those drawn draws from there first.
     const row = rows.findIndex((each) => each.key === going);
-    if (row >= 0 && row < from) {
+    if (row >= 0 && (row < from || (row >= to && row < tail))) {
       calm.current = true;
       setFirst(going);
       return;
