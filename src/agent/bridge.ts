@@ -10,9 +10,9 @@ import type {
 } from "../sdk/conversations.ts";
 import type { Problem } from "../sdk/errors.ts";
 import type { JsonValue } from "../sdk/json.ts";
+import type { AgentAbout } from "./conversation-news.ts";
 import type { EngineId } from "./engines.ts";
 import type { AgentReply, AgentRequest, PersonAct } from "./protocol.ts";
-import type { AgentAbout } from "./quark-sessions.ts";
 import type { AgentView, ApprovalView, ConversationActivity, QuestionView } from "./view.ts";
 
 export type { AgentReply, AgentRequest };

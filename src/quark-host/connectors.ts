@@ -8,7 +8,7 @@ import { problemOf } from "../sdk/errors.ts";
 import type { JsonValue } from "../sdk/json.ts";
 import { CONNECTOR_ENGINES, type ConnectorEngine, type ScheduleView } from "../sdk/schedules.ts";
 import type { Caller } from "./callers.ts";
-import { type OwnAgents, type PortFailure, unthrown } from "./ports.ts";
+import type { OwnAgents, PortFailure } from "./ports.ts";
 
 /** Which connector a script's tool is: the engine whose account brings it,
  * and its name there, from `claude/Gmail/search_threads`. A quark's tool has
@@ -56,7 +56,7 @@ class ConnectorFailed extends matterFailure<ConnectorFailed>()("CONNECTOR_FAILED
   agentGuidance: ({ problem }) => problem,
 }) {}
 const failedAt = (from: string) => (error: PortFailure) =>
-  new ConnectorFailed({ from, problem: problemOf(unthrown(error)).message });
+  new ConnectorFailed({ from, problem: problemOf(error).message });
 
 /** The quarks and the connectors a check reads, each once. */
 export const sourcesOf = (uses: readonly CheckTool[]): NonNullable<ScheduleView["check"]> => ({

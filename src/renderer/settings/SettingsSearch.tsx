@@ -60,7 +60,9 @@ export function SettingsSearch({
     () => field.current?.closest("[data-window-id]") ?? null,
   );
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Escape" && onEscape && !event.nativeEvent.isComposing) {
+    // An input method's own: Enter accepts its word and the arrows move its list.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape" && onEscape) {
       event.preventDefault();
       onEscape();
       return;

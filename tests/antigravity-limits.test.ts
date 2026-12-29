@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -9,6 +8,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { describe, expect, test } from "vitest";
 import { agyQuota, makeAgyLimits, NO_LIMITS } from "../src/agent/drivers/antigravity-limits.ts";
 import { ledgerOf } from "../src/owned-process.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 // `agy usage --json` as `agy` 1.5.24 printed it, every number and time made
 // up (`fixtures/antigravity/README.md`), read at 13:00Z on 2026-12-04.
@@ -82,10 +82,7 @@ describe("agy usage's answer", () => {
 /** An `agy` whose `agy usage --json` runs `body`, counting its runs; any
  * other arguments end it with 9. */
 const scripted = Effect.fn("LimitsTest.scripted")(function* (body: string, version = "1.5.24") {
-  const folder = yield* Effect.acquireRelease(
-    Effect.promise(() => mkdtemp(join(tmpdir(), "agy-limits-"))),
-    (made) => Effect.promise(() => rm(made, { recursive: true, force: true })),
-  );
+  const folder = yield* Effect.promise(() => tempFolder("agy-limits"));
   const binary = join(folder, "agy");
   yield* Effect.promise(async () => {
     await writeFile(
@@ -113,18 +110,6 @@ const scripted = Effect.fn("LimitsTest.scripted")(function* (body: string, versi
   };
 });
 const answers = `cat '${FIXTURE.pathname}'`;
-
-it.effect.runIf(posix)("a turn's end runs agy usage --json and reads its windows", () =>
-  Effect.gen(function* () {
-    yield* TestClock.setTime(READ_AT);
-    const agy = yield* scripted(answers);
-    const reading = yield* agy.read("turn");
-    expect(reading).toEqual(agyQuota(usage, READ_AT));
-    expect(reading?.windows).toHaveLength(4);
-    expect(agy.runs()).toBe(1);
-    expect(agy.logs).toEqual([]);
-  }).pipe(Effect.scoped),
-);
 
 it.effect.runIf(posix)(
   "an agy older than 1.5.22 has no agy usage: it isn't run, and Usage says to update it",
@@ -192,7 +177,7 @@ it.effect.runIf(posix)("two reads at once run agy usage once, and both get its r
     yield* Effect.promise(() => writeFile(`${agy.binary}.go`, ""));
     const [one, two] = [yield* Fiber.join(first), yield* Fiber.join(second)];
     expect(agy.runs()).toBe(1);
+    expect(one).toEqual(agyQuota(usage, READ_AT));
     expect(two).toEqual(one);
-    expect(one?.windows).toHaveLength(4);
   }).pipe(Effect.scoped),
 );

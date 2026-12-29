@@ -1,6 +1,6 @@
 # The site's voice
 
-Follow `.agents/skills/matter-build/writing.md` first. On this site, AI slop looks like explaining instead of showing, stacking guarantees, chaining clauses, repeating the same rhythm in every block, and vague-grand phrasing ("brings your quarks and your agent together"). Every line must change what the reader does or understands.
+On this site, AI slop looks like explaining instead of showing, stacking guarantees, chaining clauses, repeating the same rhythm in every block, and vague-grand phrasing ("brings your quarks and your agent together"). Every line must change what the reader does or understands.
 
 ## The landing
 

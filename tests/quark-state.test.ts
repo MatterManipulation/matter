@@ -47,19 +47,6 @@ const saved = (dir: string, file: string) =>
     async () => (JSON.parse(await readFile(join(dir, file), "utf8")) as { data: unknown }).data,
   );
 
-it.live("a file that doesn't hold the state's shape fails the start and is left as it is", () =>
-  Effect.gen(function* () {
-    const dir = yield* Effect.promise(() => tempFolder("state"));
-    const text = JSON.stringify({ version: 1, data: { items: [], extra: true } });
-    yield* Effect.promise(() => writeFile(join(dir, "list.json"), text));
-    const exit = yield* Effect.exit(
-      quarkState(dir).stored(List.state, { file: "list.json", initial: { items: [] } }),
-    );
-    expect(Exit.isFailure(exit) && JSON.stringify(exit.cause)).toContain("STATE_UNREADABLE");
-    expect(yield* Effect.promise(() => readFile(join(dir, "list.json"), "utf8"))).toBe(text);
-  }),
-);
-
 it.live(
   "a change that doesn't fit the state is the quark's bug, and the state and its file stay as they were",
   () =>

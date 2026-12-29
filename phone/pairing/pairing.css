@@ -74,20 +74,13 @@ p {
 
 .matter-field,
 .matter-button {
-  box-sizing: border-box;
   appearance: none;
   min-height: 48px;
 }
 
 .matter-field {
-  width: 100%;
   min-width: 0;
   font-size: 16px;
-}
-
-.matter-field::placeholder {
-  color: var(--matter-text-faint);
-  opacity: 1;
 }
 
 .matter-button {

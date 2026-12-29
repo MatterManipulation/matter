@@ -6,9 +6,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import { SECRET_VALUE_MAX_BYTES, secretFailure } from "../contract/secrets.ts";
+import { fileStep, ifMissing } from "../file-step.ts";
 import { SECRET_KEY } from "../sdk/build/manifest.ts";
 import type { Coded } from "../sdk/coded-error.ts";
-import { FileError, missingFile, removeTree, replace, syncFolder } from "../sdk/files.ts";
+import { removeTree, replace, syncFolder } from "../sdk/files.ts";
 import { Home } from "./home.ts";
 import { makeLanes } from "./home-files.ts";
 
@@ -80,14 +81,8 @@ export class QuarkSecrets extends Context.Service<
         return join(root, installation, `${name}.secret`);
       });
       const read = (path: string) =>
-        Effect.tryPromise({
-          try: async () => asText.decode(await readFile(path)),
-          catch: (cause) => new FileError({ cause }),
-        }).pipe(
-          Effect.catchIf(
-            (error) => missingFile(error.cause),
-            () => Effect.succeed(null),
-          ),
+        fileStep(async () => asText.decode(await readFile(path))).pipe(
+          ifMissing(null),
           Effect.mapError(storeFailed),
         );
       /** A new file flushed and renamed over the old, with its folder
@@ -148,27 +143,15 @@ export class QuarkSecrets extends Context.Service<
             path,
             Effect.tryPromise({ try: () => rm(path, { force: true }), catch: storeFailed }).pipe(
               Effect.andThen(
-                syncFolder(dirname(path)).pipe(
-                  Effect.catchIf(
-                    (error) => missingFile(error.cause),
-                    () => Effect.void,
-                  ),
-                  Effect.mapError(storeFailed),
-                ),
+                syncFolder(dirname(path)).pipe(ifMissing(undefined), Effect.mapError(storeFailed)),
               ),
             ),
           );
         }),
         collect: Effect.fn("QuarkSecrets.collect")(function* (installed) {
           yield* settled;
-          const held = yield* Effect.tryPromise({
-            try: () => readdir(root),
-            catch: (cause) => new FileError({ cause }),
-          }).pipe(
-            Effect.catchIf(
-              (error) => missingFile(error.cause),
-              () => Effect.succeed<string[]>([]),
-            ),
+          const held = yield* fileStep(() => readdir(root)).pipe(
+            ifMissing<string[]>([]),
             Effect.mapError(storeFailed),
           );
           for (const installation of held)

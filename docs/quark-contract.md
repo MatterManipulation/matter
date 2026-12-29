@@ -58,7 +58,7 @@ From `templates/examples/settings/quark.json`:
   "id": "example-settings",
   "title": "Keyed service",
   "version": "0.1.0",
-  "kit": "2026.11.30.05",
+  "kit": "2026.12.28.22",
   "description": "Calls a service with a key Matter keeps; Matter draws its settings.",
   "window": {
     "width": 420,
@@ -143,8 +143,6 @@ matter/
   themes/<name>/colors.toml  contract/  files/<name>  cards/<view>.html
 ```
 
-How the build makes each file and Matter keeps it: [What a built quark holds](architecture/packages.md).
-
 ## Building a quark
 
 From `templates/quark-repository/package.json`, which `matter-quark new` lays over every new quark:
@@ -158,7 +156,7 @@ From `templates/quark-repository/package.json`, which `matter-quark new` lays ov
 },
 ```
 
-A quark repository installs, tests and builds against the installed Matter's kit, without Matter's source. There is no kit apart from an installed Matter ([the kit](architecture/kit.md)).
+A quark repository installs, tests and builds against the installed Matter's kit, without Matter's source. There is no kit apart from an installed Matter.
 
 The standards a quark is built and reviewed to are in [Building quarks](building-quarks.md).
 
@@ -340,7 +338,7 @@ A **state with an input** is `{ input, state, errors? }` (a follow in code). Its
 | Handler context | No `Call`; undeclared failures fail `NotInErrors`. |
 | Held follows, including those cleaning up | At most 64; another fails `FOLLOW_LIMIT`. |
 
-[Live state](architecture/live-state.md#a-state-with-an-input) owns runtime ordering and recovery.
+Live state owns runtime ordering and recovery.
 | `defineQuark`'s `services` lists each service once | "services lists … twice" |
 
 #### Running
@@ -402,7 +400,7 @@ export class AlreadySent extends CodedError<AlreadySent>()("ALREADY_SENT", {
 - Two problems Matter shows have a code that had none. A marketplace whose quark.json sits in a folder its commit doesn't name reads `problem: { "code": "MARKETPLACE_FOLDER_MISSING", "message": "The marketplace lists a quark whose folder is missing." }`, on the Quarks page and in `matter_marketplaces`. What the disk refused while Matter made its workshop ready is `DISK_FAILED`, with a plain message on the Quarks page and the disk's diagnosis in `agentGuidance`.
 - An interrupted call ends its handler, with an unknown outcome unless it never started.
 
-Members cross the wire as JSON (`wireOf`, `src/sdk/service.ts`). An input and an answer cross in their JSON form (`Schema.toCodecJson`), so a `Date` answer arrives as its string and decodes back. A result is at most 4 MB (`QUARK_LIMITS.resultBytes`), and an agent's request at most 1 MB (`MCP_REQUEST_BYTES`, `src/quark-host/endpoint-access.ts`). The result's limit holds for every caller, and the request's for agents alone: a window's or another quark's input has no byte limit of Matter's, so give a field a length check where its size matters, as the starter's `Title` keeps a title to 200 characters. How a failure crosses, a defect beside a declared failure included: [The SDK and the channel](architecture/sdk-and-channel.md).
+Members cross the wire as JSON (`wireOf`, `src/sdk/service.ts`). An input and an answer cross in their JSON form (`Schema.toCodecJson`), so a `Date` answer arrives as its string and decodes back. A result is at most 4 MB (`QUARK_LIMITS.resultBytes`), and an agent's request at most 1 MB (`MCP_REQUEST_BYTES`, `src/quark-host/endpoint-access.ts`). The result's limit holds for every caller, and the request's for agents alone: a window's or another quark's input has no byte limit of Matter's, so give a field a length check where its size matters, as the starter's `Title` keeps a title to 200 characters.
 
 The build refuses what JSON Schema can't describe exactly (`wireRefusal`, `src/sdk/build/wire-json-schema.ts`). It checks an input's encoded form, a state, a card tool's answer and a contract's members for a `Date` or class instance, an unconstrained value, a number other than `Schema.Finite` or `Schema.Int`, a pattern with flags, `undefined`, a bigint or a symbol. An input's string may not check its length in UTF-16 units (`Schema.isMinLength` above 1, `Schema.isMaxLength`, `Schema.isBetweenLength`), which JSON Schema counts in code points: the refusal names the code-point check to use (`Schema.isMinCodePoints`, `Schema.isMaxCodePoints`, `Schema.isBetweenCodePoints`). Effect's own `Schema.Json`, any JSON value, crosses as an input or an answer: its decoder checks it is JSON.
 
@@ -731,7 +729,7 @@ readonly pty: (
 ```
 
 - A command runs exactly that program, with no shell. Arguments are separate strings.
-- Its scope's end ends its whole process group ([quark processes](architecture/quark-processes.md)).
+- Its scope's end ends its whole process group.
 - A `Command` has `pid`, `stdout` and `stderr` Streams, `write`, `end`, `stop` and `exited`. `write` sends input a program must read from stdin, such as a secret that must not be an argument; a program a person types to still runs under `Processes.pty`. `stop` ends the program and its group now, as its scope's end does, and fails `PROCESS_FAILED` with reason `COMMAND_NOT_ENDED` when Matter couldn't verify it is gone, or `HOME_FILE_WRITE_FAILED` when it ended but Matter couldn't write that down; a scope's end only logs that, so a quark that must know (a row it keeps while the program holds a port) stops it first. `pid` is its program's process ID, for telling its own program from another's (the one listening on a port); it stays Matter's to end. `end` closes stdin after the writes already sent, so a program reading to EOF can finish, and output stays readable.
 - `exited` is `{ kind: "exited", code }` or `{ kind: "signalled", signal }`. A refusal fails `PROCESS_FAILED`.
 - A `Pty` has `output` (UTF-8 text), `write`, `resize(cols, rows)` and `exited`. Its scope's end hangs up the terminal.
@@ -788,7 +786,7 @@ request: Effect.fn(function* () {
 - A narrowed `SettingSpec.schema` refuses a value with `<Title>: <schema message>` when its schema supplies a message, or `<Title> can't be that.` otherwise. The same words appear under the field and in an agent's failure answer.
 - Matter keeps only changed values, in the quark's `settings.json`: a value set back to its default is removed, as Reset removes it, so a default an update changes reaches whoever never chose another. A value that no longer fits reads as its default.
 - `client.openSettings({ setting: settings.reply })` opens this quark's Settings tab at that row, focusing and marking it as a setup link does. Name a row as `Setup.needs` does; an unknown row fails `NOT_LISTED`.
-- Matter draws the rows on the quark's Settings tab, with Reset on changed rows, and Settings search finds them. A row takes what the quark's `set` takes, by the row's own schema: a `number` any value in its range (its `step` only paces the field's arrows), a `text` up to `maxLength` code points. Each row says in itself why it refused a draft or a change failed, and waits on its own change alone. Settings' Restore defaults lists and resets the changed rows of running quarks too. A stopped quark shows no controls. How the values are kept: [Resource lifecycle](architecture/lifecycle.md).
+- Matter draws the rows on the quark's Settings tab, with Reset on changed rows, and Settings search finds them. A row takes what the quark's `set` takes, by the row's own schema: a `number` any value in its range (its `step` only paces the field's arrows), a `text` up to `maxLength` code points. Each row says in itself why it refused a draft or a change failed, and waits on its own change alone. Settings' Restore defaults lists and resets the changed rows of running quarks too. A stopped quark shows no controls.
 
 #### Settings pages
 
@@ -798,7 +796,7 @@ request: Effect.fn(function* () {
 
 - `quark.json`'s `secrets` declares each key or prefix. Matter refuses any other, and the type check one the code names.
 - `Secrets.get(key)` answers an `Option` of a `Redacted` value. `set`, `remove` and `changes` complete it. Each fails with Matter's word when the store can't answer.
-- Matter keeps each secret in a file only the person's account can read, not encrypted ([trust](architecture/trust.md)). A secret never goes into state, the log or a tool's answer.
+- Matter keeps each secret in a file only the person's account can read, not encrypted. A secret never goes into state, the log or a tool's answer.
 - `Setting.secret` shows **Set…** when empty and **Saved** with **Replace…** once stored. Both buttons open Matter's secret card. No window reads the value. An agent asks the person for one with `matter_secret_request`.
 
 #### Setup needs
@@ -991,7 +989,7 @@ State always exists, so `useLive` has it. A method can wait and fail, so `useCal
 
 `run` resolves `{ ok: true, value }`, `{ ok: false, problem }`, or `{ ok: false, reason }`. `reason` is `busy` when another run already exists, or `interrupted` when a later run replaces it or the component leaves. A second run starts nothing by default. Set `latest: true` to replace the running call with the newest input.
 
-`problem` is one of the method's `errors`, a `MatterFailure`, or `UNEXPECTED` for a bug. `@matter/ui`'s `Button busy` and `ProblemNotice` draw them. A busy `Button` is `aria-busy`, ignores presses and keeps its focus, which a disabled one would lose. `Button icon={…}` draws a glyph before its label; with no label it is a quiet square of its size (28 px, `sm` 24, `xs` 20), named by its `aria-label`: no border or face, a tint under the pointer and the ring on keyboard focus, as a head's, a foot's or a row's end's icons are. Put it in a `Tooltip` naming it. `ProblemNotice` draws nothing for `undefined`. How a window's values follow the run: [Live state](architecture/live-state.md).
+`problem` is one of the method's `errors`, a `MatterFailure`, or `UNEXPECTED` for a bug. `@matter/ui`'s `Button busy` and `ProblemNotice` draw them. A busy `Button` is `aria-busy`, ignores presses and keeps its focus, which a disabled one would lose. `Button icon={…}` draws a glyph before its label; with no label it is a quiet square of its size (28 px, `sm` 24, `xs` 20), named by its `aria-label`: no border or face, a tint under the pointer and the ring on keyboard focus, as a head's, a foot's or a row's end's icons are. Put it in a `Tooltip` naming it. `ProblemNotice` draws nothing for `undefined`.
 
 ### UI composition
 
@@ -1152,7 +1150,7 @@ useCommand(commands.focus, () => button.current?.focus());
 
 - A quark declares at most 100 commands, each with a title of at most 80 characters and four default keys (`COMMAND_LIMITS`): the build refuses more.
 - A command's name is camelCase, 64 at most. A key holds Mod (⌘ on Mac, Ctrl elsewhere), Ctrl or Alt, or is a function key. No chord comes twice in the set, within one command or across two, on a Mac or elsewhere: `defineCommands` refuses it with a `TypeError` (`src/sdk/quark-commands.ts`).
-- The palette lists running quarks' `run` and `open` commands, with or without a window, and the window commands the front window has registered (`src/renderer/shortcuts/use-shortcuts.tsx`). `open` reuses a window at that place, else the last-used one ([Resource lifecycle](architecture/lifecycle.md)).
+- The palette lists running quarks' `run` and `open` commands, with or without a window, and the window commands the front window has registered (`src/renderer/shortcuts/use-shortcuts.tsx`). `open` reuses a window at that place, else the last-used one.
 - Keys run only for the quark in front, and a window command only in the front window that registered it.
 - Fields keep keys unless the command says `inFields: true`. Modals keep every key.
 - An element that keeps its own keys, as a terminal keeps its shell's, sets `data-matter-keeps-keys`: off a Mac, while the focus is in it, Ctrl or Mod with a letter alone (Ctrl+K, the palette) stays its (`keepsShellKeys`, `src/renderer/palette/entries.ts`).
@@ -1165,7 +1163,7 @@ useCommand(commands.focus, () => button.current?.focus());
 - `Palette.open(view, params)` and `Palette.run(method, input)` make targets, and `Palette.search(view, "param")` the search. A method target needs no agent tool, and runs through the same allowed-action and confirmation checks as any call.
 - Entry IDs are unique in the index, and action IDs within their entry.
 - `Palette.publish` succeeds once main has handled it. Main checks each publish against the running package. Invalid IDs fail `INVALID_INPUT`, leaving the index as it was. A publish equal to the last sends nothing (`src/quark-host/quark-natives.ts`).
-- Matter fits the display text, and owns the index's identity and pace ([The search box](architecture/palette.md)).
+- Matter fits the display text, and owns the index's identity and pace.
 - Quark-wide actions are commands, not items.
 
 | `PALETTE_LIMITS` (`@matter/sdk`, `src/sdk/palette.ts`) | Value |
@@ -1187,7 +1185,7 @@ From `templates/examples/views/ui/styles.css`:
   background: none;
   color: var(--matter-text);
   font: inherit;
-  text-align: left;
+  justify-content: flex-start;
   cursor: pointer;
 }
 .reading-title:hover {
@@ -1263,7 +1261,7 @@ magenta = "#d39ae8"
 
 The build checks each. Appearance lists each by its name and the quark's title, following installs and removals (`src/server/themes.ts`). Its **Quarks with themes and backgrounds** section lists every installed quark declaring either, including those switched off or failed. A window whose theme went away falls back as for a deleted theme. Matter builds in `tokyo-night` alone. Its others come in Matter's themes (`quarks/appearance`), whose `matter-theme` skill says how to choose colours.
 
-**A background** is the stage behind the windows, drawn by a quark's UI in that quark's scope, so its CSS applies ([What a built quark holds](architecture/packages.md)). `quark.json`'s `backgrounds` names them, and `defineUi({ backgrounds: { sky: Sky } })` draws each ([what `defineUi` must match](#ui-composition)). It needs no window or backend. The person's choice is `appearance.backdrop`, `{ quark, name }` or `null`. A phone draws it with the copy of a computer it reaches, at its own size.
+**A background** is the stage behind the windows, drawn by a quark's UI in that quark's scope, so its CSS applies. `quark.json`'s `backgrounds` names them, and `defineUi({ backgrounds: { sky: Sky } })` draws each ([what `defineUi` must match](#ui-composition)). It needs no window or backend. The person's choice is `appearance.backdrop`, `{ quark, name }` or `null`. A phone draws it with the copy of a computer it reaches, at its own size.
 
 | `BackgroundProps`, from `@matter/sdk/window` (`src/sdk/backgrounds.ts`) | What it is |
 | --- | --- |
@@ -1317,9 +1315,9 @@ A method with `tool` (`ToolSpec`, `src/sdk/service.ts`) is an agent tool too, se
 
 | `tool` | What it says |
 | --- | --- |
-| `title` | A plain name people read by each call ("Query Postgres"), 60 at most. Matter's conversations name a quark's call by its tool's title and the quark's icon while the tool is installed, and by the tool's name once it isn't (`src/ui/conversation/tool-steps.ts`, [How a conversation is drawn](architecture/agent-timeline.md)) |
+| `title` | A plain name people read by each call ("Query Postgres"), 60 at most. Matter's conversations name a quark's call by its tool's title and the quark's icon while the tool is installed, and by the tool's name once it isn't (`src/ui/conversation/tool-steps.ts`) |
 | `description` | What it is for and when to use it, in two sentences and 240 bytes at most (`TOOL_DESCRIPTION_BYTES`, refused by the check and the build). What an input means is in its field's description, which the published schema keeps; the rest is in a failure's guidance or the quark's skill |
-| `read`, `outside`, `destructive` | It only reads (else a write); reaches outside Matter; deletes or overwrites what can't be had back. A `read` tool is neither `asks` nor `destructive`: its type refuses either, and so does the build. A `read` tool runs without asking the person in every mode, read-only too, on Claude, OpenCode and Pi, which tell Matter which tool they want to run, and on Codex, which doesn't ask for it. Any other tool is asked about as the mode says ([Modes](architecture/agent-conversation.md#what-matter-answers-for-the-person)). A `read` call its quark stops under (a restart, an update, a removal, a crash) or that passes its deadline gets `mayHaveRun: false` and words that give the declaration as the reason: "Code was restarting before answering. That tool only reads, so call it again once it is ready." Nothing checks `read`: mark it only on what changes nothing. Any other call cut so may have taken effect |
+| `read`, `outside`, `destructive` | It only reads (else a write); reaches outside Matter; deletes or overwrites what can't be had back. A `read` tool is neither `asks` nor `destructive`: its type refuses either, and so does the build. A `read` tool runs without asking the person in every mode, read-only too, on Claude, OpenCode and Pi, which tell Matter which tool they want to run, and on Codex, which doesn't ask for it. Any other tool is asked about as the mode says. A `read` call its quark stops under (a restart, an update, a removal, a crash) or that passes its deadline gets `mayHaveRun: false` and words that give the declaration as the reason: "Code was restarting before answering. That tool only reads, so call it again once it is ready." Nothing checks `read`: mark it only on what changes nothing. Any other call cut so may have taken effect |
 | `asks` | Every call an agent makes waits for the person's own yes before it changes anything (`Person.confirm`, or the quark's own ask in its window), so the agent's mode asks nothing more: the person meets the quark's ask alone, outside plan mode and where the engine identifies the tool. With its allowed action undecided, Matter's own card turns the action on first, saying the quark asks before it acts; the handler starts only after that yes, and its own card follows. Matter takes the quark’s word for it, as for `read`: the handler must wait for its own yes before acting. Mark only a tool that asks on every such call; with `read`, the build fails |
 | `card` | The view drawing its answer ([Cards](#cards)) |
 | `describes` | Each call can be said in one line before it runs, from its input and the asking own agent's key, which Matter shows where the person approves it ([below](#saying-a-call-in-one-line)) |
@@ -1333,7 +1331,7 @@ The tool needs its method's `permission`: `tool` has none of its own.
 - **One thing:** a tool does one thing. What differs by a mode is two tools.
 - **Answer:** JSON, a string as itself, or "Done." for `undefined` or `null`, at most 64 KB (`QUARK_LIMITS.agentResultBytes`). One that can outgrow it gives a page and says how to ask for the next; one thing is answered whole. Past it, the call fails `RESULT_TOO_LARGE`, telling the agent to ask for less where the tool takes a narrower input, else to tell the person. `Call.attach` adds parts after it, for agents alone ([below](#attached-parts)). A window or another quark calling the method gets only its `output`.
 - **Task:** a call that asks the person answers with a task and goes on (`src/quark-host/tasks.ts`). So does one past 30 s (`callMs`) whose method declares a longer `timeout`. One with the default deadline ends at 30 s with `QUARK_TIMEOUT`: declare a `timeout` for slow work. `matter_task` reads a task and `matter_task_cancel` interrupts it, so a cancelled write has an unknown outcome. A task's answer meets the answer's bound as it ends, as a direct one does (`boundedResult`, `src/quark-host/answer-size.ts`).
-- **Listing:** the endpoint lists every quark that runs, is starting, or is stopping to start again, from its manifest. One turned off, failed or unavailable isn't listed ([An agent's tools, skills, cards and MCP Apps](architecture/agent-tools.md)). A call before it is ready answers `QUARKS_STARTING`. When what is listed moves mid-session (a quark installed, removed, turned off or on, failed, or updated with other tools), every open session hears MCP's `tools/list_changed`, and Matter's own engines list the tools again, at the latest from their next turn ([Engines and drivers](architecture/agent-engines.md)). An agent whose client hasn't listed them reaches them through `matter_quark_call`, as either install tool's answer says (`reach`).
+- **Listing:** the endpoint lists every quark that runs, is starting, or is stopping to start again, from its manifest. One turned off, failed or unavailable isn't listed. A call before it is ready answers `QUARKS_STARTING`. When what is listed moves mid-session (a quark installed, removed, turned off or on, failed, or updated with other tools), every open session hears MCP's `tools/list_changed`, and Matter's own engines list the tools again, at the latest from their next turn. An agent whose client hasn't listed them reaches them through `matter_quark_call`, as either install tool's answer says (`reach`).
 
 #### Saying a call in one line
 
@@ -1379,7 +1377,7 @@ The line is the quark's claim about the call, not Matter's: an installed quark i
 
 #### Attached parts
 
-`Call.attach(...parts)` adds `{ text }`, `{ image: Uint8Array, mimeType }` or `{ gluon: { kind, id } }` parts after the answer, in the order given. Its pictures show under the call, unless its tool says they are for the agent (`picturesFor: "agent"`). An attached gluon shows once per reply, under the last call that brought it. A quark attaches none of the place its own agent is in (`Call.ownAgent`'s item, as Code's thread is): Matter can't tell a conversation's own item from another. A task that ends keeps its attached gluons in its report ([The conversation and its engine session](architecture/agent-conversation.md)). Main checks them for every caller (`checkedParts`, `src/quark-host/call-parts.ts`), except that only an agent's answer is checked for a gluon whose item is gone:
+`Call.attach(...parts)` adds `{ text }`, `{ image: Uint8Array, mimeType }` or `{ gluon: { kind, id } }` parts after the answer, in the order given. Its pictures show under the call, unless its tool says they are for the agent (`picturesFor: "agent"`). An attached gluon shows once per reply, under the last call that brought it. A quark attaches none of the place its own agent is in (`Call.ownAgent`'s item, as Code's thread is): Matter can't tell a conversation's own item from another. A task that ends keeps its attached gluons in its report. Main checks them for every caller (`checkedParts`, `src/quark-host/call-parts.ts`), except that only an agent's answer is checked for a gluon whose item is gone:
 
 | Rule | When broken |
 | --- | --- |
@@ -1442,7 +1440,7 @@ Claude and Codex name their call on the request, so a card sits under it from th
 - The call's record keeps the card: the quark, view, revision, caller, call ID, and input and result together up to 32,768 characters of JSON (`QUARK_LIMITS.cardDataBytes`, counted by `JSON.stringify(…).length`, `src/sdk/cards.ts`). Past it the record keeps no data, and the card says "This step was too large to show." A card's structured result counts toward the agent's 64 KB; the card's own copy doesn't.
 - Matter draws it in its own page, in the quark's scope, with its window's services and live state. It grows to 420 px, then scrolls (`src/renderer/styles/quark-slot.css`); the way to the quark's window is an icon at the end of its call's step row. A card that draws nothing shows nothing.
 - In place of a stale card, Matter says why it can't draw one: the quark was removed, no longer has that card view, is off, or isn't running yet (`src/renderer/ViewSlot.tsx`).
-- The build also makes each card an MCP App, `matter/cards/<view>.html` (`src/sdk/mcp-apps.ts`), which the endpoint serves at `ui://matter/<id>/<view>` ([The endpoint](architecture/endpoint.md)). How a card reaches the conversation, in Matter and in another client: [An agent's tools, skills, cards and MCP Apps](architecture/agent-tools.md). Other clients draw it with `input`, `result` and `callTool` only.
+- The build also makes each card an MCP App, `matter/cards/<view>.html` (`src/sdk/mcp-apps.ts`), which the endpoint serves at `ui://matter/<id>/<view>`. Other clients draw it with `input`, `result` and `callTool` only.
 - There its styles stay scoped as in Matter, and Matter's theme roles come from the host's style variables (`rolesFromHost`). What a window loads only when it draws it (diagrams, formulas, code colours) shows as text there (`src/sdk/build/card-apps.ts`).
 
 ### Skills
@@ -1467,7 +1465,7 @@ A skill in the Agent Skills format says when to use the quark and how. The build
 
 - Matter's and quarks' agents have the running quarks' skills from their session's start: on Claude, Codex and Antigravity as `matter-<quark>:<name>`, on OpenCode and Pi by each skill's own name.
 - An outside agent reads them on demand: `matter_skill` lists them all, each with when to use it, and reads one. Matter's instructions say to read a quark's skill before using it.
-- On Claude, Codex, Pi and Antigravity a session keeps the skills it started with, so an update or removal reaches them when a new session starts; OpenCode reads its skills folders again as they change, within the session. Matter reads only skills the manifest names ([An agent's tools, skills, cards and MCP Apps](architecture/agent-tools.md)).
+- On Claude, Codex, Pi and Antigravity a session keeps the skills it started with, so an update or removal reaches them when a new session starts; OpenCode reads its skills folders again as they change, within the session. Matter reads only skills the manifest names.
 
 ### Confirmations, quark agents and notifications
 
@@ -1513,7 +1511,7 @@ sequenceDiagram
   Q->>Q: acts on exactly what the card showed
 ```
 
-A quark or an agent can ask. Only the person answers, in Matter's own window ([trust](architecture/trust.md)). A tool whose every agent call asks this way declares `asks: true`, with the mode and engine limits under [Agent tools](#agent-tools).
+A quark or an agent can ask. Only the person answers, in Matter's own window. A tool whose every agent call asks this way declares `asks: true`, with the mode and engine limits under [Agent tools](#agent-tools).
 
 | Rule | When broken |
 | --- | --- |
@@ -1540,7 +1538,7 @@ Matter checks whether the person granted the action (`notAllowed`, `src/quark-ho
 
 Inside a call, use `Person.confirm`, `ask` or `pick`, so Matter names the caller and enforces its allowed action; outside a call (background work, or a page's prompt with no caller), use `Quark.confirm`, `ask` or `pick` (with `permission` when gated); `Person.notify` tells without waiting for an answer. A `Quark` card is one per quark at a time, and Matter checks its `permission` before the card and at the yes.
 
-A quark may remember a choice for the profile, site and capability the card names. Give the person a way to revoke it, honor the current Matter allowed action whenever it applies, and show a fresh card on every acting call declared `asks: true`. How Matter checks around a card: [What is trusted, and by whom](architecture/trust.md).
+A quark may remember a choice for the profile, site and capability the card names. Give the person a way to revoke it, honor the current Matter allowed action whenever it applies, and show a fresh card on every acting call declared `asks: true`.
 
 A typed input's `source` links to where the person gets the value. Its URL must be `https:` with no user name or password. Matter shows the label, the URL's host and an outside-link sign under the input. Opening it leaves the card waiting; Enter in the input still confirms.
 
@@ -1597,10 +1595,10 @@ return [
 ];
 ```
 
-`Agents.open({ key, name, folder, instructions?, engine?, choices?, place?, access?: "read" })` acquires the quark's conversation under that key ([quark agents](architecture/quark-agents.md)).
+`Agents.open({ key, name, folder, instructions?, engine?, choices?, place?, access?: "read" })` acquires the quark's conversation under that key.
 
 - The folder must exist. Reopening keeps the folder (another fails `AGENT_DESCRIPTOR_CHANGED`) and takes the new name and instructions. Opening starts no engine and reads no journal: work starts the first, and the first use of `changes` or `read` reads the second.
-- `access: "read"` starts a new agent in its engine's read-only mode (each engine's plan mode), saved as if the person chose it: the person may change it. For as long as the agent is recorded, whatever its mode, Matter also starts its engine without the engine configuration its folder and the folder's parents supply: their hooks, MCP servers, plugins, extensions, commands and settings that name a program ([What is trusted](architecture/trust.md)). So none of a checkout's engine configuration runs because the agent started there. Its version control is the exception: the engines run the folder's version-control program, at the start too (OpenCode runs `hg` in a Mercurial checkout), and Git and Mercurial read the repository's own configuration (`.git/config`, `.hg/hgrc`), which can name programs. So open such an agent only where the repository's metadata is the quark's own, as Code's clones are. It covers the start alone: a command the agent runs with its tools may still be a file of the folder's, as its mode allows, and after the person's Implement or a wider mode it may run the folder's code. The person's own setup outside the folder loads as for any agent, and an instruction file may load as words. Its forks, helpers and side questions keep the same rule, and a helper it asks for on another computer is refused. On an engine with no way to start so (Antigravity), no session starts in the folder: the agent's state reads the failure's words as its `problem` ("Antigravity can't start in this folder without loading the folder's own setup, which this agent never does. Choose another engine."), in `AgentStatus.problem` and the journal's state alike, with no code of its own.
+- `access: "read"` starts a new agent in its engine's read-only mode (each engine's plan mode), saved as if the person chose it: the person may change it. For as long as the agent is recorded, whatever its mode, Matter also starts its engine without the engine configuration its folder and the folder's parents supply: their hooks, MCP servers, plugins, extensions, commands and settings that name a program. So none of a checkout's engine configuration runs because the agent started there. Its version control is the exception: the engines run the folder's version-control program, at the start too (OpenCode runs `hg` in a Mercurial checkout), and Git and Mercurial read the repository's own configuration (`.git/config`, `.hg/hgrc`), which can name programs. So open such an agent only where the repository's metadata is the quark's own, as Code's clones are. It covers the start alone: a command the agent runs with its tools may still be a file of the folder's, as its mode allows, and after the person's Implement or a wider mode it may run the folder's code. The person's own setup outside the folder loads as for any agent, and an instruction file may load as words. Its forks, helpers and side questions keep the same rule, and a helper it asks for on another computer is refused. On an engine with no way to start so (Antigravity), no session starts in the folder: the agent's state reads the failure's words as its `problem` ("Antigravity can't start in this folder without loading the folder's own setup, which this agent never does. Choose another engine."), in `AgentStatus.problem` and the journal's state alike, with no code of its own.
 - Without `engine`, a new agent starts on the engine of Matter's own agent (`AGENT_NO_ENGINE` while none is chosen); a recorded one keeps its own. `Agents.list` reads saved agents, `Agents.engines` the engines the person can start one on now, and `Agents.options(engine)` an engine's options: each option's `values` are what can run, `value` is `"default"` while none is chosen, and `default`, where the engine says, is the value it runs then.
 - `Agents.statuses` streams one entry per agent this run opened, keyed by agent key. `AgentStatus` has `engine`, `connection`, `running`, `settled`, `waiting`, `questions`, `approvals`, optional `model`, optional `problem` and optional `standing`: how it stands, as a row says it in a word (`AGENT_STANDING_WORDS`): `failed`, `approval`, `input`, `setup`, `working`, `connecting`, `waiting` (on work it started), `plan`, none at rest. `agentStandingOf(state)` gives the same from a journal's `AgentState`, and `AGENT_STANDS_ON_PERSON` holds the three that wait on the person. `model` is `{ value, name }` from the engine: the pending choice, otherwise the running model, absent if unnamed. No journal is read. An absent agent is at rest; ending the quark process closes its agents.
 - Failures keep main's codes (`AGENT_NOT_FOUND`, `AGENT_DESCRIPTOR_CHANGED`). Every request to an agent has 30 s (`QUARK_LIMITS.callMs`, `src/quark-host/agents-service.ts`), apart from the method's own deadline, then fails `AGENT_REQUEST_TIMEOUT` with an unknown outcome.
@@ -1649,7 +1647,7 @@ The live `AgentState.folder`, when present, is the conversation’s working fold
 
 `AgentState.quota` is how much of the person's plan is left, one reading per engine (`AgentQuota`, `src/sdk/agent-state.ts`): its `state` (`ok`, `near`, `reached`), its `windows`, `extraUsage`, and an optional `note`, what the person can do to see limits the engine can't say, shown in their place.
 
-`asksEveryTime` means that under Decides when to ask, every change still asks, as for Pi ([Engines and drivers](architecture/agent-engines.md)). The engine capabilities are in `src/agent/engines.ts`:
+`asksEveryTime` means that under Decides when to ask, every change still asks, as for Pi. The engine capabilities are in `src/agent/engines.ts`:
 
 | Engine | Forks | Side question |
 | --- | --- | --- |
@@ -1660,7 +1658,7 @@ The live `AgentState.folder`, when present, is the conversation’s working fold
 
 `side` says whether an engine answers a side question (a throwaway copy of the conversation, asked something and gone): the conversation offers one only there.
 
-Any engine's agent can start [helpers on any engine](architecture/agent-subagents.md), its own included.
+Any engine's agent can start helpers on any engine, its own included.
 
 An interrupted turn carries `cutOff: true` when Matter's end cut it off. Matter carries recent work on once. A carry-on cut off again, or work over a day old, waits with its reason and Continue.
 
@@ -1686,16 +1684,14 @@ The conversation follows its latest message when its pane is shown again, unless
 - Failed calls and what waits for the person's answer stay in view, outside a turn's fold.
 - Matter draws everything else: setup, problems, controls, schedules, what the agent waits on. A quark holding messages follows the agent's state to send them.
 - Only the person's messages carry attachments: a quark's message with them fails `INVALID_INPUT`. `ATTACHMENT_NOT_FOUND` means Matter no longer keeps the file.
-- A turn's notice or card opens where a window last drew that conversation, so a view's params should name the agent ([What is trusted, and by whom](architecture/trust.md)).
-- Matter's schedules send an agent messages at set times (`matter_schedule_set`), so a quark sets no timer for that ([Schedules](architecture/agent-schedules.md)).
+- A turn's notice or card opens where a window last drew that conversation, so a view's params should name the agent.
+- Matter's schedules send an agent messages at set times (`matter_schedule_set`), so a quark sets no timer for that.
 
 Every `AgentConversation` includes the persistent **Subagents** list above its message box, the commands its agent left running in the background among them (`AgentState.backgroundCommands`: each by its call's record, its command and since when, while its engine says it runs; Claude Code alone says so), each with a Stop; each count in its head (running, waiting for the person, finished, stopped, failed), and in the row folding the ended ones while one works, filters the list to that state, a view of the person's own that no tool changes. The window holds the conversation's latest part, and **Show earlier** at the transcript's top, and at the list's foot while that part has subagents, brings the part before (**Show earlier subagents** with none held); `Agents.read` reads the whole journal as ever. A subagent opens in the same column, its parent kept at its scroll position; the first row of its **Subagents** list, its starter, returns to it, as do Escape and the mouse’s back button. The engine's own subagent reads from the journal, its work under its call. A helper (its tool record's `subagent.helper`, its own ID) is a conversation of its own, `{ kind: "helper", parent, helper }` among `ConversationAddress`es: it opens as one, with its own box, and its cards wait over its parent's box too. A helper starts helpers of its own, whose rows are in its conversation; their `parent` is still the conversation the whole tree belongs to, never a helper. Its parent's `AgentState.waiting` lists what its helpers ask beside its own, so `AgentStatus.waiting` counts them; while one of its helpers works, its `AgentState.helpersWorking` is `true` and `AgentStatus.running` is too, and its standing is `waiting` once its own turn does nothing, and its agent's `answerQuestion` answers one of its helper's questions in that helper. A quark needs no extra integration. A question record’s optional `answeredBy` is who answered, in Matter's words: the calling engine's title for a helper's parent agent, or the stamped agent a quark answered as; absence means the person answered. A tool record’s optional `subagent.endedAt` is the recorded completion time; older records omit it. A helper on another computer has `subagent.helper` as `{ helper, on: { id, name, device } }`: its ID there and that computer. Its `subagent.asks` is what it waits on the person for there, and `subagent.unheard` why that computer isn't heard now. A helper's `subagent.runs.next` is the access its next turn takes while its running turn keeps `runs.access`.
 
 A request of the engine's own subagent follows its turn until the subagent is known, then the subagent's run. When it ends before an answer, the exact asking tool record’s existing `ended` field keeps “The helper ended before this approval was answered.” (or “question”). An accepted Stop is kept as `subagent.state: "stopped"` for that exact run. A failed call ends a running subagent as `failed`; the conversation derives its outcome from that record.
 
 `AgentIcon` from `@matter/ui` draws an agent's icon wherever a quark names one, as Matter does: `engine` (an `AgentEngine`) and `size` `sm` (beside a line of text, the default), `md` or `lg` (`src/ui/AgentIcon.tsx`).
-
-How the conversation is drawn, its box, controls and folds: [How a conversation is drawn](architecture/agent-timeline.md). How Stop, steering and returning messages work: [Turns](architecture/agent-turns.md) and [The conversation and its engine session](architecture/agent-conversation.md).
 
 
 #### Starting a conversation
@@ -1730,7 +1726,7 @@ The picker's pick lasts while the box is drawn. `@` opens no menu and `/` offers
 #### Forks
 
 - **The person forks** a conversation once the quark serves `Forks`: `fork({ from, name, summary })` answers an unused `{ key, name?, place? }`, or fails with any `CodedError` of the quark's own, whose words the person reads. A hook lists no `errors`: Matter is its only caller.
-- **The quark forks** with `agent.fork({ turn, key, name?, folder? })`, from an ended turn with an engine checkpoint, leaving the origin untouched. It answers a handle at the new key ([Resource lifecycle](architecture/lifecycle.md)). Without `folder` the fork works in the origin's folder, and a `folder` that names that place by another spelling or through a link is that folder too.
+- **The quark forks** with `agent.fork({ turn, key, name?, folder? })`, from an ended turn with an engine checkpoint, leaving the origin untouched. It answers a handle at the new key. Without `folder` the fork works in the origin's folder, and a `folder` that names that place by another spelling or through a link is that folder too.
 - A refusal is `AGENT_FORK_REFUSED`, an `AgentForkRefused`, with `reason` (`folder`, `unsupported`, `turn`) and the engine's `fork` limit (`anywhere`, `same-folder`, `none`). Before the first message, open a new agent.
 
 #### Copies
@@ -1773,7 +1769,7 @@ flowchart LR
   main -->|"by contract version"| provider
 ```
 
-The consumer imports only the contract, and every call goes through Matter ([dependencies and gluons](architecture/dependencies-and-gluons.md)).
+The consumer imports only the contract, and every call goes through Matter.
 
 - A provider's `public/` is a package named `@matter/<id>`, whose `package.json` has a `version` starting `X.Y.Z` (`src/sdk/build/quark-build.ts`). It exports `publicInterface({ provider, name }, { v1: members })` with members as `defineService`'s, and lists and implements each version it serves.
 - A contract has at least one version, named `v1`, `v2` and on, up to six digits with no leading zero (`src/sdk/public-interface.ts`).
@@ -1878,7 +1874,7 @@ An agent can hold what the person can. In a handler serving an agent's call, `Gl
 
 A `GluonBox` offers no way to its owner's window: the holder gives one where the person needs it.
 
-**In a conversation**, Matter's and a quark's agent's alike, a held item is a chip, the same wherever it is: in the message box, under a sent message's words, and on the step of an older reply (or open under the latest reply's step) that last brought it, once however many of the reply's calls did. It shows the quark's icon (omitted when the step above already shows that quark's icon) and the item's name and `status` as its owner says them now; `needsYou` rings it in the accent, with "Waits for you" where it has no `status`. A press on a chip opens its peek: the owner's framed preview, small, and **Beside**, **Large** and **In** the quark. The latest answer's items and the newest task's that ended after an approval are open instead, each one card: the chip as its label, those three ways as icons, the preview under it (with nothing under it, just the chip, its ways shown under the pointer or with focus inside); an open item that says `needsYou` grows to its content, up to three quarters of the window. Beside, each opened item stays as a chip tab in the panel's head next to the conversation, where a side question shows, with only the front tab's pane mounted and Close closing the front tab (on a compact page with no room for a pane, Beside is omitted and items open large or in their quark); large, it fills a sheet over the conversation. While an item is the front tab beside or open large its chip is drawn pressed, and its box nowhere else. While an item that says `needsYou` is out of view, the pill over the conversation's end says how many wait and takes the person to the nearest. A task's card that ended after an approval is open while it is the newest, and folds to its one line when a newer task succeeds (a newer one that failed or was declined leaves it open), unless the person opened or folded it themselves. **Open in** brings forward a window of the quark that already shows the item; only where none shows it does the quark's window the person was in last go to the item, rather than another opening. Draw the kind's component so it fills a holder of any height (`GluonBox` with `fill`). The chip and the picker show `status` quietly after each title: make it tell two items of one name apart ("iPhone simulator · On"). How Matter stamps and routes a gluon: [Quarks that use each other, and gluons](architecture/dependencies-and-gluons.md).
+**In a conversation**, Matter's and a quark's agent's alike, a held item is a chip, the same wherever it is: in the message box, under a sent message's words, and on the step of an older reply (or open under the latest reply's step) that last brought it, once however many of the reply's calls did. It shows the quark's icon (omitted when the step above already shows that quark's icon) and the item's name and `status` as its owner says them now; `needsYou` rings it in the accent, with "Waits for you" where it has no `status`. A press on a chip opens its peek: the owner's framed preview, small, and **Beside**, **Large** and **In** the quark. The latest answer's items and the newest task's that ended after an approval are open instead, each one card: the chip as its label, those three ways as icons, the preview under it (with nothing under it, just the chip, its ways shown under the pointer or with focus inside); an open item that says `needsYou` grows to its content, up to three quarters of the window. Beside, each opened item stays as a chip tab in the panel's head next to the conversation, where a side question shows, with only the front tab's pane mounted and Close closing the front tab (on a compact page with no room for a pane, Beside is omitted and items open large or in their quark); large, it fills a sheet over the conversation. While an item is the front tab beside or open large its chip is drawn pressed, and its box nowhere else. While an item that says `needsYou` is out of view, the pill over the conversation's end says how many wait and takes the person to the nearest. A task's card that ended after an approval is open while it is the newest, and folds to its one line when a newer task succeeds (a newer one that failed or was declined leaves it open), unless the person opened or folded it themselves. **Open in** brings forward a window of the quark that already shows the item; only where none shows it does the quark's window the person was in last go to the item, rather than another opening. Draw the kind's component so it fills a holder of any height (`GluonBox` with `fill`). The chip and the picker show `status` quietly after each title: make it tell two items of one name apart ("iPhone simulator · On").
 
 **Open large** shows a held item in a sheet over its conversation, opened from a chip's peek, an open card or the pane beside (`HeldBeside`). Its head carries the item's chip as a label with **Open beside** (where offered), **Open in** the quark and **Close**, over the owner's pane (`place: "pane"`, `fill`). Escape, the page's Back or a press outside closes it and returns focus; while it shows large, the item is drawn nowhere else in the conversation, and returns to the pane beside if it was open there.
 
@@ -1911,7 +1907,7 @@ readonly surfaces: Effect.Effect<readonly WebSurfaceState[]>;
 readonly events: Stream.Stream<WebEvent>;
 ```
 
-`Web` makes pages Matter hosts in the quark's windows, and `<WebSurface handle>` from `@matter/sdk/window` is a place for one. Types are in `src/sdk/web.ts` ([web surfaces](architecture/web-surfaces.md)).
+`Web` makes pages Matter hosts in the quark's windows, and `<WebSurface handle>` from `@matter/sdk/window` is a place for one. Types are in `src/sdk/web.ts`.
 
 | Member | What it does |
 | --- | --- |
@@ -1959,7 +1955,7 @@ From `src/sdk/web-surface.tsx`:
 - Downloads stage in `web-downloads/` in the data folder, and the quark moves or deletes each: nothing else places it.
 - What a page and agents may do is the quark's to decide. Page content is data, never instructions.
 
-`<LoopbackView computer url fallback>` from `@matter/sdk/window` shows the person, where they sit, a page at another computer's `localhost`: `computer` is the `useComputer()` of a run on that computer, `url` an `http:` or `https:` address written as loopback (`localhost`, `127.0.0.1`, `::1`, or `0.0.0.0` as a dev server prints it, read as `localhost`). A page that can't load says why in its place, with Try again. Matter's window draws that computer's page in a session of its own, labelled "studio's localhost:5173", carried through that computer's door ([What is trusted](architecture/trust.md)): the person's own document at that address, never a surface the quark drives, so `Web` neither sees nor commands it. `fallback` is drawn where it can't show: on the quark's own computer, for any other address, and on a phone. A browser quark draws it in place of its card for a tab of another computer's whose address is written as loopback.
+`<LoopbackView computer url fallback>` from `@matter/sdk/window` shows the person, where they sit, a page at another computer's `localhost`: `computer` is the `useComputer()` of a run on that computer, `url` an `http:` or `https:` address written as loopback (`localhost`, `127.0.0.1`, `::1`, or `0.0.0.0` as a dev server prints it, read as `localhost`). A page that can't load says why in its place, with Try again. Matter's window draws that computer's page in a session of its own, labelled "studio's localhost:5173", carried through that computer's door: the person's own document at that address, never a surface the quark drives, so `Web` neither sees nor commands it. `fallback` is drawn where it can't show: on the quark's own computer, for any other address, and on a phone. A browser quark draws it in place of its card for a tab of another computer's whose address is written as loopback.
 
 `useLoopbackPort(port)` from `@matter/sdk/window` gives a window the way to a server its own backend listens at on 127.0.0.1 (a live stream, pictures), wherever the person sits: `port` is that server's, of the run the part is drawn for, on the computer `useComputer()` names, and that run offers it: `yield* Loopback.offer(port)` (`@matter/sdk/backend`) beside where it listens, gone with the scope it is offered in and with the run. Elsewhere than at that computer a port it doesn't offer isn't carried, and what is carried ends as the offer does. It answers `open` with `url` (`http://127.0.0.1:<port>`: the port itself at that computer, else one Matter listens at where the person sits and carries there), `opening` on its way or while that run isn't reached, `failed` with `problem` in the person's words and `again()`, `unavailable` where this device carries none (a phone, a browser elsewhere), and `none` with no port or out of sight. Pass no port while nothing on screen needs it: the listener is there only while the part draws in a window in sight, and everything it carries ends with it.
 
@@ -2113,11 +2109,11 @@ What a test needs that has no option of its own:
 | `generate` | Answers `Generate.run`; without it `Generate.run` fails `GENERATE_UNAVAILABLE` (`signed-out`), as where no agent is set up |
 | `web` | Answers surface commands; `web.requests` and `web.emit` |
 
-`startQuark` takes `permissions`, `answer`, `onAgentMessage`, `matterAgent`, `refuseAgent`, `agentWaits`, `engines`, `engineOptions` and `generate` too, and checks what a quark asks of its agents as Matter does. `runQuark` also has `searchGluons`, `watchGluon`, `cancelTask` and `tools` ([How a quark is built and tested](architecture/kit.md)). A quark under test gets the test's `process.env`, its history, AWS and Git config files pointed into the test's folder. A window's test draws its component under `// @vitest-environment jsdom`.
+`startQuark` takes `permissions`, `answer`, `onAgentMessage`, `matterAgent`, `refuseAgent`, `agentWaits`, `engines`, `engineOptions` and `generate` too, and checks what a quark asks of its agents as Matter does. `runQuark` also has `searchGluons`, `watchGluon`, `cancelTask` and `tools`. A quark under test gets the test's `process.env`, its history, AWS and Git config files pointed into the test's folder. A window's test draws its component under `// @vitest-environment jsdom`.
 
 ## Sharing a quark
 
-A shared quark is a folder in a Git repository, source only ([Quark updates and marketplaces](architecture/quark-updates.md)).
+A shared quark is a folder in a Git repository, source only.
 
 ```mermaid
 sequenceDiagram
@@ -2170,7 +2166,7 @@ A marketplace is a Git repository (`src/sdk/marketplace.ts`), in one of three fo
 - A quark's page shows its icon, name, description and Install or its current state, then its pictures, its README and its declared allowed actions by name. Matter appends those actions from the same commit's manifest to the page's prose, for windows and agents alike. On the window's page, a GitHub-style README reads as prose: HTML blocks, relative-path pictures and a first-level heading matching the quark's name are left out, while inline HTML tags keep their text and web pictures stay.
 - Pictures in `screenshots/` (PNG, JPEG, WebP, in name order) open in a viewer: **Actual size** shows the original pixels, **Fit** the whole picture. The README is prose for someone choosing and using the quark; development instructions belong in `AGENTS.md` and `docs/`.
 - Limits (`MARKETPLACE_LIMITS`): a README of 256 KB, an icon of 32 KB, 8 screenshots of 2 MB each.
-- Matter's own comes first (`OFFICIAL_MARKETPLACE`): the `quarks` repository's list, every entry pinned with its `kit`, published by that repository's CI as a signed listing on Matter's site, never read from Git. Every repository of Matter's on GitHub (`https://github.com/MatterManipulation/<name>.git`) installs only as that listing pins it (`SITE_REPOSITORY_UNKNOWN` otherwise), from its archive, once the archive's size, sha256 and files match the pin (`QUARK_ARCHIVE_MISMATCH`). A listing whose signature doesn't check is refused whole (`MARKETPLACE_UNTRUSTED`), and so is one issued before the newest this Matter accepted (`MARKETPLACE_LISTING_OLDER`); a Matter with no key set for it reads nothing (`MARKETPLACE_KEY_NOT_SET`). Another spelling of one of Matter's repositories, such as one without `.git`, is refused with the one to use (`MARKETPLACE_OFFICIAL_URL`), and so is an address Git would read as an option (`GIT_URL_REFUSED`). [Quark updates and marketplaces](architecture/quark-updates.md) owns how.
+- Matter's own comes first (`OFFICIAL_MARKETPLACE`): the `quarks` repository's list, every entry pinned with its `kit`, published by that repository's CI as a signed listing on Matter's site, never read from Git. Every repository of Matter's on GitHub (`https://github.com/MatterManipulation/<name>.git`) installs only as that listing pins it (`SITE_REPOSITORY_UNKNOWN` otherwise), from its archive, once the archive's size, sha256 and files match the pin (`QUARK_ARCHIVE_MISMATCH`). A listing whose signature doesn't check is refused whole (`MARKETPLACE_UNTRUSTED`), and so is one issued before the newest this Matter accepted (`MARKETPLACE_LISTING_OLDER`); a Matter with no key set for it reads nothing (`MARKETPLACE_KEY_NOT_SET`). Another spelling of one of Matter's repositories, such as one without `.git`, is refused with the one to use (`MARKETPLACE_OFFICIAL_URL`), and so is an address Git would read as an option (`GIT_URL_REFUSED`).
 - Others are read from Git's objects in a bare copy under `<home>/cache/repositories/`.
 - Each is read when the person or an agent first asks for it, and again only on a refresh: nothing polls a marketplace (`src/installer/marketplaces.ts`).
 - To publish, push the quark's folder with the person's own access: source only, never `node_modules/` or build output. In a list, push the quark's own repository, and add its URL to the list once, or a pin moved at each release.
@@ -2196,7 +2192,7 @@ Matter uses the person's own `git` and credentials, and never prompts for one.
 - **Ask agent to review** hands Matter's agent the copy. A copy never installs as a folder (`QUARK_SOURCE_IS_REVIEW`).
 - Accepting builds exactly the reviewed commit and `quark.json`, so a change to the copy installs nothing. The package records `{ kind: "git", url, ref, path, commit, tree }`.
 - A folder installs without asking, unless it replaces another source or takes up data left behind. It installs the quark it held when asked, over the installation that held that ID then: a folder that holds another quark by the time it is built, or whose quark was removed while it waited, installs nothing (`QUARK_CHANGED`).
-- Update checks share each repository's read and offer an update when the folder changes, with its version, its changes to allowed actions and, on GitHub or Bitbucket, a link to the diff (`src/installer/git.ts`). Tags and commits stay pinned. One written for a newer kit than this Matter's is no update to take: the quark keeps running and says "Update needs a newer Matter". A deleted folder is `QUARK_FOLDER_GONE`, and Git failures are `GIT_*`. How updates are read: [Quark updates and marketplaces](architecture/quark-updates.md).
+- Update checks share each repository's read and offer an update when the folder changes, with its version, its changes to allowed actions and, on GitHub or Bitbucket, a link to the diff (`src/installer/git.ts`). Tags and commits stay pinned. One written for a newer kit than this Matter's is no update to take: the quark keeps running and says "Update needs a newer Matter". A deleted folder is `QUARK_FOLDER_GONE`, and Git failures are `GIT_*`.
 
 ### Identity, replacement and removal
 
@@ -2206,7 +2202,7 @@ A quark's identity is its ID and its source: a folder, or a Git URL and folder.
 | --- | --- |
 | Another source takes the ID | `QUARK_ID_TAKEN`, unless an agent's install passes `replace: true` and the person accepts, on a review naming the quark it replaces and its source. Accepting builds the copy of the folder taken for that review, over exactly that installation (`QUARK_CHANGED` if another holds it first) |
 | An update or turning it off | Installation, secrets, notification answer and allowed actions stay |
-| A replacement | The same, but every allowed action turns off, before the new package is recorded ([The endpoint](architecture/endpoint.md)). The person's own version of a marketplace quark (`upstream`) keeps their decisions for the actions its package still declares under the same title, on only where its card named the action staying on; a new one starts off. The install's answer says what stayed on |
+| A replacement | The same, but every allowed action turns off, before the new package is recorded. The person's own version of a marketplace quark (`upstream`) keeps their decisions for the actions its package still declares under the same title, on only where its card named the action staying on; a new one starts off. The install's answer says what stayed on |
 | Removal | Processes stop, writes drain, secrets and grants go; data stays unless the person deletes it |
 | The next install with that ID | Asks before using the data left, as the first row of its review or of the folder install's question (`QUARK_DATA_KEPT` for an agent without `replace`) |
 | Reinstall | A new installation that the old one's late answers can't reach |
@@ -2215,9 +2211,9 @@ A changed marketplace quark (`matter_quark_source`, then `replace: true`) record
 
 ## Installation and trust
 
-An installed quark is trusted code ([trust](architecture/trust.md)). Its backend's process contains hangs and crashes, never file or secret access. Its UI shares Matter's page, so it can do what that page can.
+An installed quark is trusted code. Its backend's process contains hangs and crashes, never file or secret access. Its UI shares Matter's page, so it can do what that page can.
 
 - **Packages are immutable.** A new hash imports a fresh UI module, and old ones stay loaded. Top levels only declare. Mounted views and Controllers own their effects and cleanup.
-- **Rebuilds.** After a change to what packages run with (the package runtime: when a package's recorded `runtime` isn't Matter's own, `PACKAGE_EPOCH`, `src/installer/package-runtime.ts`), Matter rebuilds it from its recorded source before running it. A kit version alone rebuilds nothing. One that lacked a provider is built again once the provider runs ([How a quark is built and tested](architecture/kit.md)).
+- **Rebuilds.** After a change to what packages run with (the package runtime: when a package's recorded `runtime` isn't Matter's own, `PACKAGE_EPOCH`, `src/installer/package-runtime.ts`), Matter rebuilds it from its recorded source before running it. A kit version alone rebuilds nothing. One that lacked a provider is built again once the provider runs.
 - **A UI against another build** shows `MATTER_BUILD_MISMATCH`: restart Matter.
 - **The quarks Matter comes with** install from its `quarks/` with source `matter` and update with it. One can be turned off, never removed or replaced (`QUARK_COMES_WITH_MATTER`), and an ID installed from elsewhere stays untouched. A failed install shows in Settings → Quarks and is tried again on the next start.

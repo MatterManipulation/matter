@@ -10,9 +10,9 @@ import {
 import {
   admitPage,
   ConsoleLines,
-  FALLBACK_TYPE,
   PAGE_CONSOLE,
   PAGE_POLICY,
+  type PageType,
   pageDocument,
   pageGoes,
   pageUrl,
@@ -23,6 +23,7 @@ import { appearanceSnapshot } from "./appearance-fixture.ts";
 
 const token = "0123456789abcdef0123456789abcdef";
 const served = (asked: string) => asked === token;
+const TYPE: PageType = { sans: "sans-serif", mono: "monospace", faces: [], radius: "8px" };
 const theme: PageTheme = paletteTheme(appearanceSnapshot().themes[0].palette);
 
 test("a page's document loads nothing from outside itself, and runs sandboxed with scripts alone", () => {
@@ -66,7 +67,7 @@ test("a page's URL is its token alone, and nothing else reads as one", () => {
 
 test("a page is served in standards mode on the ground it's given, the theme's variables ahead of its own styles", () => {
   const page = "<!DOCTYPE html><html><body><p>Hi</p></body></html>";
-  const document = pageDocument(page, theme, "transparent", FALLBACK_TYPE);
+  const document = pageDocument(page, theme, "transparent", TYPE);
   expect(document.startsWith("<!DOCTYPE html><style>")).toBe(true);
   expect(document.endsWith("<html><body><p>Hi</p></body></html>")).toBe(true);
   expect(document).toContain(`--matter-text: ${theme["--matter-text"]}`);
@@ -74,7 +75,7 @@ test("a page is served in standards mode on the ground it's given, the theme's v
   expect(document).toMatch(/:root \{[^}]*background: transparent/);
   // A page with no doctype is one in standards mode too: in quirks mode it
   // would fill the frame it's given and never say its own height.
-  expect(pageDocument("<p>Hi</p>", theme, "transparent", FALLBACK_TYPE)).toMatch(
+  expect(pageDocument("<p>Hi</p>", theme, "transparent", TYPE)).toMatch(
     /^<!doctype html><style>.*<\/style><p>Hi<\/p>$/,
   );
 });

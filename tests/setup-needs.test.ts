@@ -4,9 +4,9 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import { identityOf } from "../src/contract/quark-identity.ts";
 import { secretFailure } from "../src/contract/secrets.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
-import { identityOf } from "../src/quark-host/identity.ts";
 import { SecretRequests } from "../src/quark-host/ports.ts";
 import { QuarkLogs } from "../src/quark-host/quark-log.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
@@ -35,31 +35,40 @@ const quark = {
   source: { kind: "folder", path: "/keyed" },
 } as unknown as InstalledQuark;
 
+/** The needs of one quark whose secrets `request` answers, and Matter's states they show in. */
+const needsOf = (quark: InstalledQuark, request: SecretRequests["Service"]["request"]) =>
+  Effect.map(
+    Layer.build(
+      SetupNeeds.layer.pipe(
+        Layer.provideMerge(QuarkStates.layer({ installed: [quark] })),
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(SecretRequests, SecretRequests.of({ request, hear: () => Effect.void })),
+            Layer.succeed(QuarkLogs, {
+              write: () => Effect.void,
+            } as unknown as QuarkLogs["Service"]),
+          ),
+        ),
+      ),
+    ),
+    (context) => ({
+      needs: Context.get(context, SetupNeeds),
+      states: Context.get(context, QuarkStates),
+    }),
+  );
+
 it.effect("a read of a quark's needs that ends after a later one never publishes", () =>
   Effect.gen(function* () {
     const reads: Deferred.Deferred<string | null>[] = [];
     const asked = yield* Deferred.make<void>();
-    const secrets = SecretRequests.of({
-      request: () =>
-        Effect.suspend(() => {
-          const read = Deferred.makeUnsafe<string | null>();
-          reads.push(read);
-          Deferred.doneUnsafe(asked, Effect.void);
-          return Deferred.await(read);
-        }),
-      hear: () => Effect.void,
-    });
-    const logs = { write: () => Effect.void } as unknown as QuarkLogs["Service"];
-    const context = yield* Layer.build(
-      SetupNeeds.layer.pipe(
-        Layer.provideMerge(QuarkStates.layer({ installed: [quark] })),
-        Layer.provide(
-          Layer.mergeAll(Layer.succeed(SecretRequests, secrets), Layer.succeed(QuarkLogs, logs)),
-        ),
-      ),
+    const { needs, states } = yield* needsOf(quark, () =>
+      Effect.suspend(() => {
+        const read = Deferred.makeUnsafe<string | null>();
+        reads.push(read);
+        Deferred.doneUnsafe(asked, Effect.void);
+        return Deferred.await(read);
+      }),
     );
-    const needs = Context.get(context, SetupNeeds);
-    const states = Context.get(context, QuarkStates);
     const setup = Effect.map(states.raw, (state) => state.quarks[0]?.setup);
     // The first read waits on the store; a later one takes its place.
     const earlier = yield* Effect.forkChild(needs.refresh(identityOf(quark)));
@@ -104,21 +113,9 @@ it.effect(
         },
         installation: "opt",
       } as unknown as InstalledQuark;
-      const secrets = SecretRequests.of({
-        request: () => Effect.fail(secretFailure("SECRET_STORE_FAILED")),
-        hear: () => Effect.void,
-      });
-      const logs = { write: () => Effect.void } as unknown as QuarkLogs["Service"];
-      const context = yield* Layer.build(
-        SetupNeeds.layer.pipe(
-          Layer.provideMerge(QuarkStates.layer({ installed: [optionalQuark] })),
-          Layer.provide(
-            Layer.mergeAll(Layer.succeed(SecretRequests, secrets), Layer.succeed(QuarkLogs, logs)),
-          ),
-        ),
+      const { needs, states } = yield* needsOf(optionalQuark, () =>
+        Effect.fail(secretFailure("SECRET_STORE_FAILED")),
       );
-      const needs = Context.get(context, SetupNeeds);
-      const states = Context.get(context, QuarkStates);
       yield* needs.refresh(identityOf(optionalQuark));
       const setup = (yield* states.raw).quarks[0]?.setup;
       expect((yield* states.raw).quarks[0]?.savedSecretRows).toBeUndefined();

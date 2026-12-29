@@ -10,7 +10,7 @@ import { stripVTControlCharacters } from "node:util";
 export const run = (
   command: string,
   args: readonly string[],
-  options: { cwd: string; env: NodeJS.ProcessEnv; log: string; deadline?: number },
+  options: { cwd: string; env: NodeJS.ProcessEnv; log: string; deadline: number },
 ) =>
   new Promise<number | null>((done, failed) => {
     const out = createWriteStream(options.log, { flags: "a" });
@@ -21,13 +21,10 @@ export const run = (
       detached: true,
     });
     let stopped = false;
-    const deadline =
-      options.deadline === undefined
-        ? undefined
-        : setTimeout(() => {
-            stopped = true;
-            if (child.pid) process.kill(-child.pid, "SIGKILL");
-          }, options.deadline);
+    const deadline = setTimeout(() => {
+      stopped = true;
+      if (child.pid) process.kill(-child.pid, "SIGKILL");
+    }, options.deadline);
     child.stdout.pipe(out, { end: false });
     child.stderr.pipe(out, { end: false });
     child.on("error", failed);

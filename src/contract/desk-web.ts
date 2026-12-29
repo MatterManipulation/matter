@@ -26,6 +26,7 @@ const consoleLineSchema = Schema.Struct({
   level: Schema.Literals(["info", "warning", "error", "debug"]),
   text: Schema.String,
 });
+export type ConsoleLine = typeof consoleLineSchema.Type;
 /** What a page wrote to its console, as a draw and a failure of it carry it. */
 const consoleFields = {
   console: Schema.Array(consoleLineSchema),
@@ -47,13 +48,14 @@ export type DrawFailed = PageStopped | PageTimedOut;
 
 /** A page drawn off screen: its height in CSS pixels, its first console
  * lines (`more` counts the rest), and, when it was asked to be seen, a PNG of
- * its top, as base64 (`DrawnPage`). */
+ * its top, as base64. */
 export const drawnPageSchema = Schema.Struct({
   height: Schema.Number,
   console: Schema.mutable(consoleFields.console),
   more: consoleFields.more,
   png: Schema.optional(Schema.String),
 });
+export type DrawnPage = typeof drawnPageSchema.Type;
 
 /** An ID the server minted: a quark's run's, or a connection's. */
 const minted = Schema.String.check(Schema.isBetweenCodePoints(1, 128));

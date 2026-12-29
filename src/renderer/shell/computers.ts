@@ -1,3 +1,4 @@
+import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -255,7 +256,10 @@ export const behindNow = (registry: AtomRegistry.AtomRegistry, id: string, behin
 
 /** Stops a running reacher by registry and computer ID when an out-of-band check
  * (such as `behindFailed`) learns that the pairing was refused. */
-const reacherStoppers = new WeakMap<AtomRegistry.AtomRegistry, Map<string, () => void>>();
+const reacherStoppers = new WeakMap<
+  AtomRegistry.AtomRegistry,
+  ReadonlyMap<string, { stop(): void }>
+>();
 
 /**
  * A read of which side of computer `id` is older that failed with `cause`:
@@ -275,7 +279,9 @@ export const behindFailed = (
     refused ? { ...facts, reach: standing, trying: false, asked: false } : facts,
   );
   if (refused) {
-    reacherStoppers.get(registry)?.get(id)?.();
+    // Stopped in place, not taken out: `follow` starts it again only when the
+    // computer's own entry changes, or on an explicit re-pair push.
+    reacherStoppers.get(registry)?.get(id)?.stop();
     registry.update(connectionsAtom, ({ here, all }) =>
       connections(
         here,
@@ -284,6 +290,24 @@ export const behindFailed = (
     );
   }
   return refused;
+};
+
+/** Calls `ended` with each computer as it ends this device's way in
+ * (`unpaired`), once until it lets it in again, until the returned stop. */
+export const onRevoked = (registry: AtomRegistry.AtomRegistry, ended: (id: string) => void) => {
+  const revoked = new Set<string>();
+  return registry.subscribe(
+    factsAtom,
+    (facts) => {
+      for (const id of revoked) if (facts[id]?.reach?.kind !== "unpaired") revoked.delete(id);
+      for (const [id, { reach }] of Object.entries(facts))
+        if (reach?.kind === "unpaired" && !revoked.has(id)) {
+          revoked.add(id);
+          ended(id);
+        }
+    },
+    { immediate: true },
+  );
 };
 
 /** Which side of computer `id` is older, kept only while it still stands outdated. */
@@ -339,22 +363,13 @@ export const reachersAtom = Atom.make((get) => {
   if (computers.kind === "none") return;
   const reaching = { ...device, computers };
   const running = new Map<string, ReturnType<typeof reach>>();
-  const stoppers = new Map<string, () => void>();
-  reacherStoppers.set(registry, stoppers);
+  reacherStoppers.set(registry, running);
   const stopReacher = (id: string) => {
     running.get(id)?.stop();
     running.delete(id);
-    stoppers.delete(id);
   };
   let previousRoster = new Map<string, ReachedComputer>();
   let previousHelpers: string | undefined;
-  const sameComputer = (a: ReachedComputer | undefined, b: ReachedComputer) =>
-    a !== undefined &&
-    a.id === b.id &&
-    a.name === b.name &&
-    a.origin === b.origin &&
-    a.icon === b.icon &&
-    a.off === b.off;
   /** Joins `computer`'s connection to the page's, or takes it out: the
    * others' in the roster's order, the one place it is kept, so a computer
    * coming back, renamed or away never moves (`connectionsAtom`). */
@@ -409,7 +424,7 @@ export const reachersAtom = Atom.make((get) => {
     const rosterIds = new Set(roster.map((c) => c.id));
     const someRemoved = [...previousRoster.keys()].some((id) => !rosterIds.has(id));
     const changedIds = new Set(
-      roster.filter((c) => !sameComputer(previousRoster.get(c.id), c)).map((c) => c.id),
+      roster.filter((c) => !Equal.equals(previousRoster.get(c.id), c)).map((c) => c.id),
     );
     const someOtherChanged = someRemoved || changedIds.size > 0;
     for (const [id] of running)
@@ -450,12 +465,6 @@ export const reachersAtom = Atom.make((get) => {
           life,
         );
         running.set(computer.id, reacher);
-        // Stop the reacher in place without removing it from `running`, so
-        // `follow()` only recreates it when the computer's own entry changes
-        // or on an explicit re-pair push (never on unrelated helper/peer updates).
-        stoppers.set(computer.id, () => {
-          running.get(computer.id)?.stop();
-        });
         // The person's Try now: a try under way, or the one it starts, is
         // asked for; a press that started none (the reach wasn't waiting and
         // none ran) leaves none asked.
@@ -488,7 +497,6 @@ export const reachersAtom = Atom.make((get) => {
   get.addFinalizer(() => {
     for (const reacher of running.values()) reacher.stop();
     running.clear();
-    stoppers.clear();
     reacherStoppers.delete(registry);
   });
 });

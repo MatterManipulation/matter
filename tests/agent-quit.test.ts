@@ -1,16 +1,10 @@
-import { execFileSync, spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
-import { startTime } from "../src/home/processes.ts";
-import { groupLeader, groupOf } from "../src/process-group.ts";
-import { agentOn } from "./agent-on.ts";
-import { pidOf } from "./pids.ts";
+import { afterEach, expect, onTestFinished, test } from "vitest";
+import { agentOn, crash, ownedWorker } from "./agent-on.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+afterEach(() => {
   for (const name of ["FAKE_AGENT_LOG", "FAKE_AGENT_DIES", "FAKE_AGENT_OWNS"])
     delete process.env[name];
 });
@@ -25,47 +19,23 @@ const ended = (pid: number) => {
   }
 };
 
-async function newAgent(home: string) {
-  process.env.FAKE_AGENT_LOG = join(home, "sent.jsonl");
-  const agent = await agentOn({ home });
-  cleanups.push(() => agent.close());
-  return agent;
-}
-
-/** An agent whose process says it runs a worker that ignores SIGTERM, as an
- * engine's can, and never ends it; the worker ends when its input does. */
 async function agentWithWorker(name: string) {
   const home = await tempFolder(name);
-  const worker = spawn(
-    process.execPath,
-    [
-      "-e",
-      'process.on("SIGTERM", () => {}); process.stdin.on("end", () => process.exit()).resume(); process.stdout.write("ready")',
-    ],
-    { ...groupLeader, stdio: ["pipe", "pipe", "ignore"] },
-  );
-  const group = groupOf(worker);
-  cleanups.push(() => group.kill());
-  await new Promise((ready) => worker.stdout.once("data", ready));
-  const pid = pidOf(worker);
-  process.env.FAKE_AGENT_OWNS = JSON.stringify({ pid, started: await startTime(pid) });
-  const agent = await newAgent(home);
-  await agent.request({ type: "open" });
-  const recorded = async () =>
-    (JSON.parse(await readFile(join(home, "processes.json"), "utf8")) as { pid: number }[]).map(
-      (record) => record.pid,
-    );
-  await expect.poll(recorded, { timeout: 10_000 }).toContain(pid);
-  return { agent, worker };
+  const { pid, opened } = await ownedWorker(home);
+  process.env.FAKE_AGENT_LOG = join(home, "sent.jsonl");
+  const agent = await agentOn({ home });
+  onTestFinished(() => agent.close());
+  await opened(agent);
+  return { agent, pid };
 }
 
 // Windows ends a recorded process outright; it has no SIGTERM to ignore.
 test.skipIf(process.platform === "win32")(
   "quitting the agent returns once what it ran has ended",
   async () => {
-    const { agent, worker } = await agentWithWorker("agent-quit");
+    const { agent, pid } = await agentWithWorker("agent-quit");
     await agent.close();
-    expect(ended(pidOf(worker))).toBe(true);
+    expect(ended(pid)).toBe(true);
   },
 );
 
@@ -73,17 +43,13 @@ test.skipIf(process.platform === "win32")(
   "the agent process after a crash starts once what the last one ran has ended",
   async () => {
     process.env.FAKE_AGENT_DIES = "1";
-    const { agent, worker } = await agentWithWorker("agent-crash-next");
-    const crashed = new Promise((resolve) =>
-      agent.subscribe((event) => event.type === "ended" && resolve(event)),
-    );
-    void agent.tell({ id: "matter:t-1", text: "Matter: task t-1 finished." });
-    await crashed;
+    const { agent, pid } = await agentWithWorker("agent-crash-next");
+    await crash(agent);
     // The next one lives, and runs nothing of its own.
     delete process.env.FAKE_AGENT_DIES;
     delete process.env.FAKE_AGENT_OWNS;
     // The worker ignores being asked to end, so it runs for its whole grace.
     await agent.request({ type: "open" });
-    expect(ended(pidOf(worker))).toBe(true);
+    expect(ended(pid)).toBe(true);
   },
 );

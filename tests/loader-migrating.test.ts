@@ -3,13 +3,12 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { backupsFolder, type Migrating, migratingFile } from "../src/home/migrating.ts";
 import { openingHome } from "../src/shell/home-opening.ts";
-import { manifestFile, readStart, writeStart } from "../src/updates/app-folder.ts";
+import { readStart, writeStart } from "../src/updates/app-folder.ts";
 import { choose } from "../src/updates/choose.ts";
 import { LOADER_VERSION, unfit } from "../src/updates/eligible.ts";
-import { signManifest } from "../src/updates/manifest.ts";
 import { homeTree } from "./home-tree.ts";
 import { restartsInto } from "./loader-gates.ts";
-import { placeCode } from "./placed-code.ts";
+import { placeSigned } from "./placed-code.ts";
 import { testSigner, trustedKeys } from "./release-signers.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -34,23 +33,18 @@ async function migratedHome(): Promise<string> {
   return home;
 }
 
-function place(home: string, version: string, minHomeFormat: number, homeFormat: number) {
-  placeCode(home, version);
-  writeFileSync(
-    manifestFile(home, version),
-    signManifest(
-      {
-        version,
-        ...HERE,
-        minLoader: LOADER_VERSION,
-        minHomeFormat,
-        homeFormat,
-        archive: { url: "https://example.test/a.tar.gz", size: 10, sha256: "0".repeat(64) },
-      },
-      [release],
-    ),
+const place = (
+  home: string,
+  version: string,
+  minHomeFormat: number,
+  homeFormat: number,
+  signer = release,
+) =>
+  placeSigned(
+    home,
+    { version, ...HERE, minLoader: LOADER_VERSION, minHomeFormat, homeFormat },
+    signer,
   );
-}
 
 /** Its record, and its snapshot's folder unless `snapshot` is false. */
 function record(home: string, fields: Partial<Migrating> = {}, snapshot = true) {
@@ -78,6 +72,17 @@ const runs = (home: string, own?: { minHomeFormat: number; homeFormat: number })
   const chosen = choose(options(home, own));
   return chosen.kind === "run" ? chosen.run.version : chosen.problem.code;
 };
+
+/** Refuses to start on `home` for its record, and changes nothing there. */
+async function refusesUnreadable(home: string) {
+  const before = await homeTree(home);
+  expect(openingHome(options(home))).toMatchObject({
+    kind: "refused",
+    problem: { code: "HOME_MIGRATION_UNREADABLE", home },
+  });
+  expect(runs(home)).toBe("HOME_MIGRATION_UNREADABLE");
+  expect(await homeTree(home)).toEqual(before);
+}
 
 /** Its tries spent: the next pick marks it bad. */
 const triedTwice = (home: string) => writeStart(home, MIGRATING, { state: "trying", tries: 2 });
@@ -182,13 +187,7 @@ test.each([
   const home = await migratedHome();
   writeFileSync(join(home, "home.json"), `${JSON.stringify({ format })}\n`);
   record(home, fields);
-  const before = await homeTree(home);
-  expect(openingHome(options(home))).toMatchObject({
-    kind: "refused",
-    problem: { code: "HOME_MIGRATION_UNREADABLE" },
-  });
-  expect(runs(home)).toBe("HOME_MIGRATION_UNREADABLE");
-  expect(await homeTree(home)).toEqual(before);
+  await refusesUnreadable(home);
 });
 
 test("a pending record whose header is still at its from holds as one at its to", async () => {
@@ -210,13 +209,7 @@ test.each(["../elsewhere", "a/b", "a\\b", "/tmp", "C:\\backups", "..", ".", "", 
       migratingFile(home),
       JSON.stringify({ from: 8, to: 9, by: MIGRATING, phase: "migrating", snapshot: name }),
     );
-    const before = await homeTree(home);
-    expect(openingHome(options(home))).toMatchObject({
-      kind: "refused",
-      problem: { code: "HOME_MIGRATION_UNREADABLE", home },
-    });
-    expect(runs(home)).toBe("HOME_MIGRATION_UNREADABLE");
-    expect(await homeTree(home)).toEqual(before);
+    await refusesUnreadable(home);
   },
 );
 
@@ -249,13 +242,7 @@ test.each([
     const home = await migratedHome();
     mkdirSync(join(backupsFolder(home), SNAPSHOT), { recursive: true });
     writeFileSync(migratingFile(home), text);
-    const before = await homeTree(home);
-    expect(openingHome(options(home))).toMatchObject({
-      kind: "refused",
-      problem: { code: "HOME_MIGRATION_UNREADABLE" },
-    });
-    expect(runs(home)).toBe("HOME_MIGRATION_UNREADABLE");
-    expect(await homeTree(home)).toEqual(before);
+    await refusesUnreadable(home);
     expect(
       await restartsInto({
         home,
@@ -327,21 +314,7 @@ test("a committed version is marked started only when its manifest checks for it
   record(home, { phase: "committed" });
   triedTwice(home);
   // Its manifest signed by a key this loader doesn't hold.
-  const stranger = testSigner("release-9");
-  writeFileSync(
-    manifestFile(home, MIGRATING),
-    signManifest(
-      {
-        version: MIGRATING,
-        ...HERE,
-        minLoader: LOADER_VERSION,
-        minHomeFormat: 8,
-        homeFormat: 9,
-        archive: { url: "https://example.test/a.tar.gz", size: 10, sha256: "0".repeat(64) },
-      },
-      [stranger],
-    ),
-  );
+  place(home, MIGRATING, 8, 9, testSigner("release-9"));
   expect(runs(home, { minHomeFormat: 9, homeFormat: 9 })).toBe(OWN);
   expect(readStart(home, MIGRATING)).toEqual({ state: "trying", tries: 2 });
 });

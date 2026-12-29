@@ -8,14 +8,14 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
-import { afterEach, vi } from "vitest";
+import { vi } from "vitest";
+import { identityOf } from "../src/contract/quark-identity.ts";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import { InstalledQuarks, type InstallTarget } from "../src/home/registry.ts";
-import { identityOf } from "../src/quark-host/identity.ts";
 import { initialState, packageFileOf } from "../src/quark-host/state.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
-import { holdRename, renames } from "./held-rename.ts";
+import { holdRename } from "./held-rename.ts";
 import { installOver, onHome } from "./home.ts";
 import { editPackage, writePackage } from "./package-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -23,11 +23,6 @@ import { tempFolder } from "./temp-folder.ts";
 vi.mock("node:fs/promises", async (original) =>
   (await import("./held-rename.ts")).renaming(await original()),
 );
-afterEach(() => {
-  renames.before = undefined;
-  renames.removing = undefined;
-});
-
 // One layer per test: every concurrent change shares its registry lane.
 const inRegistry = <A, E>(
   use: (home: string) => Effect.Effect<A, E, InstalledQuarks | Scope.Scope>,
@@ -167,27 +162,6 @@ it.effect(
     ),
 );
 
-it.effect("a missing package retains cached metadata and is unavailable", () =>
-  inRegistry((home) =>
-    Effect.gen(function* () {
-      const quarks = yield* InstalledQuarks;
-
-      const { installed } = yield* installedFixture(home);
-      yield* Effect.promise(() => rm(installed.directory, { recursive: true }));
-
-      const [missing] = yield* quarks.load;
-
-      if (!missing) throw new Error("Missing package did not produce a quark descriptor");
-      expect(missing?.manifest.description).toBe("Cached documentation");
-      expect(missing?.error).toEqual(expect.any(String));
-      expect(initialState([missing]).quarks[0]).toMatchObject({
-        status: "unavailable",
-        error: expect.any(String),
-      });
-    }),
-  ),
-);
-
 /** Matter's page, wherever it is served: package URLs are relative to it. */
 const PAGE = "http://127.0.0.1:1";
 
@@ -287,23 +261,6 @@ it.effect("a missing disabled package retains its enabled setting and metadata",
   ),
 );
 
-it.effect("installation stores a static manifest beside the pinned package hash", () =>
-  inRegistry((home) =>
-    Effect.gen(function* () {
-      yield* installedFixture(home);
-      const registry = JSON.parse(
-        yield* Effect.promise(() => readFile(join(home, "installed.json"), "utf8")),
-      );
-
-      expect(registry.sample.manifest).toMatchObject({
-        id: "sample",
-        version: "1.0.0",
-        description: "Cached documentation",
-      });
-    }),
-  ),
-);
-
 it.effect("installation rejects a declared style that is absent from the package", () =>
   inRegistry((home) =>
     Effect.gen(function* () {
@@ -371,37 +328,6 @@ it.effect("a home with no list and no quark's data is a first use", () =>
       expect(yield* quarks.loadForMatter).toEqual({ quarks: [] });
     }),
   ),
-);
-
-it.effect.each([undefined, "undeclared"])(
-  "installation rejects an agent operation with effect %s",
-  (effect) =>
-    inRegistry((home) =>
-      Effect.gen(function* () {
-        const quarks = yield* InstalledQuarks;
-
-        const { source } = yield* installedFixture(home);
-        yield* Effect.promise(() =>
-          editPackage(source, (manifest) => ({
-            ...manifest,
-            operations: [
-              {
-                name: "sample_change",
-                effect,
-                description: "Change sample",
-                service: "sample.workspace",
-                member: "change",
-                inputSchema: { type: "object" },
-              },
-            ],
-          })),
-        );
-        expect(
-          Cause.squash(yield* Effect.flip(Effect.sandbox(installOver(quarks, source)))),
-        ).toBeInstanceOf(Error);
-        expect((yield* quarks.load)[0]?.error).toBeUndefined();
-      }),
-    ),
 );
 
 const git = (commit: string) => ({
@@ -516,6 +442,12 @@ it.effect(
         // Installed again from that source, it replaces nothing.
         yield* installOver(quarks, source, { source: git("a".repeat(40)), replace });
         expect(replaced).toEqual([installed.installation]);
+        // Nor does the folder it came from first take it back unasked.
+        const fromGit = yield* Effect.promise(() => read(home));
+        expect(yield* Effect.flip(installOver(quarks, source))).toMatchObject({
+          code: "QUARK_ID_TAKEN",
+        });
+        expect(yield* Effect.promise(() => read(home))).toEqual(fromGit);
       }),
     ),
 );

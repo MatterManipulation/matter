@@ -98,6 +98,13 @@ export interface Channel<Called extends Rpc.Any> {
   emit(event: unknown): boolean;
 }
 
+interface ChannelOptions<Served extends Rpc.Any, Called extends Rpc.Any> {
+  readonly served: RpcGroup.RpcGroup<Served>;
+  readonly called: RpcGroup.RpcGroup<Called>;
+  readonly handlers: Effect.Effect<Context.Context<Rpc.ToHandler<Served>>>;
+  readonly onEvent: (event: unknown) => void;
+}
+
 /**
  * Opens the channel on `port` for the life of the current scope: serves
  * `served` with `handlers`, calls `called`, and hands each event to `onEvent`
@@ -106,12 +113,7 @@ export interface Channel<Called extends Rpc.Any> {
  */
 export const openChannel = <Served extends Rpc.Any, Called extends Rpc.Any>(
   port: Port,
-  options: {
-    readonly served: RpcGroup.RpcGroup<Served>;
-    readonly called: RpcGroup.RpcGroup<Called>;
-    readonly handlers: Effect.Effect<Context.Context<Rpc.ToHandler<Served>>>;
-    readonly onEvent: (event: unknown) => void;
-  },
+  options: ChannelOptions<Served, Called>,
 ): Effect.Effect<Channel<Called>, never, Scope.Scope> =>
   // The groups are Matter's own, with no middleware and no services of their
   // own, which the generic signature can't see.
@@ -119,12 +121,7 @@ export const openChannel = <Served extends Rpc.Any, Called extends Rpc.Any>(
 
 const open = Effect.fnUntraced(function* <Served extends Rpc.Any, Called extends Rpc.Any>(
   port: Port,
-  options: {
-    readonly served: RpcGroup.RpcGroup<Served>;
-    readonly called: RpcGroup.RpcGroup<Called>;
-    readonly handlers: Effect.Effect<Context.Context<Rpc.ToHandler<Served>>>;
-    readonly onEvent: (event: unknown) => void;
-  },
+  options: ChannelOptions<Served, Called>,
 ) {
   const inbox = yield* Queue.unbounded<readonly [Lane, unknown], Cause.Done>();
   let gone = false;

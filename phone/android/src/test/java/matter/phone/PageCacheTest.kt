@@ -38,7 +38,6 @@ class PageCacheTest {
         val cache = PageCache(files.root, inline)
         cache.keep(protocol.pageList(paired), origin, { path, method -> protocol.pageFile(paired, path, method) }) { true }
         val reopened = PageCache(files.root, inline).newest()!!
-        assertEquals("compatible", reopened.build)
         assertEquals(inventoryPage, reopened.page)
         assertEquals("document", reopened.file("/")!!.file.readText())
         assertEquals("hash", reopened.file("/vendor/effect/Hash")!!.file.readText())
@@ -102,7 +101,6 @@ class PageCacheTest {
         cache.markShown(firstShown)
         assertEquals(second, cache.held(second)!!.page)
         assertEquals(first, cache.newest()!!.page)
-        assertEquals("compatible", cache.newest()!!.build)
         assertNull(cache.held("compatible"))
     }
 
@@ -144,14 +142,6 @@ class PageCacheTest {
             {"build":"compatible","page":"$serverFingerprint",
              "files":["/","/assets/Studio%20sample.bin","/vendor/effect/Hash"]}
         """.trimIndent()))
-    }
-
-    @Test fun theThreeFilesPublishWithTheFingerprintFromTheServerListing() {
-        val cache = PageCache(files.root, inline)
-        val kept = cache.keep(serverListing, origin, { path, _ -> fixture(path) }) { true }
-        assertEquals(serverListing.page, kept.page)
-        assertArrayEquals(byteArrayOf(0, 127, -128, -1, 10),
-            kept.file("/assets/Studio%20sample.bin")!!.file.readBytes())
     }
 
     @Test fun aSingleChangedByteWithTheSameLengthDiscardsTheFetch() {

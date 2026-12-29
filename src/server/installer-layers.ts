@@ -5,7 +5,6 @@ import * as FiberSet from "effect/FiberSet";
 import * as Layer from "effect/Layer";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { ServerStart } from "../contract/server.ts";
-import type { DeskGone } from "../door/desk.ts";
 import { Home } from "../home/home.ts";
 import { InstalledQuarks } from "../home/registry.ts";
 import { buildQuark } from "../installer/build.ts";
@@ -18,7 +17,6 @@ import type { Site } from "../installer/site-transport.ts";
 import { platformOf } from "../platforms.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import { failureAccount } from "../sdk/errors.ts";
-import { UpdateUntrusted, type Verify } from "../updates/installer.ts";
 import { archiveCheck } from "../updates/manifest.ts";
 import { MATTER_SITE, SiteUnreached } from "../updates/site.ts";
 import { Updates } from "../updates/updates.ts";
@@ -111,23 +109,10 @@ export const installerLayer = (node: string) =>
     ),
   );
 
-/** The loader's check of `latest.json`, asked of the desk: its refusal is
- * the one the loader gave, and with no desk it fails `DeskGone`. */
-export const deskVerify =
-  (desk: UpdateDesk["Service"]): Verify<DeskGone> =>
-  (text) =>
-    desk
-      .verify(text)
-      .pipe(
-        Effect.catchTag("UPDATE_UNTRUSTED", ({ message, report }) =>
-          Effect.fail(new UpdateUntrusted({ words: message, report })),
-        ),
-      );
-
 /** Matter's own update, checked on Matter's pace, when this Matter can take
  * one: a downloaded version that its loader can verify, on a platform it
  * ships for. The loader, which alone holds the release keys, verifies a
- * manifest when the desk is asked (`deskVerify`). */
+ * manifest when the desk is asked, and with no desk it fails `DeskGone`. */
 export const updatesLayer = (loader: ServerStart["loader"]) =>
   Layer.unwrap(
     Effect.gen(function* () {
@@ -139,7 +124,7 @@ export const updatesLayer = (loader: ServerStart["loader"]) =>
       return Updates.layer({
         home,
         loader,
-        verify: deskVerify(yield* UpdateDesk),
+        verify: (yield* UpdateDesk).verify,
         archiveCheck,
         platform,
         site,

@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { downloadModel, STALL_MS } from "../src/server/dictation-model.ts";
+import { downloadModel } from "../src/server/dictation-model.ts";
+import { STALL_MS } from "../src/updates/download.ts";
 
 const place = Effect.acquireRelease(
   Effect.promise(async () => {
@@ -100,6 +101,21 @@ it.effect("a download that isn't the model leaves nothing and says so", () =>
     );
     expect(refused).toMatchObject({ code: "DICTATION_DOWNLOAD_FAILED" });
   }),
+);
+
+it.effect.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a disk that refuses the file fails the download as its own failure, not the connection's",
+  () =>
+    Effect.gen(function* () {
+      const { folder } = yield* place;
+      const refusing = join(folder, "model");
+      yield* Effect.promise(() => mkdir(refusing, { mode: 0o500 }));
+      const failure = yield* Effect.flip(
+        downloadModel(join(refusing, "model.gguf"), () => Effect.void, model, serving(bytes)),
+      );
+      expect(failure).toMatchObject({ code: "DICTATION_MODEL_UNSAVED" });
+      expect(yield* left(folder)).toEqual([]);
+    }),
 );
 
 it.effect("an interrupted download leaves nothing", () =>

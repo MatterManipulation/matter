@@ -119,6 +119,10 @@ test("only the current window-area format is accepted", () => {
   const { sidebarWidths: _, ...missingRequired } = current;
   expect(restoredArea(current)).toEqual(EMPTY_AREA);
   expect(restoredArea({ ...current, arrangement: "floating" }).arrangement).toBe("floating");
+  const endPanelCollapsed = { "quark:a": false, "quark:closed": true };
+  expect(restoredArea({ ...current, endPanelCollapsed }).endPanelCollapsed).toEqual([
+    "quark:closed",
+  ]);
   for (const invalid of [
     null,
     "area",
@@ -133,6 +137,8 @@ test("only the current window-area format is accepted", () => {
     { ...current, ratios: { ...current.ratios, columns: 1 } },
     { ...current, extra: true },
     { ...current, active: "quark:closed" },
+    // A window it knows, Matter's own, that isn't open.
+    { ...current, active: "marketplace" },
     { ...current, open: ["quark:a"] },
     { ...current, quarks: { "quark:b": { quarkId: "a", number: 1 } } },
     // An open quark window with no computer.

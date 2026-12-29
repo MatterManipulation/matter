@@ -139,17 +139,13 @@ export function placeSubmenu({
 export function towardSubmenu(from: Point, to: Point, submenu: Rect): boolean {
   const near = from.x <= submenu.left ? submenu.left : submenu.right;
   if (from.x === near) return false;
-  const corners: readonly [Point, Point, Point] = [
-    from,
-    { x: near, y: submenu.top },
-    { x: near, y: submenu.bottom },
-  ];
-  const [a, b, c] = corners;
+  const b = { x: near, y: submenu.top };
+  const c = { x: near, y: submenu.bottom };
   const side = (p: Point, q: Point, r: Point) =>
     (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  const one = side(a, b, to);
+  const one = side(from, b, to);
   const two = side(b, c, to);
-  const three = side(c, a, to);
+  const three = side(c, from, to);
   const negative = one < 0 || two < 0 || three < 0;
   const positive = one > 0 || two > 0 || three > 0;
   return !(negative && positive);

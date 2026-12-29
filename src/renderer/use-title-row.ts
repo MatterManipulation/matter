@@ -125,14 +125,11 @@ export function useTitleRow({
     }
   }, [hang]);
   return {
-    room,
-    mark,
     middle,
     bare: rowEnds(room, inTheRow.end, width),
     withFit: (fit: TitleRowFit) => ({
       room,
       mark,
-      middle,
       ends: rowWithChip(fit.bare, occupied),
       beside: {
         ...fit.chip,

@@ -56,14 +56,7 @@ export interface TestProblem {
  * a `testWindowPort().on(...)` handler when a test needs a coded failure
  * without importing or constructing a quark failure class. */
 export function testFailure(problem: TestProblem): MatterFailure {
-  return isCodedFailure(problem)
-    ? (problem as MatterFailure)
-    : matterFailureOf({
-        code: problem.code,
-        message: problem.message,
-        ...(problem.guidance !== undefined ? { guidance: problem.guidance } : {}),
-        ...(problem.detail !== undefined ? { detail: problem.detail } : {}),
-      });
+  return isCodedFailure(problem) ? (problem as MatterFailure) : matterFailureOf(problem);
 }
 
 /** One call or live subscription recorded on a test port, keyed by service and member. */
@@ -91,13 +84,6 @@ const aborted = (signal: AbortSignal) =>
   });
 
 const toWindowFailure = (error: unknown): WindowFailure => {
-  if (isCodedFailure(error))
-    return {
-      code: error.code,
-      message: error.message,
-      ...(error.guidance !== undefined ? { guidance: error.guidance } : {}),
-      ...(error.detail !== undefined ? { detail: error.detail } : {}),
-    };
   if (
     typeof error === "object" &&
     error !== null &&
@@ -227,18 +213,9 @@ export function internalPortOf(fixture: TestWindowPort): QuarkWindowPort {
   return port;
 }
 
-/**
- * A backend port fixture for window tests: states, follows, settings and
- * methods are stubbed and inspected through their typed refs (`set`, `lose`,
- * `on`, `fail`, `hold`, `calls`, `callsOf`, `follows`, `following`), keyed by
- * service and member. Call `.window(children, options)` to create one or more
- * independent windows sharing this backend state.
- */
 export function testWindowPort(): TestWindowPort {
   const held = new Map<string, Held>();
   const wildcardHeld = new Map<string, Held>();
-  const listening = new Map<string, Set<Watch>>();
-  const listeningByServiceMember = new Map<string, Set<Watch>>();
   const active = new Set<Watch>();
   const follows: PortCall[] = [];
   const calls: PortCall[] = [];
@@ -263,18 +240,38 @@ export function testWindowPort(): TestWindowPort {
     const key = keyOf(service, member, input);
     const first = !held.has(key);
     held.set(key, state);
-    for (const watch of listening.get(key) ?? []) deliver(watch, state);
+    for (const watch of active) if (watch.key === key) deliver(watch, state);
     if (first || state.kind === "lost") wake();
   };
   const tellWildcard = (service: string, member: string, state: Held) => {
     const sm = smKey(service, member);
     const first = !wildcardHeld.has(sm);
     wildcardHeld.set(sm, state);
-    for (const watch of listeningByServiceMember.get(sm) ?? []) {
-      if (!held.has(watch.key)) deliver(watch, state);
-    }
+    for (const watch of active)
+      if (watch.serviceMemberKey === sm && !held.has(watch.key)) deliver(watch, state);
     if (first || state.kind === "lost") wake();
   };
+  const tell = (ref: AnyStateRef | AnyFollowRef | AnySettingRef, state: Held, input: unknown) => {
+    const { service, member } = liveCoordinates(ref);
+    if (ref.kind !== "follow") tellExact(service, member, undefined, state);
+    else if (input === undefined) tellWildcard(service, member, state);
+    else tellExact(service, member, encodeFollowInput(ref, input), state);
+  };
+  /** What a handler answers a call, or that it was cancelled first. */
+  const answered = (
+    run: () => unknown,
+    signal: AbortSignal,
+    reply: (output: unknown) => PortReply,
+  ) =>
+    Effect.raceFirst(
+      Effect.tryPromise({ try: () => Promise.resolve(run()), catch: toWindowFailure }).pipe(
+        Effect.match({
+          onSuccess: reply,
+          onFailure: (error): PortReply => ({ ok: false, error }),
+        }),
+      ),
+      aborted(signal).pipe(Effect.as(CANCELLED)),
+    );
   const port: QuarkWindowPort = {
     computer: TEST_COMPUTER,
     live(service, member, listener, input) {
@@ -283,22 +280,14 @@ export function testWindowPort(): TestWindowPort {
       const watch: Watch = { service, member, input, key, serviceMemberKey, listener };
       follows.push({ service, member, input });
       active.add(watch);
-      const each = listening.get(key) ?? new Set();
-      each.add(watch);
-      listening.set(key, each);
-      const bySm = listeningByServiceMember.get(serviceMemberKey) ?? new Set();
-      bySm.add(watch);
-      listeningByServiceMember.set(serviceMemberKey, bySm);
       const now = held.get(key) ?? wildcardHeld.get(serviceMemberKey);
       if (now) deliver(watch, now);
       return () => {
         active.delete(watch);
-        each.delete(watch);
-        bySm.delete(watch);
         // Match Matter's real port: a member without input stays held while a
         // window is mounted, so dropping its listener around a suspended read
         // of another member never wakes that wait in a loop.
-        if (input !== undefined && each.size === 0) wake();
+        if (input !== undefined && ![...active].some((each) => each.key === key)) wake();
       };
     },
     changed: () => {
@@ -334,36 +323,19 @@ export function testWindowPort(): TestWindowPort {
             const { key, value } = input as { key: string; value: unknown };
             const settingHandler = settingHandlers.get(key);
             if (!settingHandler) return DONE;
-            return yield* Effect.raceFirst(
-              Effect.tryPromise({
-                try: () => Promise.resolve(settingHandler.handler(value, signal)),
-                catch: (error) => toWindowFailure(error),
-              }).pipe(
-                Effect.match({
-                  onSuccess: () => DONE,
-                  onFailure: (error): PortReply => ({ ok: false, error }),
-                }),
-              ),
-              aborted(signal).pipe(Effect.as(CANCELLED)),
+            return yield* answered(
+              () => settingHandler.handler(value, signal),
+              signal,
+              () => DONE,
             );
           }
           const registered = methodHandlers.get(smKey(service, member));
           if (!registered) return DONE;
           const decodedInput = decodeMethodInput(registered.ref, input);
-          return yield* Effect.raceFirst(
-            Effect.tryPromise({
-              try: () => Promise.resolve(registered.handler(decodedInput, signal)),
-              catch: (error) => toWindowFailure(error),
-            }).pipe(
-              Effect.match({
-                onSuccess: (output): PortReply => ({
-                  ok: true,
-                  value: encodeMethodOutput(registered.ref, output),
-                }),
-                onFailure: (error): PortReply => ({ ok: false, error }),
-              }),
-            ),
-            aborted(signal).pipe(Effect.as(CANCELLED)),
+          return yield* answered(
+            () => registered.handler(decodedInput, signal),
+            signal,
+            (output) => ({ ok: true, value: encodeMethodOutput(registered.ref, output) }),
           );
         }),
       ),
@@ -378,10 +350,26 @@ export function testWindowPort(): TestWindowPort {
     };
   };
 
+  const on = (
+    ref: AnyMethodRef | AnySettingRef,
+    handler: (input: never, signal: AbortSignal) => unknown,
+  ) => {
+    if (ref.kind === "setting") {
+      settingHandlers.set(ref.key, {
+        handler: handler as (value: unknown, signal: AbortSignal) => void | Promise<void>,
+      });
+    } else {
+      methodHandlers.set(smKey(ref.service, ref.member), {
+        ref,
+        handler: handler as (input: unknown, signal: AbortSignal) => unknown | Promise<unknown>,
+      });
+    }
+  };
+
   const fixture: TestWindowPort = {
     window(children: ReactNode, windowOptions?: TestWindowOptions): TestWindow {
       const route = routeDriver<TestWindowRequest>(windowOptions?.at, (request) => request);
-      const element = route.element(
+      return route.window(
         createElement(
           QuarkWindowContext.Provider,
           { value: port },
@@ -389,64 +377,19 @@ export function testWindowPort(): TestWindowPort {
         ),
         windowOptions?.quark,
       );
-      return {
-        element,
-        get location() {
-          return route.location();
-        },
-        navigationRequests: route.navigationRequests,
-        titleChanges: route.titleChanges,
-        navigate: route.navigate,
-      };
     },
     set(ref: AnyStateRef | AnyFollowRef | AnySettingRef, value: unknown, input?: unknown) {
-      const { service, member } = liveCoordinates(ref);
-      const state: Held = { kind: "value", value };
-      if (ref.kind === "follow") {
-        if (input === undefined) tellWildcard(service, member, state);
-        else tellExact(service, member, encodeFollowInput(ref, input), state);
-      } else {
-        tellExact(service, member, undefined, state);
-      }
+      tell(ref, { kind: "value", value }, input);
     },
     lose(ref: AnyStateRef | AnyFollowRef | AnySettingRef, failure: TestProblem, input?: unknown) {
-      const { service, member } = liveCoordinates(ref);
-      const state: Held = { kind: "lost", failure: toWindowFailure(failure) };
-      if (ref.kind === "follow") {
-        if (input === undefined) tellWildcard(service, member, state);
-        else tellExact(service, member, encodeFollowInput(ref, input), state);
-      } else {
-        tellExact(service, member, undefined, state);
-      }
+      tell(ref, { kind: "lost", failure: toWindowFailure(failure) }, input);
     },
-    on(ref: AnyMethodRef | AnySettingRef, handler: (input: never, signal: AbortSignal) => unknown) {
-      if (ref.kind === "setting") {
-        settingHandlers.set(ref.key, {
-          handler: handler as (value: unknown, signal: AbortSignal) => void | Promise<void>,
-        });
-      } else {
-        methodHandlers.set(smKey(ref.service, ref.member), {
-          ref,
-          handler: handler as (input: unknown, signal: AbortSignal) => unknown | Promise<unknown>,
-        });
-      }
-    },
+    on,
     fail(ref: AnyMethodRef | AnySettingRef, failure: TestProblem) {
       const thrown = testFailure(failure);
-      if (ref.kind === "setting") {
-        settingHandlers.set(ref.key, {
-          handler: () => {
-            throw thrown;
-          },
-        });
-      } else {
-        methodHandlers.set(smKey(ref.service, ref.member), {
-          ref,
-          handler: () => {
-            throw thrown;
-          },
-        });
-      }
+      on(ref, () => {
+        throw thrown;
+      });
     },
     hold(ref: AnyMethodRef | AnySettingRef) {
       return ref.kind === "setting"

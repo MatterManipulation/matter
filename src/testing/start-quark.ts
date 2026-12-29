@@ -1,7 +1,7 @@
 // startQuark: a quark's `start` run in the test's own process, on whatever
 // clock the test runs (`it.effect`'s TestClock), with the services Matter's
 // process gives a run (`runLayer`) over a stand-in for main that records
-// what reaches the person. What only Matter can do (commands, web pages,
+// what reaches the person. What only Matter can do (web pages, calls of
 // providers) is runQuark's.
 //
 // It runs any quark's start, layers and handlers, so what they need and how
@@ -15,7 +15,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import * as Cause from "effect/Cause";
-import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -44,8 +43,7 @@ import { commandNatives } from "../quark-host/process-natives.ts";
 import type { GluonRefRequest } from "../quark-host/process-protocol.ts";
 import { processesOf } from "../quark-host/processes.ts";
 import { makeWorld, type Native } from "../quark-host/quark-natives.ts";
-import { runLayer } from "../quark-host/quark-run.ts";
-import { quarkSettings } from "../quark-host/quark-settings.ts";
+import { runLayer, startIn } from "../quark-host/quark-run.ts";
 import { quarkWeb } from "../quark-host/quark-web.ts";
 import { expectedFailure, NOT_RUNNING } from "../quark-host/settled.ts";
 import type { AgentKey } from "../sdk/agents.ts";
@@ -57,8 +55,6 @@ import {
   Poller,
   Processes,
   type QuarkState,
-  Settings,
-  type State,
 } from "../sdk/backend/services.ts";
 import { type ConfirmationInput, outcomeOfAnswer } from "../sdk/confirmations.ts";
 import { describedLine } from "../sdk/described-call.ts";
@@ -400,33 +396,12 @@ export const startQuark = (
           uses: definition.uses ?? [],
           scope,
         });
-        let context = (yield* Layer.buildWithScope(run, scope)) as Context.Context<never>;
-        const settings = yield* quarkSettings(definition).pipe(
-          Effect.provideContext(context as Context.Context<State>),
-          Effect.provideService(Scope.Scope, scope),
-        );
-        let layers = Layer.mergeAll(
-          Layer.succeedContext(context),
-          Layer.succeed(Settings, settings.settings),
-        ) as Layer.Layer<unknown, unknown>;
-        for (const layer of [definition.provide, options.provide])
-          if (layer)
-            layers = Layer.provideMerge(
-              layer as Layer.Layer<unknown, unknown, unknown>,
-              layers,
-            ) as Layer.Layer<unknown, unknown>;
-        context = (yield* Layer.buildWithScope(layers, scope)) as Context.Context<never>;
-        const implemented = (yield* (definition.start as Effect.Effect<Implemented, unknown>).pipe(
-          Effect.provideContext(context),
-          Effect.provideService(Scope.Scope, scope),
-        )) as Implemented;
+        const { context, implemented } = yield* startIn(run, definition, scope, options.provide);
         return {
           scope,
           context,
           follows: yield* runFollows(scope, context),
-          implemented: settings.implementation
-            ? ([...implemented, settings.implementation] as Implemented)
-            : implemented,
+          implemented: implemented as Implemented,
         };
       });
     /** The run now: none once stopped, until a restart. */
@@ -446,17 +421,32 @@ export const startQuark = (
     );
 
     type MemberRef = Pick<AnyMethodRef, "service" | "member" | "provider">;
-    /** The member's handler, found as Matter routes to it: by its service's
-     * route, of the provider the ref names. */
-    const handlerOf = (run: Effect.Success<typeof begin>, ref: MemberRef) => {
-      const found = run.implemented.find(
+    /** The implementation of the ref's service, found as Matter routes to it:
+     * by its service's route, of the provider the ref names. */
+    const implementationOf = (run: Effect.Success<typeof begin>, ref: MemberRef) =>
+      run.implemented.find(
         ({ service }) =>
           routeOf(ID, service) === serviceAddress(ID, { name: ref.service }) &&
           contractOf(service)?.provider === ref.provider,
-      )?.handlers[ref.member];
+      );
+    const handlerOf = (run: Effect.Success<typeof begin>, ref: MemberRef) => {
+      const found = implementationOf(run, ref)?.handlers[ref.member];
       if (found === undefined)
         throw new Error(`The quark doesn't implement ${ref.service}.${ref.member}`);
       return found;
+    };
+    type SpecRef = { readonly spec: object };
+    /** Whether the ref's tool is for the quark's own agents, and `agent` is none. */
+    const isHiddenFrom = (agent: StampedAgent | undefined, { spec }: SpecRef) =>
+      (spec as { readonly tool?: { readonly ownAgents?: true } }).tool?.ownAgents === true &&
+      ownAgentOf(agent, installation) === undefined;
+    /** The allowed action the ref needs, while it is off. */
+    const offPermission = ({ spec }: SpecRef) => {
+      const { permission } = spec as { readonly permission?: string };
+      return permission !== undefined &&
+        SubscriptionRef.getUnsafe(world.grants)[permission] !== true
+        ? permission
+        : undefined;
     };
     const stateOf = (ref: MemberRef) =>
       running.pipe(
@@ -475,8 +465,6 @@ export const startQuark = (
         return Deferred.await(expired);
       });
 
-    // Permission checks belong to the real host. This runner calls handlers
-    // directly; permit changes Quark.allowed's snapshot for domain tests.
     const call = (
       ref: AnyMethodRef,
       given: unknown,
@@ -496,22 +484,14 @@ export const startQuark = (
             : ref.spec.input
               ? given
               : undefined;
-        const toolSpec = (ref.spec as { readonly tool?: { readonly ownAgents?: true } }).tool;
-        if (
-          caller.kind === "agent" &&
-          toolSpec?.ownAgents === true &&
-          ownAgentOf(agent, installation) === undefined
-        )
+        if (caller.kind === "agent" && isHiddenFrom(agent, ref))
           return yield* Effect.fail(failureOf(noSuchTool(toolName(ID, ref.member))));
         const input = yield* wire.input.decode(sent).pipe(Effect.orDie);
         const run = yield* running;
         // Refused before the handler runs while its allowed action is off,
         // as Matter's gate does; the re-check as a call acts is runQuark's.
-        const { permission } = ref.spec as { readonly permission?: string };
-        if (
-          permission !== undefined &&
-          SubscriptionRef.getUnsafe(world.grants)[permission] !== true
-        )
+        const permission = offPermission(ref);
+        if (permission !== undefined)
           return yield* Effect.fail(
             failureOf(permissionOff({ manifest: { title: ID } } as never, permission)),
           );
@@ -669,27 +649,13 @@ export const startQuark = (
       }),
       describe: (ref, ...given) =>
         Effect.gen(function* () {
-          if (
-            (ref.spec as { readonly tool?: { readonly ownAgents?: true } }).tool?.ownAgents ===
-              true &&
-            ownAgentOf(agent, installation) === undefined
-          )
-            return undefined;
+          if (isHiddenFrom(agent, ref)) return undefined;
           const run = yield* running;
-          const describer = run.implemented.find(
-            ({ service }) =>
-              routeOf(ID, service) === serviceAddress(ID, { name: ref.service }) &&
-              contractOf(service)?.provider === ref.provider,
-          )?.describe?.[ref.member];
+          const describer = implementationOf(run, ref)?.describe?.[ref.member];
           if (!ref.spec.tool?.describes || typeof describer !== "function") return undefined;
           // As Matter: no describer is asked for a call whose allowed action
           // isn't on; Matter's own card says such a call in its own words.
-          const { permission } = ref.spec as { readonly permission?: string };
-          if (
-            permission !== undefined &&
-            SubscriptionRef.getUnsafe(world.grants)[permission] !== true
-          )
-            return undefined;
+          if (offPermission(ref) !== undefined) return undefined;
           const wire = wireOf(ref as AnyMethodRef);
           const input = yield* wire.input.encode(given[0]).pipe(Effect.flatMap(wire.input.decode));
           const describe = describer as (

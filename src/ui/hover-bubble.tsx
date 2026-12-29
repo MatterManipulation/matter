@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import type { TooltipSide } from "./Tooltip.tsx";
+import type { TooltipSide, tooltipPlace } from "./Tooltip.tsx";
 
 // The UI bundle is shared by the shell and quarks: one bubble for the page,
 // a tooltip's or a card's, with a short grace period to move between
@@ -19,19 +19,7 @@ import type { TooltipSide } from "./Tooltip.tsx";
 let current: (() => void) | undefined;
 let warmUntil = 0;
 
-interface Box {
-  readonly top: number;
-  readonly left: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-type Place = (
-  anchor: Box,
-  box: Pick<Box, "width" | "height">,
-  side: TooltipSide,
-  room: { width: number; height: number },
-) => { top: number; left: number };
+type Place = typeof tooltipPlace;
 
 type Trigger = HTMLAttributes<HTMLElement> & { disabled?: boolean };
 

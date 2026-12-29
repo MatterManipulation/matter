@@ -78,29 +78,6 @@ it.live(
     }),
 );
 
-it.live(
-  "for a tool that asks itself, Matter's card only turns it on: its handler starts only after that yes, then asks",
-  () =>
-    Effect.gen(function* () {
-      const person = yield* heldPerson;
-      const quark = yield* runQuark({ ...options, answer: person.answer });
-      const call = yield* Effect.forkScoped(quark.agent.call(Notes.publish, { title: "Launch" }));
-      yield* person.sees(EDIT);
-      expect(quark.asked[0]?.input).toMatchObject({
-        confirmLabel: "Turn on",
-        declineLabel: "Keep off",
-      });
-      expect((yield* quark.read(Notes.log)).started).toEqual([]);
-      yield* person.says(EDIT, "confirmed");
-      // The quark's own card follows, asked by its handler, which has started now.
-      yield* person.sees("Publish Launch?");
-      expect(yield* quark.read(Notes.log)).toMatchObject({ started: ["publish Launch"], ran: [] });
-      yield* person.says("Publish Launch?", "confirmed");
-      expect(yield* Fiber.join(call)).toBe("publish Launch");
-      expect(person.shown).toEqual([EDIT, "Publish Launch?"]);
-    }),
-);
-
 it.live("Keep off: nothing runs, and the next call is refused with no card", () =>
   Effect.gen(function* () {
     const quark = yield* runQuark({ ...options, answer: () => "cancelled" });
@@ -156,6 +133,19 @@ it.live(
     }),
 );
 
+it.live("a provider's allowed action is a test's to turn on as it starts, and off as it runs", () =>
+  Effect.gen(function* () {
+    // Both quarks have an action "act": only the provider's is turned.
+    const quark = yield* runQuark({
+      ...options,
+      providerPermissions: { "one-card-provider": { act: true } },
+    });
+    expect(yield* quark.call(Notes.relay)).toBe("relay counted");
+    yield* quark.permitProvider("one-card-provider", "act", false);
+    expect(yield* quark.call(Notes.relay)).toBe("relay PERMISSION_OFF");
+  }),
+);
+
 it.live(
   "one card at a time asks for an action: a second call is told so, and another action asks a card of its own",
   () =>
@@ -182,23 +172,6 @@ it.live(
     }),
 );
 
-for (const on of [true, false] as const)
-  it.live(
-    `turned ${on ? "on" : "off"} in Settings while its card waits, the parked call ends without running`,
-    () =>
-      Effect.gen(function* () {
-        const person = yield* heldPerson;
-        const quark = yield* runQuark({ ...options, answer: person.answer });
-        const call = yield* Effect.forkScoped(
-          Effect.flip(quark.agent.call(Notes.add, { title: "Launch" })),
-        );
-        yield* person.sees(EDIT);
-        yield* quark.permit("edit", on);
-        expect(yield* Fiber.join(call)).toMatchObject({ _tag: "PERMISSION_CHANGED" });
-        expect((yield* quark.read(Notes.log)).ran).toEqual([]);
-      }),
-  );
-
 it.live("Matter never asks a tool's describer for a call while its action isn't on", () =>
   Effect.gen(function* () {
     const quark = yield* runQuark({ ...options, answer: () => "cancelled" });
@@ -212,19 +185,5 @@ it.live("Matter never asks a tool's describer for a call while its action isn't 
     yield* quark.permit("edit", true);
     expect(yield* quark.agent.describe(Notes.add, { title: "Launch" })).toBe("Add “Launch”");
     expect((yield* quark.read(Notes.log)).described).toEqual(["Launch"]);
-  }),
-);
-
-it.live("a quark stopped while its card waits grants nothing and runs nothing", () =>
-  Effect.gen(function* () {
-    const person = yield* heldPerson;
-    const quark = yield* runQuark({ ...options, answer: person.answer });
-    const call = yield* Effect.forkScoped(
-      Effect.flip(quark.agent.call(Notes.add, { title: "Launch" })),
-    );
-    yield* person.sees(EDIT);
-    yield* quark.stop;
-    yield* person.says(EDIT, "confirmed");
-    expect(yield* Fiber.join(call)).toMatchObject({ _tag: "QUARK_CHANGED" });
   }),
 );

@@ -7,6 +7,7 @@
 
 import { statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import { OFFICIAL_MARKETPLACE } from "../../../src/sdk/marketplace.ts";
 
 /** Locate the repository root whether this module runs from `site/src/lib` or
@@ -34,20 +35,10 @@ const REPO_URL = `https://github.com/${OFFICIAL_MARKETPLACE.owner}/matter`;
 /** The repository docs the site renders, as paths under `docs/`. */
 export const REPO_DOCS = ["architecture.md", "quark-contract.md", "glossary.md"];
 
-/** `REPO_DOCS` as one test. A `*` stands for one file's name, and never a
- * hidden one, as the loader's glob reads it; a pattern in any other glob
- * syntax fails here, since this test wouldn't read it as the loader does. */
-const RENDERED = new RegExp(
-  `^(${REPO_DOCS.map((doc) => {
-    if (!/^[\w./*-]+\.md$/.test(doc)) throw new Error(`REPO_DOCS can't hold ${doc}`);
-    return doc.replace(/\.md$/, "").replaceAll(".", "\\.").replaceAll("*", "[^/.][^/]*");
-  }).join("|")})\\.md$`,
-);
-
-/** The page a file under `docs/` is rendered as (`architecture/home` for
- * `architecture/home.md`), when the site renders it. */
+/** The page a file under `docs/` is rendered as (`architecture` for
+ * `architecture.md`), when the site renders it. */
 export function repoPage(doc: string): string | undefined {
-  return RENDERED.exec(doc)?.[1];
+  return REPO_DOCS.includes(doc) ? doc.replace(/\.md$/, "") : undefined;
 }
 
 /** `link` as written in the doc `from` (a path under `docs/`), as a path from
@@ -67,6 +58,7 @@ interface Node {
   type: string;
   url?: string;
   children?: Node[];
+  position?: { start: { offset?: number }; end: { offset?: number } };
 }
 
 /** Whether a link names its own destination: an address, a place on the page,
@@ -95,159 +87,30 @@ function siteLink(url: string, from: string): string | undefined {
   return `${REPO_URL}/${kind}/main/${target}${suffix}`;
 }
 
-/** Skip a backtick inline-code span starting at `start`, returning the index
- * after its closing run, or `undefined` when unclosed. */
-function skipCodeSpan(text: string, start: number): number | undefined {
-  let ticks = 0;
-  while (text[start + ticks] === "`") ticks += 1;
-  let at = start + ticks;
-  while (at < text.length) {
-    if (text[at] === "`") {
-      let end = 0;
-      while (text[at + end] === "`") end += 1;
-      if (end === ticks) return at + end;
-      at += end;
-    } else at += 1;
-  }
-  return undefined;
-}
-
-/** Parse `[label](url...)` starting at `start` (the `[`), returning its pieces
- * and the index after `)`, or `undefined` when not an inline link. */
-function parseInlineLink(
-  text: string,
-  start: number,
-): { label: string; url: string; rest: string; end: number } | undefined {
-  let at = start + 1;
-  let depth = 1;
-  while (at < text.length && depth > 0) {
-    const ch = text[at];
-    if (ch === "\\") {
-      at += 2;
-      continue;
-    }
-    if (ch === "`") {
-      const next = skipCodeSpan(text, at);
-      at = next ?? at + 1;
-      continue;
-    }
-    if (ch === "[") depth += 1;
-    else if (ch === "]") depth -= 1;
-    at += 1;
-  }
-  if (depth !== 0 || text[at] !== "(") return undefined;
-  const label = text.slice(start + 1, at - 1);
-  let pos = at + 1;
-  while (pos < text.length && (text[pos] === " " || text[pos] === "\t")) pos += 1;
-  let url: string;
-  if (text[pos] === "<") {
-    const close = text.indexOf(">", pos + 1);
-    if (close === -1) return undefined;
-    url = text.slice(pos + 1, close);
-    pos = close + 1;
-  } else {
-    const urlStart = pos;
-    let parens = 0;
-    while (pos < text.length) {
-      const ch = text[pos];
-      if (ch === "\\") {
-        pos += 2;
-        continue;
-      }
-      if (ch === "(") parens += 1;
-      else if (ch === ")") {
-        if (parens === 0) break;
-        parens -= 1;
-      } else if (/\s/.test(ch ?? "")) break;
-      pos += 1;
-    }
-    url = text.slice(urlStart, pos);
-  }
-  const restStart = pos;
-  let quote: string | undefined;
-  let parens = 0;
-  while (pos < text.length) {
-    const ch = text[pos];
-    if (ch === "\\") {
-      pos += 2;
-      continue;
-    }
-    if (quote) {
-      if (ch === quote) quote = undefined;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === "(") {
-      parens += 1;
-    } else if (ch === ")") {
-      if (parens === 0) break;
-      parens -= 1;
-    }
-    pos += 1;
-  }
-  if (text[pos] !== ")") return undefined;
-  return { label, url, rest: text.slice(restStart, pos), end: pos + 1 };
-}
-
-/** Rewrite relative links in one non-fenced Markdown line using `siteLink`. */
-function rewriteLine(line: string, from: string): string {
+/** Rewrite relative links in a repository doc's Markdown text the same way
+ * `repoLinks` rewrites its AST for HTML, leaving everything else as written.
+ * Used for `.md` exports and `llms-full.txt`. */
+export function rewriteRepoLinks(markdown: string, from: string): string {
   let out = "";
   let at = 0;
-  while (at < line.length) {
-    const ch = line[at];
-    if (ch === "`") {
-      const end = skipCodeSpan(line, at);
-      if (end !== undefined) {
-        out += line.slice(at, end);
-        at = end;
-        continue;
-      }
-    }
-    if (ch === "!" && line[at + 1] === "[") {
-      const image = parseInlineLink(line, at + 1);
-      if (image) {
-        out += line.slice(at, image.end);
-        at = image.end;
-        continue;
-      }
-    }
-    if (ch === "[") {
-      const link = parseInlineLink(line, at);
-      if (link) {
-        const next = siteLink(link.url, from);
-        if (next === undefined) out += link.label;
-        else if (next === link.url) out += line.slice(at, link.end);
-        else out += `[${link.label}](${next}${link.rest})`;
-        at = link.end;
-        continue;
-      }
-    }
-    out += ch;
-    at += 1;
-  }
-  return out;
-}
-
-/** Rewrite relative links in a repository doc's Markdown text the same way
- * `repoLinks` rewrites its AST for HTML, leaving fenced code, inline code and
- * images untouched. Used for `.md` exports and `llms-full.txt`. */
-export function rewriteRepoLinks(markdown: string, from: string): string {
-  const lines = markdown.split("\n");
-  let fence: { char: string; length: number } | undefined;
-  return lines
-    .map((line) => {
-      const open = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-      if (!fence && open) {
-        fence = { char: open[0] as string, length: open.length };
-        return line;
-      }
-      if (fence) {
-        const close = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
-        if (close && close[0] === fence.char && close.length >= fence.length) fence = undefined;
-        return line;
-      }
-      return rewriteLine(line, from);
-    })
-    .join("\n");
+  const visit = (node: Node) => {
+    if (node.type !== "link" || node.url === undefined) return node.children?.forEach(visit);
+    const next = siteLink(node.url, from);
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (next === node.url || start === undefined || end === undefined) return;
+    const labelEnd = node.children?.at(-1)?.position?.end.offset ?? start + 1;
+    const label = markdown.slice(start, labelEnd);
+    // from the label's end: `](`, the address, then a title if it has one
+    const title = /^\]\(\s*(?:<[^>]*>|\S*?)(\s[\s\S]*)?\)$/.exec(
+      markdown.slice(labelEnd, end),
+    )?.[1];
+    out += markdown.slice(at, start);
+    out += next === undefined ? label.slice(1) : `${label}](${next}${title ?? ""})`;
+    at = end;
+  };
+  visit(fromMarkdown(markdown));
+  return out + markdown.slice(at);
 }
 
 function rewrite(node: Node, from: string): Node[] {

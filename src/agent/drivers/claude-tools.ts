@@ -135,11 +135,13 @@ const inputs = {
   skill: Schema.Struct({ skill: Schema.NonEmptyString }),
 };
 
+const decoded = <T>(schema: Schema.Codec<T>, value: unknown): T | undefined =>
+  Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value));
+
 /** The command a shell call runs, once its input says it. */
 export function commandOf(name: string, input: unknown): string | undefined {
   if (name !== "Bash" && name !== "PowerShell") return undefined;
-  const parsed = Option.getOrUndefined(Schema.decodeUnknownOption(inputs.command)(input));
-  return parsed !== undefined ? parsed.command : undefined;
+  return decoded(inputs.command, input)?.command;
 }
 
 /** A subagent's call before its input has streamed: the tool's own name, "Agent",
@@ -157,10 +159,7 @@ export function callReport(name: string, input: unknown, folder: string): ToolRe
     input: JSON.stringify(input, null, 2),
     ...(mcp ? { mcp } : {}),
   };
-  const parse = <T>(schema: Schema.Codec<T>) => {
-    const parsed = Option.getOrUndefined(Schema.decodeUnknownOption(schema)(input));
-    return parsed !== undefined ? parsed : undefined;
-  };
+  const parse = <T>(schema: Schema.Codec<T>) => decoded(schema, input);
   switch (name) {
     case "Bash":
     case "PowerShell": {
@@ -295,12 +294,11 @@ export function mcpResult(result: ToolResult): JsonValue {
         : [];
   return {
     content: blocks.flatMap((block): JsonValue[] => {
-      const parsed = Option.getOrUndefined(Schema.decodeUnknownOption(resultBlock)(block));
+      const parsed = decoded(resultBlock, block);
       if (parsed === undefined) return [];
-      const one = parsed;
-      return one.type === "text"
-        ? [{ type: "text", text: one.text }]
-        : [{ type: "image", data: one.source.data, mimeType: one.source.media_type }];
+      return parsed.type === "text"
+        ? [{ type: "text", text: parsed.text }]
+        : [{ type: "image", data: parsed.source.data, mimeType: parsed.source.media_type }];
     }),
     ...(result.is_error ? { isError: true } : {}),
   };
@@ -309,7 +307,7 @@ export function mcpResult(result: ToolResult): JsonValue {
 /** A result's own text: a string, or its text blocks. */
 function resultText(content: unknown): string | undefined {
   if (typeof content === "string") return content;
-  const blocks = Option.getOrUndefined(Schema.decodeUnknownOption(textBlocks)(content));
+  const blocks = decoded(textBlocks, content);
   if (blocks === undefined) return undefined;
   const texts = blocks.flatMap((block) =>
     block.type === "text" && block.text !== undefined ? [block.text] : [],
@@ -333,7 +331,7 @@ const handback = Schema.Struct({ text: Schema.String, warning: Schema.optional(S
 /** A handed-back report as the person reads it: its warning, when auto
  * mode's review flagged it, above it. */
 export function handbackText(report: unknown): string | undefined {
-  const read = Option.getOrUndefined(Schema.decodeUnknownOption(handback)(report));
+  const read = decoded(handback, report);
   if (read === undefined) return undefined;
   const { text, warning } = read;
   return warning ? `${warning}\n\n${text}` : text;
@@ -377,7 +375,7 @@ function outputOf(name: string, result: ToolResult, structured: unknown): { outp
 function resultImages(content: unknown): ReportedImage[] {
   if (!Array.isArray(content)) return [];
   return content.flatMap((block) => {
-    const parsed = Option.getOrUndefined(Schema.decodeUnknownOption(resultBlock)(block));
+    const parsed = decoded(resultBlock, block);
     return parsed !== undefined && parsed.type === "image" ? [{ base64: parsed.source.data }] : [];
   });
 }
@@ -386,19 +384,19 @@ function resultImages(content: unknown): ReportedImage[] {
 function structuredText(name: string, structured: unknown): string | null | undefined {
   switch (name) {
     case "Read": {
-      const read = Option.getOrUndefined(Schema.decodeUnknownOption(readOutput)(structured));
+      const read = decoded(readOutput, structured);
       return read?.file.content ? read.file.content : undefined;
     }
     case "Bash":
     case "PowerShell": {
-      const command = Option.getOrUndefined(Schema.decodeUnknownOption(commandOutput)(structured));
+      const command = decoded(commandOutput, structured);
       if (command === undefined) return undefined;
       const { stdout, stderr } = command;
       return stdout && stderr ? `${stdout}\n${stderr}` : stdout || stderr;
     }
     case "Agent":
     case "Task": {
-      const agent = Option.getOrUndefined(Schema.decodeUnknownOption(agentOutput)(structured));
+      const agent = decoded(agentOutput, structured);
       if (agent === undefined) return undefined;
       if (agent.status === "async_launched") return null;
       return handbackText(agent.handbackReport) ?? resultText(agent.content);
@@ -454,7 +452,7 @@ export class TaskList {
   apply(name: string, input: unknown, output: unknown): PlanStep[] | undefined {
     switch (name) {
       case "TodoWrite": {
-        const todo = Option.getOrUndefined(Schema.decodeUnknownOption(todoInput)(input));
+        const todo = decoded(todoInput, input);
         if (todo === undefined) return undefined;
         this.tasks = new Map(
           todo.todos.map((entry, index) => [
@@ -465,9 +463,7 @@ export class TaskList {
         return this.steps();
       }
       case "TaskCreate": {
-        const created = Option.getOrUndefined(
-          Schema.decodeUnknownOption(taskCreate)({ input, output }),
-        );
+        const created = decoded(taskCreate, { input, output });
         if (created === undefined) return undefined;
         const { subject, activeForm } = created.input;
         this.tasks.set(created.output.task.id, {
@@ -478,9 +474,7 @@ export class TaskList {
         return this.steps();
       }
       case "TaskUpdate": {
-        const updated = Option.getOrUndefined(
-          Schema.decodeUnknownOption(taskUpdate)({ input, output }),
-        );
+        const updated = decoded(taskUpdate, { input, output });
         if (updated === undefined) return undefined;
         const { taskId, status, subject, activeForm } = updated.input;
         const task = this.tasks.get(taskId);
@@ -497,7 +491,7 @@ export class TaskList {
         return this.steps();
       }
       case "TaskList": {
-        const listed = Option.getOrUndefined(Schema.decodeUnknownOption(taskList)(output));
+        const listed = decoded(taskList, output);
         if (listed === undefined) return undefined;
         this.tasks = new Map(
           listed.tasks.map((task) => [

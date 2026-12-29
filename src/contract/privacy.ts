@@ -1,92 +1,3 @@
-/** One hardcoded host Matter's own code contacts over the network, paired
- * with the plain sentence that documents it. */
-export interface OutboundHost {
-  readonly host: string;
-  readonly when: "automatic" | "onAction";
-  readonly sentence: string;
-}
-
-/**
- * Every hardcoded outbound host Matter's own code reaches over the network.
- * Adding a new hardcoded outbound URL in `src/` fails
- * `tests/about-privacy-hosts.test.ts` until it is listed here and documented
- * in `docs/architecture/trust.md` and `site/src/content/docs/use/data.md`.
- */
-export const MATTER_OUTBOUND_HOSTS: readonly OutboundHost[] = [
-  {
-    host: "mattermanipulation.com",
-    when: "automatic",
-    sentence:
-      "Checks for Matter updates about hourly, downloads updates, reads the signed official marketplace list when browsed or when official quarks are installed, and downloads official quark archives.",
-  },
-  {
-    host: "registry.npmjs.org",
-    when: "automatic",
-    sentence:
-      "Checks installed agents for updates. On request, downloads what Claude needs to run and installs packages from npm.",
-  },
-  {
-    host: "formulae.brew.sh",
-    when: "automatic",
-    sentence: "Checks for releases of agents installed through Homebrew.",
-  },
-  {
-    host: "antigravity-cli-auto-updater-974169037036.us-central1.run.app",
-    when: "automatic",
-    sentence: "Checks the Antigravity release for this computer.",
-  },
-  {
-    host: "huggingface.co",
-    when: "onAction",
-    sentence:
-      "Downloads the local speech model when you press Download for dictation (following its download redirect to Hugging Face's CDN).",
-  },
-  {
-    host: "claude.ai",
-    when: "onAction",
-    sentence:
-      "Downloads Claude Code's installer when you press Install for Claude; running that installer also fetches from Claude's own download servers.",
-  },
-  {
-    host: "chatgpt.com",
-    when: "onAction",
-    sentence:
-      "Loads app logos in Providers and downloads Codex’s installer when you press Install. The installer also fetches from OpenAI’s release servers or GitHub.",
-  },
-  {
-    host: "files.openai.com",
-    when: "onAction",
-    sentence: "Loads logos for Codex apps you see in Providers.",
-  },
-  {
-    host: "claude.com",
-    when: "onAction",
-    sentence: "Loads Claude’s public connector directory for Providers.",
-  },
-  {
-    host: "assets.claude.com",
-    when: "onAction",
-    sentence: "Loads logos for Claude connectors you see in Providers.",
-  },
-  {
-    host: "www.gstatic.com",
-    when: "onAction",
-    sentence: "Loads Google product logos for Antigravity plugins you see in Providers.",
-  },
-  {
-    host: "opencode.ai",
-    when: "onAction",
-    sentence:
-      "Downloads OpenCode's installer when you press Install for OpenCode; running that installer also fetches from npm.",
-  },
-  {
-    host: "antigravity.google",
-    when: "onAction",
-    sentence:
-      "Downloads Antigravity's installer when you press Install for Antigravity; running that installer also fetches from Google's servers.",
-  },
-] as const;
-
 /** One plain-English line inside Settings → About's "What connects to where" disclosure. */
 export interface PrivacyConnectionItem {
   readonly text: string;
@@ -94,7 +5,10 @@ export interface PrivacyConnectionItem {
 }
 
 /** Plain-English groups for Settings → About's closed-by-default disclosure,
- * organised by WHEN a connection happens. */
+ * organised by WHEN a connection happens, naming every hardcoded host Matter's
+ * own code reaches: a new outbound URL in `src/` fails
+ * `tests/about-privacy-hosts.test.ts` until its host is here,
+ * in `docs/architecture/trust.md` and in `site/src/content/docs/use/data.md`. */
 export const PRIVACY_CONNECTIONS: readonly {
   readonly heading: string;
   readonly items: readonly PrivacyConnectionItem[];

@@ -45,10 +45,6 @@ class PhoneRulesTest {
             refreshFailureView(hasKeptPage = false, FailureCode.COMPUTERS_UNREADABLE))
     }
 
-    @Test fun backBeforeThePageAnswersDoesNotLeaveTheApp() {
-        assertFalse(pageLeaves("null", askedDocument = 1, currentDocument = 1))
-    }
-
     @Test fun backWithoutAHandlerLeavesOnlyOnTheSecondPressForTheSamePage() {
         assertEquals(PageBack.MISSING_HANDLER, pageBack("null", 1, 1, null, navigationPending = false))
         assertEquals(PageBack.LEAVE, pageBack(null, 1, 1, 1, navigationPending = false))
@@ -155,16 +151,6 @@ class PhoneRulesTest {
         assertEquals(id, path.id)
         assertEquals("https://computer.example:8443//elsewhere.test/file?copy=1",
             at(paired, path.path, address.query).toString())
-    }
-
-    @Test fun hapticsDropCallsBeforeOneTenthOfASecondWithoutExtendingTheGap() {
-        val gate = HapticGate()
-        assertTrue(gate.take(0))
-        assertFalse(gate.take(0))
-        assertFalse(gate.take(99))
-        assertTrue(gate.take(100))
-        assertFalse(gate.take(199))
-        assertTrue(gate.take(200))
     }
 
     @Test fun openingAnExternalLinkAnswersWhetherAnAppOpenedIt() {

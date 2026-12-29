@@ -5,9 +5,6 @@
 // keys the next one is checked with. Everything here runs before Electron is
 // ready, so it is all at once: nothing async may stand between it and
 // Matter's main.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import * as Schema from "effect/Schema";
 import { app } from "electron";
 import { HOME_FORMAT, MIN_HOME_FORMAT } from "../home/home-format.ts";
@@ -30,7 +27,7 @@ import { type ReleaseKeys, verifyManifest } from "../updates/manifest.ts";
 import { RELEASE_KEYS } from "../updates/release-keys.ts";
 import { startWatch } from "../updates/start-watch.ts";
 import { desktopNameFor } from "./app-id.ts";
-import { refusedThenQuit } from "./failure-box.ts";
+import { refusedThenQuit, refuseHome } from "./failure-box.ts";
 import { openingHome } from "./home-opening.ts";
 
 class UpdatesNotTaken extends matterFailure<UpdatesNotTaken>()("UPDATE_UNTRUSTED", {
@@ -84,25 +81,7 @@ function boot() {
   // lock, by the same rule, says it.
   const opening = openingHome({ ...options, log: () => {} });
   if (opening.kind === "refused") {
-    // Even Electron's lock and logs stay out of a refused home.
-    const temporary = mkdtempSync(join(tmpdir(), "matter-refused-"));
-    app.setPath("userData", temporary);
-    app.on("quit", () => {
-      try {
-        rmSync(temporary, { recursive: true, force: true });
-      } catch {
-        // Windows may still hold Electron's files as the process ends.
-      }
-    });
-    // Said on stderr, as nothing is written to a refused home, then in the
-    // box a failed start uses: answered, Matter quits; a quit asked meanwhile
-    // ends it with the box open.
-    void app.whenReady().then(() => {
-      console.error(`[matter] Matter couldn't start: ${failureAccount(opening.problem)}`);
-      return refusedThenQuit("Matter couldn't start", opening.problem, (line) =>
-        console.error(`[matter] ${line}`),
-      );
-    });
+    refuseHome(opening.problem);
     return;
   }
   // One Matter to a home before a version's start is counted.

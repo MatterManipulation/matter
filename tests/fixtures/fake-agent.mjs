@@ -3,11 +3,9 @@
 // set, ends on either when FAKE_AGENT_DIES is set, as a crash would, says it
 // couldn't start, in FAKE_AGENT_FAILS's words, and ends when it is set, says it runs the
 // process FAKE_AGENT_OWNS names (for the quark agent FAKE_AGENT_OWNER names,
-// when set) and never ends it, fails with nothing to
-// catch it on a message when FAKE_AGENT_THROWS is set (with Matter's own
-// crash report when it is "reported"), and quits when asked. It opens a
-// quark's agent with an empty journal (then ends when FAKE_AGENT_DIES_AFTER_OPEN
-// is set; it answers after FAKE_AGENT_OPEN_DELAY_MS when set), closes a
+// when set) and never ends it, fails with nothing to catch it on a message when
+// FAKE_AGENT_THROWS is set, and quits when asked. It opens a quark's agent with an
+// empty journal (after FAKE_AGENT_OPEN_DELAY_MS when set), closes a
 // quark's agents when asked, and ends, as a crash would, when one is asked to
 // stop. A message to a quark's agent starts its turn, and one that says "End"
 // ends it again. Asked to quit with FAKE_AGENT_QUIT_HOLD set, it says it is
@@ -32,9 +30,6 @@ function whenExists(file, then) {
 /** The starts of trees other computers' agents asked here, by X's ID for
  * each: what each answered, and whether its end is told yet. */
 const linked = new Map();
-
-if (process.env.FAKE_AGENT_THROWS === "reported")
-  (await import("../../src/agent/crash-report.ts")).reportCrashes();
 
 process.on("message", (message) => {
   appendFileSync(process.env.FAKE_AGENT_LOG ?? "", `${JSON.stringify(message)}\n`);
@@ -160,34 +155,29 @@ process.on("message", (message) => {
     if (message.request.op === "get")
       setTimeout(
         () =>
-          process.send?.(
-            {
-              type: "quark-agent-done",
-              id: message.id,
-              reply: {
-                ok: true,
-                // An agent at rest on Claude, as its quark reads it.
-                value: {
-                  seq: 0,
-                  view: {
-                    engine: "claude",
-                    connection: { state: "stopped" },
-                    running: false,
-                    options: [],
-                    commands: [],
-                    approvals: [],
-                    questions: [],
-                    queued: [],
-                  },
-                  settled: true,
-                  entries: [],
+          process.send?.({
+            type: "quark-agent-done",
+            id: message.id,
+            reply: {
+              ok: true,
+              // An agent at rest on Claude, as its quark reads it.
+              value: {
+                seq: 0,
+                view: {
+                  engine: "claude",
+                  connection: { state: "stopped" },
+                  running: false,
+                  options: [],
+                  commands: [],
+                  approvals: [],
+                  questions: [],
+                  queued: [],
                 },
+                settled: true,
+                entries: [],
               },
             },
-            () => {
-              if (process.env.FAKE_AGENT_DIES_AFTER_OPEN) process.exit(1);
-            },
-          ),
+          }),
         Number(process.env.FAKE_AGENT_OPEN_DELAY_MS ?? 0),
       );
   }

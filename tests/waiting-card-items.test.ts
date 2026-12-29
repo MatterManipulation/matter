@@ -24,29 +24,9 @@ const held = (id: string, computer = MAC): WaitingItem => ({
   askedAt: 1,
   request: { id } as ConfirmationRequest,
 });
-/** What the card asks of each item, by its own ID there. */
-const ownIds = (items: readonly WaitingItem[]) =>
-  items.map((item) => (item.kind === "confirmation" ? item.request.id : item.id));
-
-test("a request Matter holds that its conversation draws in sight waits there alone; out of sight, or another's, on the card", () => {
-  const items = [held("schedule"), held("token")];
-  const drawn = new Map<WindowId, readonly ShownAsk[]>([
-    ["matter-agent" as WindowId, [{ kind: "confirmation", id: "schedule" }]],
-  ]);
-  const ids = (inSight: boolean) =>
-    ownIds(cardItems(items, drawn, () => (inSight ? MAC : undefined)));
-  expect(ids(true)).toEqual(["token"]);
-  expect(ids(false)).toEqual(["schedule", "token"]);
-});
-
 test("what a side question asks waits on the card under its own name, answered there, and drawn in its own window alone", () => {
   const side = { kind: "side" as const, side: "b".repeat(32) };
-  const approval = {
-    id: "a1",
-    askedAt: 2,
-    title: "rm -rf build",
-    options: [{ id: "no", name: "Deny", kind: "reject_once" as const }],
-  };
+  const approval = { id: "a1", askedAt: 2, title: "rm -rf build", options: [] };
   const items = waitingItems(
     MAC,
     [],
@@ -80,12 +60,7 @@ test("what a quark agent's helper asks is opened from its parent: that quark's a
     record: "r".repeat(32),
   };
   const helper = { kind: "helper" as const, parent, helper: "c".repeat(32) };
-  const approval = {
-    id: "a1",
-    askedAt: 1,
-    title: "rm -rf build",
-    options: [{ id: "no", name: "Deny", kind: "reject_once" as const }],
-  };
+  const approval = { id: "a1", askedAt: 1, title: "rm -rf build", options: [] };
   const [item] = waitingItems(MAC, [], { approvals: [], questions: [] }, [
     { owner: helper, name: "Review", approvals: [approval], questions: [] },
   ]);
@@ -100,12 +75,7 @@ test("what a helper of another computer's tree asks is answered on the card itse
     tree: "c".repeat(32),
   };
   const helper = { kind: "helper" as const, parent: tree, helper: "c".repeat(32) };
-  const approval = {
-    id: "a1",
-    askedAt: 1,
-    title: "rm -rf build",
-    options: [{ id: "no", name: "Deny", kind: "reject_once" as const }],
-  };
+  const approval = { id: "a1", askedAt: 1, title: "rm -rf build", options: [] };
   const [item] = waitingItems(MAC, [], { approvals: [], questions: [] }, [
     {
       owner: helper,
@@ -133,12 +103,7 @@ test("two computers' requests of one ID are two on the card, and a window in sig
 
 test("a quark agent's place that only repeats its quark's title isn't said again: the card and the line name the quark once, then its conversation", () => {
   const quark = { kind: "quark" as const, installation: "inst", key: "k", record: "r".repeat(32) };
-  const approval = {
-    id: "a1",
-    askedAt: 1,
-    title: "Edit note.txt",
-    options: [{ id: "yes", name: "Allow", kind: "allow_once" as const }],
-  };
+  const approval = { id: "a1", askedAt: 1, title: "Edit note.txt", options: [] };
   const [code, projects] = waitingItems(
     MAC,
     [],

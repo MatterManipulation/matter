@@ -6,6 +6,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { InstalledQuark } from "../home/registry.ts";
 import type { WireFailure } from "../sdk/errors.ts";
+import { withoutKey } from "../without-key.ts";
 import type { QuarkProcess, Ready } from "./process-handle.ts";
 
 /**
@@ -101,12 +102,7 @@ export class QuarkSlots extends Context.Service<
             yield* Ref.update(slots, (all) => new Map(all).set(id, slot));
             return slot;
           }),
-        drop: (id) =>
-          Ref.update(slots, (all) => {
-            const next = new Map(all);
-            next.delete(id);
-            return next;
-          }),
+        drop: (id) => Ref.update(slots, (all) => withoutKey(all, id)),
         all: Effect.map(Ref.get(slots), (all) => [...all.values()]),
         callable: (id, duringStop) =>
           Effect.map(phaseOf(id), (phase) => callableIn(phase, duringStop)),

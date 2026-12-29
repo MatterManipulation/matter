@@ -2,7 +2,7 @@ import type * as codex from "./codex-schemas.ts";
 import type { EngineEvent, ToolReport } from "./engine.ts";
 import { UnderCallJoin } from "./under-call-join.ts";
 
-type SubagentState = Extract<EngineEvent, { kind: "subagent" }>["state"];
+export type SubagentState = Extract<EngineEvent, { kind: "subagent" }>["state"];
 export interface Turn {
   thread: string;
   /** Matter's ID for it: one Matter started, or one the engine began itself
@@ -26,7 +26,7 @@ export type Item =
       said: string;
       ended: boolean;
       /** Begun after a question asked without waiting: the question's words,
-       * while what it said so far is no more than them (`echoes`). */
+       * while what it said so far is no more than them. */
       held?: readonly string[];
     }
   | {
@@ -49,10 +49,7 @@ export type Item =
       kind: "seen";
     };
 /** What a thread runs on, as Codex's settings for it say. */
-export interface ThreadSettings {
-  model?: string | null;
-  reasoningEffort?: string | null;
-}
+export type ThreadSettings = (typeof codex.threadRead.Type)["thread"];
 export interface Child {
   call: string;
   turn: string | null;
@@ -131,7 +128,7 @@ export function codexState() {
 
     inContext: undefined as number | undefined,
 
-    /** Each plan limit as last read, merged with the sparse updates since. */
+    /** Each plan limit as last read. */
     limits: new Map<string | null, codex.RateLimit>(),
 
     quota: undefined as string | undefined,

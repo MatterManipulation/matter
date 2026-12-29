@@ -11,32 +11,18 @@ import { shellValues } from "../src/renderer/shell/registry.tsx";
 import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { desktopBridge, noQuarkChanges } from "./bridge-fixture.ts";
-import { HERE } from "./window-fixture.ts";
+import { HERE, stateOf as plainState, quarkOf } from "./window-fixture.ts";
 
-const quark = (id: string, status: QuarkDescriptor["status"]): QuarkDescriptor => ({
-  manifest: {
-    id,
-    title: id,
-    version: "1",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    description: id,
-    operations: [],
-  },
-  installation: `${id}-install`,
-  revision: "r1",
-  enabled: true,
+const quark = (id: string, status: QuarkDescriptor["status"]) =>
   // A quark with no backend, which is ready as installed.
-  ...(status === "ready" ? { status, run: "none" as const } : { status }),
-  source: { kind: "folder", path: `/quarks/${id}` },
-});
+  quarkOf(
+    id,
+    {},
+    { installation: `${id}-install`, ...(status !== "ready" && { status, run: undefined }) },
+  );
 /** Matter's state as main sends it: every quark a new object each time. */
 const stateOf = (...quarks: QuarkDescriptor[]): MatterState =>
-  structuredClone({
-    quarks,
-    hostStatus: "ready",
-    permissions: { installations: {}, seeWindows: true },
-  });
+  structuredClone(plainState(...quarks));
 
 /** A page whose main pushes when the test says. */
 function page(first: MatterState, quarks: DesktopBridge["quarks"] = noQuarkChanges) {

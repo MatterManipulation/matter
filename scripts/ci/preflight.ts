@@ -5,8 +5,6 @@
 // checks). Imports nothing outside Node
 // built-ins so Release's preflight installs no dependencies.
 import { appendFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 export interface WorkflowRun {
   readonly id: number;
@@ -156,6 +154,4 @@ async function main() {
     appendFileSync(process.env.GITHUB_OUTPUT, `checked=${decision.passed}\n`);
 }
 
-const isEntry =
-  process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isEntry) await main();
+if (import.meta.main) await main();

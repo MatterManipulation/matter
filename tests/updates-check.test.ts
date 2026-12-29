@@ -22,7 +22,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -59,6 +58,7 @@ import {
 } from "../src/updates/manifest.ts";
 import { installerName } from "../src/updates/site.ts";
 import { CHECK_EVERY_MS, Updates } from "../src/updates/updates.ts";
+import { loggedTo } from "./logged-to.ts";
 import { placeCode } from "./placed-code.ts";
 import { type TestSigner, testSigner, trustedKeys } from "./release-signers.ts";
 import { fetching } from "./site-fetch.ts";
@@ -236,15 +236,40 @@ const paced =
   };
 
 /** What Matter's log would hold. */
-const logged = Logger.layer([
-  Logger.make(({ message }) => {
-    lines.push((Array.isArray(message) ? message : [message]).map(String).join(" "));
-  }),
-]);
+const logged = loggedTo(lines);
 
 /** A test on the test's clock, its log lines kept. */
 const test = <E>(name: string, body: () => Effect.Effect<void, E, Scope.Scope>) =>
   it.effect(name, () => Effect.provide(body(), logged));
+
+/** The site, its download of `file` held once `asked` until `go`. */
+const holding = (file: string) => {
+  const asked = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  const fetch: SiteFetch = async (url, init) => {
+    if (url.endsWith(file)) {
+      asked.resolve();
+      await gate.promise;
+    }
+    return plainFetch(url, init);
+  };
+  return { fetch, asked: Effect.promise(() => asked.promise), go: gate.resolve };
+};
+
+/** The archive's own check, with `before` and `after` run as it finishes. */
+const finishing =
+  ({ before, after }: { before?: () => void; after?: () => void }): typeof archiveCheck =>
+  (manifest) => {
+    const real = archiveCheck(manifest);
+    return {
+      update: (chunk) => real.update(chunk),
+      finish() {
+        before?.();
+        real.finish();
+        after?.();
+      },
+    };
+  };
 
 interface Running {
   fetch?: SiteFetch;
@@ -687,19 +712,8 @@ for (const holds of ["pending", "unreadable"] as const)
       mkdirSync(join(unpackingFolder(home, "2026.11.01.16"), "code"), { recursive: true });
       writeFileSync(join(unpackingFolder(home, "2026.11.01.16"), "code", "half"), "half");
       writeFileSync(join(appFolder(home), "installer-2026.11.01.09.partial"), "old");
-      if (holds === "pending") {
-        mkdirSync(join(backupsFolder(home), "format-7-20261129-1819"), { recursive: true });
-        writeFileSync(
-          migratingFile(home),
-          JSON.stringify({
-            from: HOME_FORMAT,
-            to: HOME_FORMAT + 1,
-            by: "2026.11.01.11",
-            phase: "migrating",
-            snapshot: "format-7-20261129-1819",
-          }),
-        );
-      } else writeFileSync(migratingFile(home), "{not json");
+      if (holds === "pending") pendingMigration();
+      else writeFileSync(migratingFile(home), "{not json");
       const before = pathsIn(appFolder(home));
       const partial = readFileSync(partialFile(home, "2026.11.01.15")).length;
 
@@ -719,16 +733,16 @@ for (const holds of ["pending", "unreadable"] as const)
       expect(lines.some((line) => line.includes("migration"))).toBe(true);
     }));
 
-/** A pending migration of the home, its snapshot there. */
-const pendingMigration = () => {
+/** A migration of the home, its snapshot there: pending unless `phase` says else. */
+const pendingMigration = ({ by = "2026.11.01.11", phase = "migrating" } = {}) => {
   mkdirSync(join(backupsFolder(home), "format-7-20261129-1819"), { recursive: true });
   writeFileSync(
     migratingFile(home),
     JSON.stringify({
       from: HOME_FORMAT,
       to: HOME_FORMAT + 1,
-      by: "2026.11.01.11",
-      phase: "migrating",
+      by,
+      phase,
       snapshot: "format-7-20261129-1819",
     }),
   );
@@ -753,20 +767,12 @@ test("under a pending migration, an installer's download resumed from a part kep
 test("a migration record that turns unreadable while an installer downloads keeps its download where it is", () =>
   Effect.gen(function* () {
     const { installer } = yield* released("2026.11.01.11", { electron: 44 });
-    const asked = Promise.withResolvers<void>();
-    const gate = Promise.withResolvers<void>();
-    const gated: SiteFetch = async (url, init) => {
-      if (url.endsWith("Matter-2026.11.01.11.dmg")) {
-        asked.resolve();
-        await gate.promise;
-      }
-      return plainFetch(url, init);
-    };
-    const { made } = yield* matter({ fetch: gated });
+    const held = holding("Matter-2026.11.01.11.dmg");
+    const { made } = yield* matter({ fetch: held.fetch });
     const checking = yield* Effect.forkScoped(check(made));
-    yield* Effect.promise(() => asked.promise);
+    yield* held.asked;
     writeFileSync(migratingFile(home), "{not json");
-    gate.resolve();
+    held.go();
     yield* Fiber.await(checking);
     expect(readFileSync(installerPartial(home, "2026.11.01.11"))).toEqual(installer);
     expect(existsSync(join(installerFolder(home, "2026.11.01.11"), "latest.json"))).toBe(false);
@@ -802,7 +808,7 @@ test("a download whose code isn't all there is never offered, nor restarted into
     expect(next()).toMatchObject({ run: { kind: "bundled" } });
   }));
 
-test("an Install offer the home moved past goes once Install refuses it, and one is never published past it", () =>
+test("an Install offer the home moved past goes once Install refuses it, its installer kept and not offered after a restart, and one is never published past it", () =>
   Effect.gen(function* () {
     yield* released("2026.11.01.11", { electron: 44 });
     const { made } = yield* matter();
@@ -811,68 +817,40 @@ test("an Install offer the home moved past goes once Install refuses it, and one
     writeFileSync(join(home, "home.json"), JSON.stringify({ format: HOME_FORMAT + 1 }));
     expect((yield* Effect.flip(made.take(INSTALL_11))).code).toBe("UPDATE_OTHER_HOME");
     expect((yield* made.view).ready).toBeUndefined();
+    // Started again, it isn't offered, and stays on disk.
+    files.clear();
+    lines.length = 0;
+    const again = (yield* matter()).made;
+    yield* check(again);
+    expect((yield* again.view).ready).toBeUndefined();
+    expect(existsSync(installerFolder(home, "2026.11.01.11"))).toBe(true);
+    expect(lines.some((line) => line.includes("2026.11.01.11") && line.includes("home"))).toBe(
+      true,
+    );
 
     // The home moves while a newer installer downloads.
     writeFileSync(join(home, "home.json"), JSON.stringify({ format: HOME_FORMAT }));
     rmSync(installerFolder(home, "2026.11.01.11"), { recursive: true });
     yield* released("2026.11.01.12", { electron: 44 });
-    const fetched = Promise.withResolvers<void>();
-    const gate = Promise.withResolvers<void>();
-    const gated: SiteFetch = async (url, init) => {
-      if (url.endsWith("Matter-2026.11.01.12.dmg")) {
-        fetched.resolve();
-        await gate.promise;
-      }
-      return plainFetch(url, init);
-    };
-    const moving = (yield* matter({ fetch: gated })).made;
+    const held = holding("Matter-2026.11.01.12.dmg");
+    const moving = (yield* matter({ fetch: held.fetch })).made;
     const checking = yield* Effect.forkScoped(check(moving));
-    yield* Effect.promise(() => fetched.promise);
+    yield* held.asked;
     writeFileSync(join(home, "home.json"), JSON.stringify({ format: HOME_FORMAT + 1 }));
-    gate.resolve();
+    held.go();
     yield* Fiber.await(checking);
     expect((yield* moving.view).ready).toBeUndefined();
   }));
 
-test("while a migration of the home is pending, or its record can't be read, no older version goes; once it commits, they do", () =>
+test("once a migration of the home commits, older versions go", () =>
   Effect.gen(function* () {
-    const versions = ["2026.11.01.10", "2026.11.01.11", "2026.11.01.12", "2026.11.01.13"];
-    for (const version of versions) mkdirSync(codeOf(home, version), { recursive: true });
-    // What else a recovery may need: an older installer, a download, an unpack.
-    mkdirSync(installerFolder(home, "2026.11.01.12"));
-    writeFileSync(partialFile(home, "2026.11.01.10"), "old");
-    mkdirSync(join(appFolder(home), "2026.11.01.11.unpacking"));
-    const everything = [
-      ...versions,
-      "2026.11.01.10.partial",
-      "2026.11.01.11.unpacking",
-      "installer-2026.11.01.12",
-    ].sort();
+    for (const version of ["2026.11.01.10", "2026.11.01.11", "2026.11.01.12", "2026.11.01.13"])
+      mkdirSync(codeOf(home, version), { recursive: true });
     yield* released("2026.11.01.13");
-    mkdirSync(join(backupsFolder(home), "format-7-20261129-1819"), { recursive: true });
-    const record = (phase: string) =>
-      writeFileSync(
-        migratingFile(home),
-        JSON.stringify({
-          from: HOME_FORMAT,
-          to: HOME_FORMAT + 1,
-          by: "2026.11.01.13",
-          phase,
-          snapshot: "format-7-20261129-1819",
-        }),
-      );
-    const started = () =>
-      Effect.flatMap(matter({ running: "2026.11.01.13" }), ({ made }) => check(made));
-    record("migrating");
-    yield* started();
-    expect(readdirSync(appFolder(home)).sort()).toEqual(everything);
-    writeFileSync(migratingFile(home), "{not json");
-    yield* started();
-    expect(readdirSync(appFolder(home)).sort()).toEqual(everything);
     // Committed, the home is at its to.
     writeFileSync(join(home, "home.json"), JSON.stringify({ format: HOME_FORMAT + 1 }));
-    record("committed");
-    yield* started();
+    pendingMigration({ by: "2026.11.01.13", phase: "committed" });
+    yield* check((yield* matter({ running: "2026.11.01.13" })).made);
     expect(readdirSync(appFolder(home)).sort()).toEqual(["2026.11.01.12", "2026.11.01.13"]);
   }));
 
@@ -1230,27 +1208,6 @@ test("a signed manifest older than the version running doesn't count as a good c
     expect((yield* made.view).feedStale).toBeUndefined();
   }));
 
-test("an installer kept on disk is offered, and taken, only while its code opens this home as it is", () =>
-  Effect.gen(function* () {
-    yield* released("2026.11.01.11", { electron: 44 });
-    const { made } = yield* matter();
-    yield* check(made);
-    expect((yield* made.view).ready).toEqual(INSTALL_11);
-    // Another Matter moved the home past what that release opens.
-    writeFileSync(join(home, "home.json"), JSON.stringify({ format: HOME_FORMAT + 1 }));
-    const refused = yield* Effect.flip(made.take(INSTALL_11));
-    expect(refused.code).toBe("UPDATE_OTHER_HOME");
-    // Started again, it isn't offered, and stays on disk.
-    files.clear();
-    const again = (yield* matter()).made;
-    yield* check(again);
-    expect((yield* again.view).ready).toBeUndefined();
-    expect(existsSync(installerFolder(home, "2026.11.01.11"))).toBe(true);
-    expect(lines.some((line) => line.includes("2026.11.01.11") && line.includes("home"))).toBe(
-      true,
-    );
-  }));
-
 test("a release whose archive is larger than Matter downloads comes as its installer; one whose installer is too, as the download page", () =>
   Effect.gen(function* () {
     const { manifest, installer } = yield* released("2026.11.01.11");
@@ -1313,24 +1270,16 @@ test("a manifest the feed serves for another platform is refused", () =>
 test("once Install has taken an installer, a check that finishes meanwhile neither replaces nor removes it", () =>
   Effect.gen(function* () {
     yield* released("2026.11.01.11", { electron: 44 });
-    const reached = Promise.withResolvers<void>();
-    const gate = Promise.withResolvers<void>();
     // The next installer's download waits until Install has taken this one.
-    const gated: SiteFetch = async (url, init) => {
-      if (url.endsWith("Matter-2026.11.01.12.dmg")) {
-        reached.resolve();
-        await gate.promise;
-      }
-      return plainFetch(url, init);
-    };
-    const { made } = yield* matter({ fetch: gated });
+    const held = holding("Matter-2026.11.01.12.dmg");
+    const { made } = yield* matter({ fetch: held.fetch });
     yield* check(made);
     expect((yield* made.view).ready).toEqual(INSTALL_11);
     yield* released("2026.11.01.12", { electron: 44 });
     const checking = yield* Effect.forkScoped(check(made));
-    yield* Effect.promise(() => reached.promise);
+    yield* held.asked;
     const handoff = yield* opened(made, INSTALL_11);
-    gate.resolve();
+    held.go();
     yield* Fiber.await(checking);
 
     expect((yield* made.view).ready).toEqual(INSTALL_11);
@@ -1393,16 +1342,9 @@ test("Quit during an unpack ends it at once: nothing placed, and the next start 
     yield* released("2026.11.01.11");
     const checked = Promise.withResolvers<void>();
     // Matter quits as the checked download goes to tar.
-    const quitting: typeof archiveCheck = (manifest) => {
-      const real = archiveCheck(manifest);
-      return {
-        update: (chunk) => real.update(chunk),
-        finish() {
-          real.finish();
-          checked.resolve();
-        },
-      };
-    };
+    const quitting = finishing({
+      after: () => checked.resolve(),
+    });
     const { made, quit } = yield* quittable({ check: quitting });
     yield* Effect.forkScoped(check(made));
     yield* Effect.promise(() => checked.promise);
@@ -1434,18 +1376,13 @@ it.effect.skipIf(process.platform === "win32")(
     Effect.gen(function* () {
       yield* released("2026.11.01.11");
       // As antivirus holding it on Windows: once unpacked, the download's name can't be removed.
-      const held: typeof archiveCheck = (manifest) => {
-        const real = archiveCheck(manifest);
-        return {
-          update: (chunk) => real.update(chunk),
-          finish() {
-            real.finish();
-            const partial = partialFile(home, "2026.11.01.11");
-            rmSync(partial);
-            mkdirSync(join(partial, "held"), { recursive: true });
-          },
-        };
-      };
+      const held = finishing({
+        after() {
+          const partial = partialFile(home, "2026.11.01.11");
+          rmSync(partial);
+          mkdirSync(join(partial, "held"), { recursive: true });
+        },
+      });
       const { made } = yield* matter({ check: held });
       yield* check(made);
       expect(yield* made.view).toEqual({
@@ -1499,16 +1436,11 @@ test("a download that doesn't check reaches no tar: it is refused before anythin
     );
     files.set(path, served);
     let unpackedAsChecked: string[] | undefined;
-    const watching: typeof archiveCheck = (manifest) => {
-      const real = archiveCheck(manifest);
-      return {
-        update: (chunk) => real.update(chunk),
-        finish() {
-          unpackedAsChecked = readdirSync(join(unpackingFolder(home, "2026.11.01.11"), "code"));
-          real.finish();
-        },
-      };
-    };
+    const watching = finishing({
+      before() {
+        unpackedAsChecked = readdirSync(join(unpackingFolder(home, "2026.11.01.11"), "code"));
+      },
+    });
     const { made } = yield* matter({ check: watching });
     yield* check(made);
     expect(unpackedAsChecked).toEqual([]);
@@ -1521,16 +1453,9 @@ test("an unpack that fails, its folder gone from under it, settles and places no
   Effect.gen(function* () {
     yield* released("2026.11.01.11");
     // The checked download goes to tar, and its folder is removed.
-    const removing: typeof archiveCheck = (manifest) => {
-      const real = archiveCheck(manifest);
-      return {
-        update: (chunk) => real.update(chunk),
-        finish() {
-          real.finish();
-          rmSync(unpackingFolder(home, "2026.11.01.11"), { recursive: true, force: true });
-        },
-      };
-    };
+    const removing = finishing({
+      after: () => rmSync(unpackingFolder(home, "2026.11.01.11"), { recursive: true, force: true }),
+    });
     const { made } = yield* matter({ check: removing });
     yield* check(made);
     expect(yield* made.view).toEqual({

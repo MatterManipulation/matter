@@ -73,14 +73,6 @@ const AgentChanges = Schema.Array(
     Schema.Struct({ agent: Schema.String, gone: Schema.Literal(true) }),
   ]),
 );
-const Item = Schema.Struct({
-  id: Schema.String,
-  title: Schema.String,
-  done: Schema.Boolean,
-  count: Schema.Finite,
-  tags: Schema.Array(Schema.String),
-});
-const List = Schema.Struct({ items: Schema.Array(Item) });
 const ask = {
   title: Schema.String,
   rows: Schema.optionalKey(
@@ -123,9 +115,6 @@ export const workspaceMembers = {
   spoofSecretScope: {
     output: Schema.Struct({ ok: Schema.Boolean, code: Schema.NullOr(Schema.String) }),
   },
-  whoCalled: {
-    output: Schema.NullOr(Schema.Struct({ quark: Schema.String, title: Schema.String })),
-  },
   agentBehind: { output: CallAgent },
   callAuthority: {
     output: Schema.Struct({
@@ -160,7 +149,6 @@ export const workspaceMembers = {
   confirmWhenReleased: asking,
   confirmTwice: { output: Schema.Array(Decision) },
   dropOne: {},
-  confirmAndReturn: { output: Schema.Null },
   release: {},
   open: { output: Schema.String },
   openLater: {},
@@ -196,16 +184,6 @@ export const workspaceMembers = {
     },
   },
   flood: { input: { count: Schema.Finite } },
-  list: List,
-  listSeed: { input: { n: Schema.Finite } },
-  listEdit: { input: { index: Schema.Finite } },
-  listSet: { input: { index: Schema.Finite } },
-  listAppend: {},
-  listRead: { output: List },
-  listRows: {
-    input: { kind: Schema.Literals(["species", "subclass", "mapped", "hidden"]) },
-    output: Schema.Struct({ rows: Schema.Array(Schema.Finite) }),
-  },
 };
 const gatedMembers = Object.fromEntries(
   Object.entries(workspaceMembers).map(([name, spec]) => [
@@ -243,22 +221,13 @@ export const agentMembers = {
       ? { tool: { title: "Create a project", description: "Create the named project" } }
       : {}),
   },
-  toolCall: { output: Schema.NullOr(Schema.String) },
-  nothing: {},
   agentHere: { output: CallAgent },
-  open: { output: Schema.String },
-  confirmThenOpen: { output: Schema.String },
   authorityHere: workspaceMembers.callAuthority,
   wait: {},
-  big: { output: Schema.Struct({ text: Schema.String }) },
   ship: { output: Schema.Struct({ shipped: Schema.Literal(true) }) },
   deploy: { output: Schema.Struct({ deployed: Schema.Literal("web-app") }) },
-  declineThenTwo: { output: Schema.Array(Decision) },
-  askFirst: { output: resultSchema(options.mcp?.result) },
   paced: { output: Schema.Finite },
   awaitPaced: { output: Schema.Finite },
-  forkGets: { output: Schema.Array(Schema.String) },
-  askWhoCalled: workspaceMembers.whoCalled,
   askAgentBehind: workspaceMembers.agentBehind,
   askAuthority: workspaceMembers.callAuthority,
   tellAgent: workspaceMembers.tellAgent,
@@ -270,7 +239,6 @@ export const agentMembers = {
   askAgentBehindLaterAsQuark: { output: Schema.String },
   writeDependency: { input: { file: Schema.String } },
   confirmTwiceThenWait: {},
-  confirmAndReturnThenWait: {},
   confirmBesideDependency: { output: Schema.Null },
   tryConfirmedIncrementDependency: {
     output: Schema.Union([
@@ -279,10 +247,7 @@ export const agentMembers = {
     ]),
   },
   readDependency: { output: Snapshot },
-  awaitDependency: { output: Snapshot },
-  incrementDependency: { input: { amount: Schema.Finite }, output: Schema.Finite },
   confirmedIncrementDependency: { input: { amount: Schema.Finite }, output: Schema.Finite },
-  relayDependency: { input: { amount: Schema.Finite }, output: Schema.Finite },
   waitDependency: {},
   /** Notes `ran <its input>` in its data folder's calls.txt. */
   record: {

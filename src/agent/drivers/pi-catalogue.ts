@@ -7,6 +7,7 @@ import {
   MODEL_OPTION,
 } from "./engine.ts";
 import { PI_GATE_COMMAND } from "./pi-gate.ts";
+import { field, text } from "./pi-rpc.ts";
 
 /** Pi has no modes: these are Matter's, and the gate makes each hold. Pi has
  * no middle posture either, so `decides` asks before every command and edit,
@@ -46,14 +47,6 @@ export interface PiOffer {
   readonly commands: Catalogue["commands"];
 }
 
-const field = (record: unknown, key: string): unknown =>
-  typeof record === "object" && record !== null
-    ? (record as Record<string, unknown>)[key]
-    : undefined;
-const text = (record: unknown, key: string): string | undefined => {
-  const value = field(record, key);
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-};
 const list = (record: unknown, key: string): unknown[] => {
   const value = field(record, key);
   return Array.isArray(value) ? value : [];
@@ -69,7 +62,7 @@ function modelOf(record: unknown): PiModel | undefined {
   return {
     provider,
     id,
-    name: text(record, "name") ?? id,
+    name: text(record, "name") || id,
     images: list(record, "input").includes("image"),
   };
 }
@@ -102,7 +95,7 @@ export function offerOf(answers: {
         ? modelValue(current.provider, current.id)
         : undefined,
     levels: list(answers.levels, "levels").filter((level) => typeof level === "string"),
-    thinking: text(answers.state, "thinkingLevel") ?? "off",
+    thinking: text(answers.state, "thinkingLevel") || "off",
     commands,
   };
 }

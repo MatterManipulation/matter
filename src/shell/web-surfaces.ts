@@ -18,6 +18,7 @@ import {
   type WebProfile,
   type WebRequest,
 } from "../sdk/web.ts";
+import { withoutKey } from "../without-key.ts";
 import { MainWindow } from "./main-window.ts";
 import type { Recorders } from "./recorder.ts";
 import { configure, dispatch } from "./web-commands.ts";
@@ -145,11 +146,10 @@ export class WebPages extends Context.Service<
               requesting(parts, opened.run, opened.scope)(request, person),
             ),
           gone: Effect.fn("WebPages.gone")(function* (run) {
-            const opened = yield* Ref.modify(runs, (all) => {
-              const rest = new Map(all);
-              rest.delete(run);
-              return [all.get(run), rest] as const;
-            });
+            const opened = yield* Ref.modify(
+              runs,
+              (all) => [all.get(run), withoutKey(all, run)] as const,
+            );
             if (opened) yield* Scope.close(opened.scope, Exit.void);
           }),
           admit: (preferences, params) => admitting(world, attaching, preferences, params),
@@ -325,11 +325,10 @@ const closingWith =
   ) =>
   (surface: Surface, reason: "closed" | "profile-cleared" | "stopping") =>
     Effect.gen(function* () {
-      const open = yield* Ref.modify(world.surfaces, (all) => {
-        const rest = new Map(all);
-        rest.delete(surface.handle);
-        return [all.has(surface.handle), rest];
-      });
+      const open = yield* Ref.modify(world.surfaces, (all) => [
+        all.has(surface.handle),
+        withoutKey(all, surface.handle),
+      ]);
       if (!open) return;
       yield* world.asks.endOf(surface);
       const state = yield* Ref.getAndUpdate(surface.state, (now): SurfaceState => {

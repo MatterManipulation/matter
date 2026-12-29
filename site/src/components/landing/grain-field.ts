@@ -8,6 +8,8 @@ import { rgb } from "../../../../src/ui/pixel-art.ts";
 // same springs, the same soft dots. A field runs only while something moves it, the page or the
 // pointer, and a little after, so its grains settle and the page is still at rest.
 
+/** How the pointer moves the grains: a little aside, near it only, as a tip's dust. */
+const POINTER = { reach: 44, push: 4200 };
 /** Seconds a field keeps moving after the last thing that moved it: long enough for a grain to
  * spring home and settle. */
 const SETTLES = 1.8;
@@ -47,7 +49,7 @@ export interface Field {
 
 /**
  * Draws `grains` on `canvas` (`width` × `height` CSS px) while woken: each frame `before` sets where
- * they belong, the grains step at Matter's fixed rate, and `after` draws anything over them.
+ * they belong, the grains step at Matter's fixed rate, and `under` draws beneath them.
  * `still` draws once where they belong and never moves.
  */
 export function grainField(
@@ -167,4 +169,24 @@ export function grainField(
       frame = 0;
     },
   };
+}
+
+/** Has `grains` lean from the pointer near `canvas`, until the function it returns is called. */
+export function leanFromPointer(canvas: HTMLCanvasElement, grains: Grains, field: Field) {
+  const pointer = (event: PointerEvent) => {
+    const box = canvas.getBoundingClientRect();
+    const x = event.clientX - box.left;
+    const y = event.clientY - box.top;
+    const near =
+      x > -POINTER.reach &&
+      y > -POINTER.reach &&
+      x < box.width + POINTER.reach &&
+      y < box.height + POINTER.reach;
+    const was = grains.pointer;
+    grains.pointer = near ? { x, y, ...POINTER } : null;
+    // and once it leaves, so what it pushed aside goes back
+    if (near || was) field.wake();
+  };
+  window.addEventListener("pointermove", pointer, { passive: true });
+  return () => window.removeEventListener("pointermove", pointer);
 }

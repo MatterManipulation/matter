@@ -11,7 +11,7 @@
   border-radius: var(--matter-radius);
   color: var(--matter-text);
   font-size: 13px;
-  animation: dictation-arrive var(--matter-motion-arrive) var(--matter-ease-out);
+  animation: rise-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 .dictation-card[data-busy] {
   pointer-events: none;
@@ -138,12 +138,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes dictation-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
 @keyframes dictation-breathe {
   50% {
     box-shadow: 0 0 0 5px transparent;
@@ -151,7 +145,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dictation-card,
   .dictation-recording {
     animation: none;
   }
