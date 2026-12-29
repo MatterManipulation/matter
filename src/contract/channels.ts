@@ -8,7 +8,6 @@ import {
 } from "../agent/protocol.ts";
 import { appServerSchema } from "../home/app-servers.ts";
 import { STRICT } from "../home/file.ts";
-import { identitySchema } from "../quark-host/identity.ts";
 import { AgentEngine } from "../sdk/agents.ts";
 import type { Appearance } from "../sdk/appearance.ts";
 import { appearanceSchema } from "../sdk/appearance-schema.ts";
@@ -42,22 +41,19 @@ import { onboardingSchema } from "../sdk/onboarding-schema.ts";
 import { pageInputSchema, pageThemeSchema } from "../sdk/pages-schema.ts";
 import { PALETTE_LIMITS } from "../sdk/palette.ts";
 import { personSchema } from "../sdk/person-schema.ts";
-import {
-  agentPreferencesSchema,
-  shortcutKeysSchema,
-  viewPreferencesSchema,
-} from "../sdk/preferences-schema.ts";
+import { agentPreferencesSchema, viewPreferencesSchema } from "../sdk/preferences-schema.ts";
 import { installationSchema } from "../sdk/quark-id.ts";
 import { scheduleDraftSchema } from "../sdk/schedules-schema.ts";
 import { SHELL_CODE_MAX } from "../sdk/shell-hook.ts";
-import { PAGE_SHORTCUTS_LIMIT } from "../sdk/shortcuts.ts";
 import { type UpdatesView, updateReadySchema } from "../sdk/updates.ts";
 import { webHandleSchema } from "../sdk/web-schema.ts";
 import type { AboutCommands, AboutLicences } from "./about.ts";
 // Adds Matter's own members to `window.matter`'s type, outside the kit.
 import type {} from "./computers.ts";
+import { webInputs } from "./desk-web.ts";
 import type { Shape } from "./frames.ts";
 import { connectorAction, type IntegrationsBridge, integrationList } from "./integrations.ts";
+import { identitySchema } from "./quark-identity.ts";
 import {
   givenSkillsSchema,
   personalSkillSchema,
@@ -114,6 +110,11 @@ export type PageBridge = DesktopBridge & {
       agent: Awaited<ReturnType<AgentBridge["view"]>>;
       problem?: string;
     }>;
+    /** Takes the update the person saw, `ready` as the view showed it: false,
+     * and nothing is taken, while an agent program or a quark installs there.
+     * Restart starts Matter again, into that version; Install closes Matter and
+     * opens the new app's installer. Refused, UPDATE_CHANGED, when what was
+     * shown isn't the one ready. */
     applyReviewed(shown: typeof updateReadySchema.Type): Promise<boolean>;
     /** False, and nothing restarts, while an agent program or a quark installs there. */
     restart(version: string): Promise<boolean>;
@@ -252,8 +253,9 @@ const text = Schema.String.check(Schema.isBetweenCodePoints(1, 2048));
 /** An identifier Matter gave the window: a quark's, a review's, a notification's. */
 const id = Schema.String.check(Schema.isBetweenCodePoints(1, 256));
 const reviewIds = Schema.mutable(Schema.Array(id)).check(Schema.isBetweenLength(1, 1_000));
-const computerId = Schema.String.check(Schema.isUUID());
-/** An MCP server as its engine names it, and an app's `ui://` resource. */
+/** A computer's ID, a paired device's, or one a page made. */
+const uuid = Schema.String.check(Schema.isUUID());
+const release = Schema.String.check(Schema.isPattern(DATE_VERSION));
 /** An app document main opened, by the token it gave it. */
 const appDocument = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/));
 /** A dictation take, by the ID main gave it. */
@@ -436,10 +438,7 @@ export const IPC = {
       conversationAddressSchema,
     ),
     web: {
-      shortcuts: request(
-        "desktop",
-        Schema.Array(shortcutKeysSchema).check(Schema.isMaxLength(PAGE_SHORTCUTS_LIMIT)),
-      ),
+      shortcuts: request("desktop", webInputs.takeShortcuts),
       onShortcut: push("one"),
       shown: request("desktop", Schema.Struct({ handle: webHandleSchema, shown: Schema.Boolean })),
       take: request(
@@ -464,16 +463,12 @@ export const IPC = {
       onEscape: push("one"),
     },
     loopback: {
-      show: request("desktop", computerId),
-      check: request(
-        "desktop",
-        computerId,
-        Schema.String.check(Schema.isBetweenCodePoints(1, 2048)),
-      ),
-      hide: request("desktop", computerId),
+      show: request("desktop", uuid),
+      check: request("desktop", uuid, text),
+      hide: request("desktop", uuid),
       forward: request(
         "desktop",
-        computerId,
+        uuid,
         installationSchema,
         Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65_535 })),
       ),
@@ -600,13 +595,12 @@ export const IPC = {
     updates: {
       snapshot: request("server"),
       subscribe: push("everyone"),
-      apply: request("desktop", updateReadySchema),
       applyReviewed: request("desktop", updateReadySchema),
       download: request("device"),
       check: request("server"),
       // A restart into exactly the version shown, from any page of the
       // person's: it acts on no screen, and takes nothing else, never an install.
-      restart: request("server", Schema.String.check(Schema.isPattern(DATE_VERSION))),
+      restart: request("server", release),
     },
     integrations: {
       list: request("server", integrationList),
@@ -685,26 +679,16 @@ export const IPC = {
       // A pairing sheet shows on this connection's page, any computer's link
       // on it, or has left it: while one shows, no window of this computer
       // reaches an agent. Named by the page, one ID to a sheet.
-      sheet: request("server", Schema.String.check(Schema.isUUID()), Schema.Boolean),
+      sheet: request("server", uuid, Schema.Boolean),
       // The person's link, whichever page made it, ends early: End it.
       endLink: request("server"),
       // How long the person's link still works, and each change but the
       // clock's: one fact every connection reads.
       linkLeft: request("server"),
       onLink: push("everyone"),
-      unpair: request("server", Schema.String.check(Schema.isUUID())),
-      // The devices the person saw in Unpair all's ask, by ID, but the one
-      // whose page asks; far more than anyone pairs.
-      unpairOthers: request(
-        "server",
-        Schema.Array(Schema.String.check(Schema.isUUID())).check(Schema.isMaxLength(1000)),
-      ),
+      unpair: request("server", uuid),
       // The name the person gives a device, trimmed and kept as a computer's is.
-      rename: request(
-        "server",
-        Schema.String.check(Schema.isUUID()),
-        Schema.String.check(Schema.isBetweenCodePoints(1, 256)),
-      ),
+      rename: request("server", uuid, Schema.String.check(Schema.isBetweenCodePoints(1, 256))),
     },
     // Who this computer is to every other: in every connection's first frame,
     // and told to every connection as the person renames it or picks its icon.
@@ -722,10 +706,10 @@ export const IPC = {
       // the fourth the computer whose Pair again it is, if it is.
       add: request(
         "desktop",
-        Schema.String.check(Schema.isBetweenCodePoints(1, 2048)),
+        text,
         Schema.String.check(Schema.isPattern(/^[0-9]{4}$/)),
-        Schema.NullOr(Schema.String.check(Schema.isUUID())),
-        Schema.NullOr(Schema.String.check(Schema.isUUID())),
+        Schema.NullOr(uuid),
+        Schema.NullOr(uuid),
       ),
       // A computer of the person's own on their Tailscale network, by its
       // name there or its address, asked with no link: the person's own
@@ -736,8 +720,8 @@ export const IPC = {
         "desktop",
         Schema.String.check(Schema.isBetweenCodePoints(1, 253)),
         Schema.String.check(Schema.isPattern(/^[0-9]{4}$/)),
-        Schema.NullOr(Schema.String.check(Schema.isUUID())),
-        Schema.NullOr(Schema.String.check(Schema.isUUID())),
+        Schema.NullOr(uuid),
+        Schema.NullOr(uuid),
       ),
       // Which of the person's computers holds that name or address on their
       // Tailscale network now, as a card's knock names it before it asks.
@@ -748,7 +732,7 @@ export const IPC = {
       // Let a computer added here open this one, at the person's press on
       // its card's switch: a one-use link handed to it over the session
       // kept there, which no page sees.
-      letIn: request("desktop", Schema.String.check(Schema.isUUID())),
+      letIn: request("desktop", uuid),
       onFound: push("one"),
       // An agent asked the person to add a computer (`{ ask }`), or its ask
       // ended unanswered (`{ ended }`): Matter's window alone hears it. The
@@ -756,43 +740,30 @@ export const IPC = {
       onAddAsked: push("one"),
       // Add a computer shows, and closes, for an agent's ask or the
       // person's own: while it shows, no window reaches an agent.
-      addShown: request("desktop", Schema.NullOr(Schema.String.check(Schema.isUUID()))),
-      addClosed: request("desktop", Schema.NullOr(Schema.String.check(Schema.isUUID()))),
+      addShown: request("desktop", Schema.NullOr(uuid)),
+      addClosed: request("desktop", Schema.NullOr(uuid)),
       // The page showed no sheet for an ask: the first-open screens hold it
       // (`away`), or the person is adding one already (`busy`).
-      addDeclined: request(
-        "desktop",
-        Schema.String.check(Schema.isUUID()),
-        Schema.Literals(["away", "busy"]),
-      ),
-      remove: request("desktop", Schema.String.check(Schema.isUUID())),
-      turn: request("desktop", Schema.String.check(Schema.isUUID()), Schema.Boolean),
-      ticket: request("desktop", Schema.String.check(Schema.isUUID())),
-      behind: request("desktop", Schema.String.check(Schema.isUUID())),
+      addDeclined: request("desktop", uuid, Schema.Literals(["away", "busy"])),
+      remove: request("desktop", uuid),
+      turn: request("desktop", uuid, Schema.Boolean),
+      ticket: request("desktop", uuid),
+      behind: request("desktop", uuid),
       // That computer told the page it goes by another name: asked, and kept.
-      named: request("desktop", Schema.String.check(Schema.isUUID())),
+      named: request("desktop", uuid),
       // The page gave up its connection to that computer, why, and how many
       // requests were under way: a line in this computer's log.
       lost: request(
         "desktop",
-        Schema.String.check(Schema.isUUID()),
+        uuid,
         Schema.Literals(["unanswered", "closed"]),
         Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10_000 })),
       ),
       // What a press to a release would meet there, as the sheet that
       // updates several computers opens.
-      pressFor: request(
-        "desktop",
-        Schema.String.check(Schema.isUUID()),
-        Schema.String.check(Schema.isPattern(DATE_VERSION)),
-      ),
+      pressFor: request("desktop", uuid, release),
       // The releases the person saw on its row: the one it runs, and this one's.
-      update: request(
-        "desktop",
-        Schema.String.check(Schema.isUUID()),
-        Schema.String.check(Schema.isPattern(DATE_VERSION)),
-        Schema.String.check(Schema.isPattern(DATE_VERSION)),
-      ),
+      update: request("desktop", uuid, release, release),
       // The name this computer goes by, which the person gives it (from its window or a paired device).
       rename: request("server", Schema.String.check(Schema.isBetweenCodePoints(1, 256))),
       // The icon the person picks for this computer, as they name it.
@@ -843,17 +814,9 @@ export const IPC = {
     // Only the person answers an agent or changes its mode: from this window alone.
     act: request("server", conversationAddressSchema, personActSchema),
     // And only the person's box takes back what Stop gave back.
-    takeBack: request(
-      "server",
-      conversationAddressSchema,
-      Schema.String.check(Schema.isBetweenCodePoints(1, 256)),
-    ),
+    takeBack: request("server", conversationAddressSchema, id),
     // And copies back one of the person's messages, for Edit.
-    copyBack: request(
-      "server",
-      conversationAddressSchema,
-      Schema.String.check(Schema.isBetweenCodePoints(1, 256)),
-    ),
+    copyBack: request("server", conversationAddressSchema, id),
     schedules: {
       snapshot: request("server"),
       subscribe: push("everyone"),

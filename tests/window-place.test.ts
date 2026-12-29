@@ -51,29 +51,16 @@ describe("where Matter's window opens", () => {
     expect(opening(saved({ ...edge, x: -9 }))).toEqual({ bounds: usual, maximized: false });
   });
 
-  test("at the usual size on the primary display when it was saved partly off screen", () => {
-    expect(opening(saved({ x: 900, y: 60, width: 1200, height: 800 }))).toEqual({
-      bounds: usual,
-      maximized: false,
-    });
-  });
-
-  test("at the usual size when its title row was saved under the menu bar", () => {
-    expect(opening(saved({ x: 100, y: 0, width: 1200, height: 800 }))).toEqual({
-      bounds: usual,
-      maximized: false,
-    });
-  });
-
-  test("at the usual size on the primary display when the display it was saved on is gone", () => {
-    expect(opening(saved({ x: 2000, y: 100, width: 1600, height: 1000 }))).toEqual({
-      bounds: usual,
-      maximized: false,
-    });
-  });
-
-  test("at the usual size when nothing was saved", () => {
-    expect(opening(undefined)).toEqual({ bounds: usual, maximized: false });
+  test.each([
+    ["it was saved partly off screen", saved({ x: 900, y: 60, width: 1200, height: 800 })],
+    [
+      "its title row was saved under the menu bar",
+      saved({ x: 100, y: 0, width: 1200, height: 800 }),
+    ],
+    ["the display it was saved on is gone", saved({ x: 2000, y: 100, width: 1600, height: 1000 })],
+    ["nothing was saved", undefined],
+  ])("at the usual size on the primary display when %s", (_when, text) => {
+    expect(opening(text)).toEqual({ bounds: usual, maximized: false });
   });
 
   test.each([

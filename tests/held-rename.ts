@@ -1,3 +1,5 @@
+import { afterEach } from "vitest";
+
 /** A rename the system is doing, held until the test lets it go, or made to
  * fail: where a write can no longer be called back. A test file that uses it
  * mocks `node:fs/promises` with `renaming`:
@@ -9,6 +11,11 @@ export const renames: {
   before: ((to: string) => Promise<void>) | undefined;
   removing: ((path: string) => void) | undefined;
 } = { before: undefined, removing: undefined };
+// Set for one test: the next one renames as usual.
+afterEach(() => {
+  renames.before = undefined;
+  renames.removing = undefined;
+});
 
 export const renaming = (actual: typeof import("node:fs/promises")) => ({
   ...actual,

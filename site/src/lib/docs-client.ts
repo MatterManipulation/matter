@@ -3,14 +3,12 @@
 // reader has reached. Nothing runs while nothing happens.
 import { systemOf } from "../../platform.ts";
 
-for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-page]")) {
+/** Has `button` copy what `read` gives, say how it went, then wear its own label again. */
+function copies(button: HTMLButtonElement, read: () => string | Promise<string>) {
   const label = button.textContent;
   button.addEventListener("click", async () => {
-    button.textContent = "Copying…";
     try {
-      const response = await fetch(button.dataset.copyPage ?? "");
-      if (!response.ok) throw new Error(`${response.status}`);
-      await navigator.clipboard.writeText(await response.text());
+      await navigator.clipboard.writeText(await read());
       button.textContent = "Copied";
     } catch {
       button.textContent = "Couldn't copy";
@@ -20,6 +18,14 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-pa
     }, 1600);
   });
 }
+
+for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-page]"))
+  copies(button, async () => {
+    button.textContent = "Copying…";
+    const response = await fetch(button.dataset.copyPage ?? "");
+    if (!response.ok) throw new Error(`${response.status}`);
+    return response.text();
+  });
 
 // Code by system opens on the visitor's own, where the page has it.
 const system = systemOf({
@@ -45,19 +51,7 @@ for (const pre of document.querySelectorAll<HTMLPreElement>(".prose pre:not(.dia
   button.type = "button";
   button.className = "code-copy";
   button.textContent = "Copy";
-  button.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(
-        pre.querySelector("code")?.textContent ?? pre.textContent,
-      );
-      button.textContent = "Copied";
-    } catch {
-      button.textContent = "Couldn't copy";
-    }
-    window.setTimeout(() => {
-      button.textContent = "Copy";
-    }, 1600);
-  });
+  copies(button, () => pre.querySelector("code")?.textContent ?? pre.textContent);
   pre.append(button);
 }
 

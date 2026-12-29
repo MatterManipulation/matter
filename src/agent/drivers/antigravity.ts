@@ -8,7 +8,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { MATTER_SERVER } from "../../sdk/matter-names.ts";
 import { OWN_TOOLS_HEADER } from "../../sdk/tool-names.ts";
@@ -76,6 +75,7 @@ import {
   EngineSessionGone,
   EngineStartFailed,
   type InputPart,
+  inOwnScope,
   MODEL_OPTION,
   ModeRefused,
   OptionRefused,
@@ -231,16 +231,7 @@ export const antigravityDriver = Effect.fn("Antigravity.make")(function* (config
             ),
           )
         : Effect.fail(modeRefused(mode)),
-    open: (start, host) =>
-      Effect.gen(function* () {
-        const scope = yield* Scope.fork(yield* Effect.scope);
-        return yield* session(deps, start, host).pipe(
-          Scope.provide(scope),
-          Effect.onExit((exit) =>
-            exit._tag === "Failure" ? Scope.close(scope, exit) : Effect.void,
-          ),
-        );
-      }),
+    open: (start, host) => inOwnScope(session(deps, start, host)),
     fork: () =>
       Effect.fail(
         new EngineRefused({ message: "Antigravity can't start a chat from an earlier point" }),
@@ -433,7 +424,7 @@ const session = Effect.fn("Antigravity.session")(function* (
           yield* Ref.set(commandHold, null);
           const latest = yield* Ref.get(turns);
           if (latest.turn) return;
-          yield* settle(clearOutliving(latest, "commands"));
+          yield* settle(clearOutliving(latest));
         }),
       ),
       Effect.forkIn(scope),
@@ -610,16 +601,6 @@ const session = Effect.fn("Antigravity.session")(function* (
       (yield* Ref.get(compacting))
     )
       return;
-    // A thought frame with no turn open never starts a synthetic turn.
-    if (
-      !now.turn &&
-      change.sessionUpdate === "agent_thought_chunk" &&
-      change.content.type === "text" &&
-      change.content.text
-    )
-      return yield* Effect.logDebug(
-        "Antigravity sent an agent_thought_chunk with no turn open, dropped",
-      );
     const next = step(now, change, start.folder);
     if (!now.turn && next.turns.turn) {
       yield* cancelHold;

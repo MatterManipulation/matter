@@ -49,19 +49,7 @@ for (const operation of ["open", "tell"] as const)
           handlers: agents.toHandlers({
             Agents: ({ request }) =>
               operation === "tell" && (request as { op: string }).op === "open"
-                ? Effect.succeed({
-                    value: {
-                      seq: 0,
-                      state: {
-                        engine: "claude",
-                        connection: "ready",
-                        running: false,
-                        settled: true,
-                        options: [],
-                        waiting: [],
-                      },
-                    },
-                  })
+                ? Effect.succeed({ value: { seq: 0, state: resting } })
                 : Deferred.succeed(received, undefined).pipe(Effect.andThen(Effect.never)),
           }),
           onEvent: () => {},

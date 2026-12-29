@@ -1,28 +1,16 @@
 // @vitest-environment jsdom
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { GluonRef } from "../src/sdk/gluons.ts";
 import { ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { ConversationTranscript } from "../src/ui/conversation/Transcript.tsx";
 import { type GluonHost, GluonHostContext } from "../src/ui/gluons/host.ts";
 import { conversationHost } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const photo = { id: "photo", installation: "i-photo", title: "Photo" };
 const picture = (id: string): GluonRef => ({ quark: photo, kind: "picture", id, title: id });
@@ -98,25 +86,8 @@ test("after an approval, the newest task's card shows open with its pictures' pr
   expect(shown()).toContain("Card of Brighten");
   expect(shown()).toContain("Preview of Brighten picture");
   expect(shown()).not.toContain("Card of Crop");
+  expect(shown()).toContain("Crop picture");
   expect(shown()).not.toContain("Preview of Crop picture");
-});
-
-test("an older task's picture is a chip whose peek shows its box; the newest's is open already", async () => {
-  await show([
-    done("m1", "Crop", 1),
-    { kind: "reply", id: "r1", at: 2, turn: "t1", text: "Cropped.", agent: claude },
-    done("m2", "Brighten", 3),
-  ]);
-  const chip = (title: string) =>
-    [...container.querySelectorAll("button")].find(
-      (each) => each.getAttribute("aria-expanded") !== null && each.textContent === title,
-    );
-  await act(async () => chip("Crop picture")?.click());
-  expect(
-    document.querySelector('[role="dialog"][aria-label="Crop picture"]')?.textContent,
-  ).toContain("Preview of Crop picture");
-  // The newest's shows already, its chip a label with nothing to press.
-  expect(chip("Brighten picture")).toBeUndefined();
 });
 
 test("in a transcript left open, the older card folds as a newer task ends, as a fresh one draws it, and still opens at a press", async () => {

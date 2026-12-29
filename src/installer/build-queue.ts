@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
-import { FileError } from "../sdk/files.ts";
+import { fileStep } from "../file-step.ts";
 
 /** A build waiting its turn: what it holds once it runs, and its start. */
 interface Waiting {
@@ -96,10 +96,9 @@ export const buildKeys = (quark: string, folder?: string) =>
         // @effect-diagnostics-next-line globalJsonInEffect:off
         JSON.stringify([
           "folder",
-          yield* Effect.tryPromise({
-            try: () => realpath(folder),
-            catch: (cause) => new FileError({ cause }),
-          }).pipe(Effect.catch(() => Effect.succeed(resolve(folder)))),
+          yield* fileStep(() => realpath(folder)).pipe(
+            Effect.catch(() => Effect.succeed(resolve(folder))),
+          ),
         ]),
       );
     return keys;

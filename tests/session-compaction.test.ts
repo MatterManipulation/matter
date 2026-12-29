@@ -20,15 +20,22 @@ import { suggestsCompact } from "../src/ui/conversation/compact.ts";
 import { formatCompactTarget, parseCompactTarget } from "../src/ui/conversation/Usage.tsx";
 import { sessionHarness } from "./session-harness.ts";
 
+/** The preferences an engine's session compacts by, on for an idle thread,
+ * with `target` tokens to compact at. */
+const compactionTo = (target: number | undefined) =>
+  SubscriptionRef.make<CompactionPrefs>({ idle: "auto", target });
+/** Those preferences as a session's deps take them. */
+const following = (prefs: SubscriptionRef.SubscriptionRef<CompactionPrefs>) => ({
+  current: SubscriptionRef.get(prefs),
+  changes: SubscriptionRef.changes(prefs),
+});
+
 it.effect(
   "Claude idle auto-compaction wakes a rested ≥200K thread 2 minutes before cache expiry and stamps trigger idle",
   () =>
     Effect.gen(function* () {
       const compacted = yield* Deferred.make<void>();
-      const prefs = yield* SubscriptionRef.make<CompactionPrefs>({
-        idle: "auto",
-        target: undefined,
-      });
+      const prefs = yield* compactionTo(undefined);
       let compactCalls = 0;
       const h = yield* sessionHarness(
         {
@@ -59,10 +66,7 @@ it.effect(
           deps: {
             engine: "claude",
             allowIdleCompaction: true,
-            compactionPrefs: {
-              current: SubscriptionRef.get(prefs),
-              changes: SubscriptionRef.changes(prefs),
-            },
+            compactionPrefs: following(prefs),
           },
         },
       );
@@ -110,10 +114,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const tried = yield* Deferred.make<void>();
-      const prefs = yield* SubscriptionRef.make<CompactionPrefs>({
-        idle: "auto",
-        target: undefined,
-      });
+      const prefs = yield* compactionTo(undefined);
       const h = yield* sessionHarness(
         {
           session: (connection) =>
@@ -140,10 +141,7 @@ it.effect(
           deps: {
             engine: "claude",
             allowIdleCompaction: true,
-            compactionPrefs: {
-              current: SubscriptionRef.get(prefs),
-              changes: SubscriptionRef.changes(prefs),
-            },
+            compactionPrefs: following(prefs),
           },
         },
       );
@@ -176,10 +174,7 @@ it.effect(
       // 1. Codex post-turn auto-compact when target is set
       const codexDone = yield* Deferred.make<void>();
       let codexCompacts = 0;
-      const codexPrefs = yield* SubscriptionRef.make<CompactionPrefs>({
-        idle: "auto",
-        target: 250_000,
-      });
+      const codexPrefs = yield* compactionTo(250_000);
       const codex = yield* sessionHarness(
         {
           session: (connection) =>
@@ -203,10 +198,7 @@ it.effect(
           deps: {
             engine: "codex",
             allowIdleCompaction: true,
-            compactionPrefs: {
-              current: SubscriptionRef.get(codexPrefs),
-              changes: SubscriptionRef.changes(codexPrefs),
-            },
+            compactionPrefs: following(codexPrefs),
           },
         },
       );
@@ -230,10 +222,7 @@ it.effect(
 
       // 2. Claude receives initial autoCompactTarget on open and live updates without restart
       const applied = yield* Ref.make<(number | undefined)[]>([]);
-      const claudePrefs = yield* SubscriptionRef.make<CompactionPrefs>({
-        idle: "auto",
-        target: 300_000,
-      });
+      const claudePrefs = yield* compactionTo(300_000);
       const updated = yield* Deferred.make<void>();
       const claude = yield* sessionHarness(
         {
@@ -249,10 +238,7 @@ it.effect(
         {
           deps: {
             engine: "claude",
-            compactionPrefs: {
-              current: SubscriptionRef.get(claudePrefs),
-              changes: SubscriptionRef.changes(claudePrefs),
-            },
+            compactionPrefs: following(claudePrefs),
           },
         },
       );
@@ -265,21 +251,13 @@ it.effect(
     }),
 );
 
-test("suggestsCompact uses exact cacheExpiresAt when present and falls back to 1h otherwise", () => {
+test("suggestsCompact goes by the exact cacheExpiresAt, and never below 200K", () => {
   const turn = { kind: "turn", id: "t1", at: 1_000, outcome: "completed" } as const;
-  const compacted = { kind: "compaction", id: "c1", at: 2_000, turn: null, state: "done" } as const;
   // Exact 5m cache expiry (at 301_000)
   expect(suggestsCompact(200_000, [turn], false, 300_000, 301_000)).toBe(false);
   expect(suggestsCompact(200_000, [turn], false, 301_000, 301_000)).toBe(true);
   // Below 200K never suggests
   expect(suggestsCompact(199_999, [turn], false, 1_000 + ENGINE_CACHE_MS + 1)).toBe(false);
-  // Fallback 1h without cacheExpiresAt
-  expect(suggestsCompact(210_000, [turn], false, 1_000 + ENGINE_CACHE_MS)).toBe(false);
-  expect(suggestsCompact(210_000, [turn], false, 1_000 + ENGINE_CACHE_MS + 1)).toBe(true);
-  // Already compacted does not suggest again
-  expect(suggestsCompact(210_000, [turn, compacted], false, 1_000 + ENGINE_CACHE_MS + 1)).toBe(
-    false,
-  );
 });
 
 test("parseCompactTarget and per-engine preference helpers validate and preserve targets", () => {
@@ -318,10 +296,7 @@ it.effect(
     Effect.gen(function* () {
       let opens = 0;
       const wakeAttempted = yield* Deferred.make<void>();
-      const prefs = yield* SubscriptionRef.make<CompactionPrefs>({
-        idle: "auto",
-        target: undefined,
-      });
+      const prefs = yield* compactionTo(undefined);
       const h = yield* sessionHarness(
         {
           session: () => {
@@ -338,10 +313,7 @@ it.effect(
           deps: {
             engine: "claude",
             allowIdleCompaction: true,
-            compactionPrefs: {
-              current: SubscriptionRef.get(prefs),
-              changes: SubscriptionRef.changes(prefs),
-            },
+            compactionPrefs: following(prefs),
           },
         },
       );
@@ -387,10 +359,7 @@ it.effect(
     Effect.gen(function* () {
       // 1. Stop interrupts a hung automatic compaction and lets the next send proceed.
       const started = yield* Deferred.make<void>();
-      const prefs = yield* SubscriptionRef.make<CompactionPrefs>({
-        idle: "auto",
-        target: 200_000,
-      });
+      const prefs = yield* compactionTo(200_000);
       const h = yield* sessionHarness(
         {
           session: () =>
@@ -401,10 +370,7 @@ it.effect(
         {
           deps: {
             engine: "codex",
-            compactionPrefs: {
-              current: SubscriptionRef.get(prefs),
-              changes: SubscriptionRef.changes(prefs),
-            },
+            compactionPrefs: following(prefs),
           },
         },
       );
@@ -425,10 +391,7 @@ it.effect(
 
       // 2. Lowering a non-Claude target hours after the last turn does not compact a cold thread.
       let coldCompacts = 0;
-      const coldPrefs = yield* SubscriptionRef.make<CompactionPrefs>({
-        idle: "auto",
-        target: undefined,
-      });
+      const coldPrefs = yield* compactionTo(undefined);
       const cold = yield* sessionHarness(
         {
           session: () =>
@@ -441,10 +404,7 @@ it.effect(
         {
           deps: {
             engine: "codex",
-            compactionPrefs: {
-              current: SubscriptionRef.get(coldPrefs),
-              changes: SubscriptionRef.changes(coldPrefs),
-            },
+            compactionPrefs: following(coldPrefs),
           },
         },
       );

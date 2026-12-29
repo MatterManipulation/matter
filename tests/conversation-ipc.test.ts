@@ -74,22 +74,26 @@ async function conversations(
   return { home, ran, opened, call };
 }
 
+/** The quark's agent "helper", kept on Claude in `folder`. */
+const agentIn = (home: string, folder: string) =>
+  inHome(
+    home,
+    saveDescriptor(
+      home,
+      INSTALLATION,
+      "helper",
+      { name: "Helper", engine: "claude", folder },
+      RECORD,
+    ),
+  );
+
 test("Run goes to the folder its conversation's agent works in, which main reads from the address: Matter's workshop, a quark's agent's own folder, a side question's, a helper's parent's or its own copy", async () => {
   const works = await tempFolder("works");
   const asked = await tempFolder("asked");
   const { home, ran, call } = await conversations({
     sideFolder: (side) => (side.kind === "side" && side.side === SIDE ? asked : undefined),
   });
-  await inHome(
-    home,
-    saveDescriptor(
-      home,
-      INSTALLATION,
-      "helper",
-      { name: "Helper", engine: "claude", folder: works },
-      RECORD,
-    ),
-  );
+  await agentIn(home, works);
   const quark = { kind: "quark", installation: INSTALLATION, key: "helper", record: RECORD };
   await call("matter.runShell", "pwd", { kind: "matter" });
   await call("matter.runShell", "pwd", quark);
@@ -115,16 +119,7 @@ test("Run goes to the folder its conversation's agent works in, which main reads
 
 test("Run in a conversation that is gone runs nothing, and nothing stands in for its folder", async () => {
   const { home, ran, call } = await conversations();
-  await inHome(
-    home,
-    saveDescriptor(
-      home,
-      INSTALLATION,
-      "helper",
-      { name: "Helper", engine: "claude", folder: await tempFolder("works") },
-      RECORD,
-    ),
-  );
+  await agentIn(home, await tempFolder("works"));
   const gone: ConversationAddress[] = [
     // The agent was made again under its key: another life, another record.
     { kind: "quark", installation: INSTALLATION, key: "helper", record: "c".repeat(32) },
@@ -152,16 +147,7 @@ test("a conversation's files open only inside its agent's folder", async () => {
   await mkdir(join(works, "src"));
   await writeFile(join(works, "src", "main.ts"), "");
   const { home, opened, call } = await conversations();
-  await inHome(
-    home,
-    saveDescriptor(
-      home,
-      INSTALLATION,
-      "helper",
-      { name: "Helper", engine: "claude", folder: works },
-      RECORD,
-    ),
-  );
+  await agentIn(home, works);
   const owner = { kind: "quark", installation: INSTALLATION, key: "helper", record: RECORD };
   const file = join(works, "src", "main.ts");
   expect(await call("matterAgent.files.open", owner, file)).toEqual({ ok: true });

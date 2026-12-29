@@ -206,7 +206,6 @@ export function AgentConversationView({
   const answering = messageEmpty ? slot : undefined;
   useCaughtUp(section, following && opened.length === 0, caughtUp);
   const act = usePersonAct();
-  /** The suggestion to compact first, holding the message until the person picks. */
   /** Whether the person chose to skip Compact and send for the current thread state. */
   const [keepFullFor, setKeepFullFor] = useState<string | null>(null);
   const [compactingOnSend, setCompactingOnSend] = useState(false);
@@ -310,10 +309,6 @@ export function AgentConversationView({
   const lastCompactEntry = entries.findLast(
     (entry) => entry.kind === "turn" || entry.kind === "compaction",
   );
-  const compactHistory = useMemo(
-    () => (lastCompactEntry ? [lastCompactEntry] : []),
-    [lastCompactEntry],
-  );
   const compactEpoch = lastCompactEntry?.id ?? "";
   const keepFull = keepFullFor === compactEpoch;
   const isCommand = composer.draft.text.trimStart().startsWith("/");
@@ -325,13 +320,7 @@ export function AgentConversationView({
     !answering &&
     !backgroundCompacting &&
     !isCommand &&
-    suggestsCompact(
-      compactUsed,
-      compactHistory,
-      composer.running === true,
-      now,
-      compactCacheExpiresAt,
-    );
+    suggestsCompact(compactUsed, entries, composer.running === true, now, compactCacheExpiresAt);
   const compactFirst = canCompactOnReturn && !keepFull;
   // Spread first, so what a message carries is left out, and last, so the
   // box's own words and Send win over the host's.

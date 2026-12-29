@@ -5,7 +5,6 @@ import * as Exit from "effect/Exit";
 import * as FiberMap from "effect/FiberMap";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import type { SdkStart } from "../src/agent/drivers/claude-adapter.ts";
 import type {
   ApprovalAnswer,
   ApprovalRequest,
@@ -17,6 +16,7 @@ import type {
   InputPart,
   QuestionReply,
   QuestionRequest,
+  SessionStart,
   Speaker,
   SteerOutcome,
 } from "../src/agent/drivers/engine.ts";
@@ -69,13 +69,21 @@ export interface TestHost {
   ask(request: QuestionRequest, signal: AbortSignal): Promise<QuestionReply>;
 }
 const request = <A>(body: (signal: AbortSignal) => Promise<A>) => Effect.promise(body);
+/** A start as these tests give it: a signal of its own, and what it goes on from. */
+type TestStart = Omit<SessionStart, "resume"> & {
+  signal?: AbortSignal;
+  from?:
+    | { kind: "resume"; session: string }
+    | { kind: "fork"; session: string; at: string; ephemeral?: true };
+};
+
 export function testDriver(
   driver: EngineDriver,
   writes: { written: unknown[]; waitWritten(count: number): Promise<unknown> },
 ) {
   return {
     identity: (signal?: AbortSignal) => run(driver.identity, signal),
-    open: async (start: SdkStart, host: TestHost) => {
+    open: async (start: TestStart, host: TestHost) => {
       if (start.signal?.aborted) throw new EngineEnded({ message: "The start was let go of" });
       const scope = await run(Scope.fork(await run(Effect.scope)));
       const actual: DriverHost = fakeHost({

@@ -211,13 +211,7 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
    * person's preference. */
   const initCutOffHold = Effect.fn("SessionMessages.initCutOffHold")(function* () {
     if (!port.deps.continues) return;
-    const queued = yield* waiting();
-    const found = cutOffTurn(
-      port.deps.transcript.list(),
-      queued.length,
-      yield* Clock.currentTimeMillis,
-      "ask",
-    );
+    const found = yield* cutOff("ask");
     if (found?.kind === "held") yield* port.holdForCutOff(found.turn);
   });
 
@@ -226,14 +220,31 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
       ? `${CONTINUE_QUEUED_NOTE} ${continueText(resumingHelpers).slice(CONTINUE_TEXT.length).trim()}`
       : CONTINUE_QUEUED_NOTE;
 
+  /** In the lane, its hold let go: the cut-off turn `turn` carries on, once.
+   * What waits goes on with a note before it; with nothing waiting, Matter's
+   * own message does. Answers whether what waits goes. */
+  const carryOn = Effect.fn("SessionMessages.carryOn")(function* (
+    turn: string,
+    resumingHelpers: readonly string[],
+    hasQueued: boolean,
+  ) {
+    const id = continueId(turn);
+    if (!hasQueued) {
+      yield* arrive({ kind: "matter", id, text: continueText(resumingHelpers) });
+      return false;
+    }
+    const text = queuedCutOffNote(resumingHelpers);
+    yield* port.record(messageEntry({ kind: "matter", id, text }, { state: "carried" }), true);
+    yield* Ref.set(port.cutOffNote, text);
+    return true;
+  });
+
   /** The conversation first opened since Matter or its quark started: when its
    * last turn was cut off, Matter carries it on automatically or holds any
    * queued follow-up messages, as the person chose (`resume` preference). */
-  const continueCutOff = Effect.fn("SessionMessages.continueCutOff")(function* (
-    modeOverride?: ResumeMode,
-  ) {
+  const continueCutOff = Effect.fn("SessionMessages.continueCutOff")(function* () {
     if (!port.deps.continues) return;
-    const mode = modeOverride ?? (yield* port.deps.continues());
+    const mode = yield* port.deps.continues();
     const found = yield* cutOff(mode);
     if (!found) return;
     if (found.kind === "held") {
@@ -243,41 +254,17 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
     const resumingHelpers = port.deps.resumingHelpers
       ? yield* port.deps.resumingHelpers()
       : ([] as readonly string[]);
-    let resumeQueued = false;
-    let wrote = false;
-    yield* port.lane(
+    const resumeQueued = yield* port.lane(
       Effect.gen(function* () {
-        if (yield* port.closed) return;
+        if (yield* port.closed) return false;
         const again = yield* cutOff(mode);
-        if (again?.kind !== "now" || again.turn !== found.turn) return;
+        if (again?.kind !== "now" || again.turn !== found.turn) return false;
         yield* port.letGoCutOff(found.turn);
-        if (again.hasQueued) {
-          const text = queuedCutOffNote(resumingHelpers);
-          yield* port.record(
-            messageEntry(
-              { kind: "matter", id: continueId(found.turn), text },
-              { state: "carried" },
-            ),
-            true,
-          );
-          yield* Ref.set(port.cutOffNote, text);
-          resumeQueued = true;
-          return;
-        }
-        wrote = true;
-        yield* arrive({
-          kind: "matter",
-          id: continueId(found.turn),
-          text: continueText(resumingHelpers),
-        });
+        return yield* carryOn(found.turn, resumingHelpers, again.hasQueued);
       }),
     );
-    if (resumeQueued) {
-      yield* port.open();
-      yield* drain();
-    } else if (wrote) {
-      yield* drain();
-    }
+    if (resumeQueued) yield* port.open();
+    yield* drain();
   });
 
   /** The person pressed Continue on a held cut-off turn: releases any queued
@@ -293,54 +280,31 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
     const resumingHelpers = port.deps.continueHelpers
       ? yield* port.deps.continueHelpers()
       : ([] as readonly string[]);
-    let resumeQueued = false;
-    let wrote = false;
-    yield* port.lane(
+    const resumeQueued = yield* port.lane(
       Effect.gen(function* () {
-        if (port.deps.transcript.get(continueId(turn))) return;
+        if (port.deps.transcript.get(continueId(turn))) return false;
         if (!(yield* port.turns.lastIs(turn)))
           return yield* Effect.fail(new ConversationMovedOn({ reason: "continue" }));
         yield* port.letGoLimit(turn);
         yield* port.letGoCutOff(turn);
-        const queued = yield* waiting();
-        if (queued.length > 0) {
-          const text = queuedCutOffNote(resumingHelpers);
-          yield* port.record(
-            messageEntry({ kind: "matter", id: continueId(turn), text }, { state: "carried" }),
-            true,
-          );
-          yield* Ref.set(port.cutOffNote, text);
-          resumeQueued = true;
-          return;
-        }
-        wrote = true;
-        yield* arrive(
-          { kind: "matter", id: continueId(turn), text: continueText(resumingHelpers) },
-          true,
-        );
+        return yield* carryOn(turn, resumingHelpers, (yield* waiting()).length > 0);
       }),
     );
-    if (resumeQueued) {
-      yield* port.open();
-      yield* drain();
-    } else if (wrote) {
-      yield* drain();
-    }
+    if (resumeQueued) yield* port.open();
+    yield* drain();
   });
 
   /** The cut-off state now (`cutOffTurn`), while no turn runs. */
-  const cutOff = Effect.fn("SessionMessages.cutOff")((mode: ResumeMode) =>
-    Effect.gen(function* () {
-      const view = yield* port.view;
-      if (view.running) return undefined;
-      return cutOffTurn(
-        port.deps.transcript.list(),
-        view.queued.length,
-        yield* Clock.currentTimeMillis,
-        mode,
-      );
-    }),
-  );
+  const cutOff = Effect.fn("SessionMessages.cutOff")(function* (mode: ResumeMode) {
+    const view = yield* port.view;
+    if (view.running) return undefined;
+    return cutOffTurn(
+      port.deps.transcript.list(),
+      view.queued.length,
+      yield* Clock.currentTimeMillis,
+      mode,
+    );
+  });
 
   /** A schedule starts a turn of its own, after any running turn. A run
    * requested by that turn must not steer back into it. Main records it
@@ -702,14 +666,9 @@ export const makeSessionMessages = Effect.fn("SessionMessages.make")(function* (
     initCutOffHold,
     continueCutOff,
     continueTurn,
-    cutOff,
     scheduled,
     limitOf,
-    stillAt,
-    arrive,
     drain,
-    idle,
-    drainOnce,
     takeUp,
     release,
     letGo,

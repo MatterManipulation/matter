@@ -57,8 +57,9 @@ export function spansIn(arrivals: readonly Arrival[], block: { at: number; text:
   });
 }
 
-/** A node of the drawn tree, as far as marking arrivals touches it. */
-interface DrawnNode {
+/** A node of the drawn tree, as far as marking arrivals, and reading images
+ * as words (`imagesAsWords`), touch it. */
+export interface DrawnNode {
   type: string;
   tagName?: string;
   value?: string;

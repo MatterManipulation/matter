@@ -127,4 +127,6 @@ test("a link names a file by its path or its file address, never a web one", () 
   expect(linkedFile("https://example.com/src/a.ts")).toBeUndefined();
   expect(linkedFile("%E0%A4%A")).toBeUndefined();
   expect(linkedFile("src/a.ts:42:7")).toEqual({ path: "src/a.ts", line: 42, column: 7 });
+  expect(linkedFile("src/a.ts#L42")).toEqual({ path: "src/a.ts", line: 42 });
+  expect(linkedFile("src/a.ts#L42C7-L50")).toEqual({ path: "src/a.ts", line: 42, column: 7 });
 });

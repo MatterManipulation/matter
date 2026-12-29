@@ -177,6 +177,15 @@ const make = Effect.fn("Dictation.make")(function* (
         : FiberHandle.run(notes, Effect.andThen(Effect.sleep(forMs), setCard({ kind: "none" }))),
     ).pipe(Effect.asVoid);
 
+  const setModel = (model: DictationModel) =>
+    SubscriptionRef.update(state, (now): DictationNow => ({ ...now, model }));
+
+  /** The model as the disk has it: one that can't be looked at reads as absent. */
+  const modelFromDisk = Effect.flatMap(
+    Effect.orElseSucceed(modelPresent(home), () => false),
+    (present) => setModel({ kind: present ? "present" : "absent" }),
+  );
+
   const parts: Parts = {
     home,
     scope: yield* Effect.scope,
@@ -265,32 +274,20 @@ const make = Effect.fn("Dictation.make")(function* (
       Effect.tapError((failure) =>
         Effect.gen(function* () {
           const now = yield* SubscriptionRef.get(state);
-          yield* SubscriptionRef.update(
-            state,
-            (then): DictationNow => ({ ...then, model: { kind: "absent" } }),
-          );
+          yield* setModel({ kind: "absent" });
           if (now.card.kind === "model")
             yield* setCard({ kind: "failed", problem: problemOf(failure) });
         }),
       ),
     );
     const failed = yield* downloadModel(modelPath(home), (received) =>
-      SubscriptionRef.update(
-        state,
-        (now): DictationNow => ({ ...now, model: { kind: "downloading", received } }),
-      ),
+      setModel({ kind: "downloading", received }),
     ).pipe(
       Effect.as(false),
       Effect.catch((failure) =>
         Effect.as(
           Effect.andThen(
-            SubscriptionRef.update(
-              state,
-              (now): DictationNow => ({
-                ...now,
-                model: { kind: "failed", problem: problemOf(failure) },
-              }),
-            ),
+            setModel({ kind: "failed", problem: problemOf(failure) }),
             Effect.log(`The speech model's download failed: ${failureAccount(failure)}`),
           ),
           true,
@@ -298,14 +295,7 @@ const make = Effect.fn("Dictation.make")(function* (
       ),
     );
     if (failed) return;
-    const present = yield* Effect.orElseSucceed(modelPresent(home), () => false);
-    yield* SubscriptionRef.update(
-      state,
-      (now): DictationNow => ({
-        ...now,
-        model: { kind: present ? "present" : "absent" },
-      }),
-    );
+    yield* modelFromDisk;
   });
 
   // What the shell heard, in the order it heard it, for as long as dictation runs.
@@ -374,13 +364,7 @@ const make = Effect.fn("Dictation.make")(function* (
       const now = yield* SubscriptionRef.get(state);
       if (now.model.kind === "present" || now.model.kind === "downloading") return;
       // Marked at once: a second Download, from the card or Settings, finds it.
-      yield* SubscriptionRef.update(
-        state,
-        (then): DictationNow => ({
-          ...then,
-          model: { kind: "downloading", received: 0 },
-        }),
-      );
+      yield* setModel({ kind: "downloading", received: 0 });
       const fiber = yield* FiberHandle.run(downloads, downloading);
       const exit = yield* Fiber.await(fiber);
       if (Exit.isFailure(exit) && !Exit.hasInterrupts(exit)) return yield* exit;
@@ -403,21 +387,7 @@ const make = Effect.fn("Dictation.make")(function* (
           Effect.mapError((failure) => new EngineNotStopped({ report: failureAccount(failure) })),
           Effect.andThen(removeModel(home)),
         )
-        .pipe(
-          Effect.onError(() =>
-            Effect.flatMap(
-              Effect.orElseSucceed(modelPresent(home), () => false),
-              (present) =>
-                SubscriptionRef.update(
-                  state,
-                  (now): DictationNow => ({
-                    ...now,
-                    model: { kind: present ? "present" : "absent" },
-                  }),
-                ),
-            ),
-          ),
-        );
+        .pipe(Effect.onError(() => modelFromDisk));
     }),
   };
 });

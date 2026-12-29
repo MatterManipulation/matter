@@ -133,9 +133,6 @@ export function resetOfAll(resets: readonly (number | undefined)[]): number | un
 }
 
 // Codex app-server `RateLimitSnapshot`s, the latest of each limit.
-const codexUpdate = Schema.Struct({
-  rateLimits: Schema.Array(Schema.Unknown).pipe(Schema.mutable),
-});
 const codexLimit = Schema.Struct({
   limitId: Schema.optional(Schema.NullOr(Schema.String)),
   limitName: Schema.optional(Schema.NullOr(Schema.String)),
@@ -194,15 +191,21 @@ function codexWindows(limit: CodexLimit): QuotaWindow[] {
   });
 }
 
+/** The snapshots of `raw` Matter can read. */
+const limitsOf = (raw: readonly unknown[]): CodexLimit[] =>
+  raw.flatMap((each) => {
+    const limit = Schema.decodeUnknownResult(codexLimit)(each);
+    return Result.isSuccess(limit) ? [limit.success] : [];
+  });
+
 /** When Codex's usage limit resets, by the latest snapshot of each limit: the
  * plan's own windows used up, since only the plan's limit refuses every
  * request, and a model's limit never moves it. */
 export function codexPlanReset(limits: readonly unknown[]): number | undefined {
-  const plan = limits.flatMap((raw) => {
-    const limit = Schema.decodeUnknownResult(codexLimit)(raw);
-    return Result.isSuccess(limit) && isPlanLimit(limit.success) ? [limit.success] : [];
-  });
-  const used = plan.flatMap(codexWindows).filter((window) => window.usedPercent >= 100);
+  const used = limitsOf(limits)
+    .filter(isPlanLimit)
+    .flatMap(codexWindows)
+    .filter((window) => window.usedPercent >= 100);
   return resetOfAll(used.map((window) => window.resetsAt));
 }
 
@@ -210,25 +213,17 @@ export function codexPlanReset(limits: readonly unknown[]): number | undefined {
  * limit (`rateLimitReachedType`, or a window used up): what makes an HTTP 429
  * the plan's usage limit rather than too many requests for now. */
 export function codexPlanReached(limits: readonly unknown[]): boolean {
-  return limits.some((raw) => {
-    const limit = Schema.decodeUnknownResult(codexLimit)(raw);
-    return (
-      Result.isSuccess(limit) &&
-      isPlanLimit(limit.success) &&
-      (Boolean(limit.success.rateLimitReachedType) ||
-        codexWindows(limit.success).some((window) => window.usedPercent >= 100))
-    );
-  });
+  return limitsOf(limits).some(
+    (limit) =>
+      isPlanLimit(limit) &&
+      (Boolean(limit.rateLimitReachedType) ||
+        codexWindows(limit).some((window) => window.usedPercent >= 100)),
+  );
 }
 
 /** Codex's rate limits, the latest snapshot of each; undefined when they aren't readable. */
-export function codexQuota(value: unknown): QuotaReading | undefined {
-  const update = Schema.decodeUnknownResult(codexUpdate)(value);
-  if (!Result.isSuccess(update)) return undefined;
-  const limits = update.success.rateLimits.flatMap((raw) => {
-    const limit = Schema.decodeUnknownResult(codexLimit)(raw);
-    return Result.isSuccess(limit) ? [limit.success] : [];
-  });
+export function codexQuota(raw: readonly unknown[]): QuotaReading | undefined {
+  const limits = limitsOf(raw);
   if (limits.length === 0) return undefined;
   // Only the plan's own limit refuses every request.
   const reached = limits.some((limit) => isPlanLimit(limit) && Boolean(limit.rateLimitReachedType));

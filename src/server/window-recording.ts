@@ -144,14 +144,10 @@ export const windowRecordings = (parts: {
         }
       }).pipe(Effect.catch(() => Effect.succeed("hidden" as const)));
 
+    const endingFor = (code: string) =>
+      code === "PAIRING_LINK_SHOWN" ? ("pairing" as const) : ("off" as const);
     /** The switch turned off, a pairing sheet shown, or a secret request shown:
      * checked at once and at each change of any of them. */
-    const endingFor = (code: string) =>
-      code === "PAIRING_LINK_SHOWN"
-        ? ("pairing" as const)
-        : code === "SECRET_REQUEST_SHOWN"
-          ? ("secret" as const)
-          : ("off" as const);
     const watched = Effect.gen(function* () {
       // One check waiting covers every change told before it runs.
       const changed = yield* Queue.dropping<void>(1);

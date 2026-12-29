@@ -18,8 +18,7 @@ import { useAtomValue } from "@effect/atom-react/Hooks";
 import { type QuarkPeers, type QuarkRuns, QuarkRunsContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import type { Computer } from "../src/contract/computers.ts";
 import type { Device } from "../src/renderer/bridges.ts";
 import { ComputerScope } from "../src/renderer/ComputerScope.tsx";
@@ -34,20 +33,14 @@ import { connectionsAtom, deviceAtom, ShellAtoms } from "../src/renderer/shell/r
 import { QuarkGluon } from "../src/renderer/ViewSlot.tsx";
 import type { RunPort } from "../src/renderer/window-port.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
-import type {
-  MatterState,
-  QuarkClient,
-  QuarkDescriptor,
-  QuarkUiModule,
-} from "../src/sdk/contracts.ts";
+import type { QuarkClient, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import { defineService } from "../src/sdk/service.ts";
 import { internalPortOf, testWindowPort } from "../src/testing/window-port.ts";
 import type { WindowLocation } from "../src/ui/window-location.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
+import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { answering, pageStorage, scriptedPhone } from "./phone-fixture.ts";
-import { HERE } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { HERE, stateOf } from "./window-fixture.ts";
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -56,6 +49,18 @@ globalThis.ResizeObserver ??= class {
 
 const STUDIO = "00000000-0000-4000-8000-0000000000aa";
 const ignore = () => {};
+/** A window's props that this file's windows give nothing to do. */
+const IDLE = {
+  client: {} as QuarkClient,
+  navigate: ignore,
+  open: ignore,
+  close: ignore,
+  name: ignore,
+  drawn: () => ignore,
+  onViewFailure: ignore,
+  onAskToFix: ignore,
+  onStartAgain: ignore,
+};
 
 /** A fixture quark built as Matter builds an installed one: its module, and
  * the manifest its package says. */
@@ -144,23 +149,13 @@ const matterOf = (
   name: "mac" | "studio",
   computer: Computer = { id: HERE, name: "mac", icon: "desktop" },
 ) => {
-  const state: MatterState = {
-    quarks: [installed(built.terminal, `terminal-${name}`), installed(built.code, `code-${name}`)],
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
+  const state = stateOf(
+    installed(built.terminal, `terminal-${name}`),
+    installed(built.code, `code-${name}`),
+  );
   return desktopBridge({ computer, state: async () => state });
 };
-const studioOf = (): Connection => {
-  const matter = matterOf("studio", { id: STUDIO, name: "studio", icon: "desktop" });
-  return {
-    computer: matter.computer,
-    matter,
-    agent: undefined,
-    base: `/computers/${STUDIO}`,
-    state: { kind: "live" },
-  };
-};
+const studioOf = () => heldAs(matterOf("studio", { id: STUDIO, name: "studio", icon: "desktop" }));
 const terminals = defineService("terminals", {
   names: Schema.Array(Schema.String),
   save: { input: { edits: Schema.Finite }, output: Schema.Struct({ saved: Schema.Finite }) },
@@ -232,18 +227,10 @@ const conversationOn = (connection: Connection) => (
   />
 );
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const drawn = async (page: ReactNode) => {
   await act(async () => root.render(page));
@@ -269,8 +256,7 @@ test("a built terminal held in a conversation names its computer, and is at it o
   expect(text(".held-computer")).toBe("studio");
   // The computer's installation, for the page's life (`onOf`).
   expect(text(".held-on")).toBe(`${STUDIO}/terminal-studio`);
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
   await drawn(
     <ShellAtoms bridge={matterOf("mac")} elsewhere={[studio]}>
       <OwnConversation />
@@ -296,13 +282,12 @@ test("in a built window of another computer's, a built terminal and the window's
         connection={studio}
         draw={({ terminal, code }, runtimes) => (
           <QuarkWindowView
+            {...IDLE}
             id="quark:code"
             quark={code}
             runtime={runtimes[code.installation]}
-            client={{} as QuarkClient}
             location={{ view: "thread", params: { terminal: terminal.installation } }}
             navigate={(_id, next) => void moved.push(next)}
-            open={ignore}
             peers={{
               owner: {
                 on: onOf(STUDIO, code.installation),
@@ -319,12 +304,7 @@ test("in a built window of another computer's, a built terminal and the window's
               say: ignore,
             }}
             readsEverywhere={false}
-            close={ignore}
             name={(_id, given) => void named.push(given)}
-            drawn={() => ignore}
-            onViewFailure={ignore}
-            onAskToFix={ignore}
-            onStartAgain={ignore}
           />
         )}
       />
@@ -392,21 +372,13 @@ function BothTerminals() {
   );
   return (
     <QuarkWindowView
+      {...IDLE}
       id="quark:terminal"
       quark={own}
       runtime={runtimes[own.installation]}
-      client={{} as QuarkClient}
       location={{ view: "terminals", params: {} }}
-      navigate={ignore}
-      open={ignore}
       peers={peers}
       readsEverywhere
-      close={ignore}
-      name={ignore}
-      drawn={() => ignore}
-      onViewFailure={ignore}
-      onAskToFix={ignore}
-      onStartAgain={ignore}
     />
   );
 }
@@ -540,21 +512,13 @@ function MacTerminals({
   return (
     <QuarkRunsContext value={pageRuns}>
       <QuarkWindowView
+        {...IDLE}
         id="quark:terminal"
         quark={own}
         runtime={runtimes[own.installation]}
-        client={{} as QuarkClient}
         location={{ view: "terminals", params: {} }}
-        navigate={ignore}
-        open={ignore}
         peers={peers}
         readsEverywhere
-        close={ignore}
-        name={ignore}
-        drawn={() => ignore}
-        onViewFailure={ignore}
-        onAskToFix={ignore}
-        onStartAgain={ignore}
       />
     </QuarkRunsContext>
   );

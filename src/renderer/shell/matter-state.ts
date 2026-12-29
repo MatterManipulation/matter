@@ -14,14 +14,8 @@ import {
 import { hasWindow, startsAgain } from "../quark-runtime.tsx";
 import { addedAtom, unreached } from "./computers.ts";
 import { keptQuarksAtom } from "./kept-quarks.ts";
-import { asked, type Fact, type Pushes, pushed, request, saying } from "./main.ts";
+import { asked, type Fact, pushed, request, SILENT, saying } from "./main.ts";
 import { connectionAtom, connectionsAtom, matterBridgeAtom, matterOn } from "./registry.tsx";
-
-/** A computer the page holds no connection to says nothing. */
-const UNHEARD: Pushes<MatterState> = {
-  snapshot: () => new Promise(() => {}),
-  subscribe: () => () => {},
-};
 
 /** One computer's state as its Matter pushes it, over its connection. */
 const pushedStateAtom = Atom.family((computer: string) =>
@@ -29,7 +23,7 @@ const pushedStateAtom = Atom.family((computer: string) =>
     const bridge = get(matterBridgeAtom(computer));
     return bridge
       ? { snapshot: () => bridge.state(), subscribe: (listener) => bridge.subscribe(listener) }
-      : UNHEARD;
+      : SILENT;
   }),
 );
 

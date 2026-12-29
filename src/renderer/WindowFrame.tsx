@@ -103,19 +103,6 @@ export function windowRect(id: string): WindowRect | undefined {
 
 const NO_ACTS: WindowActs = { actions: [], lead: undefined, more: [] };
 
-/** The header's glyphs, by what their buttons do. */
-const GLYPHS = {
-  focus: "focus",
-  restore: "restore",
-  minimize: "minimize",
-  close: "close",
-  sidebar: "sidebar",
-  endPanel: "endPanel",
-  back: "chevronLeft",
-  help: "help",
-} as const satisfies Record<string, IconName>;
-type HeaderIcon = keyof typeof GLYPHS;
-
 function IconButton({
   icon,
   label,
@@ -123,7 +110,7 @@ function IconButton({
   className,
   onClick,
 }: {
-  icon: HeaderIcon;
+  icon: IconName;
   label: string;
   name?: string;
   className: string;
@@ -132,7 +119,7 @@ function IconButton({
   return (
     <Tooltip label={label}>
       <button type="button" className={className} aria-label={name} onClick={onClick}>
-        <Icon name={GLYPHS[icon]} />
+        <Icon name={icon} />
       </button>
     </Tooltip>
   );
@@ -244,7 +231,7 @@ function stretch(
   return [dragged === "start" ? start + size - next : start, next];
 }
 
-interface WindowFrameProps {
+export interface WindowFrameProps {
   id: WindowId;
   title: string;
   /** Every window in its pane, this one among them; more than one shows as tabs. */
@@ -615,6 +602,16 @@ export function WindowFrame({
   const box = { left: geometry.x, top: geometry.y, width: geometry.width, height: geometry.height };
   const overId = useId();
   const glassRef = useRef<HTMLDivElement>(null);
+  const shownTitle = titleOf(id);
+  const awayBadge = (awayComputer !== undefined || spans != null) && (
+    <AwayHeaderBadge
+      computer={awayComputer}
+      namesComputer={Boolean(computer || shownTitle.computer)}
+      spans={spans}
+      spansTitle={shownTitle.quark}
+      onOpenComputer={onOpenSpans}
+    />
+  );
   const titles = (
     <div
       ref={strip}
@@ -673,15 +670,7 @@ export function WindowFrame({
                 title is already its name. */}
             {grouped ? <Tooltip label={tabTitle}>{tab}</Tooltip> : tab}
             {named && <ComputerName computer={computer} frame={frame} />}
-            {shown && !grouped && (awayComputer !== undefined || spans != null) && (
-              <AwayHeaderBadge
-                computer={awayComputer}
-                namesComputer={Boolean(computer || tabParts.computer)}
-                spans={spans}
-                spansTitle={tabParts.quark}
-                onOpenComputer={onOpenSpans}
-              />
-            )}
+            {shown && !grouped && awayBadge}
             {grouped && (
               <IconButton
                 icon="close"
@@ -763,18 +752,8 @@ export function WindowFrame({
       </button>
     </>
   );
-  const shownTitle = titleOf(id);
   /** A compact window's pill: its title with its view's place in it (`useHeadPlace`). */
   const pillTitle = compact && headPlace ? { ...shownTitle, place: headPlace.place } : shownTitle;
-  const groupedAway = grouped && (awayComputer !== undefined || spans != null) && (
-    <AwayHeaderBadge
-      computer={awayComputer}
-      namesComputer={Boolean(computer || shownTitle.computer)}
-      spans={spans}
-      spansTitle={shownTitle.quark}
-      onOpenComputer={onOpenSpans}
-    />
-  );
   const minimize = !mini && (
     <IconButton
       icon="minimize"
@@ -815,7 +794,7 @@ export function WindowFrame({
       ) : (
         recordingMark
       )}
-      {groupedAway}
+      {grouped && awayBadge}
       {/* The quark's ?, then its view's acts and the right panel's toggle,
           one group of the page's panels beside the window's own buttons. */}
       {onAbout && !mini && (
@@ -852,7 +831,6 @@ export function WindowFrame({
       data-tiled={tiled || undefined}
       data-system-end={(inRow && inRow.end > 0) || undefined}
       data-mini={mini || undefined}
-      data-managed=""
       data-zoomed={zoomed || undefined}
       data-flash={flashing || undefined}
       data-recording={recording ? "" : undefined}
@@ -916,7 +894,7 @@ export function WindowFrame({
             )}
             {back && (
               <IconButton
-                icon="back"
+                icon="chevronLeft"
                 className="floating-window-control floating-window-back"
                 label={back.label}
                 onClick={back.onBack}

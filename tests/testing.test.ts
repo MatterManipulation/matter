@@ -2,7 +2,6 @@
 // how a test stands in for the person, reads an agent's raw result, and keeps
 // the quark off the person's files.
 
-import { watch } from "node:fs";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { expect, it } from "@effect/vitest";
@@ -17,23 +16,9 @@ import { servedBy } from "../src/testing/hosted-calls.ts";
 import { sourceKey } from "../src/testing/hosted-home.ts";
 import { runQuark } from "../src/testing/index.ts";
 import { Probe } from "./fixtures/testing-probe/src/service.ts";
-import { sourceOnly, tempFolder } from "./temp-folder.ts";
+import { sourceOnly, tempFolder, untilWritten } from "./temp-folder.ts";
 
 const folder = "tests/fixtures/testing-probe";
-
-/** The quark's own log once it holds `words`: read again at each change of
- * its folder, so the test waits for the write itself. */
-const untilWritten = (log: string, words: string) =>
-  Effect.callback<string>((resume) => {
-    const check = () =>
-      void readFile(log, "utf8").then(
-        (text) => text.includes(words) && resume(Effect.succeed(text)),
-        () => {},
-      );
-    const watcher = watch(dirname(log), check);
-    check();
-    return Effect.sync(() => watcher.close());
-  });
 
 it.live("a defect in work the quark detached, whose end nobody reads, is in its own log", () =>
   Effect.gen(function* () {

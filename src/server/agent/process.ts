@@ -14,6 +14,7 @@ import { type Owned, ownProcess, type ProcessLedger } from "../../owned-process.
 import { isCodedFailure } from "../../sdk/coded-error.ts";
 import { failureError, type Problem } from "../../sdk/errors.ts";
 import type { Person } from "../../sdk/person.ts";
+import { withoutKey } from "../../without-key.ts";
 import { AgentEnded, AgentNotRunning, AgentNotStarted, type AskFailure } from "./failures.ts";
 
 /** How long a quitting agent has to end its engines before it is ended. */
@@ -70,9 +71,6 @@ export interface ProcessStart {
   readonly heard: (message: FromAgent, process: AgentProcess) => Effect.Effect<void>;
 }
 
-/** Starts the agent process for the scope it is started in: the scope's end
- * ends its group, unless it was released first, and fails what waits for an
- * answer from it. */
 /** What the child says, in the order it says it: a message, what it
  * printed, or its end. */
 type Heard =
@@ -86,6 +84,9 @@ const relayed = (problem: Problem): AskFailure => {
   return isCodedFailure(error) ? error : new AgentNotRunning({});
 };
 
+/** Starts the agent process for the scope it is started in: the scope's end
+ * ends its group, unless it was released first, and fails what waits for an
+ * answer from it. */
 export const startProcess = Effect.fn("AgentProcess.start")(function* (
   start: ProcessStart,
 ): Effect.fn.Return<AgentProcess, AgentNotStarted, ProcessLedger | Scope.Scope> {
@@ -138,12 +139,7 @@ export const startProcess = Effect.fn("AgentProcess.start")(function* (
     Effect.sync(() => {
       if (child.connected) child.send(message);
     });
-  const forget = (id: string) =>
-    Ref.update(asked, (now) => {
-      const next = new Map(now);
-      next.delete(id);
-      return next;
-    });
+  const forget = (id: string) => Ref.update(asked, (now) => withoutKey(now, id));
   const ask = (message: (id: string) => ToAgent) =>
     Effect.gen(function* () {
       if (!child.connected) return yield* new AgentNotRunning({});

@@ -32,13 +32,7 @@ import type { FromAgent, ToAgent } from "../src/agent/protocol.ts";
 import { writeStored } from "../src/home/file.ts";
 import { startTime } from "../src/home/processes.ts";
 import { agentPreferencesSchema } from "../src/sdk/preferences-schema.ts";
-import {
-  APP_DOCUMENT,
-  APP_RESOURCE,
-  type Check,
-  LiveAgent,
-  OUTSIDE_SERVER,
-} from "./agent-live-checks.ts";
+import { APP_DOCUMENT, APP_RESOURCE, type Check, OUTSIDE_SERVER } from "./agent-live-checks.ts";
 import { LiveTurn } from "./agent-live-turn.ts";
 
 const entry = "dist/agent/agent-process.mjs";
@@ -181,19 +175,16 @@ const child = fork(entry, [], {
   env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
   serialization: "json",
 });
-const turn = new LiveTurn((message) => child.send(message));
 const identities = new Map<number, ProcessIdentity>();
-const agent = new LiveAgent((message) => child.send(message), undefined, only);
+const agent = new LiveTurn((message) => child.send(message), only);
 const exited = new Promise<void>((resolve) =>
   child.once("exit", () => {
     agent.fail(new Error("The agent process exited"));
-    turn.fail(new Error("The agent process exited"));
     resolve();
   }),
 );
 child.on("error", (error) => {
   agent.fail(error);
-  turn.fail(error);
 });
 child.on("message", (message: FromAgent) => {
   switch (message.type) {
@@ -209,13 +200,11 @@ child.on("message", (message: FromAgent) => {
       const said = report ? `${why}: ${report}` : why;
       console.error(`The agent couldn't start: ${said}`);
       agent.fail(new Error(said));
-      turn.fail(new Error(said));
       break;
     }
     case "crashed":
       console.error(`The agent crashed: ${message.stack ?? message.error}`);
       agent.fail(new Error(message.stack ?? message.error));
-      turn.fail(new Error(message.stack ?? message.error));
       break;
     // What the checks read.
     case "view":
@@ -287,7 +276,6 @@ child.on("message", (message: FromAgent) => {
       message satisfies never;
   }
   agent.receive(message);
-  turn.receive(message);
 });
 // The probe as another MCP server of Matter's agent's folder, where Claude
 // Code reads a project's servers, with its own token on the same endpoint.
@@ -319,7 +307,7 @@ try {
   for (const engine of engines) {
     if (generateOnly) {
       // The script's home is its own, and nothing else writes its preferences.
-      await turn.generate(engine, (model) =>
+      await agent.generate(engine, (model) =>
         Effect.runPromise(
           writeStored(
             join(home, "agent-preferences.json"),
@@ -331,7 +319,7 @@ try {
       continue;
     }
     if (turnOnly) {
-      await turn.run(engine, process.env.MATTER_AGENT_LIVE_USAGE !== "1");
+      await agent.run(engine, process.env.MATTER_AGENT_LIVE_USAGE !== "1");
       continue;
     }
     if (engine !== "claude" && engine !== "codex") throw new Error("Use --turn for this engine");

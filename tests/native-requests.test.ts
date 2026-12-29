@@ -1,6 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -12,19 +10,16 @@ import type { InstalledQuark } from "../src/home/registry.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
 import { LoopbackOffers } from "../src/quark-host/ports.ts";
 import { openQuarkProcess } from "../src/quark-host/process-handle.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { loopbackOffersLayer } from "../src/server/loopback-offers.ts";
 import { idleEvents, portsOf } from "./host-ports.ts";
 import type { NativeSecretHandler } from "./native-handlers.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 /** A quark that declares the secret `token`, run by the stand-in process
  * (`fixtures/native-caller.ts`), as main holds it. */
 const standIn = (secrets: NativeSecretHandler) =>
   Effect.gen(function* () {
-    const home = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-native-"))),
-      (path) => removeTree(path).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    const home = yield* Effect.promise(() => tempFolder("native"));
     const quark = {
       installation: "i1",
       revision: "r1",

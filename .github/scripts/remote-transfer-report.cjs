@@ -232,8 +232,6 @@ async function resolve({ github, context, core }) {
   core.setOutput("pull_number", String(pr.number));
   core.setOutput("pr_sha", String(workflowRun.head_sha ?? ""));
   core.setOutput("pr_run_id", String(workflowRun.id));
-  core.setOutput("pr_conclusion", String(workflowRun.conclusion ?? ""));
-  core.setOutput("pr_artifact", "true");
   core.setOutput("baseline_artifact", baseline ? "true" : "false");
   core.setOutput("baseline_run_id", baseline ? String(baseline.runId) : "");
   core.setOutput("baseline_sha", baseline ? String(baseline.sha) : "");

@@ -641,7 +641,6 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
   });
   const options = yield* makeSessionOptions({
     deps,
-    scope,
     live,
     gate: shared.gate,
     closed,
@@ -649,6 +648,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     view,
     turns,
     lane,
+    spawn,
     answered: (live, effect) => up((parts) => parts.answered(live, effect)),
     set,
     updateSession,
@@ -667,11 +667,6 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
   /** What the session offers now: its modes, options and commands. */
   const catalogued = Effect.fn("EngineSession.catalogued")(function* (live: Live) {
     const catalogue = live.catalogue;
-    live.modes = catalogue.modes.map((mode) => ({
-      id: mode.id,
-      name: mode.name,
-      ...(mode.description ? { description: mode.description } : {}),
-    }));
     yield* options.showMode(live);
     yield* options.setOptions(catalogue.options);
     yield* set({ commands: boundCommands(catalogue.commands) });
@@ -699,7 +694,6 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     makeSessionCompaction({
       engine: deps.engine,
       transcript: deps.transcript,
-      scope,
       live,
       view,
       set,
@@ -711,6 +705,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       allowIdle: deps.allowIdleCompaction ?? false,
       title,
       lane,
+      spawn,
       updateSession,
       drain,
       takeUp: messages.takeUp,
@@ -851,6 +846,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       view,
       title,
       lane,
+      spawn,
       set,
       unread,
       told,

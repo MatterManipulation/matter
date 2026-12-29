@@ -31,7 +31,7 @@ export const waitingUpdates = (quarks: QuarksSnapshot): InstalledQuarkSummary[] 
       !quarks.building.some((build) => build.quark === quark.id),
   );
 
-/** How many wait, as the mark's menu and Settings → Quarks say it. */
+/** How many wait, as Settings → Quarks says it. */
 export const updatesLine = (count: number) =>
   count === 1 ? "1 quark update" : `${count} quark updates`;
 

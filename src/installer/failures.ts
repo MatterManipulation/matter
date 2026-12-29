@@ -1,7 +1,9 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { HomeFileUnreadable, QuarkDiskFull, Unsaved } from "../home/file.ts";
 import type { InstalledQuark, InstallRefused } from "../home/registry.ts";
 import { BUILD_FAILED } from "../sdk/build/build-failure.ts";
+import { errorOf, recover } from "../sdk/build/effects.ts";
 import {
   type Coded,
   type CodedFailure,
@@ -11,6 +13,7 @@ import {
   matterFailureOf,
 } from "../sdk/coded-error.ts";
 import { failureOf, type Problem, problemAccount, problemText } from "../sdk/errors.ts";
+import { type FileChanged, type FileError, fileCause } from "../sdk/files.ts";
 import { declaredKit, KIT, kitAccount, kitChangesSince } from "../sdk/kit-version.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { tryPromiseToEnd } from "../settled-promise.ts";
@@ -150,6 +153,13 @@ export class DiskFailed extends matterFailure<DiskFailed>()("DISK_FAILED", {
   agentGuidance: ({ reason }) => `${reason}`,
 }) {}
 export const diskFailed = (cause: unknown) => new DiskFailed({ reason: problemText(cause), cause });
+
+/** Fails a step on files with `DiskFailed`. */
+export const asDiskFailed = Effect.mapError((failure: FileError | FileChanged) =>
+  diskFailed(fileCause(failure)),
+);
+/** Fails a step with `DiskFailed` however it failed, a defect included. */
+export const allAsDiskFailed = recover((cause) => Effect.fail(diskFailed(errorOf(cause))));
 
 /** One native disk step: its refusals as they are, anything else as
  * `DiskFailed`. Interruption waits for the step before a scope removes its files. */

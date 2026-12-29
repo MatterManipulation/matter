@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { SkillDocument, SkillSource, SkillsBridge } from "../../contract/skills.ts";
 import { type Problem, problemOf } from "../../sdk/errors.ts";
-import { windowStore } from "../../ui/conversation/window-store.ts";
+import { storage, windowStore } from "../../ui/conversation/window-store.ts";
 
 // A single pending edit per computer, skill and file. A successful save
 // or an explicit discard removes it. No saved versions are kept.
@@ -16,14 +16,6 @@ const pending = windowStore(
   }),
   20,
 );
-
-function storage() {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
-}
 
 /** One writer for the file that's open. An edit during a save waits for the
  * revision that save returns. If the file changed elsewhere the draft stays
@@ -81,12 +73,7 @@ export function useSkillDraft(
     );
   }
   function forget() {
-    if (!key) return;
-    try {
-      pending.remove(key, storage());
-    } catch {
-      // A storage refusal must not turn a successful file write into a retry.
-    }
+    if (key) pending.remove(key, storage());
   }
   useEffect(() => {
     // A watcher refreshed the clean file. Keep the editor mounted so the

@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import { prepareKit } from "../../src/installer/kit.ts";
-import { ledgerOf, ProcessLedger } from "../../src/owned-process.ts";
+import { ProcessLedger, unrecorded } from "../../src/owned-process.ts";
 import { quarkEnvironment } from "./quark-environment.ts";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -27,10 +27,7 @@ export const kitHome = async (home: string) => {
   // to be recorded.
   const packages = await Effect.runPromise(
     prepareKit(home, join(root, "artifacts/kit"), electron, "caller").pipe(
-      Effect.provideService(
-        ProcessLedger,
-        ledgerOf(() => () => {}),
-      ),
+      Effect.provideService(ProcessLedger, unrecorded),
     ),
   );
   const tools = join(dirname(packages), "bin");

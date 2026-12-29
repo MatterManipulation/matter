@@ -3,8 +3,11 @@
 // a reference, in any branch of a union, or where Matter can't tell.
 import * as Schema from "effect/Schema";
 import { expect, test } from "vitest";
+import { permissionCard } from "../src/quark-host/permission-card.ts";
 import { MASKED, shownInput } from "../src/quark-host/shown-input.ts";
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
+import type { QuarkManifest } from "../src/sdk/contracts.ts";
+import type { JsonValue } from "../src/sdk/json.ts";
 
 const masked = (name: string) => ({ name, value: MASKED, masked: true });
 
@@ -162,4 +165,39 @@ test("each value is named by its own key and never by its schema's title, and on
     { name: "decoy", value: "d" },
     { name: "target", value: "/home/ada/elsewhere.svg" },
   ]);
+});
+
+/** Matter's card for a call given `input`, under a tool that takes anything. */
+const cardFor = (input: JsonValue) => {
+  const operation = {
+    name: "matter_fixture_export",
+    title: "Export files",
+    description: "Export files",
+    effect: "write",
+    service: "fixture.agent",
+    member: "export",
+    permission: "act",
+    inputSchema: { type: "object" },
+  } as unknown as QuarkManifest["operations"][number];
+  const manifest = { title: "Fixture", operations: [operation] } as unknown as QuarkManifest;
+  return permissionCard(manifest, operation, "act", "An agent", input);
+};
+
+test("a card that can't list every value says how many it leaves out in a sentence of its own, however many paths there are", () => {
+  const paths = (count: number) => ({
+    files: Array.from({ length: count }, (_, at) => ({ path: `/p${at}` })),
+  });
+  const whole = cardFor(paths(500));
+  expect(whole.card.call.fields).toHaveLength(500);
+  expect(whole.input.summary).toBeUndefined();
+
+  const one = cardFor(paths(501));
+  expect(one.card.call.fields).toEqual(whole.card.call.fields);
+  expect(one.input.summary).toBe("1 of its values isn't listed here. The call uses it too.");
+
+  // The path the agent sent last is still first, never among those left out.
+  const many = cardFor({ files: Array.from({ length: 600 }, () => "file"), path: "/home/ada" });
+  expect(many.card.call.fields).toHaveLength(500);
+  expect(many.card.call.fields[0]).toEqual({ name: "path", value: "/home/ada", path: true });
+  expect(many.input.summary).toBe("101 of its values aren't listed here. The call uses them too.");
 });

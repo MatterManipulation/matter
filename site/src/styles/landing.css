@@ -393,11 +393,7 @@
   padding: 28px 30px 26px;
 }
 .chapter-text p {
-  margin: 0;
-  max-width: 62ch;
   color: var(--matter-text);
-  font-size: 16.5px;
-  line-height: 1.6;
 }
 .page-head {
   margin: clamp(32px, 6vw, 72px) 0 var(--site-gap);

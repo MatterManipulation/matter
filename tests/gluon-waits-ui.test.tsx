@@ -3,7 +3,6 @@
 // end says how many and which way, and takes them there.
 
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
@@ -16,14 +15,10 @@ import { LargeContext } from "../src/ui/gluons/large.ts";
 import type { GluonShowing } from "../src/ui/gluons/showing.ts";
 import { Icon } from "../src/ui/icons.tsx";
 import { conversationHost, gluonHost } from "./bridge-fixture.ts";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+import { container, root, rootPerTest } from "./page-root.ts";
 
 /** Each list's observer, by the row it is drawn in. */
 const observers = new Map<string, IntersectionObserverCallback>();
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   observers.clear();
   vi.stubGlobal(
@@ -37,16 +32,12 @@ beforeEach(() => {
       disconnect() {}
     },
   );
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+rootPerTest();
 
 const code = { id: "code", installation: "i-code", title: "Code" };
 const thread = (id: string, title: string): GluonRef => ({

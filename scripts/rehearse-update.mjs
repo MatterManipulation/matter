@@ -378,8 +378,7 @@ async function serverAlone(home) {
 }
 
 /** What Settings → About says of Matter's own update, as an agent reads it. */
-const updateWords = async (home) =>
-  JSON.parse((await tool(home, "matter_computers"))[0].text).updates;
+const updateWords = async (home) => (await tool(home, "matter_computers")).updates;
 
 const report = [];
 /** Runs one case, recording its checks; a throw is its failure, said with why. */
@@ -450,7 +449,7 @@ try {
     const { port, pid, child } = await start(HOME, round);
     say(`  ${await opened(port, HOME, child, 600_000)}`);
     await waitFor(
-      async () => JSON.parse((await tool(HOME, "matter_quarks"))[0].text).kit === undefined,
+      async () => (await tool(HOME, "matter_quarks")).kit === undefined,
       "Matter's kit",
       900_000,
       1_000,

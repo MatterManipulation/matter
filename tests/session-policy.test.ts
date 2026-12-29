@@ -10,7 +10,8 @@ import { EngineEnded, ModeRefused } from "../src/agent/drivers/engine.ts";
 import { CHOICE_MS } from "../src/agent/engine-session.ts";
 import { SIDE_TOLD } from "../src/agent/own-conversations.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
-import { approval, catalogue, diskGate, gate } from "./session-scenarios.ts";
+import { gate as heldWrite } from "./session-port-helpers.ts";
+import { approval, catalogue, gate } from "./session-scenarios.ts";
 
 it.effect(
   "a side question, with no Matter endpoint, refuses unasked a server of the person's under Matter's name, and hears first that Matter's tools aren't there",
@@ -315,7 +316,7 @@ it.effect(
       });
       yield* h.session.open();
       const c = yield* h.opened;
-      const writing = yield* diskGate;
+      const writing = yield* heldWrite;
       h.disk.beforeSession = writing.hold;
       const mode = yield* Effect.forkScoped(h.session.setMode("default"));
       yield* writing.entered;
@@ -415,17 +416,28 @@ it.effect(
         h.session.setOption("model", "sonnet").pipe(Effect.result),
       );
       yield* setting.entered;
-      yield* TestClock.adjust(CHOICE_MS);
-      yield* Fiber.join(f);
+      yield* TestClock.adjust(CHOICE_MS - 1);
+      expect(yield* Deferred.isDone(c.released)).toBe(false);
+      yield* TestClock.adjust(1);
+      expect(yield* Fiber.join(f)).toMatchObject({
+        _tag: "Failure",
+        failure: { code: "ENGINE_ENDED" },
+      });
       yield* Deferred.await(c.released);
       expect((yield* h.session.view).connection.state).toBe("stopped");
+      expect((yield* h.session.view).options.find((o) => o.id === "model")?.choice).toMatchObject({
+        state: "failed",
+        value: "sonnet",
+      });
     }),
 );
 it.effect("changing how agents work leaves a session in its engine's plan where it is", () =>
   Effect.gen(function* () {
     const h = yield* sessionHarness();
     yield* h.session.open();
-    yield* h.session.setMode("plan");
+    const c = yield* h.opened;
+    yield* c.emit({ kind: "mode", mode: "plan" });
+    yield* h.whenView((view) => view.mode?.current === "plan");
     h.choose("asks");
     yield* h.session.followAccess();
     expect((yield* h.session.view).mode?.current).toBe("plan");

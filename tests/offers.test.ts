@@ -25,6 +25,15 @@ const installed = {
   },
 } as unknown as InstalledQuark;
 
+/** The installer's host, which holds `installed` and builds nothing. */
+const host = {
+  installed: Effect.succeed([installed]),
+  commit: (store) => Effect.map(store, (manifest) => ({ manifest })),
+  packages: Effect.die(new Error("Nothing builds")),
+  node: process.execPath,
+  build: () => Effect.die(new Error("Nothing builds")),
+} satisfies InstallerHost["Service"];
+
 /** A repository whose branch names each commit `heads` gives in turn, the
  * first read held until `release`; each commit holds the quark at a version
  * of its own. */
@@ -76,13 +85,6 @@ describe("the update check", () => {
         const reached = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         const repo = repository([commit("2"), commit("3")], reached, release);
-        const host = {
-          installed: Effect.succeed([installed]),
-          commit: (store) => Effect.map(store, (manifest) => ({ manifest })),
-          packages: Effect.die(new Error("Nothing builds")),
-          node: process.execPath,
-          build: () => Effect.die(new Error("Nothing builds")),
-        } satisfies InstallerHost["Service"];
         const offers = yield* makeOffers({ status, host, repositories: repo.service });
         const checking = yield* Effect.forkScoped(offers.check);
         yield* Deferred.await(reached);
@@ -104,13 +106,6 @@ describe("the update check", () => {
       const release = yield* Deferred.make<void>();
       yield* Deferred.succeed(release, undefined);
       const repo = repository([commit("2")], reached, release);
-      const host = {
-        installed: Effect.succeed([installed]),
-        commit: (store) => Effect.map(store, (manifest) => ({ manifest })),
-        packages: Effect.die(new Error("Nothing builds")),
-        node: process.execPath,
-        build: () => Effect.die(new Error("Nothing builds")),
-      } satisfies InstallerHost["Service"];
       const offers = yield* makeOffers({ status, host, repositories: repo.service });
       yield* offers.stored;
       expect(repo.reads()).toBe(0);
@@ -122,13 +117,6 @@ describe("the update check", () => {
     () =>
       Effect.gen(function* () {
         const status = yield* SubscriptionRef.make(noStatus);
-        const host = {
-          installed: Effect.succeed([installed]),
-          commit: (store) => Effect.map(store, (manifest) => ({ manifest })),
-          packages: Effect.die(new Error("Nothing builds")),
-          node: process.execPath,
-          build: () => Effect.die(new Error("Nothing builds")),
-        } satisfies InstallerHost["Service"];
         const kits = ["2026.11.01.20", "2099.01.01.00"];
         let check = 0;
         const unused = Effect.die(new Error("No file is read: the listing says it"));

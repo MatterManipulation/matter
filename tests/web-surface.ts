@@ -2,29 +2,14 @@
 // a server of pages and a WebSocket echo, the bundles Electron runs, and one
 // Electron launch per scenario. Split into files so their launches run side
 // by side; each file has its own server and bundles.
-import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { build } from "esbuild";
-import { afterAll, beforeAll, onTestFinished } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
+import { afterAll, beforeAll } from "vitest";
+import { acceptUpgrade } from "./accept-upgrade.ts";
+import { bundleMain, bundlePage, jsonLines, runElectron } from "./electron-page.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-/** Electron draws nothing on Linux without a display: there the test waits for one.
- * Each case is a launch of its own, so the display's server must outlive its
- * clients: Xvfb, by default, resets when its last client leaves, which drops
- * a launch that is connecting just then ("Missing X server or $DISPLAY").
- * Start it with `-noreset`: `xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"`. */
-export const drawable = process.platform !== "linux" || !!process.env.DISPLAY;
-const electron = createRequire(import.meta.url)("electron") as string;
-/** Where Ubuntu keeps Chromium's sandbox from an app no AppArmor profile names,
- * Electron starts only without it, as in the package check: these rules are
- * Matter's own and hold either way; the OS sandbox is checked on macOS and Windows. */
-const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
 
 let server: Server;
 /** This file's bundles, apart from another file's run beside it. */
@@ -53,12 +38,7 @@ beforeAll(async () => {
   });
   // The guest must exchange fresh bytes after each move, not just report OPEN.
   server.on("upgrade", (request, socket) => {
-    const accept = createHash("sha1")
-      .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
-      .digest("base64");
-    socket.write(
-      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
-    );
+    acceptUpgrade(request, socket);
     let pending = Buffer.alloc(0);
     socket.on("data", (chunk: Buffer) => {
       pending = Buffer.concat([pending, chunk]);
@@ -99,38 +79,12 @@ beforeAll(async () => {
   // The bundles, made again for each file's run in a folder of its own.
   bundles = await mkdtemp(join(tmpdir(), "matter-web-surface-"));
   main = join(bundles, "web-surface-main.cjs");
-  await build({
-    entryPoints: [resolve("tests/fixtures/web-surface/main.ts")],
-    outfile: main,
-    bundle: true,
-    platform: "node",
-    format: "cjs",
-    external: ["electron"],
-    logLevel: "silent",
-  });
+  await bundleMain("tests/fixtures/web-surface/main.ts", main);
   // Matter's page with the real WebSurface, for the scenarios that need it.
   pageBundle = join(bundles, "web-surface-page.js");
-  await build({
-    entryPoints: [resolve("tests/fixtures/web-surface/page.tsx")],
-    outfile: pageBundle,
-    bundle: true,
-    platform: "browser",
-    format: "iife",
-    jsx: "automatic",
-    define: { "process.env.NODE_ENV": '"production"' },
-    logLevel: "silent",
-  });
+  await bundlePage("tests/fixtures/web-surface/page.tsx", pageBundle);
   placementBundle = join(bundles, "web-surface-placement.js");
-  await build({
-    entryPoints: [resolve("tests/fixtures/web-surface/placement-slots.tsx")],
-    outfile: placementBundle,
-    bundle: true,
-    platform: "browser",
-    format: "iife",
-    jsx: "automatic",
-    define: { "process.env.NODE_ENV": '"production"' },
-    logLevel: "silent",
-  });
+  await bundlePage("tests/fixtures/web-surface/placement-slots.tsx", placementBundle);
 });
 afterAll(async () => {
   for (const socket of upgraded) socket.destroy();
@@ -145,39 +99,16 @@ export async function surface(
   // biome-ignore lint/suspicious/noExplicitAny: each scenario answers its own shape.
 ): Promise<Record<string, any>> {
   const home = await tempFolder("web-surface-home");
-  const child = spawn(electron, [main, ...sandbox, `--user-data-dir=${join(home, "electron")}`], {
-    env: {
-      ...process.env,
-      HOME_DIR: home,
-      PAGE_URL: pageUrl,
-      OTHER_SITE: otherSite,
-      SCENARIO: scenario,
-      EMBEDDER: embedder,
-      PAGE_BUNDLE: embedder === "engine" ? placementBundle : pageBundle,
-      SOCKET_URL: socketUrl,
-      FONTS_DIR: resolve("src/renderer/assets/fonts"),
-    },
-    stdio: ["ignore", "pipe", "pipe"],
+  const args = [main, `--user-data-dir=${join(home, "electron")}`];
+  const output = await runElectron(args, {
+    HOME_DIR: home,
+    PAGE_URL: pageUrl,
+    OTHER_SITE: otherSite,
+    SCENARIO: scenario,
+    EMBEDDER: embedder,
+    PAGE_BUNDLE: embedder === "engine" ? placementBundle : pageBundle,
+    SOCKET_URL: socketUrl,
+    FONTS_DIR: resolve("src/renderer/assets/fonts"),
   });
-  const ended = new Promise<number | null>((done, reject) => {
-    child.once("error", reject);
-    child.once("close", done);
-  });
-  // Register immediately: a failed assertion or test deadline still ends this exact child.
-  onTestFinished(async () => {
-    if (child.exitCode === null && child.signalCode === null) child.kill();
-    await ended;
-  });
-  let out = "";
-  let err = "";
-  child.stdout.on("data", (chunk: Buffer) => {
-    out += chunk.toString();
-  });
-  child.stderr.on("data", (chunk: Buffer) => {
-    err += chunk.toString();
-  });
-  const code = await ended;
-  const line = out.split("\n").find((each) => each.startsWith("{"));
-  if (code !== 0 || !line) throw new Error(`Electron ended ${code}: ${err.slice(-2000)}`);
-  return JSON.parse(line);
+  return jsonLines(output)[0];
 }

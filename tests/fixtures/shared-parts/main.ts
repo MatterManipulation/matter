@@ -45,6 +45,11 @@ app.whenReady().then(async () => {
       await contents.executeJavaScript("new Promise(done => requestAnimationFrame(() => done()))");
     }
   };
+  /** The person's press at a point; the pointer's move there is the caller's. */
+  const click = (contents: Electron.WebContents, at: { x: number; y: number }) => {
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      contents.sendInputEvent({ type, button: "left", clickCount: 1, ...at });
+  };
   const window = new BrowserWindow({
     show: true,
     frame: false,
@@ -77,18 +82,7 @@ app.whenReady().then(async () => {
           }
           const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) };
           window.webContents.sendInputEvent({ type: "mouseMove", ...position });
-          window.webContents.sendInputEvent({
-            type: "mouseDown",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
-          window.webContents.sendInputEvent({
-            type: "mouseUp",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
+          click(window.webContents, position);
           const pressed = await window.webContents.executeJavaScript(
             `window.chipPressed(${JSON.stringify(label)})`,
           );
@@ -99,23 +93,7 @@ app.whenReady().then(async () => {
       }
     }
 
-    // 2) Coarse search Clear 40px hit target under touch emulation.
-    window.webContents.setZoomFactor(1);
-    window.setContentSize(360, 780);
-    await window.webContents.executeJavaScript("window.atSize(360, 780)");
-    window.webContents.debugger.attach("1.3");
-    await window.webContents.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    });
-    await window.webContents.executeJavaScript("new Promise(r => requestAnimationFrame(r))");
-    const fingerTargets = await window.webContents.executeJavaScript("window.readFingerTargets()");
-    await window.webContents.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
-      enabled: false,
-    });
-    window.webContents.debugger.detach();
-
-    // 3) Real pointer hover + click across header controls, tabs, mark and chip.
+    // 2) Real pointer hover + click across header controls, tabs, mark and chip.
     const pointers = [];
     for (const density of ["comfortable", "compact"] as const) {
       const zoom = pageZoom(density);
@@ -132,7 +110,7 @@ app.whenReady().then(async () => {
         await window.webContents.executeJavaScript(`window.atSize(${width / zoom}, ${700 / zoom})`);
         for (const waiting of width === 980 && !floating ? [false] : [false, true]) {
           const scene = await window.webContents.executeJavaScript(
-            `window.drawRowWorkspace(${JSON.stringify(palettes[0])}, ${mac}, ${floating}, ${waiting}, "${density}", true, "${layout}")`,
+            `window.drawRowWorkspace(${JSON.stringify(palettes[0])}, ${mac}, ${floating}, ${waiting}, "${density}", "${layout}")`,
           );
           await painted(window.webContents);
           const controls = await window.webContents.executeJavaScript("window.rowControls()");
@@ -143,18 +121,7 @@ app.whenReady().then(async () => {
             const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) };
             window.webContents.sendInputEvent({ type: "mouseMove", ...position });
             const hover = await window.webContents.executeJavaScript(`window.rowHover(${index})`);
-            window.webContents.sendInputEvent({
-              type: "mouseDown",
-              button: "left",
-              clickCount: 1,
-              ...position,
-            });
-            window.webContents.sendInputEvent({
-              type: "mouseUp",
-              button: "left",
-              clickCount: 1,
-              ...position,
-            });
+            click(window.webContents, position);
             const press = await window.webContents.executeJavaScript(`window.rowPress(${index})`);
             results.push({ ...control, ...point, hover, ...press });
           }
@@ -173,7 +140,7 @@ app.whenReady().then(async () => {
     }
     await window.webContents.executeJavaScript("window.clearRowWorkspace()");
 
-    // 4) Real presses on narrowest tabs (7) + unselected close hover reveal (2).
+    // 3) Real presses on narrowest tabs (7) + unselected close hover reveal (2).
     const paneTabs = [];
     for (const density of ["comfortable", "compact"] as const) {
       const zoom = pageZoom(density);
@@ -211,18 +178,7 @@ app.whenReady().then(async () => {
           }
           const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) };
           window.webContents.sendInputEvent({ type: "mouseMove", ...position });
-          window.webContents.sendInputEvent({
-            type: "mouseDown",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
-          window.webContents.sendInputEvent({
-            type: "mouseUp",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
+          click(window.webContents, position);
           presses.push({
             index,
             point,
@@ -241,18 +197,7 @@ app.whenReady().then(async () => {
         window.webContents.sendInputEvent({ type: "mouseMove", ...position });
         if (count === 2) await painted(window.webContents);
         const hovered = await window.webContents.executeJavaScript("window.readPaneTabs()");
-        window.webContents.sendInputEvent({
-          type: "mouseDown",
-          button: "left",
-          clickCount: 1,
-          ...position,
-        });
-        window.webContents.sendInputEvent({
-          type: "mouseUp",
-          button: "left",
-          clickCount: 1,
-          ...position,
-        });
+        click(window.webContents, position);
         paneTabs.push({
           density,
           width,
@@ -269,7 +214,7 @@ app.whenReady().then(async () => {
     await window.webContents.executeJavaScript("window.clearPaneTabs()");
     window.hide();
 
-    // 5) Real press just below native window buttons.
+    // 4) Real press just below native window buttons.
     const belowNative = [];
     if (process.platform !== "darwin") {
       const native = new BrowserWindow({
@@ -291,18 +236,7 @@ app.whenReady().then(async () => {
           await painted(native.webContents);
           const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) };
           native.webContents.sendInputEvent({ type: "mouseMove", ...position });
-          native.webContents.sendInputEvent({
-            type: "mouseDown",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
-          native.webContents.sendInputEvent({
-            type: "mouseUp",
-            button: "left",
-            clickCount: 1,
-            ...position,
-          });
+          click(native.webContents, position);
           belowNative.push({
             density,
             ...point,
@@ -314,7 +248,7 @@ app.whenReady().then(async () => {
       }
     }
 
-    // 6) Fullscreen page view + guest focus preemption.
+    // 5) Fullscreen page view + guest focus preemption.
     const viewer = new BrowserWindow({
       show: true,
       frame: false,
@@ -334,18 +268,7 @@ app.whenReady().then(async () => {
           "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))",
         );
         viewer.webContents.sendInputEvent({ type: "mouseMove", ...at });
-        viewer.webContents.sendInputEvent({
-          type: "mouseDown",
-          button: "left",
-          clickCount: 1,
-          ...at,
-        });
-        viewer.webContents.sendInputEvent({
-          type: "mouseUp",
-          button: "left",
-          clickCount: 1,
-          ...at,
-        });
+        click(viewer.webContents, at);
       };
       await press("Open full size");
       const opened = await viewer.webContents.executeJavaScript("window.pageViewState(true)");
@@ -361,8 +284,7 @@ app.whenReady().then(async () => {
       const pressInside = async () => {
         const inside = await viewer.webContents.executeJavaScript("window.pageViewFramePoint()");
         viewer.webContents.sendInputEvent({ type: "mouseMove", ...inside });
-        for (const type of ["mouseDown", "mouseUp"] as const)
-          viewer.webContents.sendInputEvent({ type, button: "left", clickCount: 1, ...inside });
+        click(viewer.webContents, inside);
         await viewer.webContents.executeJavaScript(
           'new Promise(done => { const frame = document.querySelector("webview"); const held = () => document.activeElement === frame ? done() : requestAnimationFrame(held); held(); })',
         );
@@ -394,7 +316,7 @@ app.whenReady().then(async () => {
       viewer.destroy();
     }
 
-    // 7) Remote-folder chooser geometry (formerly chooser-layout).
+    // 6) Remote-folder chooser.
     let chooser: unknown;
     {
       const w = new BrowserWindow({
@@ -418,18 +340,9 @@ app.whenReady().then(async () => {
           const sheet = document.querySelector('.chooser-sheet');
           if (!sheet) return null;
           const up = [...sheet.querySelectorAll('button')].find((button) => button.textContent === 'Up');
-          const choose = [...sheet.querySelectorAll('button')].find((button) => button.textContent === 'Choose');
-          const path = sheet.querySelector('input[aria-label="Path"]');
-          const hidden = sheet.querySelector('.chooser-hidden');
-          const toggle = sheet.querySelector('[role="switch"]');
           return {
-            sheet: box(sheet),
             up: box(up),
-            choose: box(choose),
             folder: sheet.querySelector('ul').getAttribute('aria-label'),
-            path: { value: path.value, end: path.scrollLeft >= path.scrollWidth - path.clientWidth - 1, cut: path.scrollWidth > path.clientWidth },
-            hidden: hidden && { words: hidden.textContent, holds: hidden.contains(toggle), shown: box(hidden).width > box(toggle).width },
-            toggle: toggle.getAttribute('aria-label'),
           };
         })()`);
       try {
@@ -464,125 +377,7 @@ app.whenReady().then(async () => {
       }
     }
 
-    // 8) Held items' chips: side by side, wrapping when narrow; a real press opens a
-    // chip's peek, Tab reaches a chip; a call's card's way out at its row's end.
-    let heldCards: unknown;
-    {
-      const w = new BrowserWindow({
-        width: 900,
-        height: 600,
-        show: true,
-        webPreferences: { contextIsolation: true, sandbox: true },
-      });
-      const READ_HELD = `{
-        const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
-        const chips = (label) => [...document.querySelectorAll('[aria-label="' + label + '"] > li')].map(box);
-        const apart = (boxes) => boxes.every((a, i) => boxes.every((b, j) => i === j || a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]));
-        ({
-          sent: chips("Sent"),
-          sentEnd: Math.round(document.querySelector('[aria-label="Sent"]').getBoundingClientRect().right),
-          narrow: chips("Sent, narrow"),
-          narrowBox: box(document.querySelector('[aria-label="Sent, narrow"]')),
-          apart: apart(chips("States")) && apart(chips("Sent")) && apart(chips("Sent, narrow")),
-          rows: Object.fromEntries(["ltr", "rtl"].map((dir) => {
-            const row = document.querySelector('[data-row="' + dir + '"] .conversation-tool');
-            const step = row.querySelector(".conversation-tool-row").getBoundingClientRect();
-            const title = row.querySelector(".conversation-tool-title").getBoundingClientRect();
-            const open = row.querySelector(".conversation-tool-open").getBoundingClientRect();
-            return [dir, {
-              inRow: open.left >= step.left && open.right <= step.right && open.top >= step.top && open.bottom <= step.bottom,
-              clear: dir === "ltr" ? open.left >= title.right : open.right <= title.left,
-              atEnd: dir === "ltr" ? step.right - open.right <= 4 : open.left - step.left <= 4,
-            }];
-          })),
-          peek: (() => {
-            const peek = document.querySelector('[role="dialog"][aria-label="Particle masses"]');
-            if (!peek) return null;
-            const r = peek.getBoundingClientRect();
-            return { inWindow: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight };
-          })(),
-          pressed: structuredClone(window.pressed),
-        });
-      }`;
-      try {
-        await w.loadFile(join(fixtureDir, "held/index.html"));
-        const page = w.webContents;
-        await page.insertCSS("* { animation: none !important; transition: none !important; }");
-        const frame = () => page.executeJavaScript("new Promise(requestAnimationFrame)");
-        await page.executeJavaScript(`new Promise((done) => {
-          const ready = () =>
-            document.querySelectorAll('[aria-label="Sent"] > li').length === 3 &&
-            document.querySelector('[data-row="rtl"] .conversation-tool-open')
-              ? done()
-              : requestAnimationFrame(ready);
-          ready();
-        })`);
-        const readHeld = async () => {
-          await frame();
-          await frame();
-          return page.executeJavaScript(READ_HELD);
-        };
-        // A key sent reaches the page on its own way, after a script sent
-        // after it can already have run: a read straight after the key saw
-        // the focus where the key found it. So a key goes once the window
-        // has the focus it needs, and is done once the page has its keyup.
-        const key = async (keyCode: string) => {
-          w.focus();
-          await page.executeJavaScript(`new Promise((done) => {
-            const focused = () => (document.hasFocus() ? done() : requestAnimationFrame(focused));
-            focused();
-          })`);
-          await page.executeJavaScript(`void (window.keyLanded = new Promise((done) =>
-            addEventListener("keyup", function landed(e) {
-              if (e.key !== ${JSON.stringify(keyCode)}) return;
-              removeEventListener("keyup", landed, true);
-              done();
-            }, true)))`);
-          page.sendInputEvent({ type: "keyDown", keyCode });
-          page.sendInputEvent({ type: "keyUp", keyCode });
-          await page.executeJavaScript("window.keyLanded");
-        };
-        await frame();
-        const rest = await readHeld();
-        const chip = await page.executeJavaScript(`{
-          const r = document.querySelector('[aria-label="Sent"] > li:first-child button').getBoundingClientRect();
-          ({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
-        }`);
-        w.focus();
-        page.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...chip });
-        page.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...chip });
-        const peeked = await readHeld();
-        await key("Escape");
-        const closed = await readHeld();
-        // What the page saw from here on, in order, so a failure says where focus went and why.
-        await page.executeJavaScript(`{
-          const said = (e) => e ? { tag: e.tagName.toLowerCase(), className: String(e.className), text: (e.getAttribute("aria-label") ?? e.textContent ?? "").trim().slice(0, 60) } : null;
-          window.focusSeen = [];
-          for (const type of ["keydown", "keyup", "focusin", "focusout"])
-            window.addEventListener(type, (e) => window.focusSeen.push({ type, key: e.key, target: said(e.target) }), true);
-          window.focusSaid = said;
-          [...document.querySelectorAll("button")].find((b) => b.textContent === "Before the items").focus();
-        }`);
-        await key("Tab");
-        const focus = await page.executeJavaScript(`{
-          const first = document.querySelector('[aria-label="Sent"] > li:first-child');
-          const chip = first?.querySelector("button");
-          const r = chip?.getBoundingClientRect();
-          ({
-            onChip: document.activeElement?.closest('[aria-label="Sent"] > li') === first,
-            active: window.focusSaid(document.activeElement),
-            chip: chip ? { visible: r.width > 0 && r.height > 0 && chip.checkVisibility(), tabIndex: chip.tabIndex, disabled: chip.disabled } : null,
-            pageFocused: document.hasFocus(),
-            seen: window.focusSeen,
-          });
-        }`);
-        heldCards = { rest, peeked, closed, focus };
-      } finally {
-        w.destroy();
-      }
-    }
-
-    // 9) Multi-question & approval card wheel-scroll and focus-into-view (formerly question-room).
+    // 7) Multi-question & approval card wheel-scroll and focus-into-view (formerly question-room).
     let questionRoom: unknown;
     {
       const w = new BrowserWindow({
@@ -657,7 +452,7 @@ app.whenReady().then(async () => {
       }
     }
 
-    // 10) Head's More menu clickable over ModalBackdrop sheet (formerly sheet-head).
+    // 8) Head's More menu clickable over ModalBackdrop sheet (formerly sheet-head).
     let sheetHead: unknown;
     {
       const w = new BrowserWindow({
@@ -678,10 +473,7 @@ app.whenReady().then(async () => {
           hitsItem: boolean;
         }[];
         const about = items.find((item) => item.label?.startsWith("About"));
-        if (about) {
-          for (const type of ["mouseDown", "mouseUp"] as const)
-            web.sendInputEvent({ type, x: about.x, y: about.y, button: "left", clickCount: 1 });
-        }
+        if (about) click(web, { x: about.x, y: about.y });
         const after = await web.executeJavaScript("window.after()");
         sheetHead = { items, after };
       } finally {
@@ -691,7 +483,7 @@ app.whenReady().then(async () => {
 
     await write(
       process.stdout,
-      `${JSON.stringify({ chipControls, paneTabs, belowNative, fingerTargets, pointers, pageView, chooser, heldCards, questionRoom, sheetHead })}\n`,
+      `${JSON.stringify({ chipControls, paneTabs, belowNative, pointers, pageView, chooser, questionRoom, sheetHead })}\n`,
     );
   } catch (error) {
     exitCode = 1;

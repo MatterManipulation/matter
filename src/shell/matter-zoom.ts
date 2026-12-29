@@ -26,7 +26,7 @@ function setLevel(contents: WebContents, level: number) {
 }
 
 /** A zoom change the person made: their new level to persist in `appearance.json`,
- * and `settled` to call once that save finishes. */
+ * and `settled` to call, once, as that save finishes. */
 export interface ZoomChange {
   readonly level: number;
   readonly settled: () => void;
@@ -73,12 +73,9 @@ export function matterZoom() {
       const next = levels ? contents.getZoomLevel() - base : 0;
       own = Math.abs(next) < 1e-6 ? 0 : next;
       pending += 1;
-      let done = false;
       return {
         level: own,
         settled: () => {
-          if (done) return;
-          done = true;
           pending -= 1;
         },
       };

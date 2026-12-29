@@ -1,24 +1,13 @@
-import { useMemo } from "react";
-import type { ThemePalette } from "../../../src/sdk/appearance.ts";
+import type { SiteTheme } from "../lib/appearance.ts";
 import { choose } from "../lib/choice.ts";
 import { useChoice } from "../lib/use-choice.ts";
 
 /** The colours a card shows of its theme, after its background and text. */
 const INKS = ["accent", "red", "yellow", "green", "cyan", "blue", "magenta"] as const;
 
-interface Theme {
-  id: string;
-  name: string;
-  palette: ThemePalette;
-}
-
 /** Every theme as a small window in its own colours; picking one paints the site. */
-export function ThemeCards({ themes }: { themes: Theme[] }) {
+export function ThemeCards({ themes }: { themes: SiteTheme[] }) {
   const chosen = useChoice().theme;
-  const modes = useMemo(
-    () => Object.fromEntries(themes.map((theme) => [theme.id, theme.palette.mode])),
-    [themes],
-  );
   return (
     <ul className="theme-cards">
       {themes.map(({ id, name, palette }) => (
@@ -27,7 +16,7 @@ export function ThemeCards({ themes }: { themes: Theme[] }) {
             type="button"
             className="theme-card"
             aria-pressed={id === chosen}
-            onClick={() => choose({ theme: id }, modes)}
+            onClick={() => choose({ theme: id, mode: palette.mode })}
             style={{
               background: palette.background,
               color: palette.foreground,

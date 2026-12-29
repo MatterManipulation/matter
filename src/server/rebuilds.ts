@@ -13,6 +13,7 @@ import { BUILD_SLOTS } from "../installer/build.ts";
 import { reasonFor } from "../installer/status.ts";
 import type { QuarkChange } from "../sdk/desktop.ts";
 import { failureAccount, type Problem, problemOf } from "../sdk/errors.ts";
+import { withoutKey } from "../without-key.ts";
 import { Kit } from "./kit.ts";
 
 /** The quarks whose packages were built for another `runtime` than this
@@ -94,11 +95,14 @@ interface Known {
 }
 
 const set = <V>(map: ReadonlyMap<string, V>, key: string, value: V) => new Map(map).set(key, value);
-const without = <V>(map: ReadonlyMap<string, V>, key: string) => {
-  const next = new Map(map);
-  next.delete(key);
-  return next;
-};
+/** What is known once `id` is no longer known to have failed. */
+const forgotten =
+  (id: string) =>
+  (now: Known): Known => ({
+    ...now,
+    failures: withoutKey(now.failures, id),
+    failedWith: withoutKey(now.failedWith, id),
+  });
 
 /**
  * After a Matter update that changed what its packages are built for
@@ -178,11 +182,7 @@ export class Rebuilds extends Context.Service<
             const against = yield* built;
             const change = yield* pass.rebuild(quark);
             if (change.ok || tookOver(change.problem))
-              return yield* Ref.update(known, (now) => ({
-                ...now,
-                failures: without(now.failures, id),
-                failedWith: without(now.failedWith, id),
-              }));
+              return yield* Ref.update(known, forgotten(id));
             const { problem } = change;
             yield* Ref.update(known, (now) => ({
               ...now,
@@ -272,11 +272,7 @@ export class Rebuilds extends Context.Service<
           again: (quark, pass) =>
             Effect.gen(function* () {
               const id = quark.manifest.id;
-              yield* Ref.update(known, (now) => ({
-                ...now,
-                failures: without(now.failures, id),
-                failedWith: without(now.failedWith, id),
-              }));
+              yield* Ref.update(known, forgotten(id));
               yield* pass.reload;
               yield* inTurn(buildOnce(quark, pass));
               return yield* pass.reload;

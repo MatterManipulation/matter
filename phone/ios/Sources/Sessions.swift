@@ -106,7 +106,7 @@ final class Sessions {
         try write(records)
     }
 
-    func add(_ record: Paired) throws { try save(accepting(record, in: all(), ownID: nil)) }
+    func add(_ record: Paired) throws { try save(accepting(record, in: all())) }
 
     func remove(_ id: String) throws {
         let records = try all()

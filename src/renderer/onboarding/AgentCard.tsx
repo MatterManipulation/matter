@@ -393,7 +393,6 @@ function NeededChoice({
         }
         value={needed.current}
         values={needed.values}
-        disabled={needed.choice?.state === "applying"}
         choice={needed.choice}
         needed
         onPick={async (value) => {
