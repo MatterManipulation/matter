@@ -5,9 +5,9 @@ import { questionTitle } from "../sdk/agent-questions.ts";
 import type { AgentChoice, AgentState } from "../sdk/agent-state.ts";
 import { publicAttachment } from "../sdk/attachments.ts";
 import { continuedTurn } from "../sdk/cut-off.ts";
-import type { Problem } from "../sdk/errors.ts";
 import { problemLine } from "../sdk/problems.ts";
 import { silentTurns } from "../sdk/turn-answer.ts";
+import type { MatterChange, MatterSnapshot, QuarkAgentChange } from "./conversation-news.ts";
 import {
   ACCESS_WORDS,
   AGENT_ACCESS,
@@ -17,7 +17,6 @@ import {
   PLAN_DESCRIPTION,
   writerWords,
 } from "./engines.ts";
-import type { MatterChange, MatterSnapshot, QuarkAgentChange } from "./quark-sessions.ts";
 import type { TurnCheckpoint } from "./turns.ts";
 import type { SessionView } from "./view.ts";
 
@@ -88,11 +87,11 @@ export function publicState(
     ...(view.engines ? { engines: view.engines } : {}),
     ...(engineChoice ? { engineChoice } : {}),
     connection: connection.state,
-    ...(connection.state === "failed" ? { problem: said(connection.problem) } : {}),
+    ...(connection.state === "failed" ? { problem: problemLine(connection.problem) } : {}),
     ...(connection.state === "needsChoice"
       ? { needed: connection.option, saved: connection.saved }
       : {}),
-    ...(view.transcriptProblem ? { journalProblem: said(view.transcriptProblem) } : {}),
+    ...(view.transcriptProblem ? { journalProblem: problemLine(view.transcriptProblem) } : {}),
     ...(view.toolsLost ? { toolsProblem: TOOLS_LOST } : {}),
     ...(view.toolsReconnecting ? { toolsReconnecting: true as const } : {}),
     running: view.running,
@@ -107,7 +106,7 @@ export function publicState(
     ...(view.planReady ? { planReady: true as const } : {}),
     ...(view.readOnly ? { readOnly: true as const } : {}),
     ...publicOptions(view, view.engine),
-    ...(view.optionsProblem ? { optionsProblem: said(view.optionsProblem) } : {}),
+    ...(view.optionsProblem ? { optionsProblem: problemLine(view.optionsProblem) } : {}),
     ...(view.usage ? { usage: view.usage } : {}),
     ...(view.compacting ? { compacting: true as const } : {}),
     ...(view.cacheExpiresAt !== undefined ? { cacheExpiresAt: view.cacheExpiresAt } : {}),
@@ -141,10 +140,6 @@ export function publicState(
 
 /** The line in a conversation whose engine Matter's tools don't reach. */
 const TOOLS_LOST = "Matter's tools aren't reaching this conversation.";
-
-/** A failure as the person reads it: why, and what to do. */
-/** A problem as the person reads it, joined the one way (`problemLine`). */
-const said = (problem: Problem) => problemLine(problem);
 
 type AgentStateOptions = Pick<AgentState, "options" | "mode">;
 
@@ -220,7 +215,6 @@ export function publicEntry(entry: Entry): AgentEntry {
   return value;
 }
 
-/** A journal as its quark reads it. */
 /** The entries a conversation's reader sees: all but a message a wait's
  * answer carried instead, which is Matter's receipt alone, unless it says how
  * a subagent's work ended (`ended`), whose row the person reads where it came,
@@ -485,18 +479,21 @@ function message(
   };
 }
 
+/** Every record of `snapshot` a reader is shown. What waits for Try again to
+ * write it isn't in the journal yet: it shows too, so nothing the person sent
+ * looks gone. */
+export function shownEntries({ entries, view }: MatterSnapshot): Entry[] {
+  if (view.queued.length === 0) return entries;
+  const written = new Set(entries.map((entry) => entry.id));
+  return [...entries, ...view.queued.filter((entry) => !written.has(entry.id))];
+}
+
 /** A snapshot as its quark, or its window, reads it. */
 export function publicSnapshot(snapshot: MatterSnapshot): AgentSnapshot {
-  // What waits for Try again to write it isn't in the journal yet: it shows
-  // too, so nothing the person sent looks gone.
-  const written = new Set(snapshot.entries.map((entry) => entry.id));
   return {
     seq: snapshot.seq,
     state: publicState(snapshot.view, snapshot.settled, snapshot.engineChoice),
-    entries: publicEntries([
-      ...snapshot.entries,
-      ...snapshot.view.queued.filter((entry) => !written.has(entry.id)),
-    ]),
+    entries: publicEntries(shownEntries(snapshot)),
   };
 }
 

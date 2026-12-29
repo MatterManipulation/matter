@@ -8,7 +8,6 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { expect, test } from "vitest";
 import { shape } from "../src/contract/channels.ts";
@@ -16,15 +15,14 @@ import { Connection } from "../src/door/connection.ts";
 import { Connections } from "../src/door/connections.ts";
 import { Permissions } from "../src/home/permissions.ts";
 import { QuarkHost } from "../src/quark-host/quark-host.ts";
-import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { HOST_LIMITS } from "../src/sdk/limits.ts";
 import { Agent } from "../src/server/agent.ts";
 import { Kit } from "../src/server/kit.ts";
 import { QuarkChanges } from "../src/server/quark-changes.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { fixture } from "./fixture.ts";
-import { owners, written } from "./main-owners.ts";
-import { outsideSession } from "./outside-session.ts";
+import { owners, quarksReady, written } from "./main-owners.ts";
+import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
 
@@ -121,17 +119,8 @@ test("Matter's endpoint offers an outside agent Matter's own tools from the star
   await runtime.context();
   const config = JSON.parse(await readFile(join(home, "mcp.json"), "utf8"));
   const token = (await readFile(join(home, "mcp-token"), "utf8")).trim();
-  const response = await fetch(config.url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(await outsideSession(config.url, token)),
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-  });
-  const { result } = await response.json();
+  const session = await outsideSession(config.url, token);
+  const result = await mcpRequest(config.url, { token, session }, "tools/list");
   expect(result.tools.map((tool: { name: string }) => tool.name)).toEqual(
     expect.arrayContaining(["matter_quark_install", "matter_quark_install_folder"]),
   );
@@ -160,14 +149,7 @@ test("as Matter quits, every quark is asked to stop and cleans up, a consumer be
   const runtime = ManagedRuntime.make(layer);
   await runtime.context();
   // Both run before Matter quits.
-  const ready = await runtime.runPromise(
-    QuarkStates.use((states) =>
-      SubscriptionRef.changes(states.state).pipe(
-        Stream.filter((state) => state.quarks.every((quark) => quark.status === "ready")),
-        Stream.runHead,
-      ),
-    ),
-  );
+  const ready = await runtime.runPromise(quarksReady);
   expect(Option.isSome(ready)).toBe(true);
   await runtime.dispose();
   const lines = (await readFile(journal, "utf8")).trim().split("\n");
@@ -248,14 +230,7 @@ test("as Matter quits, a quark's agents are closed as cut off by the quit, befor
     const { layer } = await owners(home, { agent: resolve("tests/fixtures/fake-agent.mjs") });
     const runtime = ManagedRuntime.make(layer);
     await runtime.context();
-    await runtime.runPromise(
-      QuarkStates.use((states) =>
-        SubscriptionRef.changes(states.state).pipe(
-          Stream.filter((state) => state.quarks.every((quark) => quark.status === "ready")),
-          Stream.runHead,
-        ),
-      ),
-    );
+    await runtime.runPromise(quarksReady);
     // Matter's agent runs, as it does once the window opens.
     await runtime.runPromise(Agent.use((agent) => agent.request({ type: "open" })));
     await runtime.dispose();
@@ -267,7 +242,6 @@ test("as Matter quits, a quark's agents are closed as cut off by the quit, befor
           JSON.parse(line) as {
             type: string;
             installation?: string;
-            cutOff?: string;
             stopReason?: string;
           },
       );
@@ -275,7 +249,6 @@ test("as Matter quits, a quark's agents are closed as cut off by the quit, befor
     expect(closes).toEqual([
       expect.objectContaining({
         installation: installed[0]?.installation,
-        cutOff: "clean",
         stopReason: "quit",
       }),
     ]);

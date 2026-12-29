@@ -152,13 +152,11 @@ export const clientAtom = Atom.family((installation: string) =>
       /** An act on its computer's connection, which rejects, never throws: a
        * refusal that crossed as data rejects as the kit's coded failure, so
        * a quark's `catch` reads its code and words. */
-      const onIts = <A>(act: (connection: Connection) => Promise<A>): Promise<A> => {
+      const onIts = async <A>(act: (connection: Connection) => Promise<A>): Promise<A> => {
         try {
-          return act(reached().connection).catch((cause: unknown) => {
-            throw isIpcFailure(cause) ? matterFailureOf(cause) : cause;
-          });
-        } catch (error) {
-          return Promise.reject(error);
+          return await act(reached().connection);
+        } catch (cause) {
+          throw isIpcFailure(cause) ? matterFailureOf(cause) : cause;
         }
       };
       /** A call on its computer's bridge, as `onIts`. */
@@ -169,16 +167,10 @@ export const clientAtom = Atom.family((installation: string) =>
       const device = deviceOfPage(get);
       /** At the quark's computer, `there` on its desktop; anywhere else,
        * `away` in Matter's page, for that computer's connection. */
-      const atItOr = <A>(
+      const atItOr = async <A>(
         there: (bridge: DesktopBridge) => Promise<A>,
         away: (connection: Connection) => Promise<A>,
-      ): Promise<A> => {
-        try {
-          return atIt() ? on(there) : away(reached().connection);
-        } catch (error) {
-          return Promise.reject(error);
-        }
-      };
+      ): Promise<A> => (atIt() ? on(there) : away(reached().connection));
       /** The system's chooser at the quark's computer, else Matter's own of its folders. */
       const choose = (
         system: (bridge: DesktopBridge) => Promise<string | null>,
@@ -233,13 +225,9 @@ export const clientAtom = Atom.family((installation: string) =>
         pathOf: (file) => (atIt() ? device.pathOf(file) : null),
         // Its own path at the quark's computer, where no bytes move; else a
         // copy sent there, as for a file with no path (a pasted picture).
-        placeFile: (file) => {
-          try {
-            const own = atIt() ? device.pathOf(file) : null;
-            return own ? Promise.resolve(own) : onIts((connection) => sentTo(connection, file));
-          } catch (error) {
-            return Promise.reject(error);
-          }
+        placeFile: async (file) => {
+          const own = atIt() ? device.pathOf(file) : null;
+          return own || onIts((connection) => sentTo(connection, file));
         },
         fileUrl: (path) => fileUrl(bridge().served.files, path),
         // The computer's desktop where the person is at it; anywhere else,
@@ -252,13 +240,7 @@ export const clientAtom = Atom.family((installation: string) =>
           ),
         showInFolder: (path) => onIts((connection) => showOn(registry, connection, path)),
         openExternal: (url) => device.openExternal(url),
-        handToDraft: (handoff) => {
-          try {
-            return handToDraft(registry, reached().connection, handoff);
-          } catch (error) {
-            return Promise.reject(error);
-          }
-        },
+        handToDraft: async (handoff) => handToDraft(registry, reached().connection, handoff),
       };
     }),
   ),

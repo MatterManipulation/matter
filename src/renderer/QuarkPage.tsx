@@ -27,9 +27,8 @@ import { QuarkSettings, type useQuarkSettings } from "./settings/QuarkSettings.t
 import { PageActions, SettingsPane } from "./settings/Setting.tsx";
 import { showOn } from "./shell/chooser.ts";
 import { clientAtom } from "./shell/clients.ts";
-import { useComputerId } from "./shell/connection.tsx";
 import { quarkChangesAtom } from "./shell/facts.ts";
-import { matterAtom, quarkAtom, startAgainAtom } from "./shell/matter-state.ts";
+import { matterAtom, startAgainAtom } from "./shell/matter-state.ts";
 import { viewPreferencesAtom } from "./shell/preferences.ts";
 import { deviceAtom } from "./shell/registry.tsx";
 import { settingsTargetAtom } from "./shell/settings.ts";
@@ -43,15 +42,6 @@ export const toastError = (cause: unknown) => toast.error(problemOf(cause).messa
 const ALLOWED_TAB = ":allowed";
 const TOOLS_TAB = ":tools";
 const LOG_TAB = ":log";
-
-interface QuarkSettingsPage {
-  id: string;
-  title: string;
-}
-
-/** Its settings pages, as its quark.json declares them; a quark with nothing to set has none. */
-const settingsPagesOf = (quark: QuarkDescriptor): readonly QuarkSettingsPage[] =>
-  quark.manifest.settingsPages ?? [];
 
 /** How a quark stands on its page and in Settings' rail: a short sentence,
  * and a tone for its dot. */
@@ -71,14 +61,16 @@ function NotRunning({ title }: { title: string }) {
 }
 
 function Allowed({
-  quarkId,
+  quark,
+  actions,
   available,
   found,
   onPermission,
   onTab,
   onAll,
 }: {
-  quarkId: string;
+  quark: QuarkDescriptor;
+  actions: ReturnType<typeof quarkActions>[number];
   available: boolean;
   /** The action the person was sent to from Tools, brought into view. */
   found: { key: string; at: number } | undefined;
@@ -86,14 +78,6 @@ function Allowed({
   onTab: (tab: string, row?: string) => void;
   onAll: () => void;
 }) {
-  const computer = useComputerId();
-  const matter = useAtomValue(matterAtom(computer));
-  const quark = useAtomValue(quarkAtom(computer)(quarkId));
-  const actions = quark
-    ? quarkActions([quark], matter?.permissions.installations ?? {})[0]
-    : undefined;
-  if (!quark || !actions) return null;
-
   return (
     <section className="quark-column quark-tab">
       {!available && <NotRunning title={quark.manifest.title} />}
@@ -183,7 +167,7 @@ function QuarkSettingsTab({
   rows,
   renderSettings,
 }: {
-  pages: readonly QuarkSettingsPage[];
+  pages: NonNullable<QuarkDescriptor["manifest"]["settingsPages"]>;
   /** The page asked for, by ID, with a number new for each time it is asked. */
   asked: { readonly page: string; readonly at: number } | undefined;
   rows: ReactNode;
@@ -314,7 +298,7 @@ export function QuarkPage({
   const onQuarks = () => navigate({ page: "quarks" });
   const folder = quarkChanges?.installed.find((each) => each.id === quarkId)?.dataFolder;
 
-  const pages = settingsPagesOf(quark);
+  const pages = quark.manifest.settingsPages ?? [];
   const rows = quark.manifest.settingRows?.length ? (
     <QuarkSettings quark={quark} settings={rowSettings} bridge={bridge} found={found} />
   ) : undefined;
@@ -406,7 +390,8 @@ export function QuarkPage({
           />
         ) : current === ALLOWED_TAB && actions ? (
           <Allowed
-            quarkId={quarkId}
+            quark={quark}
+            actions={actions}
             available={available}
             found={found}
             onPermission={async (id, allowed) =>

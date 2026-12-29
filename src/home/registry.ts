@@ -19,7 +19,7 @@ import { QUARK_FILE } from "../sdk/build/source-manifest.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import type { QuarkManifest } from "../sdk/contracts.ts";
 import { issuesText, type Problem, problemText } from "../sdk/errors.ts";
-import { byName, fileCause, missingFile, portable, removeTree, replace } from "../sdk/files.ts";
+import { byName, fileCause, portable, removeTree, replace } from "../sdk/files.ts";
 import { OFFICIAL_MARKETPLACE } from "../sdk/marketplace.ts";
 import { quarkIdSchema } from "../sdk/quark-id.ts";
 import { platformRefusal } from "../sdk/quark-platforms.ts";
@@ -235,7 +235,8 @@ interface RegistryEntry {
   readonly source: QuarkSource;
 }
 type Registry = Readonly<Record<string, RegistryEntry>>;
-const gitFormat = (source: GitFields): GitFields =>
+/** A Git source's own fields alone, as a changed quark's `upstream` holds them too. */
+export const gitFormat = (source: GitFields): GitFields =>
   source.list !== undefined
     ? {
         url: source.url,
@@ -618,16 +619,7 @@ export class InstalledQuarks extends Context.Service<
         // not a first use. It stops here because every store's collection
         // reads "not listed" as "gone": reading it as empty would delete
         // every quark's secrets and conversations.
-        const data = join(home, "quarks");
-        const kept = yield* Effect.tryPromise({
-          try: () => readdir(data),
-          catch: (error) => fileFailure(data, error),
-        }).pipe(
-          Effect.catchIf(
-            (failure) => missingFile(failure.cause),
-            () => Effect.succeed<string[]>([]),
-          ),
-        );
+        const kept = yield* namesIn(join(home, "quarks"));
         if (kept.length > 0)
           return yield* fileFailure(join(home, FILE), new Error("It is missing"));
         return {};
@@ -861,21 +853,15 @@ export class InstalledQuarks extends Context.Service<
         ),
         collectInstallLeftovers: oneAtATime(
           Effect.gen(function* () {
-            const names = yield* Effect.tryPromise({
-              try: () => readdir(packages),
-              catch: (cause) => new LeftoversKept({ cause }),
-            });
+            const names = yield* namesIn(packages).pipe(
+              Effect.mapError(({ cause }) => new LeftoversKept({ cause })),
+            );
             for (const name of names)
               if (name.startsWith(STAGING_PREFIX))
                 yield* removeTree(join(packages, name)).pipe(
                   Effect.mapError((failure) => new LeftoversKept({ cause: fileCause(failure) })),
                 );
-          }).pipe(
-            Effect.catchIf(
-              ({ cause }) => missingFile(cause),
-              () => Effect.void,
-            ),
-          ),
+          }),
         ).pipe(Effect.withSpan("InstalledQuarks.collectInstallLeftovers")),
         holdingPackages: oneAtATime,
       };

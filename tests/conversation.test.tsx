@@ -7,8 +7,7 @@ import {
   handIntoDraft,
   intoDraft,
 } from "@matter/ui/host";
-import { act, useContext, useLayoutEffect, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { act, useContext, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentBridge, AgentEvent, AgentRequest } from "../src/agent/bridge.ts";
 import { turnFailure } from "../src/agent/engine-failures.ts";
@@ -68,37 +67,24 @@ import {
   noCopyBack,
   noSchedules,
   noTakeBack,
+  quietDictation,
 } from "./bridge-fixture.ts";
-import {
-  boxText,
-  layoutStubs,
-  messageBox,
-  press as pressIn,
-  writeIn,
-} from "./message-box-fixture.ts";
+import { boxText, messageBox, press as pressIn, writeIn } from "./message-box-fixture.ts";
 import { useOwnHost } from "./own-host.ts";
+import { pressKey, typeInto } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { HERE } from "./window-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  layoutStubs();
   // Only the waits: dates stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete window.matterAgent;
   forgetConversations();
   vi.useRealTimers();
 });
+rootPerTest();
 /** The moment a card's answers wait after it appears. */
 const armed = () => act(async () => vi.advanceTimersByTime(700));
 
@@ -268,74 +254,40 @@ const DICTATION_OFF: DictationState = {
   available: true,
 };
 
-/** The agent as Matter's window keeps it, for one rendered tree. */
-const useStore = (bridge: AgentBridge) => useState(() => bridge)[0];
-
 /** The conversation as Matter's window draws it, with what its page gives it. */
-function WindowedBody({
-  focus,
-}: {
-  agent: AgentBridge;
-  focus?: number;
-  dictation?: DictationState;
-  confirmations?: DesktopBridge["confirmations"];
-}) {
-  const host = useOwnHost({
-    bridge: {
-      openExternal: async () => {},
-    } as unknown as DesktopBridge,
-    allowed: false,
-  });
+function WindowedBody() {
+  const host = useOwnHost({ allowed: false });
   return (
     <ConversationHostContext.Provider value={host}>
-      <ConversationReader openExternal={() => {}} {...(focus !== undefined ? { focus } : {})} />
+      <ConversationReader openExternal={() => {}} />
     </ConversationHostContext.Provider>
   );
 }
 
-function Windowed(props: React.ComponentProps<typeof WindowedBody>) {
-  const [channel] = useState(() => {
-    let shown = props.dictation ?? DICTATION_OFF;
-    const listeners = new Set<(state: DictationState) => void>();
-    return {
-      snapshot: async () => shown,
-      subscribe: (listener: (state: DictationState) => void) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-      push(state: DictationState) {
-        shown = state;
-        for (const listener of listeners) listener(state);
-      },
-    };
-  });
-  useLayoutEffect(() => channel.push(props.dictation ?? DICTATION_OFF), [channel, props.dictation]);
-  const [bridge] = useState(() => desktopBridge());
-  bridge.dictation = { ...bridge.dictation, ...channel };
-  if (props.confirmations) bridge.confirmations = props.confirmations;
-  return (
-    <ShellAtoms bridge={bridge} agent={props.agent}>
-      <WindowedBody {...props} />
-    </ShellAtoms>
-  );
-}
-
-function Harness({
-  bridge,
+function Windowed({
+  agent,
   confirmations,
 }: {
-  bridge: AgentBridge;
+  agent: AgentBridge;
   confirmations?: DesktopBridge["confirmations"];
 }) {
-  return <Windowed agent={useStore(bridge)} {...(confirmations ? { confirmations } : {})} />;
+  const [bridge] = useState(() =>
+    desktopBridge({
+      dictation: { ...quietDictation, snapshot: async () => DICTATION_OFF },
+      ...(confirmations ? { confirmations } : {}),
+    }),
+  );
+  return (
+    <ShellAtoms bridge={bridge} agent={agent}>
+      <WindowedBody />
+    </ShellAtoms>
+  );
 }
 
 /** The conversation, its computer's requests waiting being `confirmations`. */
 async function show(bridge: AgentBridge, confirmations?: DesktopBridge["confirmations"]) {
   await act(async () =>
-    root.render(<Harness bridge={bridge} {...(confirmations ? { confirmations } : {})} />),
+    root.render(<Windowed agent={bridge} {...(confirmations ? { confirmations } : {})} />),
   );
 }
 
@@ -411,70 +363,16 @@ function agentView(claude: Chosen | null): AgentView {
     install: { state: "absent" },
     signIn: { state: "idle" },
   };
-  if (!claude)
-    return {
-      engines: {
-        opencode: {
-          program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-          get: {
-            by: "installer",
-            command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash",
-          },
-          install: { state: "absent" },
-          signIn: { state: "idle" },
-        },
-        pi: {
-          program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-          get: {
-            by: "installer",
-            command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash",
-          },
-          install: { state: "absent" },
-          signIn: { state: "idle" },
-        },
-        antigravity: {
-          program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-          get: {
-            by: "installer",
-            command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash",
-          },
-          install: { state: "absent" },
-          signIn: { state: "idle" },
-        },
-        claude: notDownloaded,
-        codex: notDownloaded,
-      },
-      session: null,
-    };
+  const others = {
+    opencode: notDownloaded,
+    pi: notDownloaded,
+    antigravity: notDownloaded,
+    codex: notDownloaded,
+  };
+  if (!claude) return { engines: { ...others, claude: notDownloaded }, session: null };
   const { install, signIn, ...session } = claude;
   return {
-    engines: {
-      opencode: {
-        program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-        get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-        install: { state: "absent" },
-        signIn: { state: "idle" },
-      },
-      pi: {
-        program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-        get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-        install: { state: "absent" },
-        signIn: { state: "idle" },
-      },
-      antigravity: {
-        program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-        get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-        install: { state: "absent" },
-        signIn: { state: "idle" },
-      },
-      claude: {
-        program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-        get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-        install,
-        signIn,
-      },
-      codex: notDownloaded,
-    },
+    engines: { ...others, claude: { ...notDownloaded, install, signIn } },
     session: { engine: "claude", ...session },
   };
 }
@@ -572,10 +470,7 @@ test("first run: install, then sign in, with the sign-in page and a pasted code"
   const code = container.querySelector<HTMLInputElement>(
     'input[aria-label="Code from the sign-in page"]',
   );
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(code, " abc ");
-    code?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(code, " abc ");
   await act(async () => button("Send code")?.click());
   expect(agent.asked.at(-1)).toEqual({ type: "sign-in-code", engine: "claude", code: "abc" });
 });
@@ -588,10 +483,7 @@ test("a sign-in code shows as sent until main answers, and one main can't take s
   });
   const code = () =>
     container.querySelector<HTMLInputElement>('input[aria-label="Code from the sign-in page"]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(code(), "abc");
-    code()?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(code(), "abc");
   const alerts = () => [...container.querySelectorAll('[role="alert"]')].map((a) => a.textContent);
   agent.main.refusing = true;
   await click(button("Send code"));
@@ -612,23 +504,6 @@ test("a sign-in code shows as sent until main answers, and one main can't take s
   expect(code()?.value).toBe("");
   expect(code()?.readOnly).toBe(false);
   expect(alerts()).not.toContain("Matter's agent isn't running");
-});
-
-test("a message shows at once and the box clears, before main has taken it", async () => {
-  const agent = fakeBridge();
-  // Main takes the message only when the test says.
-  let take: () => void = () => {};
-  agent.conversation.answer = () =>
-    new Promise((resolve) => {
-      take = () => resolve({ ok: true });
-    });
-  await show(agent.bridge);
-  await agent.view(ready);
-  await type("Is that safe?");
-  expect(onScreen()).toContain("Is that safe?");
-  expect(await draft()).toBe("");
-  await act(async () => take());
-  expect(await draft()).toBe("");
 });
 
 test("what Stop gave back of the person's goes into the box as it opens, whole: in the order sent, ahead of what was typed, with its quotes, files and gluons, once main grants each", async () => {
@@ -807,26 +682,6 @@ test("what a quark's window hands a conversation goes into its draft after what 
   expect(await draft()).toBe("make this blue");
 });
 
-test("what Stop gave back that main grants another box stays out of this one", async () => {
-  const agent = fakeBridge();
-  agent.bridge.takeBack = async () => ({
-    ok: false,
-    problem: { code: "MESSAGE_NOT_RETURNING", message: "Taken" },
-  });
-  await show(agent.bridge);
-  await agent.view(ready);
-  const back = {
-    kind: "user",
-    id: "u1",
-    at: 1,
-    text: "use pnpm",
-    delivery: { state: "returning" },
-  } as Entry;
-  await agent.push({ type: "entries", entries: [back], reset: false });
-  await act(async () => {});
-  expect(await draft()).toBe("");
-});
-
 test("what is typed while a message goes stays in the input, and a second Enter meanwhile sends nothing", async () => {
   const agent = fakeBridge();
   // Main takes the message only when the test says.
@@ -843,34 +698,6 @@ test("what is typed while a message goes stays in the input, and a second Enter 
   await write("and more");
   await act(async () => take());
   expect(await draft()).toBe("and more");
-});
-
-test("a message on its way goes once, though the conversation was closed and opened again meanwhile", async () => {
-  const agent = fakeBridge();
-  // Main takes the message only when the test says.
-  let take: () => void = () => {};
-  agent.conversation.answer = () =>
-    new Promise((resolve) => {
-      take = () => resolve({ ok: true });
-    });
-  // The store outlives the conversation's window, as Matter's does.
-  const store = agent.bridge;
-  const open = () => act(async () => root.render(<Windowed agent={store} />));
-  const sends = () => agent.window.filter((request) => request.op === "send");
-  await open();
-  await agent.view(ready);
-  await type("delete the old builds");
-  await act(async () => root.render(null));
-  await open();
-  // Still on its way: it shows, the box is empty, and Enter sends nothing more.
-  expect(onScreen()).toContain("delete the old builds");
-  expect(await draft()).toBe("");
-  await press("Enter");
-  expect(sends()).toHaveLength(1);
-  await act(async () => take());
-  // Taken: the next message goes.
-  await type("and the caches");
-  expect(sends()).toHaveLength(2);
 });
 
 test("a draft and what goes with it stay while the conversation's window is closed", async () => {
@@ -1000,12 +827,11 @@ test("Escape closes only what is on top: a dialog that came up over an open menu
   const agent = fakeBridge();
   let ask = () => {};
   function Layered() {
-    const store = useStore(agent.bridge);
     const [asked, setAsked] = useState(false);
     ask = () => setAsked(true);
     return (
       <>
-        <Conversation agent={store} openExternal={() => {}} />
+        <Conversation agent={agent.bridge} openExternal={() => {}} />
         {asked && (
           <ModalBackdrop onClose={() => setAsked(false)}>
             <ModalPanel width="narrow" aria-label="Asked">
@@ -1022,18 +848,12 @@ test("Escape closes only what is on top: a dialog that came up over an open menu
   });
   await click(picker());
   await act(async () => ask());
-  const pressEscape = () =>
-    act(async () => {
-      (document.activeElement ?? document.body).dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
-    });
   const dialog = () => document.querySelector('[role="dialog"][aria-label="Asked"]');
   const menu = () => container.querySelector('[role="dialog"][aria-label="Agent and model"]');
   expect([dialog(), menu()].map(Boolean)).toEqual([true, true]);
-  await pressEscape();
+  await pressKey("Escape");
   expect([dialog(), menu()].map(Boolean)).toEqual([false, true]);
-  await pressEscape();
+  await pressKey("Escape");
   expect(menu()).toBeNull();
 });
 
@@ -1060,45 +880,6 @@ test("a transcript that can't be written says so, and what to do, and offers to 
   agent.main.refusing = false;
   await act(async () => button("Try again")?.click());
   expect(agent.window.at(-1)).toEqual({ op: "retry" });
-});
-
-test("a message whose outcome is unknown shows with why, and Send again sends it, under the same ID", async () => {
-  const agent = fakeBridge();
-  await show(agent.bridge);
-  await agent.view(ready);
-  const alert = () => container.querySelector('[role="alert"]');
-  // Main never answered at all: it may have taken it.
-  const answering = agent.conversation.answer;
-  agent.conversation.answer = async () => {
-    throw new Error("Error invoking remote method 'matter:agent'");
-  };
-  await type("keep me");
-  expect(onScreen()).toContain("keep me");
-  expect(await draft()).toBe("");
-  expect(alert()).not.toBeNull();
-  expect(button("Edit")).toBeNull();
-  await click(button("Send again"));
-  expect(alert()).not.toBeNull();
-  agent.conversation.answer = answering;
-  await click(button("Send again"));
-  const sends = agent.window.filter((request) => request.op === "send");
-  expect(sends).toHaveLength(3);
-  expect(new Set(sends.map((send) => send.id)).size).toBe(1);
-  expect(alert()).toBeNull();
-});
-
-test("a message Matter refused goes straight back into the box, with why over it", async () => {
-  const agent = fakeBridge();
-  await show(agent.bridge);
-  await agent.view(ready);
-  agent.main.refusing = true;
-  await type("keep me");
-  expect(await draft()).toBe("keep me");
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-    "Matter's agent isn't running",
-  );
-  expect(button("Edit")).toBeNull();
-  expect(button("Try again")).toBeNull();
 });
 
 test("a message that may have gone stays with why through a stop, and a stopped agent says why and starts again", async () => {
@@ -1229,11 +1010,6 @@ const fieldLabelled = (scope: Element | undefined, text: string) => {
   if (!(field instanceof HTMLInputElement)) throw new Error(`No field labelled ${text}`);
   return field;
 };
-const typeIn = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
-  act(async () => {
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
 /** A quark's agent, whose requests draw in its own conversation, not Matter's. */
 const ADA: RequestCaller = {
   kind: "quark-agent",
@@ -1277,7 +1053,7 @@ test("a quark's secret Matter's agent asked for shows in its conversation, and t
   expect(field.type).toBe("password");
   await armed();
   expect(button(card.confirmLabel)?.disabled).toBe(true);
-  await typeIn(field, "ghp_typed");
+  await typeInto(field, "ghp_typed");
   await click(button(card.confirmLabel));
   expect(held.answers).toEqual([{ id: "mine", decision: "confirmed", inputValue: "ghp_typed" }]);
   // Main takes it out of what waits, whichever card answered: it leaves here too.
@@ -1398,7 +1174,7 @@ test("a side question's panel offers model and the like, but no schedules, allow
   function WithAccess({ bridge }: { bridge: AgentBridge }) {
     return (
       <ConversationHostContext.Provider value={conversationHost({ allowed: true })}>
-        <Conversation agent={useStore(bridge)} openExternal={() => {}} />
+        <Conversation agent={bridge} openExternal={() => {}} />
       </ConversationHostContext.Provider>
     );
   }

@@ -6,8 +6,12 @@ import { clockReading, passed } from "../home/schedule-times.ts";
 import type { Check } from "../home/schedules.ts";
 import type { Caller } from "../quark-host/callers.ts";
 import { sourcesOf } from "../quark-host/connectors.ts";
-import { type ScriptAsk, scheduleIdInput } from "../quark-host/matter-tools/asks.ts";
-import type { ScheduleAsk, ScheduleAskReply } from "../quark-host/matter-tools.ts";
+import {
+  type ScheduleAsk,
+  type ScheduleAskReply,
+  type ScriptAsk,
+  scheduleIdInput,
+} from "../quark-host/matter-tools/asks.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import { Scripts } from "../quark-host/scripts.ts";
 import { type ClockStyle, clockText } from "../sdk/clock.ts";
@@ -26,7 +30,6 @@ import {
   sourceOf,
 } from "../sdk/schedules.ts";
 import type { ScheduleDraft, ScheduleRepeat } from "../sdk/schedules-schema.ts";
-import { isThrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import { callerOf, mendWords, Scheduler, SchedulerPorts } from "./scheduler.ts";
@@ -139,13 +142,6 @@ function scheduleChangeCard(
   };
 }
 
-/**
- * An agent's schedule tools as main answers them, always in the agent's own
- * conversation: listing its schedules and running one now, and adding,
- * changing or removing one once the person accepts Matter's card. What the card showed is what is saved: an
- * agent's record made again meanwhile refuses the new schedule, and a
- * schedule the person changed meanwhile stays.
- */
 /** The agent's own conversation has no schedule under this ID. */
 class NoSuchSchedule extends matterFailure<NoSuchSchedule>()("SCHEDULE_NOT_FOUND", {
   message: "This conversation has no schedule with that id.",
@@ -169,10 +165,11 @@ const nextOf = Effect.fnUntraced(function* (id: string) {
 });
 
 /**
- * An agent's ask of its own conversation's schedules: list them, add one or
- * remove one, the last two on the person's card in Matter's words and times,
- * and done exactly as the card showed them. A failure is answered as the
- * agent reads it.
+ * An agent's schedule tools as main answers them, always in the agent's own
+ * conversation: listing its schedules and running one now, and adding,
+ * changing or removing one once the person accepts Matter's card. What the card showed is what is saved: an
+ * agent's record made again meanwhile refuses the new schedule, and a
+ * schedule the person changed meanwhile stays.
  */
 export const agentSchedules = Effect.fn("AgentSchedules.ask")(function* (
   request: ScheduleAsk,
@@ -180,10 +177,7 @@ export const agentSchedules = Effect.fn("AgentSchedules.ask")(function* (
 ) {
   return yield* answerOf(request, context).pipe(
     Effect.catch((error) =>
-      Effect.sync(
-        (): ScheduleAskReply =>
-          envelopeOf(problemOf(isThrown(error) ? error.error : error), "SCHEDULE_FAILED"),
-      ),
+      Effect.sync((): ScheduleAskReply => envelopeOf(problemOf(error), "SCHEDULE_FAILED")),
     ),
   );
 });

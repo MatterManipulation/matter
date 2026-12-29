@@ -109,8 +109,7 @@ export type Handled =
 /**
  * The door's handlers, by domain, with no Electron in them or under them:
  * what only a desktop can do they ask of a desk service. What needs Matter's
- * `BrowserWindow` (its own state, the quark windows and pages it shows,
- * dictation's field) the shell registers beside these (`ipc.ts`).
+ * window is registered beside these (`window-door.ts`).
  */
 export const registerDoorHandlers = (door: Answers<Handled>) =>
   Effect.gen(function* () {

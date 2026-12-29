@@ -59,6 +59,11 @@ export const ledgerOf = (track: (pid: number) => () => void) =>
       ),
   });
 
+/** A ledger that records nothing, for a build or a check that ends with all it
+ * started: a crash of its own leaves what still ran, as no start reaps it.
+ * Matter itself never uses it. */
+export const unrecorded = ledgerOf(() => () => {});
+
 /** How a process ended, once its output closed. */
 export interface Closed {
   readonly code: number | null;
@@ -90,7 +95,7 @@ export interface Owned<C extends ChildProcess> {
 
 export const isStopFailed = (error: unknown): error is StopFailed =>
   isCodedFailure(error) && error.code === "PROCESS_STOP_FAILED";
-const stopFailed = (error: unknown): Effect.Effect<never, StopFailed> =>
+export const stopFailed = (error: unknown): Effect.Effect<never, StopFailed> =>
   isStopFailed(error) ? Effect.fail(error) : Effect.die(error);
 
 /**
@@ -210,15 +215,3 @@ export function closedOrEnded<C extends ChildProcess, W, E, R>(
     ),
   );
 }
-
-/** Answers once `signal` aborts, for a caller outside Effect that cancels
- * with one: the host's calls, until it moves (`untilAborted`). */
-export const aborted = (signal: AbortSignal | undefined): Effect.Effect<void> =>
-  signal
-    ? Effect.callback<void>((resume) => {
-        if (signal.aborted) return resume(Effect.void);
-        const abort = () => resume(Effect.void);
-        signal.addEventListener("abort", abort, { once: true });
-        return Effect.sync(() => signal.removeEventListener("abort", abort));
-      })
-    : Effect.never;

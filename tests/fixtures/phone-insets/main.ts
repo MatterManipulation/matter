@@ -1,5 +1,6 @@
 import { dirname, join } from "node:path";
-import { app, BrowserWindow } from "electron";
+import { drawn } from "../electron-main.ts";
+import { phoneScenes } from "../phone-page/scenes.ts";
 
 interface Insets {
   top: number;
@@ -103,62 +104,50 @@ const MEASURE = `(() => {
   };
 })()`;
 
-async function main() {
-  const file = process.argv.at(-1) ?? "";
+void drawn({ width: 360, height: 800, useContentSize: true }, async (window, file) => {
   const dir = dirname(file);
-  app.setPath("userData", join(dir, "profile"));
-  await app.whenReady();
-  const window = new BrowserWindow({
-    width: 360,
-    height: 800,
-    useContentSize: true,
-    show: true,
-    webPreferences: { contextIsolation: true, sandbox: true },
-  });
   const page = window.webContents;
-  try {
-    await window.loadFile(file);
-    page.debugger.attach("1.3");
-    await page.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    });
-    await page.insertCSS("* { animation: none !important; transition: none !important; }");
-    const frame = () => page.executeJavaScript("new Promise(requestAnimationFrame)");
-    const scene = async (width: number, height: number, insets: Insets) => {
-      window.setContentSize(width, height);
-      await page.executeJavaScript(APPLY(insets));
-      await frame();
-      await frame();
-      return page.executeJavaScript(MEASURE);
-    };
-
-    const portrait3 = await scene(360, 800, { top: 26, right: 0, bottom: 48, left: 0 });
-    const portraitKeyboard = await scene(360, 464, { top: 26, right: 0, bottom: 0, left: 0 });
-    const portraitGestures = await scene(360, 800, { top: 26, right: 0, bottom: 15, left: 0 });
-    const landscapeLeft = await scene(800, 360, { top: 24, right: 48, bottom: 0, left: 26 });
-    const landscapeRight = await scene(800, 360, { top: 24, right: 26, bottom: 0, left: 48 });
-    const landscapeKeyboard = await scene(800, 156, { top: 24, right: 48, bottom: 0, left: 26 });
-    const landscapeKeyboardShort = await scene(800, 147, {
-      top: 24,
-      right: 0,
-      bottom: 0,
-      left: 26,
-    });
-
-    // Where one more of what Home finds would fit but for the status bar.
-    const landscapeKeyboardTall = await scene(800, 165, { top: 24, right: 0, bottom: 0, left: 26 });
-
-    // Startup HTML with inline --matter-inset-top and dark color scheme.
-    await window.loadFile(join(dir, "startup.html"));
-    window.setContentSize(360, 800);
-    await page.debugger.sendCommand("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-color-scheme", value: "dark" }],
-    });
-    await page.executeJavaScript(APPLY({ top: 26, right: 0, bottom: 48, left: 0 }));
+  page.debugger.attach("1.3");
+  await page.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
+    enabled: true,
+    maxTouchPoints: 5,
+  });
+  await page.insertCSS("* { animation: none !important; transition: none !important; }");
+  const frame = () => page.executeJavaScript("new Promise(requestAnimationFrame)");
+  const scene = async (width: number, height: number, insets: Insets) => {
+    window.setContentSize(width, height);
+    await page.executeJavaScript(APPLY(insets));
     await frame();
     await frame();
-    const startup = await page.executeJavaScript(`(() => {
+    return page.executeJavaScript(MEASURE);
+  };
+
+  const portrait3 = await scene(360, 800, { top: 26, right: 0, bottom: 48, left: 0 });
+  const portraitKeyboard = await scene(360, 464, { top: 26, right: 0, bottom: 0, left: 0 });
+  const portraitGestures = await scene(360, 800, { top: 26, right: 0, bottom: 15, left: 0 });
+  const landscapeLeft = await scene(800, 360, { top: 24, right: 48, bottom: 0, left: 26 });
+  const landscapeRight = await scene(800, 360, { top: 24, right: 26, bottom: 0, left: 48 });
+  const landscapeKeyboard = await scene(800, 156, { top: 24, right: 48, bottom: 0, left: 26 });
+  const landscapeKeyboardShort = await scene(800, 147, {
+    top: 24,
+    right: 0,
+    bottom: 0,
+    left: 26,
+  });
+
+  // Where one more of what Home finds would fit but for the status bar.
+  const landscapeKeyboardTall = await scene(800, 165, { top: 24, right: 0, bottom: 0, left: 26 });
+
+  // Startup HTML with inline --matter-inset-top and dark color scheme.
+  await window.loadFile(join(dir, "startup.html"));
+  window.setContentSize(360, 800);
+  await page.debugger.sendCommand("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: "dark" }],
+  });
+  await page.executeJavaScript(APPLY({ top: 26, right: 0, bottom: 48, left: 0 }));
+  await frame();
+  await frame();
+  const startup = await page.executeJavaScript(`(() => {
       const el = document.querySelector(".matter-startup");
       const bg = getComputedStyle(document.documentElement).backgroundColor;
       return {
@@ -167,19 +156,19 @@ async function main() {
       };
     })()`);
 
-    // Pairing screen (portrait 3-button and landscape 3-button).
-    await window.loadFile(join(dir, "pairing.html"));
-    const measurePairing = async (width: number, height: number, insets: Insets) => {
-      window.setContentSize(width, height);
-      await page.executeJavaScript(APPLY(insets));
-      await page.executeJavaScript(`(() => {
+  // Pairing screen (portrait 3-button and landscape 3-button).
+  await window.loadFile(join(dir, "pairing.html"));
+  const measurePairing = async (width: number, height: number, insets: Insets) => {
+    window.setContentSize(width, height);
+    await page.executeJavaScript(APPLY(insets));
+    await page.executeJavaScript(`(() => {
         document.querySelector("main").hidden = false;
         document.querySelector("#pair").hidden = false;
         document.querySelector("#scanner").hidden = true;
       })()`);
-      await frame();
-      await frame();
-      const mainMetrics = await page.executeJavaScript(`(() => {
+    await frame();
+    await frame();
+    const mainMetrics = await page.executeJavaScript(`(() => {
         const m = document.querySelector("main").getBoundingClientRect();
         const cs = getComputedStyle(document.body);
         return {
@@ -189,14 +178,14 @@ async function main() {
           mainRight: Math.round(m.right),
         };
       })()`);
-      await page.executeJavaScript(`(() => {
+    await page.executeJavaScript(`(() => {
         document.querySelector("main").hidden = true;
         document.querySelector("#scanner").hidden = false;
         document.querySelector("#scanner p").style.width = "100%";
       })()`);
-      await frame();
-      await frame();
-      const scannerMetrics = await page.executeJavaScript(`(() => {
+    await frame();
+    await frame();
+    const scannerMetrics = await page.executeJavaScript(`(() => {
         const s = document.querySelector("#scanner").getBoundingClientRect();
         const p = document.querySelector("#scanner p").getBoundingClientRect();
         const a = document.querySelector(".scanner-actions").getBoundingClientRect();
@@ -208,23 +197,23 @@ async function main() {
           scannerActionsBottom: Math.round(a.bottom),
         };
       })()`);
-      return { ...mainMetrics, ...scannerMetrics };
-    };
-    const pairingPortrait = await measurePairing(360, 800, {
-      top: 26,
-      right: 0,
-      bottom: 48,
-      left: 0,
-    });
-    const pairingLandscape = await measurePairing(800, 360, {
-      top: 24,
-      right: 48,
-      bottom: 0,
-      left: 26,
-    });
-    window.setContentSize(800, 156);
-    await page.executeJavaScript(APPLY({ top: 24, right: 48, bottom: 0, left: 26 }));
-    await page.executeJavaScript(`(() => {
+    return { ...mainMetrics, ...scannerMetrics };
+  };
+  const pairingPortrait = await measurePairing(360, 800, {
+    top: 26,
+    right: 0,
+    bottom: 48,
+    left: 0,
+  });
+  const pairingLandscape = await measurePairing(800, 360, {
+    top: 24,
+    right: 48,
+    bottom: 0,
+    left: 26,
+  });
+  window.setContentSize(800, 156);
+  await page.executeJavaScript(APPLY({ top: 24, right: 48, bottom: 0, left: 26 }));
+  await page.executeJavaScript(`(() => {
       document.querySelector("main").hidden = false;
       document.querySelector("#pair").hidden = true;
       document.querySelector("#paste-form").hidden = false;
@@ -234,9 +223,9 @@ async function main() {
       document.querySelector("#paste-form input").focus();
       document.querySelector("#paste-form input").scrollIntoView({ block: "end" });
     })()`);
-    await frame();
-    await frame();
-    const pairingLandscapeKeyboard = await page.executeJavaScript(`(() => {
+  await frame();
+  await frame();
+  const pairingLandscapeKeyboard = await page.executeJavaScript(`(() => {
       const m = document.querySelector("main").getBoundingClientRect();
       const h1 = document.querySelector("h1").getBoundingClientRect();
       const hit = document.elementFromPoint(Math.round(h1.left + 20), 12);
@@ -247,71 +236,28 @@ async function main() {
       };
     })()`);
 
-    const runPhoneScenes = async (htmlName: string) => {
-      const phoneWindow = new BrowserWindow({
-        show: true,
-        width: 360,
-        height: 780,
-        useContentSize: true,
-        frame: false,
-        webPreferences: { backgroundThrottling: false },
-      });
-      const web = phoneWindow.webContents;
-      try {
-        await phoneWindow.loadFile(join(dir, htmlName));
-        web.debugger.attach("1.3");
-        await web.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
-          enabled: true,
-          maxTouchPoints: 5,
-        });
-        const scenes = await web.executeJavaScript("window.scenes()");
-        const sized: unknown[] = [];
-        for (;;) {
-          const size = await web.executeJavaScript("window.wants?.shift()");
-          if (!size) break;
-          const [width, height, , scale] = size;
-          if (scale)
-            await web.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
-              width,
-              height,
-              deviceScaleFactor: scale,
-              mobile: true,
-            });
-          else phoneWindow.setContentSize(width, height);
-          sized.push(await web.executeJavaScript(`window.sized(...${JSON.stringify(size)})`));
-        }
-        return { ...scenes, sized };
-      } finally {
-        phoneWindow.destroy();
-      }
-    };
-    const compactKeyboard = await runPhoneScenes("compact-keyboard.html");
-    const phoneMenus = await runPhoneScenes("phone-menus.html");
+  const runPhoneScenes = (page: string) => phoneScenes(join(dir, page));
+  const compactKeyboard = await runPhoneScenes("compact-keyboard.html");
+  const phoneMenus = await runPhoneScenes("phone-menus.html");
+  const phoneHead = await runPhoneScenes("phone-head.html");
 
-    process.stdout.write(
-      `INSETS ${JSON.stringify({
-        portrait3,
-        portraitKeyboard,
-        portraitGestures,
-        landscapeLeft,
-        landscapeRight,
-        landscapeKeyboard,
-        landscapeKeyboardShort,
-        landscapeKeyboardTall,
-        startup,
-        pairingPortrait,
-        pairingLandscape,
-        pairingLandscapeKeyboard,
-        compactKeyboard,
-        phoneMenus,
-      })}\n`,
-    );
-  } catch (error) {
-    process.stderr.write(`${String(error)}\n`);
-    process.exitCode = 1;
-  } finally {
-    window.destroy();
-    app.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
-  }
-}
-void main();
+  process.stdout.write(
+    `INSETS ${JSON.stringify({
+      portrait3,
+      portraitKeyboard,
+      portraitGestures,
+      landscapeLeft,
+      landscapeRight,
+      landscapeKeyboard,
+      landscapeKeyboardShort,
+      landscapeKeyboardTall,
+      startup,
+      pairingPortrait,
+      pairingLandscape,
+      pairingLandscapeKeyboard,
+      compactKeyboard,
+      phoneMenus,
+      phoneHead,
+    })}\n`,
+  );
+});

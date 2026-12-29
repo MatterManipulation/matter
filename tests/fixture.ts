@@ -1,5 +1,6 @@
 import { cp, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { createConnection } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as Schema from "effect/Schema";
@@ -75,11 +76,13 @@ export async function fixture(root: string, options: FixtureOptions = {}) {
       { recursive: true, dereference: true },
     );
   if (options.skill) {
-    const { name, description, body, file, crlf } = options.skill;
+    const { name, description, body, file } = options.skill;
     const folder = join(source, QUARK_PACKAGE.skills, name);
     await mkdir(folder, { recursive: true });
-    const text = `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
-    await writeFile(join(folder, "SKILL.md"), crlf ? text.replaceAll("\n", "\r\n") : text);
+    await writeFile(
+      join(folder, "SKILL.md"),
+      `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`,
+    );
     if (file) await writeFile(join(folder, file), "beside the skill");
   }
   await writeFile(
@@ -154,10 +157,9 @@ export async function fixture(root: string, options: FixtureOptions = {}) {
             ? operation
             : {
                 ...operation,
-                name: options.operationName ?? `matter_${id}_get`,
+                name: `matter_${id}_get`,
                 service: `${id}.agent`,
                 member: options.operationMember ?? "get",
-                ...(options.operationEffect ? { effect: options.operationEffect } : {}),
                 inputSchema:
                   declarations.services?.[`${id}.agent`]?.[options.operationMember ?? "get"]
                     ?.input ?? operation.inputSchema,
@@ -169,6 +171,17 @@ export async function fixture(root: string, options: FixtureOptions = {}) {
   startHome(home);
   await installQuark(home, source);
   return { source, home, installed: await loadInstalledQuarks(home) };
+}
+/** Whether something accepts a connection on a loopback port. */
+export function listening(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = createConnection({ host: "127.0.0.1", port });
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
 }
 export function bridgeForSupervisor(
   supervisor: import("./host-fixture.ts").Supervisor,
@@ -241,7 +254,6 @@ export function sourceMcpTools() {
             openWorldHint: tool.outside === true,
             destructiveHint: tool.destructive === true,
           },
-          execution: { taskSupport: "forbidden" as const },
         },
       ];
     }),
@@ -261,7 +273,6 @@ export function sourceMcpTools() {
         false,
       ) as import("@modelcontextprotocol/sdk/types.js").Tool["outputSchema"],
       annotations: { readOnlyHint: true, openWorldHint: true },
-      execution: { taskSupport: "forbidden" as const },
       _meta: { "matter/permission": tool.permission, "matter/card": tool.card.view },
     })),
   ]

@@ -191,7 +191,6 @@ export function Choice({
   value,
   values,
   choice: remoteChoice,
-  disabled,
   needed = false,
   icon,
   action,
@@ -202,7 +201,6 @@ export function Choice({
   value: string;
   values: readonly { value: string; name: string; description?: string }[];
   choice?: AgentChoice;
-  disabled: boolean;
   /** The saved value is gone: this one needs a pick before anything is sent. */
   needed?: boolean;
   /** Its sign before its value, which alone shows where the box's foot is narrow. */
@@ -217,7 +215,7 @@ export function Choice({
 }) {
   const local = useChoice(value, remoteChoice, onPick);
   const choice = local.choice;
-  disabled ||= local.sending || remoteChoice?.state === "applying";
+  const disabled = local.sending || remoteChoice?.state === "applying";
   const { open, setOpen, wrap, trigger, close, onKeyDown } = usePopoverMenu(disabled);
   const shown = choice?.value ?? value;
   const current = values.find((entry) => entry.value === shown)?.name ?? shown;
@@ -349,19 +347,5 @@ export function ChoiceFeedback({
 }) {
   const started = useContext(ConversationStarted);
   if (!choice || !saysSomething(choice, started)) return null;
-  if (choice.state === "failed")
-    return (
-      <span className="conversation-choice-problem" role="alert" aria-label={`${label} choice`}>
-        {problemLine(choice.problem)}
-      </span>
-    );
-  return (
-    <span className="conversation-choice-status" role="status" aria-label={`${label} change`}>
-      {choice.state === "applying"
-        ? `${value}: applying…`
-        : choice.when === "turn"
-          ? `${value} from its next turn`
-          : `${value} when the agent starts`}
-    </span>
-  );
+  return <FeedbackLineView said={[{ label, value, choice }]} />;
 }

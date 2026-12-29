@@ -113,23 +113,8 @@ afterEach(() => vi.unstubAllGlobals());
 /** The marketplace's bucket as the Worker reads it, beside the builds'. */
 function marketplace(objects: Record<string, Buffer>) {
   const { env, asked } = bucket({});
-  const read: string[] = [];
-  const objectOf = (key: string) => {
-    read.push(key);
-    const bytes = objects[key];
-    if (!bytes) return null;
-    return {
-      body: new Response(new Uint8Array(bytes)).body as ReadableStream,
-      httpEtag: '"m"',
-      size: bytes.length,
-      writeHttpMetadata: () => {},
-    };
-  };
-  return {
-    env: { ...env, MARKETPLACE: { get: async (key: string) => objectOf(key) } },
-    read,
-    asked,
-  };
+  const held = bucket(objects);
+  return { env: { ...env, MARKETPLACE: held.env.BUILDS }, read: held.asked, asked };
 }
 const listing = Buffer.from('{"version":1}');
 const tarball = Buffer.from("archive bytes");

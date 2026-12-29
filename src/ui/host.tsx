@@ -52,7 +52,7 @@ export {
   type WindowFrame,
   WindowFrameContext,
 } from "./frame.tsx";
-export { GluonHostContext } from "./gluons/host.ts";
+export { GluonHostContext, type GluonShowing } from "./gluons/host.ts";
 export { byFinger, type Hand, HandContext, NO_HAND, type Shared, type Touch } from "./hand.ts";
 export * from "./index.tsx";
 export {

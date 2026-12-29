@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { STRICT } from "../src/home/file.ts";
 import { MATTER_AGENT, outsideCaller, quarkCaller } from "../src/quark-host/callers.ts";
 import type { JsonValue } from "../src/sdk/json.ts";
@@ -12,9 +12,7 @@ import { testHost } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+afterEach(() => {
   vi.useRealTimers();
 });
 
@@ -28,7 +26,7 @@ test("a quark's notifications reach Matter as its own, once their place is one o
       return "shown";
     },
   });
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(0);
@@ -81,7 +79,7 @@ test("what a quark tells an agent behind its call reaches that agent as the quar
       told.push({ from: from.id, to, text });
     },
   });
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(0);
@@ -134,7 +132,7 @@ test("Matter's agent hears a quark within one rate, told by name or as the agent
   const root = await tempFolder("quark-notify");
   const { home, installed } = await fixture(root, { operationMember: "tellAgent" });
   const host = testHost(installed, home, { tellAgent: async () => {} });
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(0);

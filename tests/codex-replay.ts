@@ -3,8 +3,6 @@ import { resolve } from "node:path";
 import { CodexEvents, type Taken } from "../src/agent/drivers/codex-events.ts";
 import type { EngineEvent } from "../src/agent/drivers/engine.ts";
 
-/** An app's call its conversation lets go. */
-
 /** A line of the protocol, Codex's or Matter's, with what the tests read of it. */
 export interface Line {
   method: string;

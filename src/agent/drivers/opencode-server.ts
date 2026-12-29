@@ -10,7 +10,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { problemText } from "../../sdk/errors.ts";
 import { EnginePorts } from "../engine-ports.ts";
-import { compareVersions, tooOldLine, updateAdvice } from "../engines.ts";
+import { tooOldNotice, updateAdvice } from "../engines.ts";
 import {
   EngineEnded,
   EngineLauncher,
@@ -19,11 +19,10 @@ import {
   endedReport,
   type Launched,
 } from "./engine.ts";
-import { OPENCODE_OLDEST } from "./opencode-engine.ts";
 
-/** An answer to one request: its status and its body, parsed when it is JSON. */
 const requestJson = (body: unknown) => JSON.stringify(body);
 
+/** An answer to one request: its status and its body, parsed when it is JSON. */
 export interface Reply {
   readonly status: number;
   readonly body: unknown;
@@ -71,14 +70,7 @@ export interface ServerOptions {
  * reads the quarks' skills with `matter_skill`.
  */
 function inlineLayer(inherited: string | undefined, folders: readonly string[]) {
-  let theirs: unknown = {};
-  if (inherited !== undefined) {
-    try {
-      theirs = JSON.parse(inherited);
-    } catch {
-      return undefined;
-    }
-  }
+  const theirs = inherited === undefined ? {} : Option.getOrUndefined(json(inherited));
   if (typeof theirs !== "object" || theirs === null || Array.isArray(theirs)) return undefined;
   // Added at the end of their text, which stays as they wrote it: the last of
   // two keys holds.
@@ -174,11 +166,9 @@ export const serverLayer = (
           folder: string,
           { isolated, skills, untrustedFolder }: ServerOptions = {},
         ) {
-          if (compareVersions(opencode.version, OPENCODE_OLDEST) < 0)
-            return yield* new EngineTooOld({
-              message: tooOldLine("opencode", opencode.version),
-              guidance: updateAdvice(true),
-            });
+          const tooOld = tooOldNotice("opencode", opencode.version);
+          if (tooOld)
+            return yield* new EngineTooOld({ message: tooOld, guidance: updateAdvice(true) });
           // The server makes its password itself and prints it: one given in
           // its environment would reach every command its agent runs, which
           // could then answer the agent's own approvals.
@@ -302,13 +292,7 @@ const listening = (launched: Launched) =>
     );
   });
 
-const parsed = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-};
+const parsed = (text: string): unknown => Option.getOrElse(json(text), () => text);
 
 /** The server's events, each frame's JSON; a frame that isn't JSON ends the stream. */
 const eventsAt = (url: string, authorization: string): Stream.Stream<unknown> =>

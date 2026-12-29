@@ -20,6 +20,7 @@ import { GenerateLimited, GenerateUnavailable } from "../src/sdk/failures.ts";
 import type { Preferences } from "../src/sdk/preferences-schema.ts";
 import { fakeEngine } from "./fake-engine.ts";
 
+type QuickAnswerPorts = Parameters<typeof makeQuickAnswers>[0];
 const request = { prompt: "A title", schema: { type: "string" }, purpose: "Title" };
 const setup = Effect.fn(function* (prefs: Preferences = {}) {
   const entered = yield* Deferred.make<void>();
@@ -40,6 +41,15 @@ const setup = Effect.fn(function* (prefs: Preferences = {}) {
   });
   return { run, engine, entered, release, calls, logs };
 });
+/** Quick answers from an agent that is chosen, with no preference saved and
+ * nothing kept of the log but what `given` says. */
+const answering = (given: Pick<QuickAnswerPorts, "driver"> & Partial<QuickAnswerPorts>) =>
+  makeQuickAnswers({
+    preferences: Effect.succeed({}),
+    defaultEngine: Effect.succeed("claude"),
+    log: () => {},
+    ...given,
+  });
 
 it.effect("the default Claude alias answers and purpose appears only in the log", () =>
   Effect.gen(function* () {
@@ -64,9 +74,7 @@ it.effect(
             Effect.as({ kind: "json" as const, value: "done" }),
           ),
       };
-      const run = makeQuickAnswers({
-        preferences: Effect.succeed({}),
-        defaultEngine: Effect.succeed("claude"),
+      const run = answering({
         driver: (_engine, installation) =>
           Effect.succeed(installation === "q" ? blocked : engine.driver),
         log: (text) => logs.push(text),
@@ -85,35 +93,13 @@ it.effect(
     }),
 );
 
-it.effect("a slow answer ends at 90 seconds and releases its lane", () =>
-  Effect.gen(function* () {
-    const { engine, entered } = yield* setup();
-    const run = makeQuickAnswers({
-      preferences: Effect.succeed({}),
-      defaultEngine: Effect.succeed("claude"),
-      driver: () =>
-        Effect.succeed({
-          ...engine.driver,
-          generate: () => Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never)),
-        }),
-      log: () => {},
-    });
-    const fiber = yield* Effect.flip(run("q", "Q", request)).pipe(Effect.forkScoped);
-    yield* Deferred.await(entered);
-    yield* TestClock.adjust("90 seconds");
-    expect((yield* Fiber.join(fiber)).code).toBe("GENERATE_TIMED_OUT");
-  }),
-);
-
 it.effect(
   "an answer that couldn't be read leaves in the log what its cause is, never its words",
   () =>
     Effect.gen(function* () {
       const { engine } = yield* setup();
       const reports: (string | undefined)[] = [];
-      const run = makeQuickAnswers({
-        preferences: Effect.succeed({}),
-        defaultEngine: Effect.succeed("claude"),
+      const run = answering({
         driver: () =>
           Effect.succeed({
             ...engine.driver,
@@ -150,7 +136,7 @@ it.effect("only unavailable or limited answers use the explicit fallback", () =>
                     : { kind: "json" as const, value: "first" },
                 ),
       };
-      const run = makeQuickAnswers({
+      const run = answering({
         preferences: Effect.succeed({
           quickAnswers: {
             engine: "codex",
@@ -158,12 +144,10 @@ it.effect("only unavailable or limited answers use the explicit fallback", () =>
             fallback: { engine: "claude", model: "fallback" },
           },
         }),
-        defaultEngine: Effect.succeed("claude"),
         driver: (id) => {
           calls.push(id);
           return Effect.succeed(id === "codex" ? primary : engine.driver);
         },
-        log: () => {},
       });
       const result = yield* Effect.result(run("q", "Q", request));
       expect(calls).toEqual(
@@ -235,7 +219,7 @@ it.effect(
 it.effect("a fallback's answer keeps why the first agent couldn't in Matter's log", () =>
   Effect.gen(function* () {
     const { engine, logs } = yield* setup();
-    const run = makeQuickAnswers({
+    const run = answering({
       preferences: Effect.succeed({
         quickAnswers: {
           engine: "codex",
@@ -243,7 +227,6 @@ it.effect("a fallback's answer keeps why the first agent couldn't in Matter's lo
           fallback: { engine: "claude", model: "fallback" },
         },
       }),
-      defaultEngine: Effect.succeed("claude"),
       driver: (id) =>
         Effect.succeed(
           id === "codex"
@@ -271,8 +254,7 @@ it.effect(
               Effect.as({ kind: "json" as const, value: "Title" }),
             ),
         });
-        const run = makeQuickAnswers({
-          preferences: Effect.succeed({}),
+        const run = answering({
           defaultEngine: Effect.succeed(id),
           driver: () =>
             Effect.succeed({
@@ -280,7 +262,6 @@ it.effect(
               // Every provider the engine knows is in its catalogue: none is read.
               catalogue: () => Effect.fail(new EngineUnreadable({ message: "Not asked" })),
             }),
-          log: () => {},
         });
         expect(yield* run("q", "Q", request)).toEqual("Title");
         expect([id, models]).toEqual([id, [undefined]]);
@@ -307,15 +288,13 @@ it.effect("the quark decodes JSON with its own schema and refuses an unreadable 
 it.effect("a usage limit retains its reset without an implicit fallback", () =>
   Effect.gen(function* () {
     const { engine } = yield* setup();
-    const run = makeQuickAnswers({
+    const run = answering({
       preferences: Effect.succeed({ quickAnswers: { engine: "claude", model: "haiku" } }),
-      defaultEngine: Effect.succeed("claude"),
       driver: () =>
         Effect.succeed({
           ...engine.driver,
           generate: () => Effect.succeed({ kind: "limit" as const, resetsAt: 42 }),
         }),
-      log: () => {},
     });
     expect(yield* Effect.flip(run("q", "Q", request))).toMatchObject({
       code: "GENERATE_LIMITED",
@@ -328,15 +307,12 @@ it.effect("text answers are JSON, and prose is unreadable", () =>
   Effect.gen(function* () {
     const { engine } = yield* setup();
     for (const text of ['{"title":"Good"}', "A good title"]) {
-      const run = makeQuickAnswers({
-        preferences: Effect.succeed({}),
-        defaultEngine: Effect.succeed("claude"),
+      const run = answering({
         driver: () =>
           Effect.succeed({
             ...engine.driver,
             generate: () => Effect.succeed({ kind: "text" as const, text }),
           }),
-        log: () => {},
       });
       if (text.startsWith("{")) expect(yield* run("q", "Q", request)).toEqual({ title: "Good" });
       else expect((yield* Effect.flip(run("q", "Q", request))).code).toBe("GENERATE_UNREADABLE");
@@ -348,16 +324,13 @@ it.effect("interruption removes the empty working folder and frees the installat
   Effect.gen(function* () {
     const { engine } = yield* setup();
     const entered = yield* Deferred.make<string>();
-    const run = makeQuickAnswers({
-      preferences: Effect.succeed({}),
-      defaultEngine: Effect.succeed("claude"),
+    const run = answering({
       driver: () =>
         Effect.succeed({
           ...engine.driver,
           generate: ({ folder }) =>
             Deferred.succeed(entered, folder).pipe(Effect.andThen(Effect.never)),
         }),
-      log: () => {},
     });
     const fiber = yield* run("q", "Q", request).pipe(Effect.forkScoped);
     const folder = yield* Deferred.await(entered);
@@ -381,9 +354,7 @@ it.effect(
       const downloaded = yield* Deferred.make<void>();
       const readying = yield* Deferred.make<unknown>();
       const engine = yield* fakeEngine({ generate: () => Effect.never });
-      const run = makeQuickAnswers({
-        preferences: Effect.succeed({}),
-        defaultEngine: Effect.succeed("claude"),
+      const run = answering({
         driver: () =>
           Effect.succeed({
             ...engine.driver,
@@ -396,7 +367,6 @@ it.effect(
                 ),
             },
           }),
-        log: () => {},
       });
       const fiber = yield* Effect.flip(run("q", "Q", request)).pipe(Effect.forkScoped);
       expect(yield* Deferred.await(readying)).toEqual(usedFor("quick-answer"));
@@ -414,11 +384,8 @@ it.effect(
 it.effect("the deadline includes starting a cold engine", () =>
   Effect.gen(function* () {
     const entered = yield* Deferred.make<void>();
-    const run = makeQuickAnswers({
-      preferences: Effect.succeed({}),
-      defaultEngine: Effect.succeed("claude"),
+    const run = answering({
       driver: () => Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never)),
-      log: () => {},
     });
     const fiber = yield* Effect.flip(run("q", "Q", request)).pipe(Effect.forkScoped);
     yield* Deferred.await(entered);

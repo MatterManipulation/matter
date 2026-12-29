@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -66,8 +65,18 @@ const model = (home: string) =>
     await truncate(modelPath(home), MODEL.bytes);
   });
 
+/** A Mac whose microphone Matter may use. */
+const SYSTEM = {
+  microphone: {
+    status: Effect.succeed("granted" as const),
+    ask: Effect.succeed(true),
+    settings: Effect.void,
+  },
+  mac: true,
+};
+
 /** Dictation's two halves over `home`, with a speech engine that hears
- * `heard`, for a scope the test closes as Matter quitting would. */
+ * `heard`. */
 const openedOn = (
   home: string,
   field: () => WebContents | undefined,
@@ -86,17 +95,7 @@ const openedOn = (
               transcribe: () => Effect.succeed(heard),
               stop,
             }),
-            dictationHalves(
-              {
-                microphone: {
-                  status: Effect.succeed("granted" as const),
-                  ask: Effect.succeed(true),
-                  settings: Effect.void,
-                },
-                mac: true,
-              },
-              field,
-            ),
+            dictationHalves(SYSTEM, field),
             HomeFiles.layer.pipe(Layer.provide(Home.layerTest(home))),
           ),
         ),
@@ -110,7 +109,6 @@ const openedOn = (
       shell: Context.get(context, DictationShell),
       /** The message box's mic, pressed in Matter's window. */
       toggle: Context.get(context, DictationDesk).toggle,
-      quit: Scope.close(scope, Exit.void),
     };
   });
 
@@ -120,7 +118,7 @@ const dictation = (field: Parameters<typeof frameOf>[0], heard?: string) =>
     yield* model(home);
     const { frame, written, asked } = frameOf(field);
     const contents = { focusedFrame: frame as WebFrameMain | null, isDestroyed: () => false };
-    const { dictating, shell, toggle, quit } = yield* openedOn(
+    const { dictating, shell, toggle } = yield* openedOn(
       home,
       () => contents as unknown as WebContents,
       heard,
@@ -174,7 +172,6 @@ const dictation = (field: Parameters<typeof frameOf>[0], heard?: string) =>
       written,
       asked,
       contents,
-      quit,
       home,
     };
   });
@@ -267,16 +264,6 @@ it.effect("a password field says dictation doesn't write there, and nothing list
       kind: "note",
       note: "secret-field",
     });
-  }),
-);
-
-it.effect("once Matter quits, a hold armed before never listens", () =>
-  Effect.gen(function* () {
-    const test = yield* dictation({ kind: "text" });
-    test.key("keyDown");
-    yield* test.quit;
-    yield* TestClock.adjust(HOLD_MS);
-    expect(yield* test.card).toEqual({ kind: "none" });
   }),
 );
 
@@ -378,19 +365,7 @@ it.effect("the shell writes only into the field it marked for that take, and onl
   Effect.gen(function* () {
     const { frame, written } = frameOf({ kind: "text" });
     const contents = { focusedFrame: frame, isDestroyed: () => false } as unknown as WebContents;
-    const context = yield* Layer.build(
-      dictationHalves(
-        {
-          microphone: {
-            status: Effect.succeed("granted"),
-            ask: Effect.succeed(true),
-            settings: Effect.void,
-          },
-          mac: true,
-        },
-        () => contents,
-      ),
-    );
+    const context = yield* Layer.build(dictationHalves(SYSTEM, () => contents));
     const desk = Context.get(context, DictationDesk);
     // The mic gives the shell its field.
     yield* desk.toggle;

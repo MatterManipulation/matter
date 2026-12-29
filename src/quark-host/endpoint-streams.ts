@@ -9,6 +9,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type * as SubscriptionRef from "effect/SubscriptionRef";
 import type { MatterState } from "../sdk/contracts.ts";
+import { withoutKey } from "../without-key.ts";
 import { listMoves } from "./quark-tools.ts";
 
 /** Streams open at most: past it, the one opened longest ago ends, and its
@@ -102,12 +103,9 @@ export const makeToolStreams = (
           yield* Fiber.join(fiber).pipe(
             Effect.onInterrupt(() => Fiber.interrupt(fiber)),
             Effect.ensuring(
-              Ref.update(open, (now) => {
-                if (now.get(key)?.fiber !== fiber) return now;
-                const left = new Map(now);
-                left.delete(key);
-                return left;
-              }),
+              Ref.update(open, (now) =>
+                now.get(key)?.fiber === fiber ? withoutKey(now, key) : now,
+              ),
             ),
           );
         }),

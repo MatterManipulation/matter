@@ -233,6 +233,25 @@ export function WorkStrip({
     !open && waiting.length === 0 && failed.length === 0 && !finished ? alone : undefined;
   const holds =
     commands.length === 0 ? HOLDS.subagents : parts.length === 0 ? HOLDS.commands : HOLDS.both;
+  const workLine = (
+    <WorkLine
+      ref={takesFocus}
+      waiting={waiting}
+      atWork={atWork}
+      commands={commands}
+      failed={failed}
+      finished={open || !working ? undefined : finished}
+      nameOf={({ call }) => stepOf(call, quarkTools).label}
+      named={
+        named &&
+        ("part" in named
+          ? { name: stepOf(named.part.call, quarkTools).label, command: false }
+          : { name: commandLine(named.command), command: true })
+      }
+      open={open}
+      onToggle={toggle}
+    />
+  );
   return (
     <section
       className="conversation-now"
@@ -288,25 +307,11 @@ export function WorkStrip({
               </button>
             </div>
           ) : line ? (
-            <NamedCommand command={named && "command" in named ? named.command : undefined}>
-              <WorkLine
-                ref={takesFocus}
-                waiting={waiting}
-                atWork={atWork}
-                commands={commands}
-                failed={failed}
-                finished={open || !working ? undefined : finished}
-                nameOf={({ call }) => stepOf(call, quarkTools).label}
-                named={
-                  named &&
-                  ("part" in named
-                    ? { name: stepOf(named.part.call, quarkTools).label, command: false }
-                    : { name: commandLine(named.command), command: true })
-                }
-                open={open}
-                onToggle={toggle}
-              />
-            </NamedCommand>
+            named && "command" in named ? (
+              <CommandLine command={named.command}>{workLine}</CommandLine>
+            ) : (
+              workLine
+            )
           ) : (
             // The fold's button covers the line; each count is a button over it.
             <div className="conversation-now-row" data-filters="">
@@ -401,18 +406,7 @@ const HOLDS = {
 } as const;
 
 /** The folded line naming one command alone at work, with its Stop beside, as
- * its open row has; a refusal is said under it. Any other line is as it is. */
-function NamedCommand({
-  command,
-  children,
-}: {
-  command: BackgroundCommand | undefined;
-  children: ReactNode;
-}) {
-  if (!command) return children;
-  return <CommandLine command={command}>{children}</CommandLine>;
-}
-
+ * its open row has; a refusal is said under it. */
 function CommandLine({ command, children }: { command: BackgroundCommand; children: ReactNode }) {
   const stopping = useCommandStop(command);
   return (

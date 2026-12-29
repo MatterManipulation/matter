@@ -22,7 +22,6 @@ interface Kernel32 {
   SetInformationJobObject(job: Handle, kind: number, info: object, size: number): number;
   OpenProcess(access: number, inherit: number, pid: number): Handle;
   AssignProcessToJobObject(job: Handle, process: Handle): number;
-  IsProcessInJob(process: Handle, job: Handle, result: number[]): number;
   TerminateJobObject(job: Handle, code: number): number;
   QueryInformationJobObject(
     job: Handle,
@@ -106,9 +105,6 @@ function bound() {
     OpenProcess: fn("HANDLE __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)"),
     AssignProcessToJobObject: fn(
       "int __stdcall AssignProcessToJobObject(HANDLE job, HANDLE process)",
-    ),
-    IsProcessInJob: fn(
-      "int __stdcall IsProcessInJob(HANDLE process, HANDLE job, _Out_ int *result)",
     ),
     TerminateJobObject: fn("int __stdcall TerminateJobObject(HANDLE job, uint32_t code)"),
     QueryInformationJobObject: fn(
@@ -220,14 +216,12 @@ export function createJob(): Job {
 /** A process held by one handle, so what is learnt of it and done to it is
  * the same process, whatever happens to its ID meanwhile. */
 export interface HeldProcess {
-  /** When it was created, as a FILETIME. */
-  readonly created: bigint;
   /** Whether it has ended. Windows keeps an ended process while a handle to
    * it is open: its handle is then signalled. */
   ended(): boolean;
-  /** Puts it in `job`: now, or it was inside already, or it has ended and
-   * needs none. Throws when Windows refuses. */
-  assign(job: Job): "assigned" | "inside" | "ended";
+  /** Puts it in `job`, a new one; does nothing when it has ended. Throws
+   * when Windows refuses. */
+  assign(job: Job): void;
   close(): void;
 }
 
@@ -243,53 +237,26 @@ export function holdProcess(pid: number): HeldProcess | "gone" | WindowsError {
     if (code === ERROR_INVALID_PARAMETER) return "gone";
     return new WindowsError(`Windows won't let Matter end process ${pid}`, code);
   }
-  const created = [0n];
-  const unused = () => [0n];
-  if (!k.GetProcessTimes(handle, created, unused(), unused(), unused())) {
-    const code = k.GetLastError();
-    k.CloseHandle(handle);
-    throw new WindowsError(`Windows didn't say when process ${pid} started`, code);
-  }
   const ended = () => k.WaitForSingleObject(handle, 0) === WAIT_OBJECT_0;
   return {
-    created: BigInt(created[0] ?? 0),
     ended,
     assign(job) {
       const jobHandle = handles.get(job);
       if (!jobHandle) throw new Error("Matter has let go of that job");
-      const inside = [0];
-      if (k.IsProcessInJob(handle, jobHandle, inside) && inside[0]) return "inside";
-      if (k.AssignProcessToJobObject(jobHandle, handle)) return "assigned";
+      if (k.AssignProcessToJobObject(jobHandle, handle)) return;
       const code = k.GetLastError();
-      if (ended()) return "ended";
+      if (ended()) return;
       throw new WindowsError(`Windows kept process ${pid} out of its job`, code);
     },
     close: () => k.CloseHandle(handle),
   };
 }
 
-/** When process `pid` was created, as a FILETIME, while it runs; undefined
- * when none runs with that ID. Windows keeps an ended process, and its ID,
- * while any handle to it is open, and programs on a person's machine
- * (security tools, monitors) can hold one for as long as they like, so an
- * ended one reads as gone: its ID names no other process until it is let go,
- * and a process given it after starts at another time. One Matter may query
- * but not wait on can't say it ended, and reads as running. */
+/** When process `pid` was created, as a FILETIME, while it runs
+ * (`processIdentity`); undefined when it doesn't, or Windows won't say. */
 export function creationTime(pid: number): bigint | undefined {
-  const k = bound();
-  const waitable = k.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid);
-  const handle = waitable || k.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-  if (!handle) return undefined;
-  try {
-    if (waitable && k.WaitForSingleObject(handle, 0) === WAIT_OBJECT_0) return undefined;
-    const created = [0n];
-    const unused = () => [0n];
-    return k.GetProcessTimes(handle, created, unused(), unused(), unused())
-      ? BigInt(created[0] ?? 0)
-      : undefined;
-  } finally {
-    k.CloseHandle(handle);
-  }
+  const now = processIdentity(pid);
+  return now.kind === "running" ? BigInt(now.created) : undefined;
 }
 
 /** What one look at process `pid` found on Windows: running since

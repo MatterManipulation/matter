@@ -3,7 +3,6 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
@@ -34,7 +33,9 @@ import { Poller } from "../src/sdk/backend/services.ts";
 import { TEST_BUILDS_VARIABLE } from "../src/sdk/build/test-target.ts";
 import type { QuarkManifest } from "../src/sdk/contracts.ts";
 import { SiteUnreached } from "../src/updates/site.ts";
-import { onHome, runOnHome } from "./home.ts";
+import { loadInstalledQuarks, onHome, runOnHome } from "./home.ts";
+import { buildEnvironment } from "./host-fixture.ts";
+import { loggedTo } from "./logged-to.ts";
 import { TEST_KEYS } from "./official-listing.ts";
 import { testSides } from "./test-connection.ts";
 
@@ -64,14 +65,6 @@ export const installerLayer = (
 /** Runs Effects on the installer's services over `home`, as main's `run` does. */
 export const runInstaller = (home: string, site: Site = unreached) =>
   runOnHome(home, installerLayer(site));
-
-/** Where a test reads what Matter's log would say. */
-const loggedTo = (lines: string[]) =>
-  Logger.layer([
-    Logger.make(({ message }) => {
-      lines.push((Array.isArray(message) ? message : [message]).map(String).join(" "));
-    }),
-  ]);
 
 /** A poller that never checks on its own: a test asks. */
 const askedOnly = Layer.succeed(
@@ -365,6 +358,10 @@ export function installerOn(options: InstallerOptions) {
     stop: () => runtime.dispose(),
   };
 }
+
+/** The installer over `home` alone, building with this checkout's packages. */
+export const installerIn = (home: string) =>
+  installerOn({ home, ...buildEnvironment, installed: () => loadInstalledQuarks(home) });
 
 export type TestInstaller = ReturnType<typeof installerOn>;
 

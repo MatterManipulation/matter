@@ -4,9 +4,9 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { AgentWaiting, QuarkAgentActivity } from "../../agent/bridge.ts";
+import type { AgentAbout } from "../../agent/conversation-news.ts";
 import { type AgentAccess, accessOfMode, allowsNoMore } from "../../agent/engines.ts";
 import type { QuarkAgentKey, ToAgent } from "../../agent/protocol.ts";
-import type { AgentAbout } from "../../agent/quark-sessions.ts";
 import type { AgentView, SessionView } from "../../agent/view.ts";
 import {
   type HelperConversation,

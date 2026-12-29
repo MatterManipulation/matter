@@ -15,7 +15,6 @@ import {
 
 import { parseShortcut } from "./shortcuts.ts";
 
-// Not in `preferences.ts`: the window loads that, and holds no Effect Schema until Effect is a module it shares.
 /** What takes a conversation over when its plan's usage limit ends a turn:
  * an engine and the model it runs, by the value that engine's model choice
  * offers; or `wait`, and it goes on by itself as the limit resets. */

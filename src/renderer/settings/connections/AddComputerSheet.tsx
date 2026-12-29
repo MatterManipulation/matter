@@ -224,6 +224,7 @@ export function AddComputerSheet({
   // A card's Connect asks at once, once.
   const knockFirst = useEffectEvent(() => knocks && knock(knocks));
   useEffect(() => knockFirst(), []);
+  const shownCode = (knocking ?? asking)?.code;
   return (
     <ModalBackdrop onClose={close} label="Close Add a computer">
       <ModalPanel width="narrow" className="computers-sheet" aria-labelledby={heading}>
@@ -233,47 +234,33 @@ export function AddComputerSheet({
         {mine !== null && (
           <p className="pairing-sheet-line">An agent asked you to add a computer.</p>
         )}
-        {knocking ? (
-          knocking.finding ? (
-            <WaitingLine atOnce>Finding it on your Tailscale network…</WaitingLine>
-          ) : knocking.ended ? (
-            <>
-              <ProblemNotice problem={knocking.ended} />
-              <div className="pairing-sheet-actions">
-                <Button variant="ghost" onClick={close}>
-                  Cancel
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={againAt !== undefined}
-                  onClick={() => knock(knocking)}
-                >
-                  Try again
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="pairing-sheet-line">
-                Check that {knocking.name} shows {knocking.code}, then press Allow there.
-              </p>
-              <output className="computers-code" aria-label="Code">
-                {knocking.code}
-              </output>
-              <div className="pairing-sheet-actions">
-                <Button variant="ghost" onClick={close}>
-                  Cancel
-                </Button>
-              </div>
-            </>
-          )
-        ) : asking ? (
+        {knocking?.finding ? (
+          <WaitingLine atOnce>Finding it on your Tailscale network…</WaitingLine>
+        ) : knocking?.ended ? (
+          <>
+            <ProblemNotice problem={knocking.ended} />
+            <div className="pairing-sheet-actions">
+              <Button variant="ghost" onClick={close}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={againAt !== undefined}
+                onClick={() => knock(knocking)}
+              >
+                Try again
+              </Button>
+            </div>
+          </>
+        ) : shownCode ? (
           <>
             <p className="pairing-sheet-line">
-              Check that the other computer shows this code, then press Pair there.
+              {knocking
+                ? `Check that ${knocking.name} shows ${knocking.code}, then press Allow there.`
+                : "Check that the other computer shows this code, then press Pair there."}
             </p>
             <output className="computers-code" aria-label="Code">
-              {asking.code}
+              {shownCode}
             </output>
             <div className="pairing-sheet-actions">
               <Button variant="ghost" onClick={close}>

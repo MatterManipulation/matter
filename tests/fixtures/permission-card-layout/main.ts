@@ -1,5 +1,4 @@
-import { dirname, join } from "node:path";
-import { app, BrowserWindow } from "electron";
+import { drawn } from "../electron-main.ts";
 
 const SCENES = [
   "waiting-one",
@@ -16,41 +15,23 @@ const SIZES = [
 ] as const;
 
 /** Matter's card turning an action on, in each scene at each size: how it sits. */
-async function main() {
-  const file = process.argv.at(-1) ?? "";
-  app.setPath("userData", join(dirname(file), "profile"));
-  await app.whenReady();
-  const window = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    show: true,
-    webPreferences: { contextIsolation: true, sandbox: true },
-  });
+void drawn({ width: 1280, height: 820 }, async (window, file) => {
   const page = window.webContents;
-  try {
-    const scenes = [];
-    for (const [width, height] of SIZES) {
-      await window.loadFile(file);
-      window.setContentSize(width, height);
-      await page.executeJavaScript(`new Promise((done) => {
+  const scenes = [];
+  for (const [width, height] of SIZES) {
+    await window.loadFile(file);
+    window.setContentSize(width, height);
+    await page.executeJavaScript(`new Promise((done) => {
           const at = () => innerWidth === ${width} && innerHeight === ${height} ? done() : requestAnimationFrame(at);
           at();
         })`);
-      for (const scene of SCENES) {
-        await page.executeJavaScript(`window.draw(${JSON.stringify(scene)})`);
-        // Past the card's arrival and its answers' hold.
-        await page.executeJavaScript("window.ready()");
-        const name = `${width}-${scene}`;
-        scenes.push({ name, scene, width, ...(await page.executeJavaScript("window.read()")) });
-      }
+    for (const scene of SCENES) {
+      await page.executeJavaScript(`window.draw(${JSON.stringify(scene)})`);
+      // Past the card's arrival and its answers' hold.
+      await page.executeJavaScript("window.ready()");
+      const name = `${width}-${scene}`;
+      scenes.push({ name, scene, width, ...(await page.executeJavaScript("window.read()")) });
     }
-    process.stdout.write(`CARD ${JSON.stringify(scenes)}\n`);
-  } catch (error) {
-    process.stderr.write(String(error));
-    process.exitCode = 1;
-  } finally {
-    window.destroy();
-    app.exit(typeof process.exitCode === "number" ? process.exitCode : 0);
   }
-}
-void main();
+  process.stdout.write(`CARD ${JSON.stringify(scenes)}\n`);
+});

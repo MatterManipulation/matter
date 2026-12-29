@@ -1,12 +1,6 @@
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import {
-  type Connector,
-  type ConnectorAction,
-  type ConnectorList,
-  validPluginName,
-} from "../../contract/integrations.ts";
-import { appIcon } from "./codex-integrations.ts";
+import type { Connector, ConnectorAction, ConnectorList } from "../../contract/integrations.ts";
+import { appIcon, writeSetting } from "./codex-integrations.ts";
 import * as codex from "./codex-schemas.ts";
 import { type CallFailure, EngineRefused } from "./engine.ts";
 import type { JsonRpcPeer } from "./json-rpc.ts";
@@ -89,12 +83,6 @@ export const setCodexPlugin = Effect.fn("Codex.setPlugin")(function* (
   peer: JsonRpcPeer,
   action: Extract<ConnectorAction, { marketplace: string }>,
 ) {
-  if (
-    action.engine !== "codex" ||
-    !validPluginName(action.name) ||
-    !validPluginName(action.marketplace)
-  )
-    return yield* changed();
   const id = `${action.name}@${action.marketplace}`;
   const reply = yield* markets(peer, action.kind === "install");
   const matches = reply.marketplaces.flatMap((market) =>
@@ -131,14 +119,6 @@ export const setCodexPlugin = Effect.fn("Codex.setPlugin")(function* (
     yield* peer.request("plugin/uninstall", { pluginId: id }, codex.done);
   } else {
     if (!toggle || plugin.enabled !== (action.kind === "disable")) return yield* changed();
-    yield* peer.request(
-      "config/value/write",
-      {
-        keyPath: `plugins."${id}".enabled`,
-        value: action.kind === "enable",
-        mergeStrategy: "upsert",
-      },
-      Schema.Struct({ status: Schema.Literal("ok") }),
-    );
+    yield* writeSetting(peer, `plugins."${id}".enabled`, action.kind === "enable");
   }
 });

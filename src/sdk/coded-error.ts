@@ -107,10 +107,6 @@ const stepOf = (step: string | ((fields: never) => string | undefined) | undefin
           },
         };
 
-/** How one of Matter's own failures says what happened: the same words and
- * unsent fields a quark's failure has. */
-export type MatterFailureWords<Fields extends Schema.Struct.Fields> = CodedErrorWords<Fields>;
-
 function codedErrorOf(raiser: Raiser) {
   return <const Code extends string, const Fields extends Schema.Struct.Fields>(
     code: Code,
@@ -278,7 +274,7 @@ export const matterFailure =
   <Self>() =>
   <const Code extends string, const Fields extends Schema.Struct.Fields = Record<never, never>>(
     code: Code,
-    words: MatterFailureWords<Fields>,
+    words: CodedErrorWords<Fields>,
   ): Schema.Class<
     Self,
     Schema.TaggedStruct<Code, Fields>,
@@ -305,7 +301,7 @@ export const matterFailures = <
   fields: Fields & { readonly [K in ReservedKey]?: never },
   words: (
     code: Code,
-  ) => Omit<MatterFailureWords<Fields>, "fields"> & { readonly detail?: DetailOf<Fields> },
+  ) => Omit<CodedErrorWords<Fields>, "fields"> & { readonly detail?: DetailOf<Fields> },
 ): {
   readonly [C in Code]: new (
     fields: Schema.Struct.Type<Fields>,

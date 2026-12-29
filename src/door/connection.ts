@@ -6,6 +6,7 @@ import * as Scope from "effect/Scope";
 import type { Heard, OnePush, PushPath } from "../contract/channels.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { Presence } from "../sdk/desktop.ts";
+import { withoutKey } from "../without-key.ts";
 
 /** The client a call was made of went away before it answered. */
 export class ClientGone extends matterFailure<ClientGone>()("CLIENT_GONE", {
@@ -117,11 +118,10 @@ export const perConnection = <A>(
           yield* Scope.addFinalizer(
             connection.scope,
             Effect.gen(function* () {
-              const gone = yield* Ref.modify(held, (all) => {
-                const rest = new Map(all);
-                rest.delete(connection);
-                return [all.get(connection), rest] as const;
-              });
+              const gone = yield* Ref.modify(
+                held,
+                (all) => [all.get(connection), withoutKey(all, connection)] as const,
+              );
               if (gone !== undefined) yield* left(gone);
             }),
           );

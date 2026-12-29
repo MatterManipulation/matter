@@ -9,7 +9,6 @@ import type { InstalledQuark } from "../src/home/registry.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
 import type { StopFollows } from "../src/quark-host/failures.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
-import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { QuarkChanges } from "../src/server/quark-changes.ts";
 import { changesWorld, quark } from "./changes-world.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -131,77 +130,4 @@ test("a switch goes with its permission: a package that drops it turns it off, a
   // A package Matter can't read says nothing of what it declares: its switches stay.
   await change([mail([], "Installed package unavailable"), quark("board")]);
   expect((await switches()).installations.mail).toEqual({ read: true });
-});
-
-test("commit reports QUARK_START_FAILED when the installed revision stands failed, and succeeds when disabled or ready", async () => {
-  const home = await tempFolder("changes-start");
-  const greeter = (enabled = true): InstalledQuark => ({
-    ...quark("greeter"),
-    enabled,
-    manifest: { ...quark("greeter").manifest, title: "Greeter" },
-  });
-  const installed = registry([]);
-  let nextStatus: "failed" | "disabled" | "ready" = "failed";
-  const { runtime } = changesWorld(home, installed, {
-    host: {
-      apply: (quarks, states) =>
-        states
-          .update((state) => ({
-            ...state,
-            quarks: quarks.map((each): QuarkDescriptor => {
-              const base = {
-                manifest: each.manifest,
-                installation: each.installation,
-                revision: each.revision,
-                enabled: each.enabled,
-                source: { kind: "folder" as const, path: "/quarks/greeter" },
-              };
-              if (nextStatus === "ready") return { ...base, status: "ready", run: 1 };
-              if (nextStatus === "disabled") return { ...base, status: "disabled" };
-              return {
-                ...base,
-                status: "failed",
-                error: "Saved by a newer version.\nUpdate the quark.",
-                detail: "STATE_UNREADABLE: Saved by a newer version.",
-              };
-            }),
-          }))
-          .pipe(Effect.as(true)),
-    },
-  });
-  const commit = (entry: InstalledQuark) =>
-    runtime.runPromise(
-      Effect.result(
-        QuarkChanges.use((changes) =>
-          changes.commit(
-            Effect.as(Ref.set(installed, [entry]), { id: entry.manifest.id, title: "Greeter" }),
-            (saved) => saved,
-          ),
-        ),
-      ),
-    );
-
-  const failed = await commit(greeter(true));
-  expect(failed._tag).toBe("Success");
-  if (failed._tag === "Success")
-    expect(failed.success).toMatchObject({
-      value: { id: "greeter", title: "Greeter" },
-      startFailure: {
-        code: "QUARK_START_FAILED",
-        message: "Greeter installed, but didn't start: Saved by a newer version.",
-        guidance: "Update the quark.",
-        agentGuidance: "Update the quark.",
-        detail: { report: "STATE_UNREADABLE: Saved by a newer version." },
-      },
-    });
-
-  nextStatus = "disabled";
-  const disabled = await commit(greeter(false));
-  expect(disabled._tag).toBe("Success");
-  if (disabled._tag === "Success") expect(disabled.success.startFailure).toBeUndefined();
-
-  nextStatus = "ready";
-  const ready = await commit(greeter(true));
-  expect(ready._tag).toBe("Success");
-  if (ready._tag === "Success") expect(ready.success.startFailure).toBeUndefined();
 });

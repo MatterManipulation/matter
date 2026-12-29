@@ -12,7 +12,7 @@ import * as Socket from "effect/socket/Socket";
 import { NOT_PAIRED_HEADER } from "../contract/computer-paths.ts";
 import { PRESENCE_PACE_MS } from "../contract/start.ts";
 import { installationSchema } from "../sdk/quark-id.ts";
-import type { Device } from "./devices.ts";
+import type { Ticketed } from "./device-tickets.ts";
 import { CLOSED } from "./session.ts";
 import { keepWebSocketAlive, type Leaving, upgradedSocket } from "./socket.ts";
 
@@ -27,20 +27,14 @@ const CONNECT_MS = 5_000;
  * hears of a slow link sooner. A download is as fast at it as at 1 MiB. */
 const UNREAD_MAX = 64 * 1024;
 
-/** A device the door let in by its session. */
-interface Paired {
-  readonly device: Device;
-  readonly token: string;
-}
-
 /** What the route asks of the door: who asks, when they are let out, and
  * which ports are Matter's own here. */
 export interface LoopbackReach {
   /** The device a request is, by its session; `CLOSED` while Remote access is off. */
-  readonly paired: (headers: Headers) => Paired | typeof CLOSED | undefined;
+  readonly paired: (headers: Headers) => Ticketed | typeof CLOSED | undefined;
   /** Done once `paired` is let out: unpaired, or Remote access turned off. */
   readonly leaves: (
-    paired: Paired,
+    paired: Ticketed,
   ) => Effect.Effect<Deferred.Deferred<Leaving>, never, Scope.Scope>;
   /** Every port a listener of Matter's holds on this computer now. */
   readonly own: Effect.Effect<ReadonlySet<number>>;

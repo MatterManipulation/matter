@@ -175,21 +175,25 @@ it.effect("a slow quark is given up on at its time, and its log says so", () =>
   }),
 );
 
+/** `describe` for a session's caller, whose record takes `ms` to load. */
+const behindSlowCaller = (describe: ReturnType<typeof asked>["describe"], ms: number) =>
+  describeFromSession(
+    describe,
+    { bearerOf: () => Effect.succeed({ installation: "i1", key: "c2" }) },
+    {
+      describe: () =>
+        Effect.succeed({
+          record: "life",
+          name: "Builder",
+          quark: { id: "board", title: "Board" },
+        }).pipe(Effect.delay(ms)),
+    },
+  );
+
 it.effect("the whole ask ends at two seconds while its caller record is still loading", () =>
   Effect.gen(function* () {
     const h = asked(() => Effect.succeed("Move Launch to Done"));
-    const describe = describeFromSession(
-      h.describe,
-      { bearerOf: () => Effect.succeed({ installation: "i1", key: "c2" }) },
-      {
-        describe: () =>
-          Effect.succeed({
-            record: "life",
-            name: "Builder",
-            quark: { id: "board", title: "Board" },
-          }).pipe(Effect.delay(2500)),
-      },
-    );
+    const describe = behindSlowCaller(h.describe, 2500);
     const asking = yield* describe("token", "matter_board_move", "{}").pipe(Effect.forkScoped);
     yield* TestClock.adjust(HOST_LIMITS.describeMs - 1);
     expect(asking.pollUnsafe()).toBeUndefined();
@@ -205,18 +209,7 @@ it.effect("the whole ask ends at two seconds while its caller record is still lo
 it.effect("caller lookup and quark work share one deadline, with the slow quark logged", () =>
   Effect.gen(function* () {
     const h = asked(() => Effect.succeed("Too late").pipe(Effect.delay(1000)));
-    const describe = describeFromSession(
-      h.describe,
-      { bearerOf: () => Effect.succeed({ installation: "i1", key: "c2" }) },
-      {
-        describe: () =>
-          Effect.succeed({
-            record: "life",
-            name: "Builder",
-            quark: { id: "board", title: "Board" },
-          }).pipe(Effect.delay(1500)),
-      },
-    );
+    const describe = behindSlowCaller(h.describe, 1500);
     const asking = yield* describe("token", "matter_board_move", "{}").pipe(Effect.forkScoped);
     yield* TestClock.adjust(1500);
     expect(h.requests).toHaveLength(1);

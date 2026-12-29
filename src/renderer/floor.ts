@@ -22,26 +22,18 @@ const below = (guidance: string): BelowFloor => ({
   guidance,
 });
 
-/** Whether this page lacks what the floor's versions all have and the page
- * calls or draws with: the functions newer than its old floor, and CSS
- * `@scope`, which every quark's stylesheet is wrapped in. */
-const lacksWhatThePageNeeds = (): boolean =>
-  typeof (AbortSignal as { any?: unknown }).any !== "function" ||
-  typeof (Object as { groupBy?: unknown }).groupBy !== "function" ||
-  typeof (Map as { groupBy?: unknown }).groupBy !== "function" ||
-  !("CSSScopeRule" in globalThis);
+/** Whether this page lacks CSS `@scope`, which every quark's stylesheet is
+ * wrapped in: the last that each engine got of what the page needs. */
+const lacksScope = () => !("CSSScopeRule" in globalThis);
 
 /**
  * Whether the browser or web view `userAgent` names is below the floor, and
  * then what to update, with the version found: Android's System WebView, an
  * iPhone's or iPad's system (whose web view is its Safari), Chrome, or
  * Safari. Any other engine, or one whose version can't be read, is checked
- * for what the page needs (`lacks`), and told to update when it lacks any.
+ * for what the page needs (`lacksScope`), and told to update when it lacks it.
  */
-export function belowFloor(
-  userAgent: string,
-  lacks: () => boolean = lacksWhatThePageNeeds,
-): BelowFloor | null {
+export function belowFloor(userAgent: string): BelowFloor | null {
   const ios = /(iPhone|iPad|iPod).* OS (\d+)_(\d+)/.exec(userAgent);
   if (ios) {
     const found = [Number(ios[2]), Number(ios[3])] as const;
@@ -72,7 +64,7 @@ export function belowFloor(
         )
       : null;
   }
-  return lacks() ? below("Update this browser: it is older than Matter needs.") : null;
+  return lacksScope() ? below("Update this browser: it is older than Matter needs.") : null;
 }
 
 const older = (found: readonly [number, number], floor: readonly number[]) =>

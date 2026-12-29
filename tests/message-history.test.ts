@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { publicEntry } from "../src/agent/public-agent.ts";
 import type { Entry } from "../src/agent/view.ts";
-import { browse, sentMessages as publicSent } from "../src/ui/conversation/history.ts";
+import { browse, sentMessages } from "../src/ui/conversation/history.ts";
 
 const user = (id: string, text: string): Entry => ({
   kind: "user",
@@ -20,7 +20,11 @@ test("what was sent comes back newest first, once in a row, and never without wo
     user("4", "   "),
     user("5", "deploy it"),
   ];
-  expect(sentMessages(entries)).toEqual(["deploy it", "check the logs", "deploy it"]);
+  expect(sentMessages(entries.map(publicEntry))).toEqual([
+    "deploy it",
+    "check the logs",
+    "deploy it",
+  ]);
 });
 
 test("Up walks back from the start and Down returns from the end, to what was being typed", () => {
@@ -72,7 +76,3 @@ test("in a message of several lines, or one long line that wraps, the arrows mov
   expect(down(3)).toBeUndefined();
   expect(down(text.length)?.text).toBe("");
 });
-
-function sentMessages(entries: readonly import("../src/home/transcript.ts").Entry[]) {
-  return publicSent(entries.map(publicEntry));
-}

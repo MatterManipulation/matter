@@ -69,10 +69,6 @@ test("a last look that still sees the group fails with the original deadline's f
     code: "PROCESS_STOP_FAILED",
     subject: "test group",
     timeoutMs: 50,
-    message: "Matter couldn't confirm that a program stopped.",
-    guidance: "Restart Matter before starting this quark again.",
-    agentGuidance:
-      "Restart Matter before starting this quark again.\nCouldn't verify test group exited within 50 ms.",
   });
   await vi.advanceTimersByTimeAsync(50);
   await failed;

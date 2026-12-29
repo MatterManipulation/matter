@@ -116,7 +116,9 @@
 .nucleus-tile:hover,
 .nucleus-tile:focus-visible,
 .nucleus-tool:hover,
-.nucleus-tool:focus-visible {
+.nucleus-tool:focus-visible,
+.nucleus-conversation:hover,
+.nucleus-conversation:focus-visible {
   outline: none;
   background: var(--matter-hover);
 }
@@ -132,10 +134,6 @@
   color: var(--matter-text-secondary);
   font-size: 12px;
   line-height: 1.35;
-}
-.nucleus-away-line {
-  flex: 1;
-  min-width: 0;
 }
 /* Try now: quiet, at the line's end, in words. */
 .nucleus-away-try {
@@ -570,9 +568,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nucleus-panel,
-  .bar,
-  .bar-scrim,
   .bar :is(.palette-list, .nucleus-menu) {
     animation: none;
   }
@@ -621,11 +616,6 @@
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
-}
-.nucleus-conversation:hover,
-.nucleus-conversation:focus-visible {
-  outline: none;
-  background: var(--matter-hover);
 }
 .nucleus-conversation-icon {
   position: relative;

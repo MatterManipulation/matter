@@ -2,7 +2,7 @@ import { type WaitingMail, waitingBack } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { toast } from "sonner";
-import { computersAtom, factsAtom } from "./computers.ts";
+import { computersAtom, onRevoked } from "./computers.ts";
 
 /** What went with the messages and doesn't go back into a box: none, or a
  * sentence after what became of their words. */
@@ -45,22 +45,12 @@ export const waitingBackAtom = Atom.make((get) => {
       { immediate: true },
     ),
   );
-  const revoked = new Set<string>();
   get.addFinalizer(
-    registry.subscribe(
-      factsAtom,
-      (facts) => {
-        for (const id of revoked) if (facts[id]?.reach?.kind !== "unpaired") revoked.delete(id);
-        for (const [id, { reach }] of Object.entries(facts))
-          if (reach?.kind === "unpaired" && !revoked.has(id)) {
-            revoked.add(id);
-            const back = waitingBack(id);
-            const name = listed.get(id) ?? "That computer";
-            if (back.count) toast(waitingBackLine(back, `${name} no longer lets this device in`));
-          }
-      },
-      { immediate: true },
-    ),
+    onRevoked(registry, (id) => {
+      const back = waitingBack(id);
+      const name = listed.get(id) ?? "That computer";
+      if (back.count) toast(waitingBackLine(back, `${name} no longer lets this device in`));
+    }),
   );
 });
 

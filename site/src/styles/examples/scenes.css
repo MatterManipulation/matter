@@ -189,11 +189,8 @@
   background: var(--matter-sunken);
 }
 .ex-scenes .scenes-view-name {
-  overflow: hidden;
   align-self: end;
   color: var(--matter-text-strong);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .ex-scenes .scenes-views .ex-quiet {
   align-self: start;

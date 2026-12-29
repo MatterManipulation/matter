@@ -1,6 +1,8 @@
 // Matter's agent as main's layer builds it, for a test: the service on a
 // runtime of its own, read through promises as the test's own code reads it.
-import { resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -8,6 +10,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { expect, onTestFinished } from "vitest";
 import type { AgentEvent, QuarkAgentActivity } from "../src/agent/bridge.ts";
 import type {
   AgentRequest,
@@ -16,18 +19,20 @@ import type {
   QuarkAgentRequest,
 } from "../src/agent/protocol.ts";
 import type { QuarkAgentOwner } from "../src/agent/quark-sessions.ts";
-import { processRecords, RecordedProcesses } from "../src/home/processes.ts";
+import { matterLine } from "../src/home/matter-log-line.ts";
+import { processRecords, RecordedProcesses, startTime } from "../src/home/processes.ts";
 import type { MatterReport } from "../src/home/transcript.ts";
 import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
+import { groupLeader, groupOf } from "../src/process-group.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
-import { agentLog } from "../src/quark-host/quark-log.ts";
+import { agentLogFile, logWriter } from "../src/quark-host/quark-log.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import { Agent, AgentPorts, type QuarkAgentEvent } from "../src/server/agent.ts";
 import { Attachments } from "../src/server/attachments.ts";
 import { ForksInProgress } from "../src/server/forks-in-progress.ts";
-import { isThrown } from "../src/unmoved.ts";
 import { endpointAccessOf } from "./endpoint-access-of.ts";
 import { onHome } from "./home.ts";
+import { pidOf } from "./pids.ts";
 
 export interface AgentOptions {
   readonly home: string;
@@ -41,7 +46,7 @@ export interface AgentOptions {
 function agentLayer(options: AgentOptions) {
   const { home } = options;
   const records = processRecords(home);
-  const log = agentLog(home);
+  const log = logWriter();
   return Layer.mergeAll(
     Agent.layer({
       node: process.execPath,
@@ -67,7 +72,8 @@ function agentLayer(options: AgentOptions) {
           reads: Effect.succeed({ tools: [], asking: [] }),
           person: Effect.succeed({}),
           toolsMoved: Stream.empty,
-          log: (line, detail) => log.write(line, detail).pipe(Effect.ignore),
+          log: (line, detail) =>
+            log.append(agentLogFile(home), matterLine(line, detail)).pipe(Effect.ignore),
           paired: Effect.succeed([]),
           hold: (port) =>
             Effect.acquireRelease(
@@ -93,11 +99,8 @@ export async function agentOn(options: AgentOptions) {
       return yield* Agent;
     }),
   );
-  // A rejection is what the code not yet an Effect under it threw, as main's `run` reads it.
   const run = <A, E>(effect: Effect.Effect<A, E>, signal?: AbortSignal) =>
-    runtime.runPromise(effect, signal ? { signal } : undefined).catch((failure: unknown) => {
-      throw isThrown(failure) ? failure.error : failure;
-    });
+    runtime.runPromise(effect, signal ? { signal } : undefined);
   /** Heard until what this answers is called. */
   const hearing = (heard: Effect.Effect<void, never, Scope.Scope>) => {
     const scope = runtime.runSync(Scope.make());
@@ -135,3 +138,47 @@ export async function agentOn(options: AgentOptions) {
   };
 }
 export type TestAgent = Awaited<ReturnType<typeof agentOn>>;
+
+/** What the fake agent process was sent so far, from its FAKE_AGENT_LOG; nothing before it starts. */
+export const sentTo = async (log: string) =>
+  (await readFile(log, "utf8").catch(() => ""))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { type: string; id?: string; request?: unknown });
+
+/** The fake agent process ends as a crash would, on a report of Matter's
+ * (FAKE_AGENT_DIES); answers once the agent hears it. */
+export async function crash(agent: TestAgent) {
+  const ended = new Promise((told) =>
+    agent.subscribe((event) => event.type === "ended" && told(event)),
+  );
+  void agent.tell({ id: "matter:t-1", text: "Matter: task t-1 finished." });
+  await ended;
+}
+
+/** A worker of this test's that the next fake agent process says it runs and
+ * never ends. It ignores SIGTERM, as an engine's can, and ends when its input
+ * does. `opened` opens the agent and answers once the worker is recorded. */
+export async function ownedWorker(home: string) {
+  const worker = spawn(
+    process.execPath,
+    [
+      "-e",
+      'process.on("SIGTERM", () => {}); process.stdin.on("end", () => process.exit()).resume(); process.stdout.write("ready")',
+    ],
+    { ...groupLeader, stdio: ["pipe", "pipe", "ignore"] },
+  );
+  const group = groupOf(worker);
+  onTestFinished(() => group.kill());
+  await new Promise((ready) => worker.stdout.once("data", ready));
+  const pid = pidOf(worker);
+  process.env.FAKE_AGENT_OWNS = JSON.stringify({ pid, started: await startTime(pid) });
+  const records = async () =>
+    JSON.parse(await readFile(join(home, "processes.json"), "utf8")) as { pid: number }[];
+  const recorded = async () => (await records()).map((record) => record.pid);
+  const opened = async (agent: TestAgent) => {
+    await agent.request({ type: "open" });
+    await expect.poll(recorded, { timeout: 10_000 }).toContain(pid);
+  };
+  return { pid, records, recorded, opened };
+}

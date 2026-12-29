@@ -192,12 +192,10 @@ const property = Schema.Union([
   ),
 ]);
 
-/** An engine's form request (MCP's elicitation), as far as Matter shows one: a URL, a request scope or
- * a property type it doesn't know isn't one. */
+/** An engine's form request (MCP's elicitation), as far as Matter shows one: a
+ * property type it doesn't know isn't one. */
 const formRequest = stripObject(
   Schema.Struct({
-    mode: Schema.Literal("form"),
-    sessionId: Schema.String.check(Schema.isMinCodePoints(1)),
     message: Schema.String.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(4_000)),
     requestedSchema: stripObject(
       Schema.Struct({
@@ -292,7 +290,7 @@ function fieldOf(
 export function questionOf(request: unknown): Question | undefined {
   const parsed = Schema.decodeUnknownResult(formRequest, { onExcessProperty: "error" })(request);
   if (!Result.isSuccess(parsed)) return undefined;
-  const { sessionId, message, requestedSchema } = parsed.success;
+  const { message, requestedSchema } = parsed.success;
   const properties = requestedSchema.properties ?? {};
   const required = new Set(requestedSchema.required ?? []);
   if ([...required].some((key) => !Object.hasOwn(properties, key))) return undefined;
@@ -302,7 +300,7 @@ export function questionOf(request: unknown): Question | undefined {
     if (!field) return undefined;
     fields.push(field);
   }
-  return { sessionId, message, fields };
+  return { message, fields };
 }
 
 function textSchema(field: Extract<QuestionField, { kind: "text" }>) {

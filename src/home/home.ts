@@ -1,14 +1,13 @@
-import { join } from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import {
   type ClaimRefusal,
   checkMigratingRecord,
+  formatMismatch,
   HOME_FORMAT,
-  HomeFormatMismatch,
-  HomeMigrationPending,
   isHomeRefused,
+  migrationPending,
   openHome,
   readHeader,
   stampHome,
@@ -42,16 +41,6 @@ type Inspected =
   | { readonly kind: "ready" }
   | { readonly kind: "restore"; readonly record: Migrating };
 
-const formatMismatch = (home: string, format: number) =>
-  new HomeFormatMismatch({
-    home,
-    newer: format > HOME_FORMAT,
-    format,
-    min: HOME_FORMAT,
-    max: HOME_FORMAT,
-    report: `${join(home, "home.json")} says format ${format}; this Matter writes format ${HOME_FORMAT}`,
-  });
-
 /** Read-only check of `home.json` and `migrating.json`: writes nothing to disk
  * (never creates `home.lock`). Refuses non-public, unreadable, inconsistent,
  * out-of-range, non-shell pending, and missing-snapshot homes before anything
@@ -68,13 +57,7 @@ const inspectHome = (
       if (record) {
         checkMigratingRecord(home, header.format, record);
         if (record.phase === "migrating") {
-          if (!mayRestore)
-            return Effect.fail(
-              new HomeMigrationPending({
-                home,
-                report: `${home} has a pending migration (${record.from} -> ${record.to} by ${record.by})`,
-              }),
-            );
+          if (!mayRestore) return Effect.fail(migrationPending(home, record));
           if (!snapshotThere(home, record))
             return Effect.fail(missingSnapshotRefusal(home, record.snapshot));
           if (record.from !== HOME_FORMAT) return Effect.fail(formatMismatch(home, record.from));

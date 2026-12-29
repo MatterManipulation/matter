@@ -15,14 +15,14 @@ import { type HomeFiles, held, opened } from "./home-files.ts";
 
 const FILE = "schedules.json";
 
-/** A run as its conversation takes it: the person's message, its words and
- * which schedule and run it is. The run's ID is the message's. */
 /** A run found due longer ago than this was missed, the computer asleep or
  * Matter closed at its time: the scheduler looks well within it otherwise.
  * Past a usage limit's reset by this much, its continuation can no longer
  * go, so what the limit held goes (`limitHolding`). */
 export const MISSED_MS = 120_000;
 
+/** A run as its conversation takes it: the person's message, its words and
+ * which schedule and run it is. The run's ID is the message's. */
 export interface ScheduledMessage {
   text: string;
   schedule: { id: string; occurrence: string };
@@ -146,79 +146,6 @@ const formatSchema = Schema.Array(
   ),
 );
 
-function repeatOf(repeat: ScheduleRepeat): ScheduleRepeat {
-  switch (repeat.kind) {
-    case "once":
-      return { kind: "once", at: repeat.at };
-    case "days":
-      return { kind: "days", days: [...repeat.days], hour: repeat.hour, minute: repeat.minute };
-    case "hours":
-    case "minutes":
-      return { kind: repeat.kind, every: repeat.every };
-  }
-}
-
-const checkOf = ({ script, uses, last, proven }: Check): Check => ({
-  script,
-  uses: uses.map(({ name, quark, takes, gives }) => ({
-    name,
-    ...(quark === undefined ? {} : { quark }),
-    takes,
-    ...(gives === undefined ? {} : { gives }),
-  })),
-  last,
-  ...(proven ? { proven } : {}),
-});
-
-/** Explicit fields keep runtime additions out of the file. */
-const toFormat = (schedules: readonly Schedule[]): Schedule[] =>
-  schedules.map((schedule) => {
-    const base = {
-      id: schedule.id,
-      conversation: addressOf(schedule.conversation),
-      on: schedule.on,
-      after: schedule.after,
-      ...(schedule.last ? { last: { ...schedule.last } } : {}),
-    };
-    const { repeat } = schedule;
-    return repeat.kind === "reset"
-      ? {
-          ...base,
-          repeat: { kind: "reset", at: repeat.at, turn: repeat.turn, engine: repeat.engine },
-        }
-      : {
-          ...base,
-          text: textOf(schedule),
-          repeat: repeatOf(repeat),
-          ...(schedule.check ? { check: checkOf(schedule.check) } : {}),
-        };
-  });
-
-function addressOf(conversation: ConversationAddress): ConversationAddress {
-  switch (conversation.kind) {
-    case "matter":
-      return { kind: "matter" };
-    case "side":
-      return { kind: "side", side: conversation.side };
-    case "quark":
-      return {
-        kind: "quark",
-        installation: conversation.installation,
-        key: conversation.key,
-        record: conversation.record,
-      };
-    case "helper":
-      return {
-        kind: "helper",
-        parent:
-          conversation.parent.kind === "computer"
-            ? { ...conversation.parent }
-            : (addressOf(conversation.parent) as typeof conversation.parent),
-        helper: conversation.helper,
-      };
-  }
-}
-
 /** `schedules.json` couldn't be read as Matter started: no schedule runs,
  * and none is saved over it. */
 export class SchedulesUnreadable extends matterFailure<SchedulesUnreadable>()(
@@ -254,14 +181,13 @@ export class Schedules extends Context.Service<
       const kept = yield* held<readonly Schedule[], typeof formatSchema.Type, SchedulesUnreadable>(
         FILE,
         formatSchema,
-        toFormat(read.value),
+        read.value,
         (schedules) => schedules,
         read.refused,
       );
       return {
         current: kept.current,
-        change: (edit) =>
-          kept.change((now) => Effect.map(edit(now), (next) => Option.some(toFormat(next)))),
+        change: (edit) => kept.change((now) => Effect.map(edit(now), (next) => Option.some(next))),
       };
     }),
   );

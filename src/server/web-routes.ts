@@ -5,11 +5,12 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
 import type { WebDeskEvent } from "../contract/desk-web.ts";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import { Connections } from "../door/connections.ts";
-import type { QuarkIdentity } from "../quark-host/identity.ts";
 import * as Ports from "../quark-host/ports.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import type { WebEvent } from "../sdk/web.ts";
+import { withoutKey } from "../without-key.ts";
 import { WebDesk } from "./desks.ts";
 
 type Untyped = (path: string, ...args: readonly unknown[]) => boolean;
@@ -48,12 +49,7 @@ export class WebRoutes extends Context.Service<
       const route = (run: string, heard: (event: WebEvent) => void) =>
         Effect.acquireRelease(
           Ref.update(runs, (all) => new Map(all).set(run, heard)),
-          () =>
-            Ref.update(runs, (all) => {
-              const rest = new Map(all);
-              rest.delete(run);
-              return rest;
-            }),
+          () => Ref.update(runs, (all) => withoutKey(all, run)),
         );
       return WebRoutes.of({ route, said });
     }),

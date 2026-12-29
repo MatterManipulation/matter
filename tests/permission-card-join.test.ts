@@ -11,16 +11,13 @@ import * as Fiber from "effect/Fiber";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import { afterEach, expect, test } from "vitest";
 import { COMPUTER_TOOL_PATH } from "../src/contract/computer-agents.ts";
 import { Connections } from "../src/door/connections.ts";
-import { Devices } from "../src/door/devices.ts";
 import type { Answer } from "../src/door/dispatch.ts";
-import { sessionCookieName } from "../src/door/session.ts";
 import { saveAgentSettings } from "../src/home/agent-settings.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
+import { quarkDataDir } from "../src/home/home-path.ts";
 import { saveDescriptor } from "../src/home/quark-agents.ts";
 import { AgentTools } from "../src/quark-host/agent-tools.ts";
 import {
@@ -29,9 +26,7 @@ import {
   outsideCaller,
   quarkCaller,
 } from "../src/quark-host/callers.ts";
-import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
-import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { Scripts } from "../src/quark-host/scripts.ts";
 import { Tasks } from "../src/quark-host/tasks.ts";
 import type { ConfirmationRequest } from "../src/sdk/confirmations.ts";
@@ -41,10 +36,10 @@ import { Confirmations } from "../src/server/confirmations.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { fixture } from "./fixture.ts";
 import { installQuark } from "./home.ts";
-import { owners } from "./main-owners.ts";
-import { outsideSession } from "./outside-session.ts";
+import { owners, quarksReady } from "./main-owners.ts";
+import { mcpRequest, outsideSession } from "./outside-session.ts";
 import { editPackage } from "./package-fixture.ts";
-import { CODE } from "./pairing-fixture.ts";
+import { cardsWaiting, pairedComputer, remoteAccessOn } from "./pairing-fixture.ts";
 import { tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
@@ -134,26 +129,10 @@ async function matter(home: string) {
     runtime
       .runPromise(WindowDoor.use(({ door }) => door.dispatch(connection, channel, args)))
       .then(read);
-  const quarks = await runtime.runPromise(
-    QuarkStates.use((states) =>
-      SubscriptionRef.changes(states.state).pipe(
-        Stream.filter((state) => state.quarks.every((quark) => quark.status === "ready")),
-        Stream.runHead,
-      ),
-    ),
-  );
+  const quarks = await runtime.runPromise(quarksReady);
   const quark = Option.getOrThrow(quarks).quarks[0] as QuarkDescriptor;
   /** The cards waiting, once `count` do. */
-  const cards = (count: number) =>
-    runtime.runPromise(
-      Confirmations.use((confirmations) =>
-        confirmations.changes.pipe(
-          Stream.filter((waiting) => waiting.length === count),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
-        ),
-      ),
-    ) as Promise<readonly ConfirmationRequest[]>;
+  const cards = (count: number) => runtime.runPromise(cardsWaiting(count));
   /** An agent's direct call of the tool `name`, as `caller`: its fiber, to
    * join or stop as its turn does. */
   const call = (caller: Caller, name: string, input: unknown = {}, turns?: string[]) =>
@@ -165,6 +144,37 @@ async function matter(home: string) {
           input,
           turns && ((turn) => void turns.push(turn)),
           caller,
+        ),
+      ),
+    );
+  /** What the steps of `task`'s calls were told under them. */
+  const told: string[] = [];
+  /** The same call as Matter's agent makes it in the conversation's turn `turn`. */
+  const task = (turn: string, name: string, input: unknown) =>
+    runtime.runPromise(
+      Tasks.use((tasks) =>
+        tasks.answer(
+          {
+            owner: { id: quark.manifest.id, title: quark.manifest.title },
+            tool: name,
+            caller: MATTER_AGENT,
+            turn: Effect.succeed(turn),
+          },
+          (turns) =>
+            AgentTools.use((tools) =>
+              tools.runTool(
+                quark.manifest.id,
+                name,
+                input,
+                turns,
+                MATTER_AGENT,
+                undefined,
+                undefined,
+                undefined,
+                (line) => Effect.sync(() => void told.push(line)),
+              ),
+            ),
+          60_000,
         ),
       ),
     );
@@ -181,7 +191,7 @@ async function matter(home: string) {
       .installations?.[quark.installation] as Record<string, boolean> | undefined;
   const ran = () =>
     readFile(join(quarkDataDir(home, "fixture"), "calls.txt"), "utf8").catch(() => "");
-  return { runtime, ask, quark, cards, call, outcome, grants, ran };
+  return { runtime, ask, quark, cards, call, task, told, outcome, grants, ran };
 }
 
 test("each kind of agent's direct call raises Matter's card, named for who asked; one whose turn stops writes nothing and runs nothing", async () => {
@@ -425,7 +435,7 @@ test("an agent and an outside client at Matter's endpoint can't answer it: only 
   );
   const outsideToken = (await readFile(join(home, "mcp-token"), "utf8")).trim();
   const session = await outsideSession(url, outsideToken);
-  for (const [token, headers] of [
+  for (const [token, own] of [
     [agentToken, {}],
     [outsideToken, session],
   ] as const)
@@ -433,23 +443,10 @@ test("an agent and an outside client at Matter's endpoint can't answer it: only 
       ["matter.confirmations.resolve", { id: card?.id, decision: "confirmed" }],
       ["matter_subagent_answer", { question: card?.id, answer: "Turn on and do this" }],
     ] as const) {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${token}`,
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-          ...headers,
-        },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: { name, arguments: args },
-        }),
-      });
+      const answer = JSON.stringify(
+        await mcpRequest(url, { token, session: own }, "tools/call", { name, arguments: args }),
+      );
       // Refused: no tool of Matter's answers a card.
-      const answer = await response.text();
       expect(answer).toContain('\\"ok\\":false');
       // A client without a session is refused before any tool is looked up.
       expect(answer).not.toContain("MATTER_UPDATED");
@@ -493,28 +490,13 @@ test.skipIf(process.platform === "win32")(
     const [card] = await cards(1);
     const { port } = await runtime.runPromise(Effect.service(WindowDoor));
     const origin = `https://computer.example.ts.net:${ADDRESS_PORT}`;
-    const paired = await runtime.runPromise(
-      Effect.gen(function* () {
-        const devices = yield* Devices;
-        yield* devices.listening({ address: ADDRESS_PORT, door: port });
-        yield* devices.serve(true);
-        const link = new URL(yield* devices.link("terminal", () => Effect.succeed(true)));
-        return yield* devices.redeem({
-          token: link.hash.slice(1),
-          origin,
-          name: "Matter on studio",
-          code: CODE,
-        });
-      }),
+    const { headers } = await runtime.runPromise(
+      Effect.andThen(remoteAccessOn(port), pairedComputer(origin)),
     );
     const asked = (tool: string, input: unknown) =>
       fetch(`http://127.0.0.1:${port}${COMPUTER_TOOL_PATH}`, {
         method: "POST",
-        headers: {
-          cookie: `${sessionCookieName(ADDRESS_PORT)}=${paired.token}`,
-          origin,
-          "content-type": "application/json",
-        },
+        headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({ build: __MATTER_BUILD__, tool, input }),
       });
     // Its session is let in: a tool of the route's answers it.
@@ -598,38 +580,7 @@ test("a yes stands only for the mode the agent asked in; a Keep off is always ta
 });
 
 test("a stopped turn ends what it put to the person, Matter's card and a quark's own alike, as cancelling its task does", async () => {
-  const { runtime, ask, quark, cards, grants, ran } = await notes(true);
-  /** An agent's call as Matter's agent makes it, in the conversation's turn `turn`. */
-  const task = (turn: string, name: string, input: unknown) =>
-    runtime.runPromise(
-      Tasks.use((tasks) =>
-        tasks.answer(
-          {
-            owner: { id: quark.manifest.id, title: quark.manifest.title },
-            tool: name,
-            caller: MATTER_AGENT,
-            turn: Effect.succeed(turn),
-          },
-          (turns) =>
-            AgentTools.use((tools) =>
-              tools.runTool(
-                quark.manifest.id,
-                name,
-                input,
-                turns,
-                MATTER_AGENT,
-                undefined,
-                undefined,
-                undefined,
-                (line) => Effect.sync(() => void told.push(line)),
-              ),
-            ),
-          60_000,
-        ),
-      ),
-    );
-  /** What the calls' steps were told under them. */
-  const told: string[] = [];
+  const { runtime, ask, quark, cards, task, told, grants, ran } = await notes(true);
   const stop = (turn: string) =>
     runtime.runPromise(
       Tasks.use((tasks) =>
@@ -683,31 +634,9 @@ test("a tool only the quark's own agents see raises no card for any other caller
 });
 
 test("restarting the asking conversation's engine ends what it put to the person, whatever turn raised it", async () => {
-  const { runtime, ask, quark, cards, grants, ran } = await notes(true);
+  const { ask, cards, task, grants, ran } = await notes(true);
   // Raised in a turn that has ended since, as a call that went on as a task.
-  const raised = await runtime.runPromise(
-    Tasks.use((tasks) =>
-      tasks.answer(
-        {
-          owner: { id: quark.manifest.id, title: quark.manifest.title },
-          tool: "matter_fixture_record",
-          caller: MATTER_AGENT,
-          turn: Effect.succeed("turn-1"),
-        },
-        (turns) =>
-          AgentTools.use((tools) =>
-            tools.runTool(
-              quark.manifest.id,
-              "matter_fixture_record",
-              { name: "Ada" },
-              turns,
-              MATTER_AGENT,
-            ),
-          ),
-        60_000,
-      ),
-    ),
-  );
+  const raised = await task("turn-1", "matter_fixture_record", { name: "Ada" });
   expect(raised).toMatchObject({ kind: "task", task: { status: "waiting" } });
   const [card] = await cards(1);
   // The person restarts Matter's agent's engine, at the same mode.

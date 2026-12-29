@@ -33,6 +33,7 @@ import {
 import type { GitSourceInput } from "../sdk/quark-installs.ts";
 import { tryPromiseToEnd } from "../settled-promise.ts";
 import { sharedRuns } from "../shared-runs.ts";
+import { answered, boundedText } from "../updates/download.ts";
 import type { SiteFetch } from "../updates/site.ts";
 import {
   DiskFailed,
@@ -52,7 +53,7 @@ import {
   temporary,
 } from "./quark-files.ts";
 import type { Snapshot, Transport } from "./repositories.ts";
-import type { ResolvedRef } from "./sources.ts";
+import { COMMIT, type ResolvedRef } from "./sources.ts";
 
 /** Matter's site, as the official marketplace is reached through it: its
  * address, and a fetch from it. */
@@ -71,7 +72,6 @@ const ARCHIVE_LIMITS = {
 /** How long the listing may take to arrive, and an archive. */
 const LISTING_MS = 20_000;
 const ARCHIVE_MS = 120_000;
-const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 /** Failures of reaching Matter's marketplace through Matter's site, each
  * already in the person's words. */
@@ -291,7 +291,6 @@ export const makeSiteTransport = (home: string, site: Site, keys: ReadonlyMap<st
         return yield* Effect.fail(new ListingUntrusted({ report: read.report }));
       if (read.kind === "newer")
         return yield* Effect.fail(new MarketplaceNeedsNewerMatter({ report: read.report }));
-      if (read.kind === "keyless") return yield* Effect.fail(new ListingKeyNotSet());
       return yield* Effect.fail(failed(`${LISTING_PATH} doesn't fit: ${read.report}`));
     });
     /** The listing last read, for the reads of the commits it pins. */
@@ -627,31 +626,12 @@ const download = (
   });
 
 /** A response's text, refusing past `limit` bytes. */
-const bounded = Effect.fn("bounded")(function* (response: Response, limit: number) {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  if (response.body)
-    yield* Effect.acquireUseRelease(
-      Effect.sync(() => Readable.fromWeb(response.body as WebStream<Uint8Array>)),
-      (body) =>
-        Stream.fromAsyncIterable(body, diskFailed).pipe(
-          Stream.runForEach((chunk) =>
-            Effect.suspend(() => {
-              size += (chunk as Buffer).length;
-              if (size > limit)
-                return Effect.fail(diskFailed(new Error(`More than ${limit} bytes`)));
-              chunks.push(chunk as Buffer);
-              return Effect.void;
-            }),
-          ),
-        ),
-      (body) =>
-        Effect.sync(() => {
-          body.destroy();
-        }),
-    );
-  return Buffer.concat(chunks).toString("utf8");
-});
+const bounded = (response: Response, limit: number) =>
+  Effect.gen(function* () {
+    const { reader } = yield* answered(Effect.succeed(response));
+    const text = yield* boundedText({ reader, limit, onError: diskFailed });
+    return text ?? (yield* Effect.fail(diskFailed(new Error(`More than ${limit} bytes`))));
+  }).pipe(Effect.scoped);
 
 /** Every entry in the one top folder a repository archive must have. */
 const eachRepositoryEntry = <E>(

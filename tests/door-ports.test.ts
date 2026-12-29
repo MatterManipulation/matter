@@ -12,6 +12,7 @@ import { matterLogFile } from "../src/home/matter-log-line.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { owners } from "./main-owners.ts";
 import { yes } from "./pairing-fixture.ts";
+import { steadyPort } from "./steady-port.ts";
 import { NAME, served, tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -66,23 +67,6 @@ async function hold(port: number) {
   return { close };
 }
 
-/** A free port below every range a system hands out on its own (Linux's
- * from 32768, macOS's from 49152): no other socket on a busy machine takes
- * it between two starts, as one the system picked can be. */
-async function steadyPort() {
-  for (let tries = 0; tries < 50; tries++) {
-    const port = 20_000 + Math.floor(Math.random() * 12_000);
-    const probe = createServer();
-    const free = await new Promise<boolean>((done) => {
-      probe.once("error", () => done(false));
-      probe.listen(port, "127.0.0.1", () => done(true));
-    });
-    if (!free) continue;
-    await new Promise<void>((done) => probe.close(() => done()));
-    return port;
-  }
-  throw new Error("No free port below 32000");
-}
 /** The door kept at `door`, as a start that listened there keeps it. */
 const keepDoor = (home: string, door: number, forward?: true) =>
   writeFile(join(home, "door.json"), JSON.stringify({ door, ...(forward ? { forward } : {}) }));
@@ -186,17 +170,6 @@ test.skipIf(process.platform === "win32")(
     expect(started.link).toBe(`https://${NAME}:${ADDRESS}`);
     expect(await read(home, "devices.json")).toEqual({ devices: [device] });
     expect(await read(home, "computers.json")).toEqual({ computers: [computer] });
-    expect(await readFile(matterLogFile(home), "utf8")).toContain("door.json couldn't be read");
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a door.json carrying the removed address field is refused as unreadable and replaced without it",
-  async () => {
-    const home = await homeWithTailscale();
-    await writeFile(join(home, "door.json"), JSON.stringify({ address: ADDRESS, door: 51235 }));
-    const started = await start(home);
-    expect(started.kept).toEqual({ door: started.port });
     expect(await readFile(matterLogFile(home), "utf8")).toContain("door.json couldn't be read");
   },
 );

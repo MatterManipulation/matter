@@ -19,7 +19,6 @@
 // names the server that will serve them: what a check against a local server
 // uses, a test build's (MATTER_TEST_SITE) among them, and a folder signed for
 // another server never goes up. A test build is signed only for another server.
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +28,6 @@ import { create } from "tar";
 import { HOME_FORMAT, MIN_HOME_FORMAT } from "../src/home/home-format.ts";
 import { LISTING_KEYS } from "../src/installer/official-listing.ts";
 import { PLATFORMS } from "../src/platforms.ts";
-import { commandLine } from "../src/sdk/commands.ts";
 import { isVersion } from "../src/sdk/date-version.ts";
 import { LOADER_VERSION } from "../src/updates/eligible.ts";
 import { signManifest, verifyManifest } from "../src/updates/manifest.ts";
@@ -42,17 +40,15 @@ import {
   updatesPath,
 } from "../src/updates/site.ts";
 import { builtApp, LAYOUTS } from "./app-layout.mjs";
+import { BUCKET, readIfThere, wrangler } from "./bucket.ts";
 import {
   installerFile,
-  keyIsFree,
   refuseProduction,
   signedUpdate,
   signersOf,
   signingKeys,
 } from "./release-files.ts";
 
-/** The bucket site/wrangler.jsonc binds as BUILDS. */
-const BUCKET = "matter-builds";
 const root = resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
   options: {
@@ -72,23 +68,19 @@ if (!values.key === !values.upload)
 // server with their throwaway keys, never go up.
 if (values.upload) refuseProduction(RELEASE_KEYS, LISTING_KEYS);
 
-const put = (key, file, contentType, cacheControl) => {
-  const [command, args, options] = commandLine("pnpm", [
-    "exec",
-    "wrangler",
-    "r2",
-    "object",
-    "put",
-    `${BUCKET}/${key}`,
-    "--file",
-    file,
-    "--content-type",
-    contentType,
-    ...(cacheControl ? ["--cache-control", cacheControl] : []),
-    "--remote",
-  ]);
-  execFileSync(command, args, { ...options, cwd: join(root, "site"), stdio: "inherit" });
-};
+const put = (key, file, contentType, cacheControl) =>
+  wrangler(
+    [
+      "put",
+      `${BUCKET}/${key}`,
+      "--file",
+      file,
+      "--content-type",
+      contentType,
+      ...(cacheControl ? ["--cache-control", cacheControl] : []),
+    ],
+    "inherit",
+  );
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -98,36 +90,12 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
  * read the key stops the release. The upload itself isn't conditional: one
  * person releases, so nothing races it. */
 const putOnce = (key, file, contentType) => {
-  const there = join(tmpdir(), `matter-release-there-${process.pid}`);
-  rmSync(there, { force: true });
-  const [command, args, options] = commandLine("pnpm", [
-    "exec",
-    "wrangler",
-    "r2",
-    "object",
-    "get",
-    `${BUCKET}/${key}`,
-    "--file",
-    there,
-    "--remote",
-  ]);
-  try {
-    execFileSync(command, args, {
-      ...options,
-      cwd: join(root, "site"),
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-  } catch (error) {
-    // Wrangler opens the file before it asks, so a free key leaves it empty.
-    rmSync(there, { force: true });
-    const said = String(error.stderr ?? error.message);
-    if (!keyIsFree(said))
-      throw new Error(`Reading ${key} from R2 failed, so nothing is uploaded:\n${said}`);
+  const there = readIfThere(key);
+  if (there === undefined) {
     console.log(`${key} isn't in R2 yet`);
     return put(key, file, contentType);
   }
-  const same = sha256(readFileSync(there)) === sha256(readFileSync(file));
-  rmSync(there, { force: true });
+  const same = sha256(there) === sha256(readFileSync(file));
   if (!same)
     throw new Error(
       `${key} is already released with other bytes: a version's files never change, so package a new version`,
