@@ -54,6 +54,7 @@ export {
 } from "./frame.tsx";
 export { GluonHostContext, type GluonShowing } from "./gluons/host.ts";
 export { byFinger, type Hand, HandContext, NO_HAND, type Shared, type Touch } from "./hand.ts";
+export { HandRow } from "./hand-row.tsx";
 export * from "./index.tsx";
 export {
   type Places,

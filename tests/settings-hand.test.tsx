@@ -1,0 +1,277 @@
+// @vitest-environment jsdom
+// Settings in the hand: its list says each page's value now, a search's
+// results take the list's place, a thing's row opens its menu, and a page's
+// one act is in the dock. A narrow window under a mouse keeps what it had.
+
+import { RegistryContext } from "@effect/atom-react/RegistryContext";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { act, useContext } from "react";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { AgentBridge } from "../src/agent/bridge.ts";
+import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
+import { connections } from "../src/renderer/connections.ts";
+import { phoneDevice } from "../src/renderer/phone-device.ts";
+import type { SettingsTarget } from "../src/renderer/SettingsView.tsx";
+import { SettingsWindow } from "../src/renderer/SettingsWindow.tsx";
+import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
+import { settingsChosenAtom, settingsTargetAtom } from "../src/renderer/shell/settings.ts";
+import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
+import type { ScheduleView } from "../src/sdk/schedules.ts";
+import { INSTALLED, runningSession } from "./agent-store-fixture.tsx";
+import { agentBridge, desktopBridge, heldAs } from "./bridge-fixture.ts";
+import { HandFrame, handScope } from "./hand-frame.tsx";
+import { buttonIn, press, typeInto } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
+import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
+import { quarkOf, stateOf, WITH_WINDOW } from "./window-fixture.ts";
+
+const STUDIO = computerNamed("studio", 1);
+const MINI = computerNamed("mini", 2);
+const schedules: ScheduleView[] = [
+  {
+    id: "s1",
+    text: "Look at new pull requests",
+    repeat: { kind: "hours", every: 3 },
+    on: true,
+    conversation: { kind: "matter" },
+    next: Date.now() + 3_600_000,
+  },
+  {
+    id: "s2",
+    text: "Weekly summary",
+    repeat: { kind: "hours", every: 24 },
+    on: false,
+    conversation: { kind: "matter" },
+  },
+];
+
+let registry: AtomRegistry.AtomRegistry;
+const removed = vi.fn(async () => ({ ok: true as const }));
+beforeEach(() => {
+  localStorage.clear();
+  removed.mockClear();
+});
+rootPerTest();
+
+function Registry() {
+  registry = useContext(RegistryContext);
+  return null;
+}
+
+/** Settings on a phone holding Studio and Mini, at Studio, on `target`. */
+async function settings(target: SettingsTarget, hand = true) {
+  const held = [STUDIO, MINI].map(({ id, name }) =>
+    heldAs(
+      desktopBridge({
+        computer: { id, name, icon: "desktop" },
+        person: { snapshot: { name: "Alex" } },
+        state: async () => stateOf(quarkOf("board", { ...WITH_WINDOW, title: "Board" })),
+        quarks: {
+          ...desktopBridge().quarks,
+          snapshot: async () => ({
+            installed: [
+              {
+                id: "board",
+                title: "Board",
+                version: "1.0.0",
+                summary: "A board.",
+                installation: "board",
+                source: { kind: "folder", path: "/quarks/board" },
+                revision: "r1",
+                enabled: true,
+                dataFolder: "/data/board",
+              },
+            ],
+            building: [],
+            failed: [],
+          }),
+        },
+        skills: {
+          yours: async () => [],
+          quarks: async () => [],
+          sync: async () => ({ ok: true, enabled: false, heldBack: [], unshared: [] }),
+          onSync: () => () => {},
+        },
+        updates: {
+          ...(desktopBridge() as unknown as { updates: object }).updates,
+          snapshot: async () => ({ version: "2026.12.01.10", status: { kind: "upToDate" } }),
+        },
+      } as never),
+      agentBridge({
+        view: async () => ({
+          engines: {
+            claude: INSTALLED,
+            codex: { ...INSTALLED, identity: { signedIn: false } },
+            opencode: { ...INSTALLED, install: { state: "absent" } },
+            pi: { ...INSTALLED, install: { state: "absent" } },
+            antigravity: { ...INSTALLED, install: { state: "absent" } },
+          },
+          session: runningSession({ running: false }),
+        }),
+        schedules: {
+          ...agentBridge().schedules,
+          snapshot: async () => ({ schedules }),
+          remove: removed,
+        },
+      } as Partial<AgentBridge>),
+    ),
+  );
+  await act(async () =>
+    root.render(
+      <ShellAtoms
+        device={phoneDevice(
+          scriptedPhone([answering(STUDIO), answering(MINI)]).bridge,
+          pageStorage(),
+        )}
+        held={connections(null, held)}
+      >
+        <Registry />
+        <HandFrame hand={hand}>
+          <SettingsWindow
+            scope={handScope}
+            shown
+            appearance={DEFAULT_APPEARANCE}
+            changeAppearance={() => {}}
+            previewAppearance={() => {}}
+            backgrounds={backgroundCatalogue([], {}, new Map(), () => {})}
+            askToFix={() => {}}
+            askMatter={() => {}}
+            updating={{ check: () => {}, review: () => {}, download: () => {} }}
+            showConversation={() => {}}
+          />
+        </HandFrame>
+      </ShellAtoms>,
+    ),
+  );
+  await act(async () => {
+    registry.set(settingsChosenAtom, STUDIO.id);
+    registry.set(settingsTargetAtom, target);
+  });
+  await act(async () => {});
+}
+
+const list = () => container.querySelector('nav[aria-label="Settings sections"]');
+/** Each row of the list, its name and its value. */
+const rows = () =>
+  [...(list()?.querySelectorAll(".matter-hand-row") ?? [])].map((row) =>
+    [".matter-hand-row-name", ".matter-hand-row-value"]
+      .flatMap((part) => row.querySelector(part)?.textContent ?? [])
+      .join(": "),
+  );
+const dock = (label: string) => container.querySelector(`section[aria-label="${label}"]`);
+const menuItems = () =>
+  [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((each) =>
+    each.textContent?.trim(),
+  );
+const rowNamed = (name: string) =>
+  [...container.querySelectorAll<HTMLElement>("button.matter-hand-row-press")].find(
+    (row) => row.querySelector(".matter-hand-row-name")?.textContent === name,
+  );
+
+test("the list says each page's value where Matter knows it, in the hand's order", async () => {
+  await settings({ page: "you" });
+  expect(rows()).toEqual([
+    "You: Alex",
+    "Appearance: Tokyo Night",
+    "Chat",
+    "Connections: 2 computers",
+    "General",
+    "Providers: 1 ready",
+    "Schedules: 1 on",
+    "Allowed actions",
+    "Skills",
+    "Quarks: 1",
+    "About: Up to date",
+  ]);
+  // Codex is here and signed out: its page needs the person.
+  expect(list()?.querySelector('[aria-label="Sign in to Codex"]')).not.toBeNull();
+});
+
+test("a search's results take the list's place, each with its page, and a pick goes there", async () => {
+  await settings({ page: "you" });
+  const field = dock("Search settings")?.querySelector<HTMLInputElement>("input");
+  if (!field) throw new Error("No search in the dock");
+  await typeInto(field, "time format");
+  expect(list()).toBeNull();
+  const found = container.querySelector('ul[aria-label="Settings found"]');
+  expect(found?.querySelector("li")?.textContent).toBe("Time formatGeneral");
+  await press(found?.querySelector("button") ?? null);
+  expect(registry.get(settingsTargetAtom)).toMatchObject({
+    page: "general",
+    setting: "timeFormat",
+  });
+  expect(list()).not.toBeNull();
+  await typeInto(field, "zzzz");
+  expect(container.textContent).toContain("No setting matches that.");
+});
+
+test("a computer's row opens its menu, Remove last, and Remove still asks", async () => {
+  await settings({ page: "connections" });
+  expect(container.querySelector('[aria-label^="More for"]')).toBeNull();
+  await press(rowNamed("mini") ?? null);
+  expect(menuItems()).toEqual(["Rename", "Change icon", "Remove"]);
+  const remove = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1);
+  expect(remove?.hasAttribute("data-danger")).toBe(true);
+  await press(remove ?? null);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Remove mini?");
+});
+
+test("a schedule's row opens its menu with its conversation, and keeps its switch", async () => {
+  await settings({ page: "schedules" });
+  const row = rowNamed("Look at new pull requests");
+  expect(row?.parentElement?.querySelector('[role="switch"]')).not.toBeNull();
+  // Named for what it does, its press says its rule and next run too.
+  const says = row?.getAttribute("aria-describedby")?.split(" ") ?? [];
+  expect(says.map((id) => document.getElementById(id)?.textContent).join()).toContain("3 hours");
+  await press(row ?? null);
+  expect(menuItems()).toEqual(["Open Matter", "Edit", "Run now", "Delete"]);
+});
+
+test.each([
+  ["connections", "Connections", "Add a computer or phone"],
+  ["schedules", "Schedules", "New schedule"],
+  ["skills", "Skills", "New skill"],
+] as const)("%s has its one act in the dock and not on the page", async (page, label, act) => {
+  await settings({ page });
+  expect(buttonIn(dock(label) ?? document.createElement("i"), act)).toBeTruthy();
+  const main = container.querySelector(".settings-pane");
+  expect(main?.textContent).not.toContain(act);
+  expect(main?.querySelector('.matter-button[data-variant="primary"]')).toBeNull();
+});
+
+test("Add a computer or phone asks which of the two", async () => {
+  await settings({ page: "connections" });
+  await press(buttonIn(dock("Connections") as HTMLElement, "Add a computer or phone"));
+  const sheet = document.querySelector('[role="dialog"]');
+  expect(sheet?.textContent).toContain("Add a computer");
+  expect(sheet?.textContent).toContain("Pair a phone");
+});
+
+test("Providers lists the agents, each a page of its own", async () => {
+  await settings({ page: "agent" });
+  expect(container.querySelector('.settings-pane [role="tablist"]')).toBeNull();
+  await press(rowNamed("Claude") ?? null);
+  expect(registry.get(settingsTargetAtom)).toEqual({ page: "agent", part: "claude" });
+  expect(container.querySelector(".settings-pane h2")?.textContent).toBe("Claude");
+});
+
+test("a narrow window under a mouse keeps its sidebar, tabs, buttons and search", async () => {
+  await settings({ page: "connections" }, false);
+  expect(container.querySelector(".matter-hand-row")).toBeNull();
+  expect(container.querySelector(".settings-rail")).not.toBeNull();
+  expect(container.querySelector('[aria-label="More for mini"]')).not.toBeNull();
+  expect(container.querySelector(".settings-pane")?.textContent).toContain("Add a computer");
+  expect(dock("Search settings")?.querySelector('input[role="combobox"]')).not.toBeNull();
+  await act(async () => registry.set(settingsTargetAtom, { page: "agent" }));
+  expect(container.querySelector('.settings-pane [role="tablist"]')).not.toBeNull();
+});
+
+test("a schedule's failed change is said under its row, not inside its press", async () => {
+  removed.mockRejectedValueOnce(new Error("Fixture: refused"));
+  await settings({ page: "schedules" });
+  await press(rowNamed("Look at new pull requests") ?? null);
+  await press([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1) ?? null);
+  const said = container.querySelector(".matter-hand-row [role=alert]");
+  expect(said).not.toBeNull();
+  expect(said?.closest("button")).toBeNull();
+});

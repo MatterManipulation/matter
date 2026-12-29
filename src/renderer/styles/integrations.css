@@ -57,7 +57,7 @@
   padding: 0 12px;
   min-height: 40px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--matter-size-body);
   font-weight: 500;
 }
 .integrations-tabs .settings-tab[aria-selected="true"] {
@@ -99,7 +99,7 @@
 }
 .integrations-version {
   color: var(--matter-text-faint);
-  font-size: 12px;
+  font-size: var(--matter-size-small);
 }
 /* The list's name, and what acts on the whole list. */
 .integrations-head {
@@ -148,7 +148,7 @@
   gap: 12px 24px;
   margin-bottom: -16px;
   color: var(--matter-text-secondary);
-  font: 13px / 1.45 var(--matter-font);
+  font: var(--matter-size-body) / 1.45 var(--matter-font);
 }
 .integrations-elsewhere p {
   margin: 0;
@@ -187,7 +187,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--matter-size-body);
   font-weight: 600;
 }
 .integrations-kinds label:has(:checked) strong {
@@ -195,7 +195,7 @@
 }
 .integrations-account {
   color: var(--matter-text-secondary);
-  font: 13px / 1.45 var(--matter-font);
+  font: var(--matter-size-body) / 1.45 var(--matter-font);
   overflow-wrap: anywhere;
 }
 .integrations-account > .matter-list-state {
@@ -305,3 +305,70 @@ img.integration-icon {
 .integrations-ready .matter-icon {
   color: var(--matter-ok);
 }
+
+/* biome-ignore-start lint/style/noDescendingSpecificity: the hand's sizes follow the whole of the desk's; a state that weighs more there keeps standing over them */
+/* ━━ In the hand an agent is a page of its own, which scrolls as one ━━ */
+[data-hand] .settings-content:has(.integrations) {
+  grid-template-rows: auto;
+  padding: 8px 0 32px;
+}
+[data-hand] .integrations {
+  --integrations-side: 0px;
+}
+[data-hand] :is(.integrations, .integrations-panel, .integrations-results) {
+  gap: 16px;
+}
+[data-hand] .integrations-results {
+  flex: none;
+  min-height: 0;
+  overflow: visible;
+  padding: 0;
+  mask-image: none;
+  animation: none;
+  scrollbar-gutter: auto;
+}
+[data-hand] .integrations-kinds {
+  gap: 8px;
+  padding-inline: var(--matter-gutter);
+}
+[data-hand] .integrations-kinds label {
+  min-height: 56px;
+  border-radius: var(--matter-radius);
+  padding: 8px;
+  font-size: var(--matter-size-caption);
+}
+[data-hand] .integrations-kinds strong {
+  font-size: var(--matter-size-small);
+}
+[data-hand] .integrations-head {
+  margin-bottom: 0;
+}
+[data-hand] .integrations-head .matter-settings-card-title {
+  padding: 0;
+}
+[data-hand] .integrations-note {
+  margin: 0;
+  font-size: var(--matter-size-small);
+}
+[data-hand] .integrations .matter-setting:has(.integration-icon) {
+  min-height: var(--matter-row-tall);
+  padding: 8px var(--matter-gutter);
+}
+[data-hand] .integrations .matter-setting-name {
+  white-space: nowrap;
+}
+[data-hand] .integrations .matter-setting-control {
+  font-size: var(--matter-size-small);
+}
+[data-hand] .integrations-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--matter-text-secondary);
+  font: 400 var(--matter-size-small) var(--matter-font);
+}
+[data-hand] .matter-hand-row-icon > .integration-icon {
+  width: 24px;
+  height: 24px;
+}
+/* biome-ignore-end lint/style/noDescendingSpecificity: as above */

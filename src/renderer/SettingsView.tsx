@@ -3,6 +3,7 @@ import { Button, ListState, SettingsCard, SidebarLayout, WindowDock } from "@mat
 import { WindowFrameContext } from "@matter/ui/host";
 import { type ReactNode, useContext, useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
+import { ENGINE_CHOICES, isEngineId } from "../agent/engines.ts";
 import { changesLook } from "../contract/look.ts";
 import type { Appearance } from "../sdk/appearance.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
@@ -33,6 +34,7 @@ import { ExtraDefaults, useQuarkSettings } from "./settings/QuarkSettings.tsx";
 import { RemoveQuark } from "./settings/RemoveQuark.tsx";
 import { PageOwnerContext, SettingsPane, SettingsStateContext } from "./settings/Setting.tsx";
 import { SettingsComputer } from "./settings/SettingsComputer.tsx";
+import { SettingsList } from "./settings/SettingsList.tsx";
 import { SettingsSearch } from "./settings/SettingsSearch.tsx";
 import {
   type OpenedSkill,
@@ -72,8 +74,27 @@ export type SettingsTarget =
       pairAgain?: string;
       /** Settings → Skills opens this skill in its page. */
       skill?: OpenedSkill;
+      /** In the hand, a page over this one: an agent's over Providers
+       * (its ID, or "general"), or About's licences (`LICENCES`). */
+      part?: string;
     }
   | { quark: string; tab?: string; row?: string; at?: number };
+
+/** About's licences, as a page over it in the hand (`SettingsTarget.part`). */
+export const LICENCES = "licences";
+
+/** The page over `target`'s in the hand, one a search's pick is on included. */
+export function partOf(target: SettingsTarget): { part: string; name: string } | undefined {
+  if (!("page" in target)) return undefined;
+  const { page, part, setting } = target;
+  if (page === "about" && part === LICENCES) return { part, name: "Open-source licences" };
+  if (page !== "agent") return undefined;
+  const shown =
+    part ?? (setting === undefined ? undefined : isEngineId(setting) ? setting : "general");
+  if (shown === undefined) return undefined;
+  const engine = ENGINE_CHOICES.find(({ id }) => id === shown);
+  return { part: shown, name: engine?.name ?? "All agents" };
+}
 
 /** Where a search's pick goes. */
 const targetOf = (hit: SettingsHit): SettingsTarget =>
@@ -176,6 +197,7 @@ export function SettingsView({
       void (bridge && lookOf(bridge).setChangeLook(next.changeLook).catch(toastError));
   };
 
+  const frame = useContext(WindowFrameContext);
   const mac = device?.platform === "darwin";
   const listed = SETTINGS_PAGES.filter(({ page }) => pageShown(page, onTheComputer));
   const bindings = useShortcutRegistry();
@@ -195,6 +217,7 @@ export function SettingsView({
   const page = "page" in target ? target.page : undefined;
   /** A skill Skills opened, named in the head, Skills a press back. */
   const skill = "page" in target && page === "skills" ? target.skill : undefined;
+  const over = frame?.hand ? partOf(target) : undefined;
   // An opened skill's files: in the panel after the page, when it has several.
   const [skillFiles, setSkillFiles] = useState(false);
   const [filesPlace, setFilesPlace] = useState<HTMLDivElement | null>(null);
@@ -249,21 +272,24 @@ export function SettingsView({
       {label}
     </button>
   );
-  const frame = useContext(WindowFrameContext);
+  /** What a search finds beside Matter's own settings and pages. */
+  const searched = {
+    onTheComputer,
+    commands: (bindings?.bound ?? []).map(({ command, chords }) => ({
+      key: command.id,
+      label: command.title,
+      owner: command.owner.kind === "matter" ? "Shortcuts" : command.owner.title,
+      keys: chords.map((chord) => shortcutLabel(chord, mac)).join(" "),
+    })),
+    quarks: quarks.map((entry) => ({
+      rows: entry.manifest.settingRows,
+      quark: entry.manifest.id,
+      label: entry.manifest.title,
+    })),
+  };
   const search = (picked: () => void, onEscape?: () => void) => (
     <SettingsSearch
-      onTheComputer={onTheComputer}
-      commands={(bindings?.bound ?? []).map(({ command, chords }) => ({
-        key: command.id,
-        label: command.title,
-        owner: command.owner.kind === "matter" ? "Shortcuts" : command.owner.title,
-        keys: chords.map((chord) => shortcutLabel(chord, mac)).join(" "),
-      }))}
-      quarks={quarks.map((entry) => ({
-        rows: entry.manifest.settingRows,
-        quark: entry.manifest.id,
-        label: entry.manifest.title,
-      }))}
+      {...searched}
       onPick={(hit) => {
         onNavigate(targetOf(hit));
         picked();
@@ -279,37 +305,51 @@ export function SettingsView({
       endPanel={skillFiles ? <div ref={setFilesPlace} /> : undefined}
       sidebar={
         <SidebarPicks>
-          {(picked) => (
-            <div className="settings-side">
-              {!frame?.compact && search(picked)}
-              <nav className="settings-rail" aria-label="Settings sections">
-                {Object.entries(Object.groupBy(listed, (each) => each.group)).map(
-                  ([group, pages]) => (
-                    <div key={group} className="settings-rail-group">
-                      {GROUP_TITLES[group as keyof typeof GROUP_TITLES] && (
-                        <span className="settings-rail-group-title">
-                          {GROUP_TITLES[group as keyof typeof GROUP_TITLES]}
-                        </span>
-                      )}
-                      {pages?.map(({ page: id, label }) =>
-                        railButton(
-                          picked,
-                          id,
-                          { page: id },
-                          <>
-                            {PAGE_ICONS[id]}
-                            <span className="settings-rail-button-label">{label}</span>
-                          </>,
-                          // Each quark is listed once, on Quarks, whose page a quark's is.
-                          page === id || (id === "quarks" && quark !== undefined),
-                        ),
-                      )}
-                    </div>
-                  ),
-                )}
-              </nav>
-            </div>
-          )}
+          {(picked) =>
+            frame?.hand ? (
+              <SettingsList
+                {...searched}
+                onPage={(page) => {
+                  onNavigate({ page });
+                  picked();
+                }}
+                onPick={(hit) => {
+                  onNavigate(targetOf(hit));
+                  picked();
+                }}
+              />
+            ) : (
+              <div className="settings-side">
+                {!frame?.compact && search(picked)}
+                <nav className="settings-rail" aria-label="Settings sections">
+                  {Object.entries(Object.groupBy(listed, (each) => each.group)).map(
+                    ([group, pages]) => (
+                      <div key={group} className="settings-rail-group">
+                        {GROUP_TITLES[group as keyof typeof GROUP_TITLES] && (
+                          <span className="settings-rail-group-title">
+                            {GROUP_TITLES[group as keyof typeof GROUP_TITLES]}
+                          </span>
+                        )}
+                        {pages?.map(({ page: id, label }) =>
+                          railButton(
+                            picked,
+                            id,
+                            { page: id },
+                            <>
+                              {PAGE_ICONS[id]}
+                              <span className="settings-rail-button-label">{label}</span>
+                            </>,
+                            // Each quark is listed once, on Quarks, whose page a quark's is.
+                            page === id || (id === "quarks" && quark !== undefined),
+                          ),
+                        )}
+                      </div>
+                    ),
+                  )}
+                </nav>
+              </div>
+            )
+          }
         </SidebarPicks>
       }
     >
@@ -329,16 +369,26 @@ export function SettingsView({
           <SettingsStateContext.Provider value={{ values, apply: applySettings, found }}>
             {/* Keyed by its page, so a page picked comes in as itself. */}
             <SettingsPane
-              key={page}
-              heading={skill ? <SkillHeading skill={skill} quarks={quarks} /> : pageLabel(page)}
-              place={skill ? skillHeadingWords(skill) : pageLabel(page)}
-              {...(skill
+              key={over ? `${page}:${over.part}` : page}
+              heading={
+                skill ? (
+                  <SkillHeading skill={skill} quarks={quarks} />
+                ) : (
+                  (over?.name ?? pageLabel(page))
+                )
+              }
+              place={skill ? skillHeadingWords(skill) : (over?.name ?? pageLabel(page))}
+              {...(skill || over
                 ? { parent: { label: pageLabel(page), onOpen: () => onNavigate({ page }) } }
                 : {})}
               // Connections is the device's, with the computer Settings is at
               // in its parts: it names that computer, and changes it, too.
               computer={
-                DEVICE_PAGES.has(page) && page !== "connections" ? undefined : <SettingsComputer />
+                (DEVICE_PAGES.has(page) && page !== "connections") ||
+                // In the hand a page over another has its head for its own acts.
+                (frame?.hand && (skill || over)) ? undefined : (
+                  <SettingsComputer />
+                )
               }
             >
               <ExtraDefaults.Provider value={resetExtras}>
@@ -400,8 +450,9 @@ export function SettingsView({
       </PageOwnerContext>
     </SidebarLayout>
   );
-  // The search at a phone's foot would lie over the last lines of an opened file.
-  if (skill && skill.kind !== "guide" && frame?.compact) return layout;
+  // In the hand the search is the list's own (`SettingsList`). In a narrow
+  // window it would lie over the last lines of an opened file.
+  if (frame?.hand || (skill && skill.kind !== "guide" && frame?.compact)) return layout;
   return (
     <>
       {layout}

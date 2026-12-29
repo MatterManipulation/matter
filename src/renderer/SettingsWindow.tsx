@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
-import { ListState, ProblemNotice } from "@matter/ui";
+import { ListState, ProblemNotice, useInHand } from "@matter/ui";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useEffect } from "react";
 import { changesLook } from "../contract/look.ts";
@@ -21,7 +21,7 @@ import { DictationSettings } from "./dictation/DictationSettings.tsx";
 import { OVERVIEW_TAB, toastError } from "./QuarkPage.tsx";
 import { QuarksPanel } from "./QuarksPanel.tsx";
 import { useSeenQuark } from "./SeenQuarks.tsx";
-import { SettingsView } from "./SettingsView.tsx";
+import { LICENCES, partOf, SettingsView } from "./SettingsView.tsx";
 import { AboutSettings } from "./settings/AboutSettings.tsx";
 import { ChatSettings } from "./settings/ChatSettings.tsx";
 import { ConnectionsPage } from "./settings/connections/ConnectionsPage.tsx";
@@ -169,6 +169,9 @@ function SettingsPages({
   const navigateSettings = useAtomSet(settingsTargetAtom);
   const holdSettings = useAtomSet(settingsHeldAtom);
   const showSettings = useAtomSet(openSettingsAtom);
+  const hand = useInHand();
+  /** The page over the page Settings is at, in the hand. */
+  const over = hand ? partOf(settingsTarget)?.part : undefined;
   if (!device) return null;
   // Never blank the Settings window while a computer's state loads or fails:
   // keep the sidebar, switcher, and device pages live, and show loading/error
@@ -266,6 +269,9 @@ function SettingsPages({
             <AgentSettings
               openExternal={openExternal}
               connectCommands={bridge.connectCommands}
+              {...(hand
+                ? { paged: { at: over, open: (part) => navigateSettings({ page: "agent", part }) } }
+                : {})}
               integrations={(engine, ready, status) =>
                 lists ? (
                   <Integrations
@@ -378,6 +384,15 @@ function SettingsPages({
               computerName={connection?.computer.name}
               openExternal={openExternal}
               onAsk={askOn}
+              {...(hand
+                ? {
+                    licences: {
+                      shown: over === LICENCES,
+                      show: (shown) =>
+                        navigateSettings({ page: "about", ...(shown ? { part: LICENCES } : {}) }),
+                    },
+                  }
+                : {})}
             />
             {restartThere.modal}
           </>

@@ -1,0 +1,57 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, onTestFinished, test } from "vitest";
+import {
+  bundleMain,
+  bundleShellPage,
+  drawable,
+  jsonLines,
+  runElectron,
+  sandbox,
+  themeStyle,
+} from "./electron-page.ts";
+
+// A quark's window draws these parts too: what they measure in the hand is
+// what every quark gets, and at the desk they stay as they were.
+test.skipIf(!drawable)("the shared parts have a finger's sizes in the hand alone", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "matter-hand-parts-"));
+  onTestFinished(() => rm(folder, { recursive: true, force: true }));
+  await Promise.all([
+    bundleShellPage("tests/fixtures/hand-parts/page.tsx", join(folder, "page.js")),
+    bundleMain("tests/fixtures/hand-parts/main.ts", join(folder, "main.cjs")),
+    writeFile(
+      join(folder, "page.html"),
+      `<!doctype html><link rel="stylesheet" href="page.css"><style>body{${themeStyle()}}</style><body><script src="page.js"></script>`,
+    ),
+  ]);
+  const output = await runElectron([
+    ...sandbox,
+    join(folder, "main.cjs"),
+    join(folder, "page.html"),
+  ]);
+  const [{ desk, hand, coarse }] = jsonLines(output, "PARTS ");
+  expect(coarse).toBe(true);
+  expect(hand).toEqual({
+    regular: 48,
+    small: 40,
+    field: 48,
+    area: 48,
+    search: 44,
+    segment: 44,
+    switch: [52, 32],
+    over: true,
+    row: 52,
+    whole: true,
+    edge: "0px",
+  });
+  expect(desk).toMatchObject({
+    search: 30,
+    switch: [34, 20],
+    over: false,
+    row: 53,
+    whole: false,
+    edge: "1px",
+  });
+  expect(desk.regular).toBeLessThan(30);
+});
