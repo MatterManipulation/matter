@@ -12,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { type ThemePalette, themeVariables } from "../sdk/appearance.ts";
 import { tabStops } from "../ui/tab-stops.ts";
@@ -32,6 +33,7 @@ import {
   markLayout,
   type Shape,
   type StreamInks,
+  settled,
   shapeFor,
   streamInks,
   turnTo,
@@ -67,10 +69,25 @@ export function usePixelRatio(): number {
   return ratio;
 }
 
+/** Whether the person is in this window. A web page in it that holds the focus
+ * takes it from Matter's own page, and still counts. Left from such a page, the
+ * window counts until Matter's page has had the focus again: nothing tells it. */
+const inWindow = () => document.hasFocus() || document.activeElement?.localName === "webview";
+function hearFocus(heard: () => void): () => void {
+  // On its way down: a web page's own focus doesn't bubble.
+  window.addEventListener("focus", heard, true);
+  window.addEventListener("blur", heard, true);
+  return () => {
+    window.removeEventListener("focus", heard, true);
+    window.removeEventListener("blur", heard, true);
+  };
+}
+
 /** Paints the mark on `canvas`, `width` wide at rest: its shape, ink and
  * growth flowing from what it shows now, up to MARK_FPS frames a second, and
- * only while it isn't `hidden` and the window shows; under
- * reduced motion, or `resting`, it paints each change once. */
+ * only while it isn't `hidden` and the window shows; `pausing`, only until
+ * each change has flowed; under reduced motion, or `resting`, it paints each
+ * change once. */
 function usePaintedMark(
   canvas: RefObject<HTMLCanvasElement | null>,
   {
@@ -81,6 +98,7 @@ function usePaintedMark(
     growth,
     hidden = false,
     resting = false,
+    pausing = false,
     voice,
   }: {
     palette: ThemePalette;
@@ -91,6 +109,8 @@ function usePaintedMark(
     hidden?: boolean;
     /** Drawn still, as under reduced motion: nothing moves it now. */
     resting?: boolean;
+    /** Once what changes has flowed, it stops as it is, and goes on from there after. */
+    pausing?: boolean;
     /** How loud the person speaks now (0–1), which a star's flares follow. */
     voice?: () => number;
   },
@@ -102,6 +122,9 @@ function usePaintedMark(
   // One painter for the canvas's life: a canvas keeps the context it first gave.
   const painter = useRef<MarkPainter | null>(null);
   const repaint = useRef(() => {});
+  // The mark's own time: `behind` the window's by as long as it has stood
+  // paused, and standing still since `paused`.
+  const time = useRef<{ behind: number; paused?: number }>({ behind: 0 });
   useEffect(() => {
     const target = canvas.current;
     if (!target) return;
@@ -115,7 +138,13 @@ function usePaintedMark(
   // What it shows follows what Matter is doing, flowing from where it is;
   // still, it paints each change once. Turning to what it already shows changes nothing.
   useEffect(() => {
-    turnTo(streams.current, { shape, ink, growth }, markNow());
+    const { behind, paused } = time.current;
+    // Out of sight it is back on the window's time, which the intro hands it over on.
+    time.current = {
+      behind: hidden ? 0 : paused === undefined ? behind : behind + markNow() - paused,
+    };
+    const now = () => (time.current.paused ?? markNow()) - time.current.behind;
+    turnTo(streams.current, { shape, ink, growth }, now());
     const draw = (t: number, unseen = false) =>
       painter.current?.paint(
         advance(streams.current, t, still, voice?.() ?? 0),
@@ -128,16 +157,26 @@ function usePaintedMark(
     // the page composite it before its word shows (onboarding.css), so the hand-over to it isn't
     // the first time the GPU meets it.
     if (hidden) {
-      draw(markNow(), true);
+      draw(now(), true);
       return;
     }
     // Held still, every shape is drawn at one moment, so a redraw (a hover,
     // another size or theme) changes only what changed.
-    repaint.current = () => draw(still ? 0 : markNow());
+    repaint.current = () => draw(still ? 0 : now());
     repaint.current();
     if (still) return;
-    return onFrames(MARK_FPS, () => draw(markNow()));
-  }, [inks, width, ratio, still, shape, ink, growth, hidden, voice]);
+    const pause = () => {
+      if (!pausing || !settled(streams.current, now())) return false;
+      time.current = { ...time.current, paused: markNow() };
+      return true;
+    };
+    if (pause()) return;
+    const stop = onFrames(MARK_FPS, () => {
+      draw(now());
+      if (pause()) stop();
+    });
+    return stop;
+  }, [inks, width, ratio, still, shape, ink, growth, hidden, pausing, voice]);
 }
 
 /** What the page's Back and card actions ask of the mark: whether home shows,
@@ -284,7 +323,8 @@ function useBarHolds(open: boolean, mark: RefObject<HTMLButtonElement | null>) {
  * hangs from it stay in the row; filling a compact page, home. With no window
  * or card up, it opens by itself, the bar without its scrim, and can be
  * closed as usual. It moves up to MARK_FPS frames a second, only while it is
- * shown; under reduced motion it holds each shape still.
+ * shown, and stops where it is while nothing happens and the person is in
+ * another window; under reduced motion it holds each shape still.
  */
 export function Nucleus({
   palette,
@@ -413,7 +453,11 @@ export function Nucleus({
   useGlideToBar(nucleus, art, { inBar, open, lift: hit.top }, () => setInBar(false));
   // Under a finger it rests at rest, a phone's battery and its scrolling's
   // frames kept: it moves while an agent works, something waits for the
-  // person, or dictation listens. With a mouse it moves as ever.
+  // person, or dictation listens. With a mouse it moves as ever while the
+  // person is in the window, and pauses at rest while they are in another:
+  // each frame of it costs Chromium a whole frame of the page.
+  const atRest = !working && !waiting && dictation === undefined;
+  const here = useSyncExternalStore(hearFocus, inWindow);
   usePaintedMark(canvas, {
     palette,
     width: inBar ? bar.width : width,
@@ -421,7 +465,8 @@ export function Nucleus({
     ink: inkFor(state),
     growth,
     hidden,
-    resting: finger && !working && !waiting && dictation === undefined,
+    resting: finger && atRest,
+    pausing: !here && atRest,
     voice,
   });
 
