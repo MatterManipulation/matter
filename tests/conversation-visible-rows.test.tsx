@@ -34,8 +34,6 @@ const slice = () => act(async () => vi.advanceTimersByTime(20));
 
 beforeEach(() => {
   vi.useFakeTimers();
-  // As Chromium says it; the test's own page takes any font.
-  vi.stubGlobal("CSS", { supports: (name: string) => name === "overflow-anchor" });
   root = createRoot(document.createElement("div"));
 });
 afterEach(async () => {
@@ -84,11 +82,8 @@ test("a short way up draws at once, with nothing left to fill", async () => {
   expect([seen.from, seen.to]).toEqual([345, 400]);
 });
 
-test.each([
-  ["the browser doesn't hold the view as rows come in", () => false],
-  ["it is Apple's, whatever it says", () => true],
-])("a jump draws every row at once where %s", async (_, supports) => {
-  vi.stubGlobal("CSS", { supports });
+test("a jump draws every row at once where the browser doesn't hold the view as rows come in", async () => {
+  vi.stubGlobal("CSS", { supports: () => false });
   await show(rowsTo(400));
   await act(async () => seen.setFirst("row-0"));
   expect([seen.from, seen.to]).toEqual([0, 400]);

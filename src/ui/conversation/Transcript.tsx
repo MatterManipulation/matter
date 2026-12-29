@@ -517,8 +517,10 @@ function TranscriptBody({
             } else if (atEnd) setFollowing(true);
           }
           // Away from the latest, what is drawn holds still; back at it, only the latest are drawn.
-          if (following.current) setFirst(undefined);
-          else if (first === undefined) setFirst(rows[from]?.key);
+          // Only when it changes: React drops a jump's row (`useQuoteSource`) set over one still queued.
+          if (following.current) {
+            if (first !== undefined) setFirst(undefined);
+          } else if (first === undefined) setFirst(rows[from]?.key);
           const inner = content.current;
           if (!following.current && inner) {
             // Kept for when it is drawn again, as the person leaves it.

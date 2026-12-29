@@ -649,9 +649,6 @@ test("a new message arriving mid-fill keeps the first kept tail row mounted", as
 
 test("an unfilled gap holds its height with an aria-hidden spacer that shrinks and disappears as slices fill", async () => {
   vi.useFakeTimers();
-  // As Chromium says it; the test's own page takes any font.
-  const supports = (name: string) => name === "overflow-anchor";
-  vi.stubGlobal("CSS", { escape: CSS.escape, supports });
   const list = manyTurns(100);
   const where: ConversationPlace = { folds: new Map(), scroll: { row: "q0", above: 0 } };
   await render(transcript({ entries: list, where }));
