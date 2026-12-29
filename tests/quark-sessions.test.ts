@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { describe, expect } from "vitest";
 import type { ConversationItem, UnderCall } from "../src/agent/protocol.ts";
+import { publicSnapshot } from "../src/agent/public-agent.ts";
 import { agentFiles, loadDescriptor, loadRecord } from "../src/home/quark-agents.ts";
 import type { QuarkConversation } from "../src/sdk/conversations.ts";
 import { wholeFiles } from "./home.ts";
@@ -258,6 +259,32 @@ describe("quark agents' sessions", () => {
       const seqs = changes.map((change) => change.seq);
       expect(seqs.every((seq) => seq > snapshot.seq)).toBe(true);
       expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
+    }).pipe(Effect.provide(wholeFiles)),
+  );
+
+  it.effect("an open answers with the sequence and state a get does, and no journal", () =>
+    Effect.gen(function* () {
+      const { sessions, made, descriptor } = yield* setup();
+      const worker = owner("c1-builder");
+      yield* sessions.open(worker, descriptor, "t");
+      yield* sessions.send(worker, { id: "m1", text: "One", from: { kind: "person" } });
+      const session = made[0] as FakeSession;
+      const rest = session.current;
+      const problem = { message: "The engine ended." };
+      const views: FakeSession["current"][] = [
+        rest,
+        { ...rest, running: true },
+        { ...rest, blocked: true, helpersWorking: true },
+        { ...rest, connection: { state: "failed", problem } },
+      ];
+      for (const view of views) {
+        session.current = view;
+        const whole = yield* sessions.get(worker, undefined, "t");
+        const { seq, state } = publicSnapshot(whole);
+        expect(whole.entries).toHaveLength(1);
+        expect(seq).toBeGreaterThan(0);
+        expect(yield* sessions.open(worker, undefined, "t")).toEqual({ seq, state });
+      }
     }).pipe(Effect.provide(wholeFiles)),
   );
 

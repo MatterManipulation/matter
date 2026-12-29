@@ -157,6 +157,38 @@ process.on("message", (message) => {
       process.send?.({ type: "quark-agent-done", id: message.id, reply: { ok: true } });
       if (message.request.message.text === "End") process.send?.(change(false));
     }
+    if (message.request.op === "open")
+      setTimeout(
+        () =>
+          process.send?.(
+            {
+              type: "quark-agent-done",
+              id: message.id,
+              reply: {
+                ok: true,
+                // Where the agent a get below reads whole stands.
+                value: {
+                  seq: 0,
+                  state: {
+                    engine: "claude",
+                    connection: "stopped",
+                    running: false,
+                    settled: true,
+                    options: [],
+                    commands: [],
+                    waiting: [],
+                    questions: [],
+                    queued: [],
+                  },
+                },
+              },
+            },
+            () => {
+              if (process.env.FAKE_AGENT_DIES_AFTER_OPEN) process.exit(1);
+            },
+          ),
+        Number(process.env.FAKE_AGENT_OPEN_DELAY_MS ?? 0),
+      );
     if (message.request.op === "get")
       setTimeout(
         () =>

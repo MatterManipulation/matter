@@ -65,7 +65,7 @@ export const resumeQuarkAgents = Effect.fn("Agent.resumeQuarkAgents")(function* 
         const token = yield* access.issue({ installation: identity.installation, key });
         yield* agent.quarkAgent(
           { installation: identity.installation, key, quark: { id: identity.id, title } },
-          { op: "get", token },
+          { op: "open", token },
         );
       }).pipe(Effect.catch(() => Effect.void)),
     { concurrency: 4, discard: true },
@@ -97,22 +97,23 @@ export const answerAgentsRequest = Effect.fn("Agent.answerAgentsRequest")(functi
       // when it failed, no agent, never an empty one its descriptor would make.
       if (!(yield* ForksInProgress.use((forks) => forks.made(installation, request.key))))
         return yield* new ForkNotMade({ key: request.key });
-      const descriptor = request.op === "open" ? request.descriptor : undefined;
       // Nothing waits between this and the open, which its quark's stop
       // closes: a get its process outlived is interrupted before it.
       const token = yield* EndpointAccess.use((access) =>
         access.issue({ installation, key: request.key }),
       );
-      const got = yield* agent.quarkAgent(owner, {
-        op: "get",
-        ...(descriptor ? { descriptor } : {}),
-        token,
-      });
-      // The agent process answers a get with the agent's snapshot.
-      const snapshot = publicSnapshot(got as QuarkAgentSnapshot);
       // An open answers where the agent stands, and as of which journal
       // sequence; its journal crosses only when its quark reads it.
-      return request.op === "open" ? { seq: snapshot.seq, state: snapshot.state } : snapshot;
+      if (request.op === "open")
+        return yield* agent.quarkAgent(owner, {
+          op: "open",
+          ...(request.descriptor ? { descriptor: request.descriptor } : {}),
+          token,
+        });
+      // The agent process answers a get with the agent's snapshot.
+      return publicSnapshot(
+        (yield* agent.quarkAgent(owner, { op: "get", token })) as QuarkAgentSnapshot,
+      );
     }
     case "fork":
       return yield* agent.quarkAgent(owner, { op: "fork", turn: request.turn, into: request.into });

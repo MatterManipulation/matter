@@ -71,7 +71,7 @@ import { engineSpec } from "./engines.ts";
 import { makeFork } from "./forks.ts";
 import type { Parent } from "./own-conversations.ts";
 import type { AskedDescriptor, ConversationItem } from "./protocol.ts";
-import { answeredOf, settledOf } from "./public-agent.ts";
+import { answeredOf, publicState, settledOf } from "./public-agent.ts";
 import { checkFork } from "./quark-fork-check.ts";
 
 /** One of a quark's agents: the installation that runs it and the key it
@@ -419,6 +419,20 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     },
     Effect.provideService(References.PreventSchedulerYield, true),
   );
+  /** Where the agent stands, numbered as its snapshot is, without its journal. */
+  const standing = Effect.fn("QuarkSessions.standing")(
+    function* (running: Running) {
+      const session = sessionOf(running);
+      const view = yield* session.view;
+      const settled = settledOf(view, yield* session.transcript());
+      const { choice } = running.conversation.selection;
+      return {
+        seq: yield* running.feed.seq,
+        state: structuredClone(publicState(view, settled, choice)),
+      };
+    },
+    Effect.provideService(References.PreventSchedulerYield, true),
+  );
   /** The same agent asked for again: its folder is fixed; name,
    * instructions and place take the latest, the instructions before its next prompt. */
   const reopened = Effect.fn("QuarkSessions.reopened")(function* (
@@ -589,25 +603,28 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
    * new (on Matter's own agent's engine when it names none), and where it stands. Without a descriptor it must be recorded,
    * and nothing about it is checked again, its folder included: a person who
    * removed the folder can still delete it. No engine starts but for work or
-   * a move to it. */
-  const get = Effect.fn("QuarkSessions.get")(function* (
-    owner: QuarkAgentOwner,
-    asked: AskedDescriptor | undefined,
-    token: string,
-  ) {
-    return yield* lane(
-      owner.installation,
-      Effect.gen(function* () {
-        const found = (yield* Ref.get(agents)).get(nameOf(owner));
-        const agent = found
-          ? asked
-            ? yield* reopened(found, yield* whole(asked, yield* Ref.get(found.current)))
-            : found
-          : yield* start(owner, asked, token);
-        return yield* snapshot(agent);
-      }),
-    );
-  });
+   * a move to it. `answer` reads it in the lane, before anything closes it. */
+  const opening = <A>(name: string, answer: (agent: Running) => Effect.Effect<A>) =>
+    Effect.fn(name)(function* (
+      owner: QuarkAgentOwner,
+      asked: AskedDescriptor | undefined,
+      token: string,
+    ) {
+      return yield* lane(
+        owner.installation,
+        Effect.gen(function* () {
+          const found = (yield* Ref.get(agents)).get(nameOf(owner));
+          const agent = found
+            ? asked
+              ? yield* reopened(found, yield* whole(asked, yield* Ref.get(found.current)))
+              : found
+            : yield* start(owner, asked, token);
+          return yield* answer(agent);
+        }),
+      );
+    });
+  const get = opening("QuarkSessions.get", snapshot);
+  const open = opening("QuarkSessions.open", standing);
   /** The open agent's state and journal now. */
   const snapshotOf = (owner: Pick<QuarkAgentOwner, "installation" | "key">) =>
     runningOf(owner).pipe(Effect.flatMap(snapshot));
@@ -925,6 +942,7 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
   return {
     onEngine,
     get,
+    open,
     snapshotOf,
     list,
     send,

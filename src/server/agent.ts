@@ -576,13 +576,14 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
         return yield* ask((id) => ({ type: "quark-agent", id, owner, request }));
       }),
     );
-    // A get that settles while its quark stops isn't kept: the stop closes it.
+    // One that settles while its quark stops isn't kept: the stop closes it.
+    // Kept as a get: opened again after a crash, it is read whole.
     if (
-      request.op === "get" &&
+      (request.op === "get" || request.op === "open") &&
       (yield* SynchronizedRef.get(installations)).get(owner.installation)?.kind !== "closing"
     ) {
       yield* Ref.update(openAgents, (now) =>
-        new Map(now).set(ownerName(owner), { owner, request }),
+        new Map(now).set(ownerName(owner), { owner, request: { ...request, op: "get" } }),
       );
       yield* replayReports(owner);
     }
