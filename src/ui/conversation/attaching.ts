@@ -20,6 +20,7 @@ import { newGluons, notBack } from "./message-draft.ts";
 import type { Carry } from "./outbox.ts";
 import { perConversation } from "./per-conversation.ts";
 import {
+  dropStagedBytes,
   onStagedComputerCleared,
   STAGED_MESSAGE_MAX_BYTES,
   type StagedAttachmentRef,
@@ -111,9 +112,7 @@ function draftAttachments(
       .then(
         () => {
           if (!items.some((item) => item.key === key)) {
-            void stagedAttachmentStore()
-              .remove(id)
-              .catch(() => {});
+            dropStagedBytes([id]);
             return;
           }
           settle(key, {
@@ -209,15 +208,13 @@ function draftAttachments(
     remove: (key: string) => {
       const target = items.find((item) => item.key === key);
       set(items.filter((item) => item.key !== key));
-      if (target?.state === "staged") {
-        void stagedAttachmentStore()
-          .remove(target.staged.id)
-          .catch(() => {});
-      } else if (target?.state === "attaching" && target.promoting) {
-        void stagedAttachmentStore()
-          .remove(target.promoting.id)
-          .catch(() => {});
-      }
+      const staged =
+        target?.state === "staged"
+          ? target.staged
+          : target?.state === "attaching"
+            ? target.promoting
+            : undefined;
+      if (staged) dropStagedBytes([staged.id]);
     },
     /** Uploads any staged files still sitting in the draft once its computer is back. */
     promoteStaged: () => {
@@ -251,9 +248,7 @@ function draftAttachments(
             }
             return keeper({ name: record.name, bytes: record.bytes }).then(
               (result) => {
-                void stagedAttachmentStore()
-                  .remove(ref.id)
-                  .catch(() => {});
+                dropStagedBytes([ref.id]);
                 settle(
                   item.key,
                   result.ok
@@ -309,26 +304,15 @@ function draftAttachments(
       ),
     /** Removes staged chips when their computer is removed or unpaired. */
     dropStaged: () => {
-      if (
-        !items.some(
-          (item) =>
-            item.state === "staged" ||
-            (item.state === "attaching" &&
-              (item.stagingBytes !== undefined || item.promoting !== undefined)),
-        )
-      ) {
-        return;
-      }
-      set(
-        items.filter(
-          (item) =>
-            item.state !== "staged" &&
-            !(
-              item.state === "attaching" &&
-              (item.stagingBytes !== undefined || item.promoting !== undefined)
-            ),
-        ),
+      const kept = items.filter(
+        (item) =>
+          item.state !== "staged" &&
+          !(
+            item.state === "attaching" &&
+            (item.stagingBytes !== undefined || item.promoting !== undefined)
+          ),
       );
+      if (kept.length < items.length) set(kept);
     },
   };
 }
@@ -471,19 +455,10 @@ export function useAttachments(conversation: DraftPlace) {
   const giveBack = useMemo(
     (): Carry => (went: TakenBack, staged?: readonly StagedAttachmentRef[]) => {
       const files = draft.attachments.restore(went.attachments ?? [], staged ?? []);
-      const missing = [
-        ...files.left.map((left) =>
-          notBack(left.name, { message: "One message carries no more." }),
-        ),
-        ...files.leftStaged.map((left) =>
-          notBack(left.name, { message: "One message carries no more." }),
-        ),
-      ];
-      if (files.leftStaged.length) {
-        void stagedAttachmentStore()
-          .removeMany(files.leftStaged.map((each) => each.id))
-          .catch(() => {});
-      }
+      const missing = [...files.left, ...files.leftStaged].map((left) =>
+        notBack(left.name, { message: "One message carries no more." }),
+      );
+      dropStagedBytes(files.leftStaged.map((each) => each.id));
       const gluons = newGluons(draft.held.gluons, went.gluons ?? []);
       if (gluons.length) draft.change({ ...draft.held, gluons: [...draft.held.gluons, ...gluons] });
       return { files: files.keys, gluons, missing };
@@ -503,15 +478,6 @@ export function useAttachments(conversation: DraftPlace) {
       ready: () => readyOf(held.items),
       staged: () => stagedOf(held.items),
       giveBack,
-      /** Whether the draft carries nothing, attached or added, so a refused
-       * message's can come back whole. */
-      carriesNothing: () => held.items.length === 0 && held.gluons.length === 0,
-      /** A refused message's attachments and gluons, back in a draft that
-       * carries nothing (`carriesNothing`). */
-      restore: (went: { attachments: readonly Attachment[]; gluons: readonly GluonRef[] }) => {
-        draft.attachments.restore(went.attachments);
-        setGluons(went.gluons);
-      },
       /** What went with a message, as `ready()`, `staged()` and `gluons` gave
        * it, or a copy kept with a queued message: it leaves. */
       sent: (went: {

@@ -1,13 +1,14 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { QuarkAgentSnapshot } from "../agent/conversation-news.ts";
 import { ENGINE_CHOICES } from "../agent/engines.ts";
 import { publicSnapshot } from "../agent/public-agent.ts";
-import type { QuarkAgentSnapshot } from "../agent/quark-sessions.ts";
+import type { QuarkIdentity } from "../contract/quark-identity.ts";
 import type { StampedAgentsRequest } from "../quark-host/agents-broker.ts";
 import { EndpointAccess } from "../quark-host/endpoint-access.ts";
-import type { QuarkIdentity } from "../quark-host/identity.ts";
 import type { AgentsReleaseReason } from "../quark-host/ports.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
+import { failureAccount } from "../sdk/errors.ts";
 import { Agent } from "./agent.ts";
 import { ForksInProgress } from "./forks-in-progress.ts";
 
@@ -23,12 +24,8 @@ export class ForkNotMade extends matterFailure<ForkNotMade>()("AGENT_NOT_FOUND",
   message: "Matter couldn't make the new chat.",
   agentGuidance: ({ key }) =>
     `Matter couldn't make the fork kept under this key.\nNo agent ${key} is recorded.`,
-}) {
-  // Its key is in its words; the envelope carries no detail, as before.
-  get detail() {
-    return undefined;
-  }
-}
+  unsent: ["key"],
+}) {}
 
 /**
  * A quark's process ended: its agents close, with whatever their engines
@@ -57,7 +54,16 @@ export const resumeQuarkAgents = Effect.fn("Agent.resumeQuarkAgents")(function* 
   const access = yield* EndpointAccess;
   const keys = yield* agent
     .cutOffQuarkAgents(identity.installation)
-    .pipe(Effect.catch(() => Effect.succeed([] as readonly string[])));
+    .pipe(
+      Effect.catch((error) =>
+        Effect.as(
+          Effect.logWarning(
+            `${title}'s interrupted agents couldn't be read: ${failureAccount(error)}`,
+          ),
+          [] as readonly string[],
+        ),
+      ),
+    );
   yield* Effect.forEach(
     keys,
     (key) =>
@@ -67,7 +73,11 @@ export const resumeQuarkAgents = Effect.fn("Agent.resumeQuarkAgents")(function* 
           { installation: identity.installation, key, quark: { id: identity.id, title } },
           { op: "get", token },
         );
-      }).pipe(Effect.catch(() => Effect.void)),
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(`${title}'s agent ${key} couldn't reopen: ${failureAccount(error)}`),
+        ),
+      ),
     { concurrency: 4, discard: true },
   );
 });
@@ -114,36 +124,9 @@ export const answerAgentsRequest = Effect.fn("Agent.answerAgentsRequest")(functi
       // sequence; its journal crosses only when its quark reads it.
       return request.op === "open" ? { seq: snapshot.seq, state: snapshot.state } : snapshot;
     }
-    case "fork":
-      return yield* agent.quarkAgent(owner, { op: "fork", turn: request.turn, into: request.into });
-    case "send":
-      return yield* agent.quarkAgent(owner, { op: "send", message: request.message });
-    case "stop":
-      return yield* agent.quarkAgent(owner, { op: "stop" });
-    case "retry":
-      return yield* agent.quarkAgent(owner, { op: "retry" });
-    case "set-option":
-      return yield* agent.quarkAgent(owner, {
-        op: "set-option",
-        option: request.option,
-        value: request.value,
-      });
-    case "switch-engine":
-      return yield* agent.quarkAgent(owner, {
-        op: "switch-engine",
-        engine: request.engine,
-        ...(request.model === undefined ? {} : { model: request.model }),
-      });
-    case "answer-question":
-      return yield* agent.quarkAgent(owner, {
-        op: "answer-question",
-        question: request.question,
-        answers: request.answers,
-        by: request.by,
-      });
-    case "delete":
-      return yield* agent.quarkAgent(owner, { op: "delete" });
-    default:
-      return request satisfies never;
+    default: {
+      const { key: _key, ...asked } = request;
+      return yield* agent.quarkAgent(owner, asked);
+    }
   }
 });

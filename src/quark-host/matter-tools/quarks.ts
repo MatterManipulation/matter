@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { ON_FIELD, onComputerField } from "../../agent/subagents.ts";
 import { yourSkillNameSchema } from "../../contract/skills.ts";
+import { quarkDataDir } from "../../home/home-path.ts";
 import { matterLogFile } from "../../home/matter-log-line.ts";
 import { type CodedFailure, matterFailure } from "../../sdk/coded-error.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
@@ -13,8 +14,6 @@ import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { jsonContent, textContent } from "../../sdk/mcp-results.ts";
 import { placeOf } from "../../sdk/setup.ts";
 import { skillFile } from "../../sdk/skill-file.ts";
-import type { Thrown } from "../../unmoved.ts";
-import { quarkDataDir } from "../data-folder.ts";
 import { Gluons } from "../gluon-hub.ts";
 import { MainRequests, type PortFailure } from "../ports.ts";
 import { quarkGuide } from "../quark-guide.ts";
@@ -181,10 +180,10 @@ class UnknownSkill extends matterFailure<UnknownSkill>()("UNKNOWN_SKILL", {
   guidance: ({ names }) => (names.length ? `Its skills: ${names.join(", ")}.` : "It has none."),
 }) {}
 
-/** What a quark's skill tells agents, its body, as `matter_skill` reads it
- * and Settings → Skills shows it, and the folder it is in: only a skill the
- * quark's manifest names, by its exact name, never a path the asker names. */
-export const quarkSkill = (quarks: readonly QuarkDescriptor[], quark: string, skill: string) =>
+/** What a quark's skill tells agents, its body, as `matter_skill` reads it,
+ * and the folder it is in: only a skill the quark's manifest names, by its
+ * exact name, never a path the asker names. */
+const quarkSkill = (quarks: readonly QuarkDescriptor[], quark: string, skill: string) =>
   Effect.gen(function* () {
     const installed = quarks.find((entry) => entry.manifest.id === quark);
     if (!installed) return yield* Effect.fail(new UnknownQuark({ quark }));
@@ -351,7 +350,7 @@ export const quarkTools = {
         });
       }),
   }),
-  [MATTER_TOOLS.log]: matterTool<UnknownQuark | Thrown>()({
+  [MATTER_TOOLS.log]: matterTool<UnknownQuark>()({
     description: `Matter's logs, newest first: a quark's two (Matter's lines about it, and its own), or without one Matter's own (main's failures, and its agents'). For a failure the person handed you that ${MATTER_TOOLS.quarks}({ quark }) doesn't explain.`,
     input: logInput,
     annotations: { readOnlyHint: true, openWorldHint: false },

@@ -39,9 +39,8 @@ import {
   type CallHandle,
   useCall,
   useCommand,
-  // Named apart from the old useRead(load, deps), whose lint options biome.json still holds.
-  useRead as useKeyedRead,
   useLive,
+  useRead,
   useSetting,
 } from "@matter/sdk/window";
 import { runQuark, startQuark } from "@matter/testing";
@@ -705,11 +704,11 @@ function follows() {
 }
 
 function FollowReads() {
-  const log = useKeyedRead(Devices.log, { id: "pixel" });
+  const log = useRead(Devices.log, { id: "pixel" });
   if (log.kind === "ready") expectTypeOf(log.value.lines).toEqualTypeOf<readonly string[]>();
   if (log.kind === "failed") expectTypeOf(log.problem).toEqualTypeOf<Full | MatterFailure>();
   // @ts-expect-error its input is required as declared
-  useKeyedRead(Devices.log, { name: "pixel" });
+  useRead(Devices.log, { name: "pixel" });
 }
 
 // Read by the type check alone: none of these runs.

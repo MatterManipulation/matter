@@ -1,11 +1,11 @@
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { chmod, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { InstalledQuarks } from "../src/home/registry.ts";
 import { installQuark, loadInstalledQuarks, runOnHome } from "./home.ts";
-import { buildEnvironment } from "./host-fixture.ts";
-import { installerOn } from "./installer-services.ts";
+import { installerIn } from "./installer-services.ts";
 import { writePackage } from "./package-fixture.ts";
+import { replacing } from "./replacing-quark.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** How the disk refuses a call on a path holding `into`, while a test says so. */
@@ -77,35 +77,6 @@ test("a package's copy the disk refuses otherwise answers that Matter couldn't s
   expect(await loadInstalledQuarks(home)).toEqual([]);
 });
 
-/** A home holding `sample` from one folder, and another folder holding a
- * quark of that ID, which an agent asks to replace it with. */
-async function replacing() {
-  const root = await tempFolder("install-disk");
-  const home = join(root, "home");
-  const installed = join(root, "installed");
-  await writePackage(installed);
-  await installQuark(home, installed, { source: { kind: "folder", path: installed } });
-  const folder = join(root, "replacement");
-  await mkdir(join(folder, "src"), { recursive: true });
-  await writeFile(
-    join(folder, "quark.json"),
-    JSON.stringify({
-      id: "sample",
-      title: "Sample",
-      description: "Its replacement.",
-      version: "2.0.0",
-      kit: "2026.11.30.05",
-    }),
-  );
-  await writeFile(join(folder, "src/index.ts"), "");
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
-  return { folder, installer };
-}
-
 test("a full disk as a folder that replaces a quark is copied to be shown answers the disk is full", async () => {
   const { folder, installer } = await replacing();
   try {
@@ -138,6 +109,43 @@ test("a folder that replaces a quark and can't be copied otherwise answers that 
     await installer.stop();
   }
 });
+
+// Nobody's folder is closed to root, and Windows has no such modes.
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "a chosen folder Matter may not read, or go through to, says so; only one that isn't there is unavailable",
+  async () => {
+    const root = await tempFolder("install-disk");
+    const closed = join(root, "closed");
+    const inside = join(closed, "sample");
+    await writePackage(inside);
+    const file = join(root, "file");
+    await writeFile(file, "");
+    const home = join(root, "home");
+    const installer = installerIn(home);
+    const refused = async (folder: string) =>
+      caught(installer.prepareFolder(folder, { by: "agent" }));
+    try {
+      for (const shut of [inside, closed]) {
+        await chmod(shut, 0o000);
+        try {
+          expect([shut, await refused(inside)]).toMatchObject([
+            shut,
+            {
+              code: "QUARK_FILES_UNREADABLE",
+              detail: { report: expect.stringContaining("permission denied") },
+            },
+          ]);
+        } finally {
+          await chmod(shut, 0o700);
+        }
+      }
+      for (const none of [join(root, "none"), file, join(file, "sample")])
+        expect([none, await refused(none)]).toMatchObject([none, { code: "NO_SUCH_FOLDER" }]);
+    } finally {
+      await installer.stop();
+    }
+  },
+);
 
 test.each([
   ["ENOSPC", "no space left on device"],

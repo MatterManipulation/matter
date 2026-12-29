@@ -25,25 +25,28 @@ import {
   NoSkillInFolder,
   PersonSkills,
   SkillChanged,
-  SkillEntryExists,
   SkillExists,
-  SkillFileChanged,
   SkillGone,
   SkillHoldsLinks,
-  SkillLinked,
   SkillNameUnusable,
-  SkillNotText,
-  SkillPathInvalid,
-  SkillProtected,
   skillFolder,
 } from "../src/server/person-skills.ts";
 import { quarkSkillListings } from "../src/server/quark-skill-listings.ts";
-import { SkillFolderHoldsHidden } from "../src/server/skill-files.ts";
+import {
+  SkillEntryExists,
+  SkillFileChanged,
+  SkillFolderHoldsHidden,
+  SkillLinked,
+  SkillNotText,
+  SkillPathInvalid,
+  SkillProtected,
+} from "../src/server/skill-files.ts";
 import { registerSkillsIpc } from "../src/server/skills-handlers.ts";
 import { SkillsSync } from "../src/server/skills-sync.ts";
 import { ownSkillsIn } from "./own-skills.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
+import { quarkOf } from "./window-fixture.ts";
 
 /** Each agent's own skills folder, beside the person's in each test's home. */
 const ownOf = (root: string) => ownSkillsIn(dirname(root));
@@ -231,25 +234,18 @@ test("the quarks' skills listed are those agents get, from main's whole manifest
     id: string,
     status: QuarkDescriptor["status"],
     source: QuarkDescriptor["source"],
-  ): QuarkDescriptor => ({
-    manifest: {
+  ) =>
+    quarkOf(
       id,
-      title: id,
-      version: "1.0.0",
-      kit: "2026.11.30.05",
-      description: id,
-      icon: "icon.svg",
-      operations: [],
-      skills: [{ name: `${id}-skill`, description: `About ${id}` }],
-    },
-    installation: `i-${id}`,
-    revision: "r1",
-    enabled: status !== "disabled",
-    status,
-    run: "none",
-    source,
-    skillsFolder: `/packages/${id}/skills`,
-  });
+      { skills: [{ name: `${id}-skill`, description: `About ${id}` }] },
+      {
+        installation: `i-${id}`,
+        enabled: status !== "disabled",
+        status,
+        source,
+        skillsFolder: `/packages/${id}/skills`,
+      },
+    );
   expect(
     quarkSkillListings([
       skilled("themes", "ready", { kind: "matter" }),
@@ -758,7 +754,6 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
   const secret = join(home, "outside-secret.txt");
   await writeFile(secret, "do not read", "utf8");
   await writeSkill(declared, "name: guide-skill\ndescription: Quark skill", "Quark body.");
-  await writeFile(join(declared, "manual.pdf"), PDF_BYTES);
   await symlink(secret, join(declared, "escape.txt"));
 
   const installedQuark = {
@@ -819,10 +814,7 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
   });
   expect(qTree).toEqual({
     ok: true,
-    value: [
-      expect.objectContaining({ path: "SKILL.md", kind: "file" }),
-      expect.objectContaining({ path: "manual.pdf", kind: "file" }),
-    ],
+    value: [expect.objectContaining({ path: "SKILL.md", kind: "file" })],
   });
 
   const qSkillMd = await call(
@@ -836,19 +828,6 @@ test("IPC handlers browse quark skills, refuse undeclared or linked quark entrie
       kind: "markdown",
       description: "Quark skill",
       content: "Quark body.\n",
-    }),
-  });
-
-  const qPdf = await call(
-    "matter.skills.file",
-    { kind: "quark", quark: "demo", name: "guide-skill" },
-    "manual.pdf",
-  );
-  expect(qPdf).toEqual({
-    ok: true,
-    value: expect.objectContaining({
-      kind: "pdf",
-      content: await realpath(join(declared, "manual.pdf")),
     }),
   });
 

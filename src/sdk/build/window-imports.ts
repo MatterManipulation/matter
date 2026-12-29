@@ -52,6 +52,12 @@ export const sharedRequires: Plugin = {
   },
 };
 
+/** Matter's page's parts (`src/ui/host.tsx`), unversioned. */
+const HOST_ENTRY = "@matter/ui/host";
+/** A file of the quark's own, as `name` gives it: in its folder, not a package's. */
+const ownFile = (named: string) =>
+  !isAbsolute(named) && !/^[\w-]+:/.test(named) && !named.split("/").includes("node_modules");
+
 /**
  * Keeps out of a window's bundle each import of Node's own modules that
  * esbuild's browser rules can't serve (no package or `browser` field does),
@@ -60,12 +66,6 @@ export const sharedRequires: Plugin = {
  * modules are resolved here: resolving every import from a plugin reads the
  * disk again for each one.
  */
-/** Matter's page's parts (`src/ui/host.tsx`), unversioned. */
-const HOST_ENTRY = "@matter/ui/host";
-/** A file of the quark's own, as `name` gives it: in its folder, not a package's. */
-const ownFile = (named: string) =>
-  !isAbsolute(named) && !/^[\w-]+:/.test(named) && !named.split("/").includes("node_modules");
-
 export function nodeImports(directory: string) {
   const resolving = {};
   const plugin: Plugin = {

@@ -10,6 +10,21 @@ import { COMPUTER_AWAY, COMPUTER_DIDNT_ANSWER } from "../ui/conversation/unknown
 
 type Listener = Parameters<QuarkWindowPort["live"]>[2];
 
+/** At most this many of a port's calls are with main at once. Below the 64
+ * main runs of one quark (`QUARK_CALLS_IN_FLIGHT`), so agents, other quarks
+ * and other pages find a place while a list loads. */
+const CALLS_AT_ONCE = 48;
+
+/** A call never sent: its caller left, or the run's port is gone and another run takes it. */
+const NEVER_SENT = {
+  ok: false as const,
+  error: {
+    code: "ABORTED",
+    message: "Its window was closed or reloaded.",
+    detail: { notNow: true },
+  },
+};
+
 /** A state member as its run's port follows it: one subscription at main,
  * under `name`, whoever listens; a state with an input, one per input
  * (`key`, by `inputKey`), which `input` is. */
@@ -100,6 +115,34 @@ export function windowPort(
   let bridge = first;
   /** Aborted as the port goes: every call it made is cancelled. */
   const gone = new AbortController();
+  /** How many calls main has now, and what gives each that waits its place
+   * (or none, once its caller or the port left), oldest first. */
+  let calling = 0;
+  const waiting = new Set<(place: boolean) => void>();
+  const placeFor = (ends: AbortSignal) =>
+    new Promise<boolean>((resolve) => {
+      const leave = () => settle(false);
+      const settle = (place: boolean) => {
+        waiting.delete(settle);
+        ends.removeEventListener("abort", leave);
+        resolve(place);
+      };
+      waiting.add(settle);
+      ends.addEventListener("abort", leave, { once: true });
+    });
+  /** `bridge.call`, once fewer than `CALLS_AT_ONCE` are with main. */
+  const callInTurn: PortBridge["call"] = async (quark, call, ends) => {
+    if (calling < CALLS_AT_ONCE) calling += 1;
+    else if (ends.aborted || !(await placeFor(ends))) return NEVER_SENT;
+    try {
+      // Its caller may have left as its turn came.
+      return ends.aborted ? NEVER_SENT : await bridge.call(quark, call, ends);
+    } finally {
+      const [next] = waiting;
+      if (next) next(true);
+      else calling -= 1;
+    }
+  };
   let panes = 0;
   let disposed = false;
   let changes = 0;
@@ -271,18 +314,9 @@ export function windowPort(
     async call(service, member, input, signal) {
       // A view that left may still call, as its file picker answers: its
       // port is gone, and what it asks goes nowhere.
-      if (disposed)
-        return {
-          ok: false,
-          // Never sent: the run's port is gone, and another run takes it.
-          error: {
-            code: "ABORTED",
-            message: "Its window was closed or reloaded.",
-            detail: { notNow: true },
-          },
-        };
+      if (disposed) return NEVER_SENT;
       try {
-        return await bridge.call(
+        return await callInTurn(
           quarkId,
           {
             service: serviceAddress(quarkId, { name: service }),

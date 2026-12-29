@@ -29,8 +29,6 @@ import { Watch } from "../templates/examples/watch/src/service.ts";
 import { List } from "../templates/quark/src/service.ts";
 import { EXAMPLES } from "./workshop-fixture.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 /** Where each of the workshop's examples comes from in this checkout. */
 const sourceOf = (name: string) =>
   name === "starter"

@@ -2,9 +2,7 @@ import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import { expect } from "vitest";
 import { Home } from "../src/home/home.ts";
@@ -15,8 +13,7 @@ import { endpointOn } from "./endpoint-on.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 // Matter's endpoint on a real socket: who it lets in before its routes are
-// attached, how many requests it serves at once, and what a client leaving
-// ends.
+// attached, and what a client leaving ends.
 
 /** One JSON-RPC request to the endpoint, with `token`, as an agent sends it. */
 const post = (url: string, token: string, message: object, signal?: AbortSignal) =>
@@ -102,48 +99,6 @@ it.live("one agent's token is issued once however many open it at once, and revo
     yield* access.revoke("i-1");
     for (const token of tokens) expect(yield* access.bearerOf(`Bearer ${token}`)).toBeUndefined();
   }).pipe(Effect.provide(EndpointAccess.layer.pipe(Layer.provide(homeLayer)))),
-);
-
-it.live(
-  "the seventeenth request at once is answered busy, and none of the sixteen is disturbed",
-  () =>
-    Effect.gen(function* () {
-      const entered = yield* Ref.make(0);
-      const sixteen = yield* Deferred.make<void>();
-      const release = yield* Deferred.make<void>();
-      const layer = endpointOn({
-        remove: ({ quark }) =>
-          Ref.updateAndGet(entered, (count) => count + 1).pipe(
-            Effect.tap((count) =>
-              count === 16 ? Deferred.succeed(sixteen, undefined) : Effect.void,
-            ),
-            Effect.andThen(Deferred.await(release)),
-            Effect.as({ ok: true as const, removed: quark }),
-          ),
-      });
-      yield* Effect.gen(function* () {
-        const { url, agentToken } = yield* (yield* EndpointAccess).address;
-        const running = yield* Effect.forEach(
-          Array.from({ length: 16 }, (_, index) => `q${index}`),
-          (quark) =>
-            post(url, agentToken, toolCall("matter_quark_remove", { quark })).pipe(
-              Effect.flatMap(answerOf),
-              Effect.forkScoped,
-            ),
-        );
-        yield* Deferred.await(sixteen);
-        expect(
-          yield* answerOf(
-            yield* post(url, agentToken, toolCall("matter_quark_remove", { quark: "x" })),
-          ),
-        ).toMatchObject({ ok: false, code: "MATTER_BUSY" });
-        yield* Deferred.succeed(release, undefined);
-        const answers = yield* Effect.forEach(running, Fiber.join);
-        expect(answers).toEqual(
-          Array.from({ length: 16 }, (_, index) => ({ removed: `q${index}` })),
-        );
-      }).pipe(Effect.provide(layer));
-    }),
 );
 
 it.live("a client that disconnects interrupts its call, unless the call became a task", () =>

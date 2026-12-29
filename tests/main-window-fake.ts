@@ -13,7 +13,6 @@ import { Connections } from "../src/door/connections.ts";
 export function fakeWindow(
   options: {
     visible?: () => boolean;
-    focused?: () => boolean;
     /** Hears each message as main sends it, in the turn it is sent. */
     heard?: (channel: string, args: unknown[]) => void;
     /** Runs as the page is captured, before the capture answers. */
@@ -37,23 +36,17 @@ export function fakeWindow(
     },
   });
   let destroyed = false;
-  /** What brought it to the front, in order. */
-  const brought: string[] = [];
   const window = Object.assign(new EventEmitter(), {
     webContents,
-    show: () => brought.push("show"),
-    focus: () => brought.push("focus"),
-    restore: () => brought.push("restore"),
     isDestroyed: () => destroyed,
     isVisible: () => options.visible?.() ?? true,
     isMinimized: () => false,
-    isFocused: () => options.focused?.() ?? true,
+    isFocused: () => true,
   });
   return {
     window: window as unknown as BrowserWindow,
     sent,
     captured,
-    brought,
     /** Its page commits a document and finishes loading it. */
     loads() {
       webContents.emit("did-navigate");

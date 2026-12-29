@@ -2,7 +2,7 @@
 // (`channel.ts`): fixed envelopes, the same for every quark, so main never
 // imports a quark's code. A quark's own inputs, answers and states travel
 // inside them as JSON its manifest describes, which main checks before
-// forwarding (`quark-host.ts`) and the quark decodes with its own schemas.
+// forwarding (`router.ts`) and the quark decodes with its own schemas.
 
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
@@ -58,8 +58,9 @@ export const Failure = Schema.Struct({
   detail: Schema.optionalKey(Passed),
 });
 export type Failure = typeof Failure.Type;
-/** Whether a request failed with a `Failure` the other end answered, where
- * anything else means the channel itself failed: the other end is gone. */
+/** Whether a request failed with a `Failure` the other end answered, or a
+ * refusal already as it crosses, where anything else means the channel itself
+ * failed: the other end is gone. */
 export const isFailure = (value: unknown): value is Failure =>
   typeof value === "object" &&
   value !== null &&

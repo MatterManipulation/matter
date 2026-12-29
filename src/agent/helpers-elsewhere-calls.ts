@@ -235,7 +235,7 @@ export const makeElsewhereCalls = (core: HelpersElsewhereCore, deps: ElsewhereDe
       const helper = line.questions.get(question);
       const followed = helper === undefined ? undefined : core.recordOf(helper);
       // Its starter's own to answer, as a helper's here is.
-      if (!followed || !sameConversation(core.starterOf(followed), starter)) continue;
+      if (!followed || !sameConversation(followed.starter, starter)) continue;
       const asked = yield* Effect.result(
         deps.ask(computer, treeCall(MATTER_TOOLS.subagentAnswer, followed.helper, input)),
       );

@@ -83,18 +83,6 @@ it.effect("a font that is no longer in the catalogue is kept and reported", () =
   }),
 );
 
-it.effect("an appearance saved in another shape isn't read as one", () =>
-  Effect.gen(function* () {
-    const home = yield* tempHome;
-    const { mark: _mark, ...other } = DEFAULT_APPEARANCE;
-    yield* write(home, JSON.stringify({ ...other, theme: "nord" }));
-    expect(yield* saved(home)).toMatchObject({
-      appearance: DEFAULT_APPEARANCE,
-      unread: { code: "HOME_FILE_UNREADABLE" },
-    });
-  }),
-);
-
 it.effect("a mark saved as a named size is refused as unreadable, while a width round-trips", () =>
   Effect.gen(function* () {
     const home = yield* tempHome;

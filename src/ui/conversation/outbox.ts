@@ -21,7 +21,7 @@ import type { DraftPlace } from "./draft-place.ts";
 import { turnOf } from "./entry-facts.ts";
 import { ConversationHostContext, useConversationComputer } from "./host.ts";
 import { keepDraft, keepDraftsWhileShown, keptDraft } from "./kept-drafts.ts";
-import { keepOutgoing, keptOutgoing, placesOutgoingOn, placesWaitingOn } from "./kept-outbox.ts";
+import { keepOutgoing, keptOutgoing, placesOutgoingOn } from "./kept-outbox.ts";
 import {
   type Chip,
   chipsOf,
@@ -35,8 +35,8 @@ import {
 import { perConversation } from "./per-conversation.ts";
 import {
   clearStagedForComputer,
+  dropStagedBytes,
   type StagedAttachmentRef,
-  stagedAttachmentStore,
 } from "./staged-attachments.ts";
 import type { ConversationActivity } from "./Transcript.tsx";
 import type { JournalMessage } from "./types.ts";
@@ -93,6 +93,11 @@ export type Outgoing = {
   standing: Standing;
   owner?: ConversationAddress;
 };
+
+/** Whether a message is drawn with those that wait for their computer
+ * (`WaitingMessages`): one never sent, or one going again by itself. */
+export const waits = ({ standing }: Outgoing): boolean =>
+  standing.state === "waiting" || standing.state === "resending";
 
 /** Whether the life a message was written in is no longer the one its
  * window reads: it goes to no other. */
@@ -229,10 +234,7 @@ export function conversationTranscript(
   // A waiting message isn't in the conversation yet: its window draws it after.
   const onItsWay = outgoing.flatMap((going): JournalMessage[] => {
     const { message, stagedAttachments, at, standing } = going;
-    // One waiting or going again is drawn with those that wait (`WaitingMessages`).
-    if (kept.has(message.id) || standing.state === "waiting" || standing.state === "resending") {
-      return [];
-    }
+    if (kept.has(message.id) || waits(going)) return [];
     const attachments = [
       ...(message.attachments ? message.attachments.map((each) => publicAttachment(each)) : []),
       ...(stagedAttachments ? stagedAttachments.map(({ id, name }) => ({ id, name })) : []),
@@ -615,14 +617,9 @@ class Outbox {
         (each.standing.state === "waiting" ||
           (each.standing.state === "resending" && lifeGone(each, shownOwner))),
     );
-    const stagedIds = removed.flatMap((each) =>
-      (each.stagedAttachments ?? []).map((file) => file.id),
+    dropStagedBytes(
+      removed.flatMap((each) => (each.stagedAttachments ?? []).map((file) => file.id)),
     );
-    if (stagedIds.length) {
-      void stagedAttachmentStore()
-        .removeMany(stagedIds)
-        .catch(() => {});
-    }
     this.publish({
       ...this.held,
       outgoing: this.held.outgoing.filter((each) => !removed.includes(each)),
@@ -631,15 +628,10 @@ class Outbox {
   /** Every message waiting for its computer (or still retrying / of unknown
    * delivery) back into the draft, ahead of what is typed, its words and its
    * quotes: as its computer is removed here, or ends this device's way in,
-   * so nothing is dropped in silence. Answers how many messages went back. */
-  waitingBack = (): number => {
-    const returning = this.held.outgoing.filter(
-      (each) =>
-        each.standing.state === "waiting" ||
-        each.standing.state === "resending" ||
-        each.standing.state === "unknown",
-    );
-    if (!returning.length) return 0;
+   * so nothing is dropped in silence. Answers the messages that went back. */
+  waitingBack = (): readonly Outgoing[] => {
+    const returning = this.held.outgoing.filter((each) => each.standing.state !== "sending");
+    if (!returning.length) return returning;
     let draft = this.held.draft;
     let end: TakenAt | undefined;
     for (const { message } of returning) {
@@ -654,14 +646,9 @@ class Outbox {
     this.publish({
       ...this.held,
       draft,
-      outgoing: this.held.outgoing.filter(
-        (each) =>
-          each.standing.state !== "waiting" &&
-          each.standing.state !== "resending" &&
-          each.standing.state !== "unknown",
-      ),
+      outgoing: this.held.outgoing.filter((each) => !returning.includes(each)),
     });
-    return returning.length;
+    return returning;
   };
   private publish(next: Held) {
     let held = next;
@@ -697,26 +684,40 @@ export function useOutbox(conversation: DraftPlace) {
   return { outbox, held: useSyncExternalStore(subscribe, outbox.get) };
 }
 
-/** The messages waiting for `computer` in each of its conversations back
- * into their boxes' drafts, none sent: as it is removed here, or ends this
- * device's way in. Answers how many went back, for the person to be told. */
-export function waitingBack(computer: string): number {
-  const count = placesOutgoingOn(computer).reduce(
-    (total, place) => total + outboxOf(computer, place).waitingBack(),
-    0,
-  );
-  clearStagedForComputer(computer);
-  return count;
+/** The messages waiting for a computer: how many, and whether any carries
+ * files or items, which don't go back into a box with its words. */
+export interface WaitingMail {
+  readonly count: number;
+  readonly files: boolean;
+  readonly items: boolean;
 }
 
-/** How many messages wait for `computer` in its conversations, as kept. */
-export const waitingOn = (computer: string): number =>
-  placesWaitingOn(computer).reduce(
-    (count, place) =>
-      count +
-      outboxOf(computer, place).held.outgoing.filter((each) => each.standing.state === "waiting")
-        .length,
-    0,
+const mailOf = (messages: readonly Outgoing[]): WaitingMail => ({
+  count: messages.length,
+  files: messages.some(
+    ({ message, stagedAttachments }) =>
+      !!message.attachments?.length || !!stagedAttachments?.length,
+  ),
+  items: messages.some(({ message }) => !!message.gluons?.length),
+});
+
+/** The messages waiting for `computer` in each of its conversations back
+ * into their boxes' drafts, none sent: as it is removed here, or ends this
+ * device's way in. Answers what went back, for the person to be told. */
+export function waitingBack(computer: string): WaitingMail {
+  const returned = placesOutgoingOn(computer).flatMap((place) =>
+    outboxOf(computer, place).waitingBack(),
+  );
+  clearStagedForComputer(computer);
+  return mailOf(returned);
+}
+
+/** The messages that wait for `computer` in its conversations, as kept. */
+export const waitingOn = (computer: string): WaitingMail =>
+  mailOf(
+    placesOutgoingOn(computer).flatMap((place) =>
+      outboxOf(computer, place).held.outgoing.filter((each) => each.standing.state === "waiting"),
+    ),
   );
 
 /** Whether a message of the person's in a conversation on `computer` is on

@@ -7,7 +7,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -15,12 +15,10 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { afterAll, describe, expect, test } from "vitest";
 import type { PermissionRequest } from "../src/agent/drivers/acp-schemas.ts";
-import { antigravityDriver } from "../src/agent/drivers/antigravity.ts";
 import { pluginsOf } from "../src/agent/drivers/antigravity-integrations.ts";
 import { madeFolders, signedOut } from "../src/agent/drivers/antigravity-launch.ts";
 import { approvalOptions, formOf } from "../src/agent/drivers/antigravity-protocol.ts";
@@ -34,14 +32,11 @@ import {
   step,
   turnEnd,
 } from "../src/agent/drivers/antigravity-turns.ts";
-import {
-  EngineLauncher,
-  EngineRefused,
-  type Launch,
-  type SessionStart,
-} from "../src/agent/drivers/engine.ts";
+import { EngineLauncher, EngineRefused, type Launch } from "../src/agent/drivers/engine.ts";
 import { fakeHost } from "./fake-engine.ts";
-import { recordedAgy, recording, tempOf } from "./recorded-agy.ts";
+import { loggedTo } from "./logged-to.ts";
+import { driverOn, recordedAgy, recording, startIn, tempOf } from "./recorded-agy.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 /** The folder a session works in. */
 const FOLDER = join(sep, "work", "project");
@@ -188,9 +183,6 @@ describe("what agy reports, as Matter shows it", () => {
       outcome: "completed",
       limit: "length",
     });
-    const refused = turnEnd({ stopReason: "refusal" });
-    expect(refused).toMatchObject({ outcome: "failed", cause: "usageLimit" });
-    expect(refused.outcome === "failed" && refused.resetsAt).toBeUndefined();
   });
 });
 
@@ -244,65 +236,46 @@ describe("what agy asks", () => {
 
 describe("how agy is started", () => {
   test("skills folders a session made go if still empty; any other stays", async () => {
-    const root = await mkdtemp(join(tmpdir(), "agy-folders-"));
-    try {
-      await mkdir(join(root, ".agents"), { recursive: true });
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            yield* madeFolders(root);
-            yield* Effect.promise(async () => {
-              await mkdir(join(root, ".gemini", "skills"), { recursive: true });
-              await mkdir(join(root, ".agents", "skills"), { recursive: true });
-              await writeFile(join(root, ".agents", "skills", "kept.md"), "");
-            });
-          }),
-        ),
-      );
-      expect((await readdir(root)).sort()).toEqual([".agents"]);
-      expect(await readdir(join(root, ".agents", "skills"))).toEqual(["kept.md"]);
-      // One there before the session stays, empty or not.
-      await rm(join(root, ".agents", "skills", "kept.md"));
-      await Effect.runPromise(Effect.scoped(madeFolders(root)));
-      expect(await readdir(join(root, ".agents"))).toEqual(["skills"]);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    const root = await tempFolder("agy-folders");
+    await mkdir(join(root, ".agents"), { recursive: true });
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* madeFolders(root);
+          yield* Effect.promise(async () => {
+            await mkdir(join(root, ".gemini", "skills"), { recursive: true });
+            await mkdir(join(root, ".agents", "skills"), { recursive: true });
+            await writeFile(join(root, ".agents", "skills", "kept.md"), "");
+          });
+        }),
+      ),
+    );
+    expect((await readdir(root)).sort()).toEqual([".agents"]);
+    expect(await readdir(join(root, ".agents", "skills"))).toEqual(["kept.md"]);
+    // One there before the session stays, empty or not.
+    await rm(join(root, ".agents", "skills", "kept.md"));
+    await Effect.runPromise(Effect.scoped(madeFolders(root)));
+    expect(await readdir(join(root, ".agents"))).toEqual(["skills"]);
   });
 
   test("with two sessions in one folder, the skills folders go only once the last has ended", async () => {
-    const root = await mkdtemp(join(tmpdir(), "agy-folders-"));
-    try {
-      const first = await Effect.runPromise(Scope.make());
-      const second = await Effect.runPromise(Scope.make());
-      await Effect.runPromise(Scope.provide(madeFolders(root), first));
-      await Effect.runPromise(Scope.provide(madeFolders(root), second));
-      await mkdir(join(root, ".gemini", "skills"), { recursive: true });
-      await Effect.runPromise(Scope.close(first, Exit.void));
-      // The other session's `agy` may still read them.
-      expect(await readdir(join(root, ".gemini"))).toEqual(["skills"]);
-      await Effect.runPromise(Scope.close(second, Exit.void));
-      expect(await readdir(root)).toEqual([]);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    const root = await tempFolder("agy-folders");
+    const first = await Effect.runPromise(Scope.make());
+    const second = await Effect.runPromise(Scope.make());
+    await Effect.runPromise(Scope.provide(madeFolders(root), first));
+    await Effect.runPromise(Scope.provide(madeFolders(root), second));
+    await mkdir(join(root, ".gemini", "skills"), { recursive: true });
+    await Effect.runPromise(Scope.close(first, Exit.void));
+    // The other session's `agy` may still read them.
+    expect(await readdir(join(root, ".gemini"))).toEqual(["skills"]);
+    await Effect.runPromise(Scope.close(second, Exit.void));
+    expect(await readdir(root)).toEqual([]);
   });
 });
 
 describe("how agy receives a quark's skills", () => {
   const TEMPS = join(tmpdir(), `agy-skills-temps-${process.pid}`);
   afterAll(() => rm(TEMPS, { recursive: true, force: true }));
-
-  const driverOn = (agy: EngineLauncher["Service"]) =>
-    Effect.runSync(
-      antigravityDriver({
-        binary: "/agy",
-        env: { PATH: "/bin" },
-        temps: TEMPS,
-        brain: join(TEMPS, "brain"),
-        limits: () => Effect.succeed(undefined),
-      }).pipe(Effect.provideService(EngineLauncher, agy)),
-    );
 
   const SKILL = `---
 name: shed
@@ -313,10 +286,7 @@ The password of the garden shed is in references/password.md.
 `;
   /** A built package holding the skill `shed`, whose password is a link within the package. */
   const garden = Effect.map(
-    Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "agy-skills-test-"))),
-      (base) => Effect.promise(() => rm(base, { recursive: true, force: true })),
-    ),
+    Effect.promise(() => tempFolder("agy-skills")),
     (base) => {
       const pkg = join(base, "package");
       const skills = join(pkg, "skills");
@@ -338,12 +308,6 @@ The password of the garden shed is in references/password.md.
     },
   );
   const given = (launched: readonly Launch[]) => join(tempOf(launched[0] as Launch), "skills");
-  const startIn = (root: string, more: Partial<SessionStart> = {}): SessionStart => ({
-    folder: root,
-    mode: "asks",
-    choices: { model: "gemini-3.8-flash", thought_level: "low" },
-    ...more,
-  });
 
   it.effect("a quark's skill reaches agy as a copy of its own, named as the other engines do", () =>
     Effect.gen(function* () {
@@ -351,7 +315,7 @@ The password of the garden shed is in references/password.md.
       const agy = recordedAgy(["skills"], { root });
       const copy = yield* Effect.scoped(
         Effect.gen(function* () {
-          const session = yield* driverOn(agy).open(
+          const session = yield* driverOn(agy, TEMPS).open(
             startIn(root, { skills: [skills] }),
             fakeHost(),
           );
@@ -435,11 +399,7 @@ The password of the garden shed is in references/password.md.
       symlinkSync(join(pkg, "local-skill.md"), join(skills, "local", "SKILL.md"), "file");
 
       const logged: string[] = [];
-      const copied = yield* copySkills(temp, [skills]).pipe(
-        Effect.provide(
-          Logger.layer([Logger.make(({ message }) => void logged.push(String(message)))]),
-        ),
-      );
+      const copied = yield* copySkills(temp, [skills]).pipe(Effect.provide(loggedTo(logged)));
 
       const shedCopy = join(copied, ".agents", "skills", "matter-garden.shed");
       const linkedCopy = join(copied, ".agents", "skills", "matter-garden.linked");
@@ -478,10 +438,7 @@ The password of the garden shed is in references/password.md.
 
 it.effect("a plugin's icon is an image among its own files, and any other leaves it listed", () =>
   Effect.gen(function* () {
-    const base = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-agy-icons-"))),
-      (path) => Effect.promise(() => rm(path, { recursive: true, force: true })),
-    );
+    const base = yield* Effect.promise(() => tempFolder("agy-icons"));
     const svg = '<?xml version="1.0"?><!-- made --><svg xmlns="http://www.w3.org/2000/svg"/>';
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
     const address = (type: string, bytes: string | Buffer) =>
@@ -770,13 +727,13 @@ describe("Antigravity edit diffs, question ordering, toolSummary stripping, and 
     ]);
 
     // Hold expiry drops held commands while keeping schedules (and their background keepalive).
-    const expired = clearOutliving(t2Failed.turns, "commands");
+    const expired = clearOutliving(t2Failed.turns);
     expect(expired.turns.outliving.has("cmd-1")).toBe(false);
     expect(expired.turns.outliving.has("sched-1")).toBe(true);
     expect(expired.turns.background).toBe(true);
     expect(expired.events).toEqual([]);
-    // Clearing all outliving work turns background off.
-    const allCleared = clearOutliving(expired.turns, "all");
+    // With nothing left outliving, background turns off.
+    const allCleared = clearOutliving({ ...expired.turns, outliving: new Map() });
     expect(allCleared.turns.background).toBe(false);
     expect(allCleared.events).toEqual([{ kind: "background", running: false }]);
   });

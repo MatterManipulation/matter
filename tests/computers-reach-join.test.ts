@@ -1,54 +1,16 @@
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import * as Effect from "effect/Effect";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import { expect, onTestFinished, test } from "vitest";
 import type { Standing } from "../src/contract/computers.ts";
 import { APP_SERVED } from "../src/contract/start.ts";
-import { type Approves, Devices } from "../src/door/devices.ts";
+import { Devices } from "../src/door/devices.ts";
 import { PLATFORM, ThisComputer } from "../src/home/computer.ts";
-import { startHome } from "../src/home/home-format.ts";
 import type { ReachingDevice } from "../src/renderer/bridges.ts";
 import { PROBE_LIMIT_MS } from "../src/renderer/come-back.ts";
 import type { Connection } from "../src/renderer/connections.ts";
 import { type ReachLife, reach } from "../src/renderer/reach.ts";
 import { detectedIcon } from "../src/sdk/computer-icons.ts";
 import { Computers } from "../src/server/computers.ts";
-import { WindowDoor } from "../src/server/window-door.ts";
-import { owners } from "./main-owners.ts";
-import { CODE } from "./pairing-fixture.ts";
-import { tailscaleIn } from "./tailscale-fixture.ts";
-import { tempFolder } from "./temp-folder.ts";
-
-const STUDIO = { id: "6f1d2c1e-8a4b-4c55-9d0e-2b7a3f4c5d6e", name: "studio" };
-const MAC = { id: "0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b", name: "mac" };
-
-async function homeOf(self: { id: string; name: string }) {
-  const home = await tempFolder(`reach-${self.name}`);
-  startHome(home);
-  await tailscaleIn(home);
-  await writeFile(join(home, "computer.json"), JSON.stringify(self));
-  return home;
-}
-
-/** The whole server on `home`, until it is stopped or the test ends. */
-async function started(home: string, reach?: (origin: string) => URL) {
-  const { server } = await owners(home, reach ? { reach } : {});
-  const runtime = ManagedRuntime.make(server);
-  let stopped = false;
-  const stop = async () => {
-    if (stopped) return;
-    stopped = true;
-    await runtime.dispose();
-  };
-  onTestFinished(stop);
-  const run = <A, E>(effect: Effect.Effect<A, E, Devices | Computers | ThisComputer>) =>
-    runtime.runPromise(effect);
-  // A device comes in only while this computer's Remote access is on.
-  await runtime.runPromise(Devices.use((devices) => devices.serve(true)));
-  const { port } = await runtime.runPromise(Effect.service(WindowDoor));
-  return { run, port, stop };
-}
+import { homeOf, MAC, STUDIO, started } from "./computer-servers.ts";
+import { CODE, yes } from "./pairing-fixture.ts";
 
 /** A page's life the test steps: nothing waits by itself, the page shows.
  * `retries` are the waits before a new try, shorter than any probe's. */
@@ -133,7 +95,6 @@ test.skipIf(process.platform === "win32")(
     const macHome = await homeOf(MAC);
     let studio = await started(studioHome);
     const mac = await started(macHome, () => new URL(`http://127.0.0.1:${studio.port}`));
-    const yes: Approves = () => Effect.succeed(true);
     const link = await studio.run(Devices.use((devices) => devices.link("terminal", yes)));
     const added = await mac.run(Computers.use((computers) => computers.add(link, CODE, null)));
 
@@ -273,7 +234,6 @@ test.skipIf(process.platform === "win32")(
     const macHome = await homeOf(MAC);
     const studio = await started(studioHome);
     const mac = await started(macHome, () => new URL(`http://127.0.0.1:${studio.port}`));
-    const yes: Approves = () => Effect.succeed(true);
     const link = await studio.run(Devices.use((devices) => devices.link("terminal", yes)));
     const added = await mac.run(Computers.use((computers) => computers.add(link, CODE, null)));
     const own = {

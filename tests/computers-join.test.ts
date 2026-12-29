@@ -1,8 +1,7 @@
 import { readFile, stat, writeFile } from "node:fs/promises";
-import { createServer, request } from "node:http";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Redacted from "effect/Redacted";
 import { expect, onTestFinished, test } from "vitest";
 import { doorClient } from "../src/contract/door-client.ts";
@@ -10,65 +9,19 @@ import { holdSocket, UNPAIRED_CLOSE } from "../src/contract/start.ts";
 import { type Approves, Devices, type PairingAsked } from "../src/door/devices.ts";
 import { StartSecret } from "../src/door/start-secret.ts";
 import { PLATFORM } from "../src/home/computer.ts";
-import { startHome } from "../src/home/home-format.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import { detectedIcon } from "../src/sdk/computer-icons.ts";
 import { fileUrl } from "../src/sdk/disk.ts";
 import { Computers } from "../src/server/computers.ts";
 import { ServedPackages } from "../src/server/served-packages.ts";
-import { WindowDoor } from "../src/server/window-door.ts";
-import { owners } from "./main-owners.ts";
-import { CODE } from "./pairing-fixture.ts";
-import { tailscaleIn } from "./tailscale-fixture.ts";
+import { homeOf, MAC, STUDIO, started } from "./computer-servers.ts";
+import { sentTo } from "./listener-fixture.ts";
+import { CODE, yes } from "./pairing-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const STUDIO = { id: "6f1d2c1e-8a4b-4c55-9d0e-2b7a3f4c5d6e", name: "studio" };
-const MAC = { id: "0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b", name: "mac" };
-
-/** A home of a computer `self`, whose `tailscale` says the fixture's name. */
-async function homeOf(self: { id: string; name: string }) {
-  const home = await tempFolder(`computers-${self.name}`);
-  startHome(home);
-  await tailscaleIn(home);
-  await writeFile(join(home, "computer.json"), JSON.stringify(self));
-  return home;
-}
-
-/** The whole server on `home`, until the test ends, reaching another
- * computer's origin at `reach`'s. */
-async function started(home: string, reach?: (origin: string) => URL) {
-  const { server } = await owners(home, reach ? { reach } : {});
-  const runtime = ManagedRuntime.make(server);
-  onTestFinished(() => runtime.dispose());
-  const run = <A, E>(
-    effect: Effect.Effect<A, E, Devices | Computers | StartSecret | ServedPackages>,
-  ) => runtime.runPromise(effect);
-  const { port } = await runtime.runPromise(Effect.service(WindowDoor));
-  return { run, port };
-}
 
 /** One GET of the listener at `port`, as the shell sends it. */
 const got = (port: number, path: string, headers: Record<string, string>) =>
-  new Promise<{ status: number; type?: string; cors?: string; body: Buffer }>(
-    (answered, failed) => {
-      request({ host: "127.0.0.1", port, path, headers }, (response) => {
-        const parts: Buffer[] = [];
-        response.on("data", (part: Buffer) => parts.push(part));
-        response.on("end", () =>
-          answered({
-            status: response.statusCode ?? 0,
-            ...(response.headers["content-type"] ? { type: response.headers["content-type"] } : {}),
-            ...(response.headers["access-control-allow-origin"]
-              ? { cors: response.headers["access-control-allow-origin"] }
-              : {}),
-            body: Buffer.concat(parts),
-          }),
-        );
-      })
-        .on("error", failed)
-        .end();
-    },
-  );
+  sentTo(port)("GET", path, headers);
 
 test.skipIf(process.platform === "win32")(
   "the Mac pairs with the Studio through its routes, opens its socket by a ticket as that device, reads its files through its own server, and is shut out once the Studio unpairs it",
@@ -82,10 +35,8 @@ test.skipIf(process.platform === "win32")(
     // The person makes a link on the Studio and gives it to the Mac's app;
     // the Studio's card shows the Mac's name and the code the Mac shows.
     const asked: PairingAsked[] = [];
-    const yes: Approves = (ask) => Effect.sync(() => asked.push(ask)).pipe(Effect.as(true));
-    // A computer comes in only while the Studio's Remote access is on.
-    await studio.run(Devices.use((devices) => devices.serve(true)));
-    const link = await studio.run(Devices.use((devices) => devices.link("terminal", yes)));
+    const seen: Approves = (ask) => Effect.sync(() => asked.push(ask)).pipe(Effect.as(true));
+    const link = await studio.run(Devices.use((devices) => devices.link("terminal", seen)));
     const added = await mac.run(Computers.use((computers) => computers.add(link, CODE, null)));
     expect(added).toEqual({
       ...STUDIO,
@@ -136,13 +87,13 @@ test.skipIf(process.platform === "win32")(
     const under = (path: string) =>
       `/files/computers/${STUDIO.id}${new URL(fileUrl("app://files", path)).pathname}`;
     const whole = await got(mac.port, under(wasm), shell);
-    expect([whole.status, whole.type, [...whole.body]]).toEqual([
+    expect([whole.status, whole.headers["content-type"], [...whole.body]]).toEqual([
       200,
       "application/wasm",
       [0, 97, 115, 109, 1, 0, 0, 0],
     ]);
     // Readable by the Mac's page, which loads it from app://matter.
-    expect(whole.cors).toBe("app://matter");
+    expect(whole.headers["access-control-allow-origin"]).toBe("app://matter");
     // A path that would name another host is a path on the Studio: the other
     // listener, and the session with it, is never asked.
     const elsewhere: string[] = [];
@@ -201,8 +152,6 @@ test.skipIf(process.platform === "win32")(
   async () => {
     const studio = await started(await homeOf(STUDIO));
     const mac = await started(await homeOf(MAC), () => new URL(`http://127.0.0.1:${studio.port}`));
-    const yes: Approves = () => Effect.succeed(true);
-    await studio.run(Devices.use((devices) => devices.serve(true)));
     const pair = async () => {
       const link = await studio.run(Devices.use((devices) => devices.link("terminal", yes)));
       await mac.run(Computers.use((computers) => computers.add(link, CODE, null)));

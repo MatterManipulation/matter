@@ -352,7 +352,8 @@ export function classifyErrorText(
   );
 }
 
-const read = <A>(run: () => Promise<A>) =>
+/** What `run` read of `agy`'s own records; one that can't be read is no record. */
+export const read = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: () => "unreadable" as const }).pipe(
     Effect.orElseSucceed(() => undefined),
   );
@@ -452,7 +453,7 @@ export const watchPromptOutcome = Effect.fn("Antigravity.watchPromptOutcome")(fu
       const nowMs = yield* Clock.currentTimeMillis;
       const classified = classifyOutcome(stopReason, step, nowMs);
       if (classified?.resetSource === "heuristic")
-        yield* Effect.logDebug(
+        yield* Effect.logInfo(
           "Antigravity quota reset time read via prose Resets in heuristic (no structured reset field)",
         );
       return classified?.end;
@@ -473,14 +474,8 @@ export const watchPromptOutcome = Effect.fn("Antigravity.watchPromptOutcome")(fu
     // Exists as a symlink or non-file: refuse to read it.
     if (filePresent !== undefined) return typedOnly;
   }
-  const startIndex =
-    existing === undefined
-      ? -1
-      : yield* readSteps(existing.path, lastStepIndex).pipe(
-          Effect.map((index) => index ?? undefined),
-        );
-  if (existing !== undefined && startIndex === undefined) return typedOnly;
-  const baseline = startIndex ?? -1;
+  const baseline = existing === undefined ? -1 : yield* readSteps(existing.path, lastStepIndex);
+  if (baseline === undefined) return typedOnly;
   return Effect.fn("Antigravity.checkPromptOutcome")(function* (stopReason: string) {
     const after = yield* read(() => ownedDatabase(conversationsDir, fileName));
     const sameFile =

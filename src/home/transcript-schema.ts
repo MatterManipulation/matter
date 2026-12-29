@@ -150,10 +150,6 @@ export type QueuePlace = Omit<Extract<Delivery, { state: "queued" }>, "state">;
  * backgrounded one runs on after its call returns and after the turn ends. */
 const subagentState = Schema.Literals(["running", "done", "failed", "stopped"]);
 
-/** One record of a conversation, on disk and on the wire alike. A record
- * replaces the earlier one with its id, and the first one fixes its place,
- * but a message entering or leaving the queue moves to the end: it reads
- * where it went, not where it waited (`keepEntry`). */
 /** What every turn's end carries, however it ended. */
 const turnEnd = {
   kind: Schema.Literal("turn"),
@@ -167,6 +163,18 @@ const turnEnd = {
   engine,
 };
 
+/** Files, links and quotes a message carries. */
+const context = Schema.optional(
+  Schema.Array(contextItemSchema)
+    .pipe(Schema.mutable)
+    .check(Schema.isMinLength(1))
+    .check(Schema.isMaxLength(CONTEXT_ITEMS_PER_MESSAGE)),
+);
+
+/** One record of a conversation, on disk and on the wire alike. A record
+ * replaces the earlier one with its id, and the first one fixes its place,
+ * but a message entering or leaving the queue moves to the end: it reads
+ * where it went, not where it waited (`keepEntry`). */
 // Field order preserves the bytes written by the pre-Effect journal, including
 // the page title after its engine.
 export const entrySchema = Schema.Union([
@@ -178,12 +186,7 @@ export const entrySchema = Schema.Union([
     /** What the person attached, sent after the text. */
     attachments: Schema.optional(attachmentsSchema),
     /** Files, links and quotes it carries, sent after its words in Matter's frame. */
-    context: Schema.optional(
-      Schema.Array(contextItemSchema)
-        .pipe(Schema.mutable)
-        .check(Schema.isMinLength(1))
-        .check(Schema.isMaxLength(CONTEXT_ITEMS_PER_MESSAGE)),
-    ),
+    context,
     /** Quarks' live items it carries, each with its title then, pointed to in that frame. */
     gluons: Schema.optional(carriedGluonsSchema.check(Schema.isMinLength(1))),
     delivery: deliverySchema,
@@ -210,12 +213,7 @@ export const entrySchema = Schema.Union([
     writer: Schema.optional(messageWriterSchema),
     /** Files, links and quotes it carries beside its words, as a person's
      * message does: drawn as theirs, sent after its words in Matter's frame. */
-    context: Schema.optional(
-      Schema.Array(contextItemSchema)
-        .pipe(Schema.mutable)
-        .check(Schema.isMinLength(1))
-        .check(Schema.isMaxLength(CONTEXT_ITEMS_PER_MESSAGE)),
-    ),
+    context,
     /** Quarks' live items it carries, as a person's message does. */
     gluons: Schema.optional(carriedGluonsSchema.check(Schema.isMinLength(1))),
     /** The task of the agent's whose end it reports, for the person to read. */
@@ -610,19 +608,9 @@ export type MessageDraft =
   | ({ kind: "matter" } & MatterReport);
 /** Matter's message as main hands it to a conversation: a task of the
  * agent's that ended (`task`), or a quark telling it something. */
-export type MatterReport = {
-  id: string;
-  text: string;
-  data?: string;
-  quark?: Sender;
-  writer?: MessageWriter;
-  /** What it carries beside its words, kept apart from them. */
-  context?: Extract<Entry, { kind: "user" }>["context"];
-  gluons?: Extract<Entry, { kind: "user" }>["gluons"];
-  task?: EndedTask;
-  report?: string;
-  ended?: Extract<Entry, { kind: "matter" }>["ended"];
-  answering?: string;
-};
+export type MatterReport = Omit<
+  Extract<Entry, { kind: "matter" }>,
+  "kind" | "at" | "delivery" | "engine"
+>;
 /** A page an agent showed (`matter_html_render`), before it is written in its conversation. */
 export type PageDraft = Pick<Extract<Entry, { kind: "page" }>, "title" | "html" | "height">;

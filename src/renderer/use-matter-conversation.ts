@@ -22,7 +22,6 @@ import { planReusing } from "./window-requests.ts";
 
 type WindowArea = ReturnType<typeof useWindowArea>;
 
-/** No quark agent waits when the window has no agent bridge, as in tests of something else. */
 const MATTER = { kind: "matter" } as const;
 
 /**

@@ -67,7 +67,7 @@ test("Codex's rate limits read as the plan's windows, and a model's are named ap
     rateLimitReachedType: "x",
     primary: { usedPercent: 90, windowDurationMins: 10080 },
   };
-  const reading = codexQuota({ rateLimits: [plan, model] });
+  const reading = codexQuota([plan, model]);
   expect(reading).toEqual({
     state: "ok",
     extraUsage: false,
@@ -92,11 +92,11 @@ test("Codex's rate limits read as the plan's windows, and a model's are named ap
   });
 
   // A limit with no id is the plan's.
-  const planReached = codexQuota({
-    rateLimits: [{ rateLimitReachedType: "primary", primary: { usedPercent: 100 } }],
-  });
+  const planReached = codexQuota([
+    { rateLimitReachedType: "primary", primary: { usedPercent: 100 } },
+  ]);
   expect(planReached?.state).toBe("reached");
-  expect(codexQuota({ rateLimits: [] })).toBeUndefined();
+  expect(codexQuota([])).toBeUndefined();
 });
 
 test("Codex's usage limit resets when the plan's own used-up windows do: a model's limit never moves it", () => {

@@ -1,58 +1,20 @@
-import { spawn } from "node:child_process";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { build } from "esbuild";
-import { beforeAll, describe, expect, onTestFinished, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
+import { beforeAll, describe, expect, test } from "vitest";
+import { bundleMain, drawable, jsonLines, runElectron } from "./electron-page.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-/** Electron draws nothing on Linux without a display: run it under
- * `xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"`. */
-const drawable = process.platform !== "linux" || !!process.env.DISPLAY;
-const electron = createRequire(import.meta.url)("electron") as string;
-const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
 
 let main = "";
 beforeAll(async () => {
   main = resolve("artifacts", "test", "page-downloads-main.cjs");
-  await build({
-    entryPoints: [resolve("tests/fixtures/page-downloads/main.ts")],
-    outfile: main,
-    bundle: true,
-    platform: "node",
-    format: "cjs",
-    external: ["electron"],
-    logLevel: "silent",
-  });
+  await bundleMain("tests/fixtures/page-downloads/main.ts", main);
 });
 
 /** One run of Matter's page saving a copy, as `scenario` sets its session. */
 async function saving(scenario: "saved" | "frame", home: string) {
-  const child = spawn(electron, [main, ...sandbox, `--user-data-dir=${join(home, "electron")}`], {
-    env: { ...process.env, HOME_DIR: home, SCENARIO: scenario },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const ended = new Promise<number | null>((done, reject) => {
-    child.once("error", reject);
-    child.once("close", done);
-  });
-  onTestFinished(async () => {
-    if (child.exitCode === null && child.signalCode === null) child.kill();
-    await ended;
-  });
-  let out = "";
-  let err = "";
-  child.stdout.on("data", (chunk: Buffer) => {
-    out += chunk.toString();
-  });
-  child.stderr.on("data", (chunk: Buffer) => {
-    err += chunk.toString();
-  });
-  const code = await ended;
-  const line = out.split("\n").find((each) => each.startsWith("{"));
-  if (code !== 0 || !line) throw new Error(`Electron ended ${code}: ${err.slice(-2000)}`);
-  return JSON.parse(line);
+  const args = [main, `--user-data-dir=${join(home, "electron")}`];
+  const [run] = jsonLines(await runElectron(args, { HOME_DIR: home, SCENARIO: scenario }));
+  return run;
 }
 
 describe.skipIf(!drawable)("a copy Matter's page saves, in Electron", () => {

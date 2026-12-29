@@ -41,12 +41,12 @@ import {
   keepInstaller,
   type StagedInstaller,
   trusting,
-  type UpdateUntrusted,
   type Verify,
 } from "./installer.ts";
 import {
   type ArchiveCheck,
   DOWNLOAD_MAX_BYTES,
+  type DownloadUntrusted,
   MANIFEST_MAX_BYTES,
   type Manifest,
   type ReleaseFile,
@@ -141,7 +141,7 @@ const placed = ({ state }: Checking, version: string) =>
   }));
 
 /** Nothing the person can act on: what can't be trusted is as if it wasn't there. */
-const refused = (checking: Checking, what: string, why: UpdateUntrusted) =>
+const refused = (checking: Checking, what: string, why: DownloadUntrusted) =>
   Effect.andThen(
     Effect.log(`${what} was refused: ${failureAccount(why)}`),
     show(checking, UP_TO_DATE),
@@ -340,8 +340,7 @@ const place = Effect.fn("place")(function* (checking: Checking, manifest: Manife
   );
 });
 
-/** A download whole, checked and kept as the installer Install opens. As an
- * unpack, once started it finishes, Quit waiting for it. */
+/** Checks a whole download and keeps it for Install to open; once started, Quit waits for it. */
 const keep = Effect.fn("keep")(function* (
   checking: Checking,
   manifest: Manifest,

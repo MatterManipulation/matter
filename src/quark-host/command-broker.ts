@@ -56,8 +56,9 @@ export const makeCommandBroker = Effect.fnUntraced(function* (
   records: Pick<ProcessRecords, "track">,
   failed: (error: WireFailure) => Effect.Effect<void>,
 ) {
-  // Its commands live in a scope of its own, which outlasts whatever its
-  // owner releases before it: closing the broker ends them first.
+  // Its commands live in a scope of its own, forked before the finalizer below
+  // is added to the owner's: that one runs first, and ends them while the
+  // fibers that carry out an end still live here.
   const scope = yield* Scope.fork(yield* Effect.scope);
   const run = yield* FiberSet.makeRuntime<never>().pipe(Scope.provide(scope));
   const commands = new Map<string, Held<OwnedCommand>>();
@@ -338,6 +339,6 @@ export const makeCommandBroker = Effect.fnUntraced(function* (
     ).pipe(Effect.andThen(Deferred.await(closing)));
   });
 
-  yield* Scope.addFinalizer(scope, Effect.ignore(close));
+  yield* Effect.addFinalizer(() => Effect.ignore(close));
   return { receive, exited, close } satisfies CommandBroker;
 });

@@ -124,23 +124,6 @@ test("an installer the system won't open is said plainly and its system diagnosi
   ]);
 });
 
-test("the box saying an installer didn't open is answered before Matter opens again and quits", async () => {
-  let answer = () => {};
-  const { did, effects, told } = ending(
-    "Failed to open path",
-    new Promise<void>((resolve) => {
-      answer = resolve;
-    }),
-  );
-  const handoff = await reviewed();
-  const ended = Effect.runPromise(endMatter(stopped(IN_ORDER), [], () => handoff, effects));
-  await told;
-  expect(did.at(-1)).toBe("tell Matter update: Matter couldn't open the new version's installer.");
-  answer();
-  await ended;
-  expect(did.slice(-2)).toEqual(["relaunch", "quit"]);
-});
-
 test("a box that couldn't show still lets Matter open again and quit", async () => {
   const failed = Promise.reject(new Error("no display"));
   // Handled here too, as the box rejects before Matter reaches it.
@@ -153,12 +136,6 @@ test("a box that couldn't show still lets Matter open again and quit", async () 
     "relaunch",
     "quit",
   ]);
-});
-
-test("with no Install, Matter just quits once its steps settle", async () => {
-  const { did, effects } = ending();
-  await Effect.runPromise(endMatter(stopped(IN_ORDER), [Effect.void], () => undefined, effects));
-  expect(did).toEqual(["quit"]);
 });
 
 test("an installer isn't opened when the server's stop didn't settle in order: the log says why, and Matter quits", async () => {

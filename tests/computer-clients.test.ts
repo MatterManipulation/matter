@@ -1,7 +1,7 @@
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, test } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
-import { type Connection, connections, ownConnection } from "../src/renderer/connections.ts";
+import { connections, ownConnection } from "../src/renderer/connections.ts";
 import { choosingAtom } from "../src/renderer/shell/chooser.ts";
 import { clientAtom } from "../src/renderer/shell/clients.ts";
 import { everyQuarkAtom } from "../src/renderer/shell/matter-state.ts";
@@ -10,8 +10,8 @@ import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { started } from "../src/renderer/window-area.ts";
 import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { quotesIn } from "../src/ui/conversation/outbox.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
+import { HERE, quarkOf, quarkWindow, stateOf } from "./window-fixture.ts";
 
 const MATTER = { kind: "matter" } as const;
 
@@ -20,28 +20,7 @@ const STUDIO = {
   name: "studio",
   icon: "desktop" as const,
 };
-const code: QuarkDescriptor = {
-  manifest: {
-    id: "code",
-    title: "Code",
-    version: "1",
-    kit: "2026.11.30.05",
-    icon: "i.svg",
-    description: "",
-    operations: [],
-  },
-  installation: "code-studio",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source: { kind: "folder", path: "/code" },
-};
-const stateOf = (...quarks: QuarkDescriptor[]): MatterState => ({
-  quarks,
-  permissions: { installations: {}, seeWindows: true },
-  hostStatus: "ready",
-});
+const code = quarkOf("code", { title: "Code" }, { installation: "code-studio" });
 const settle = () => new Promise<void>((done) => setImmediate(done));
 
 /** This computer, and the Studio holding Code, whose Matter pushes when the test says. */
@@ -61,13 +40,7 @@ function twoComputers() {
     },
   });
   const here = desktopBridge();
-  const elsewhere: Connection = {
-    computer: STUDIO,
-    matter: studio,
-    agent: undefined,
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" },
-  };
+  const elsewhere = heldAs(studio);
   const registry = AtomRegistry.make({ initialValues: shellValues(here, undefined, [elsewhere]) });
   registry.mount(everyQuarkAtom);
   return { registry, here, elsewhere, push: (state: MatterState) => push(state), picked };
@@ -120,13 +93,7 @@ test("a hand-off to this computer's Code goes to its draft and brings this compu
       throw new Error("No images here");
     },
   } as unknown as AgentBridge;
-  const elsewhere: Connection = {
-    computer: STUDIO,
-    matter: studio,
-    agent: undefined,
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" },
-  };
+  const elsewhere = heldAs(studio);
   const registry = AtomRegistry.make({
     initialValues: [
       ...shellValues(here, agent, [elsewhere]),
@@ -150,13 +117,7 @@ test("a hand-off to Matter's own conversation from another computer's quark goes
   const studioAgents = {
     draftTarget: async () => ({ kind: "matter" }) as const,
   } as unknown as AgentBridge;
-  const elsewhere: Connection = {
-    computer: STUDIO,
-    matter: studio,
-    agent: studioAgents,
-    base: `/computers/${STUDIO.id}`,
-    state: { kind: "live" },
-  };
+  const elsewhere = heldAs(studio, studioAgents);
   const registry = AtomRegistry.make({
     initialValues: shellValues(desktopBridge(), undefined, [elsewhere]),
   });

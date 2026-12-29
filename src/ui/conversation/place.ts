@@ -1,7 +1,6 @@
 import { type ConversationAddress, targetKey } from "../../sdk/conversations.ts";
 import { perConversation } from "./per-conversation.ts";
-import { FOLDS_KEPT } from "./place-limits.ts";
-import { keptSchema } from "./place-schema.ts";
+import { FOLDS_KEPT, keptSchema } from "./place-schema.ts";
 import type { ConversationPlace } from "./Transcript.tsx";
 import { type WindowStorage, windowStore } from "./window-store.ts";
 
@@ -10,8 +9,6 @@ import { type WindowStorage, windowStore } from "./window-store.ts";
 const PREFIX = "matter:ui:place:v1:";
 /** The most conversations whose place is kept: past it, the one left longest ago goes. */
 export const PLACES_KEPT = 100;
-/** The most folds kept for one conversation: past it, the first the person touched goes. */
-export { FOLDS_KEPT };
 /** Scrolling writes many places a second: the window keeps the latest this long, then writes it. */
 export const PLACE_WRITE_MS = 250;
 const places = windowStore(PREFIX, keptSchema, PLACES_KEPT);

@@ -3,8 +3,7 @@
 // exercising both configured success and explicit non-sunny defaults/outcomes.
 import { GluonBox, GluonList } from "@matter/ui";
 import { act, useRef } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import type { GluonRef } from "../src/sdk/gluons.ts";
 import { useLoopbackPort } from "../src/sdk/loopback-port.ts";
 import { LoopbackView } from "../src/sdk/loopback-view.tsx";
@@ -17,20 +16,10 @@ import {
   testWebPages,
   testWindowPort,
 } from "../src/testing/index.ts";
+import { buttonIn, press } from "./page-controls.ts";
+import { container as host, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let host: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-});
+rootPerTest();
 
 const item: GluonRef = {
   quark: { id: "draw", installation: "draw-1", title: "Draw" },
@@ -66,11 +55,7 @@ test("testGluons renders GluonBox, opens the picker to find items, describes wat
   expect(host.querySelector("output")?.textContent).toBe("Launch plan");
   expect(host.querySelector("output")?.getAttribute("data-fill")).toBe("true");
   // Open the picker and actually pick the item returned by `find`.
-  const addBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-    (each) => (each.getAttribute("aria-label") ?? each.textContent?.trim()) === "Add from a quark",
-  );
-  expect(addBtn).toBeDefined();
-  await act(async () => addBtn?.click());
+  await press(buttonIn(host, "Add from a quark"));
   await flush();
   const option = host.querySelector<HTMLElement>('[role="option"]');
   expect(option?.textContent).toContain("Launch plan");
@@ -113,19 +98,11 @@ test("testGluons non-sunny defaults: unspecified watch is removed, empty search 
     ),
   );
   expect(host.textContent).toContain("Connection dropped.");
-  const retryBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-    (each) => each.textContent?.trim() === "Try again",
-  );
-  expect(retryBtn).toBeDefined();
-  await act(async () => retryBtn?.click());
+  await press(buttonIn(host, "Try again"));
   await flush();
   // Rejection restored the failed state instead of hanging in opening.
   expect(host.textContent).toContain("Connection dropped.");
-  expect(
-    [...host.querySelectorAll<HTMLButtonElement>("button")].some(
-      (each) => each.textContent?.trim() === "Try again",
-    ),
-  ).toBe(true);
+  expect(buttonIn(host, "Try again")).not.toBeNull();
 
   // Off quark and search failures are surfaced explicitly; unconfigured `turnOn`
   // rejects without pretending the quark turned on or re-searching it.
@@ -145,31 +122,21 @@ test("testGluons non-sunny defaults: unspecified watch is removed, empty search 
       offQuark.wrap(<GluonList held={[item]} onChange={() => {}} listKey="k-off" label="Held" />),
     ),
   );
-  const turnOnBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-    (each) => each.textContent?.trim() === "Turn on",
-  );
-  expect(turnOnBtn).toBeDefined();
-  await act(async () => turnOnBtn?.click());
+  const turnOnBtn = buttonIn(host, "Turn on");
+  await press(turnOnBtn);
   await flush();
   // Still off, button re-enabled after rejection.
-  expect(
-    [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-      (each) => each.textContent?.trim() === "Turn on",
-    )?.disabled,
-  ).toBe(false);
+  expect(buttonIn(host, "Turn on")?.disabled).toBe(false);
 
-  const addBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-    (each) => (each.getAttribute("aria-label") ?? each.textContent?.trim()) === "Add from a quark",
-  );
-  await act(async () => addBtn?.click());
+  await press(buttonIn(host, "Add from a quark"));
   await flush();
   expect(host.textContent).toContain("Draw could not search.");
   expect(host.textContent).toContain("Notes is off");
-  const pickerTurnOn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+  const pickerTurnOn = [...host.querySelectorAll("button")].find(
     (each) => each.textContent?.trim() === "Turn on" && each !== turnOnBtn,
   );
   const beforeTurnOn = searches;
-  await act(async () => pickerTurnOn?.click());
+  await press(pickerTurnOn);
   await flush();
   // Rejection prevented `onOn` from pretending the quark turned on.
   expect(searches).toBe(beforeTurnOn);

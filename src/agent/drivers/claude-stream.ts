@@ -148,7 +148,7 @@ export class ClaudeStream {
   tail: string | undefined;
   /** Fast mode, as Matter last set it or the engine last reported it; paused
    * after a rate limit still counts as on. */
-  fastOn = false;
+  fast = false;
   terminalCommands = new Set<string>();
   /** The commands that are skills, by name, as the session's start names them. */
   skillNames = new Set<string>();
@@ -160,7 +160,7 @@ export class ClaudeStream {
     readonly folder: string,
     /** The mode the session was asked to start in, until the engine says
      * which it is in. */
-    public currentMode: string,
+    public mode: string,
   ) {}
 
   /** What the engine did, told to Matter, unless an end is held for Stop's
@@ -175,11 +175,6 @@ export class ClaudeStream {
     for (const each of held)
       if ("event" in each) this.host.event(each.event);
       else this.settle(each.turn, each.end);
-  }
-
-  /** The permission mode the engine is in now. */
-  get mode(): string {
-    return this.currentMode;
   }
 
   /** Whether the engine runs a turn, or has Matter's prompt to run. */
@@ -262,10 +257,6 @@ export class ClaudeStream {
     return this.allCommands.filter((command) => !this.terminalCommands.has(command.name));
   }
 
-  set commands(commands: SlashCommand[]) {
-    this.allCommands = commands;
-  }
-
   /** Whether the command `name` is one of the session's skills. */
   isSkill(name: string): boolean {
     return this.skillNames.has(name);
@@ -329,13 +320,9 @@ export class ClaudeStream {
     this.release(held);
   }
 
-  get fast(): boolean {
-    return this.fastOn;
-  }
-
   /** Matter set Fast mode; the engine's next report says whether it holds. */
   fastSet(on: boolean): void {
-    this.fastOn = on;
+    this.fast = on;
   }
 
   /** The engine says whether Fast mode serves: a change shows in the
@@ -343,22 +330,22 @@ export class ClaudeStream {
   fastReported(state: FastModeState | undefined, reason: FastModeDisabledReason | undefined) {
     if (state === undefined || state === "cooldown") return;
     const on = state === "on";
-    if (on === this.fastOn) return;
+    if (on === this.fast) return;
     const why = reason && FAST_OFF[reason];
-    if (this.fastOn && why)
+    if (this.fast && why)
       this.emit({
         kind: "notice",
         severity: "warning",
         text: `Fast mode turned off: ${why}.`,
       });
-    this.fastOn = on;
+    this.fast = on;
     this.emit({ kind: "catalogue" });
   }
 
   /** The engine says which permission mode it is in. */
   modeIs(mode: string): void {
-    if (mode === this.currentMode) return;
-    this.currentMode = mode;
+    if (mode === this.mode) return;
+    this.mode = mode;
     this.emit({ kind: "mode", mode });
   }
 
@@ -658,12 +645,6 @@ export class ClaudeStream {
     for (const [task, shell] of this.shells)
       if (shell.call === id && this.tasks.has(task)) return task;
     return undefined;
-  }
-
-  /** The turn of the call `id` (`null` outside any), once the stream has reported it. */
-  turnOfCall(id: string): { turn: string | null } | undefined {
-    const call = this.calls.get(id);
-    return call ? { turn: call.turn } : undefined;
   }
 
   /** What main shows under a call Claude named on its request: on that call

@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { MATTER_AGENT } from "../src/quark-host/callers.ts";
 import type {
   ConfirmationInput,
@@ -13,17 +13,11 @@ import type { QuarkChange } from "../src/sdk/desktop.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { agentQuarkRestart, agentQuarkSwitch } from "../src/server/agent-quarks.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { askOf } from "./confirmations-of.ts";
-import { agentRequest, testTools } from "./endpoint-on.ts";
+import { agentRequest, jsonOf, testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
 import { installQuark, loadInstalledQuarks, setQuarkEnabled } from "./home.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** Matter's quark switch and Start again as the endpoint serves them, over
  * a home with one quark, Notes, and main's registry; the person's answers
@@ -45,10 +39,10 @@ async function bench(
       outcome: Promise.resolve(typeof answer === "function" ? answer() : answer),
     };
   };
-  const installed = unmoved(() => loadInstalledQuarks(home));
+  const installed = Effect.promise(() => loadInstalledQuarks(home));
   /** A change of the set as main's change lane answers it. */
   const changed = (work: () => Promise<unknown>) =>
-    unmoved(async (): Promise<QuarkChange> => {
+    Effect.promise(async (): Promise<QuarkChange> => {
       try {
         await work();
         return { ok: true, quarks: { quarks: [] } as never };
@@ -80,11 +74,9 @@ async function bench(
     state: { hostStatus: "ready", quarks: [] } as never,
     main: { quarkSwitches: switches, quarkRestarts: restarts },
   });
-  cleanups.push(() => tools.dispose());
+  onTestFinished(() => tools.dispose());
   const json = async (name: string, input: unknown, caller = MATTER_AGENT) =>
-    JSON.parse(
-      ((await tools.call(name, input, agentRequest(caller))).content[0] as { text: string }).text,
-    ) as Record<string, unknown>;
+    jsonOf(await tools.call(name, input, agentRequest(caller)));
   return {
     home,
     source,
@@ -98,9 +90,7 @@ async function bench(
       const answer = await json(name, input, caller);
       expect(answer).toMatchObject({ ok: true, task: expect.stringMatching(/^t-/) });
       await tools.tasks.ended(answer.task as string);
-      return JSON.parse(
-        (tools.tasks.status(answer.task as string, caller).content[0] as { text: string }).text,
-      ) as Record<string, unknown>;
+      return jsonOf(tools.tasks.status(answer.task as string, caller));
     },
     enabled: async () =>
       (await loadInstalledQuarks(home)).find((one) => one.manifest.id === "notes")?.enabled,

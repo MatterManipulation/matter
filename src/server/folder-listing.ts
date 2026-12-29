@@ -93,36 +93,32 @@ export const listFolder = Effect.fn("listFolder")(function* (
   let stopped: FolderListing["stopped"];
   yield* Effect.tryPromise({
     try: async () => {
-      try {
-        for await (const entry of opened) {
-          // Each name read counts against the time, kept or not.
-          if (Date.now() > until) {
-            stopped = "slow";
-            break;
-          }
-          if (!fits(entry.name, ask)) continue;
-          const full = path.join(folder, entry.name);
-          let row: FolderEntry | undefined;
-          if (entry.isDirectory()) row = { name: entry.name, path: full, kind: "folder" };
-          else if (entry.isSymbolicLink()) {
-            // Read once, to show a link to a folder: never listed into.
-            const target = await stat(full).catch(() => undefined);
-            if (target?.isDirectory()) row = { name: entry.name, path: full, kind: "link" };
-            else if (target?.isFile() && shownFile(entry.name, ask))
-              row = { name: entry.name, path: full, kind: "file" };
-          } else if (entry.isFile() && shownFile(entry.name, ask))
-            row = { name: entry.name, path: full, kind: "file" };
-          if (!row) continue;
-          // What the answer carries: the name and its full path.
-          bytes += Buffer.byteLength(row.name) + Buffer.byteLength(row.path);
-          if (entries.length >= FOLDER_LIST_BOUND.names || bytes > FOLDER_LIST_BOUND.bytes) {
-            stopped = "many";
-            break;
-          }
-          entries.push(row);
+      for await (const entry of opened) {
+        // Each name read counts against the time, kept or not.
+        if (Date.now() > until) {
+          stopped = "slow";
+          break;
         }
-      } finally {
-        await opened.close().catch(() => {});
+        if (!fits(entry.name, ask)) continue;
+        const full = path.join(folder, entry.name);
+        let row: FolderEntry | undefined;
+        if (entry.isDirectory()) row = { name: entry.name, path: full, kind: "folder" };
+        else if (entry.isSymbolicLink()) {
+          // Read once, to show a link to a folder: never listed into.
+          const target = await stat(full).catch(() => undefined);
+          if (target?.isDirectory()) row = { name: entry.name, path: full, kind: "link" };
+          else if (target?.isFile() && shownFile(entry.name, ask))
+            row = { name: entry.name, path: full, kind: "file" };
+        } else if (entry.isFile() && shownFile(entry.name, ask))
+          row = { name: entry.name, path: full, kind: "file" };
+        if (!row) continue;
+        // What the answer carries: the name and its full path.
+        bytes += Buffer.byteLength(row.name) + Buffer.byteLength(row.path);
+        if (entries.length >= FOLDER_LIST_BOUND.names || bytes > FOLDER_LIST_BOUND.bytes) {
+          stopped = "many";
+          break;
+        }
+        entries.push(row);
       }
     },
     catch: () => new ListedFolderUnreadable(),
