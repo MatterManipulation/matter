@@ -111,6 +111,10 @@ const STALLED_CLOSE = 1008;
  * its connection ends: three of the paces it says its presence at while it
  * shows, so a phone that slept no longer reads as on screen. */
 export const SILENT_MS = 3 * PRESENCE_PACE_MS;
+/** How often a device is told that a message of its is still coming in: a
+ * large one on a slow uplink holds the page's checks behind it, and a page
+ * nothing comes back to for 15 seconds gives its socket up (`patienceAt`). */
+const ARRIVING_MS = 2_000;
 /** The most Matter holds for a client that hasn't read it yet, in bytes,
  * frames waiting to be written and the socket's own buffer together (one
  * being compressed is in neither, for the moment that takes): far
@@ -152,14 +156,21 @@ class DoorSocket extends NodeWebSocket {
 /** Keeps an open `ws` WebSocket alive across proxies (Tailscale Serve) and
  * terminates dead peers that stop answering WebSocket pings (slept devices,
  * dropped networks, backgrounded tabs killed without TCP FIN). Any incoming
- * pong or data frame counts as alive. Answers how to stop the heartbeat. */
-export const keepWebSocketAlive = (socket: NodeWebSocket, paceMs: number): (() => void) => {
+ * pong or data frame counts as alive, and with `raw`, the TCP socket under
+ * it, any byte: a pong waits behind a large message still coming in. Answers
+ * how to stop the heartbeat. */
+export const keepWebSocketAlive = (
+  socket: NodeWebSocket,
+  paceMs: number,
+  raw?: IncomingMessage["socket"],
+): (() => void) => {
   let alive = true;
   const heard = () => {
     alive = true;
   };
   socket.on("pong", heard);
   socket.on("message", heard);
+  raw?.on("data", heard);
   const beat = setInterval(() => {
     if (socket.readyState !== socket.OPEN) return;
     if (!alive) {
@@ -174,6 +185,7 @@ export const keepWebSocketAlive = (socket: NodeWebSocket, paceMs: number): (() =
     clearInterval(beat);
     socket.off("pong", heard);
     socket.off("message", heard);
+    raw?.off("data", heard);
   };
   socket.once("close", stop);
   return stop;
@@ -349,12 +361,12 @@ const connected = <R>(
       /** Why the connection ended, which a device's last line in Matter's
        * log says: interrupted, Matter is quitting, or its TCP socket went. */
       let why = "quitting";
+      const ws = admitted.kind === "device" ? upgradedSocket(raw) : undefined;
       if (admitted.kind === "device") {
         yield* Effect.log(`${admitted.name()} connected`);
         yield* Effect.addFinalizer(() => Effect.log(`${admitted.name()} disconnected: ${why}`));
-        const ws = upgradedSocket(raw);
         if (ws) {
-          const stopHeartbeat = keepWebSocketAlive(ws, PRESENCE_PACE_MS);
+          const stopHeartbeat = keepWebSocketAlive(ws, PRESENCE_PACE_MS, raw);
           yield* Effect.addFinalizer(() => Effect.sync(stopHeartbeat));
         }
       }
@@ -409,6 +421,26 @@ const connected = <R>(
             Effect.ensuring(Effect.sync(() => asked.delete(id))),
           );
         });
+      /** When bytes of a message still coming in were last answered. */
+      let arrivedAt = Number.NEGATIVE_INFINITY;
+      if (ws) {
+        /** Since when bytes came that no whole message, ping or pong has ended. */
+        let since: number | undefined;
+        // Before `ws` reads the same bytes, so what they end is ended after.
+        raw.prependListener("data", () => {
+          const now = performance.now();
+          since ??= now;
+          if (now - since < ARRIVING_MS) return;
+          since = arrivedAt = now;
+          // Any frame says the link is alive. This one is of an ask never
+          // made, which every page passes over.
+          send({ type: "cancel", id: nextAsk });
+        });
+        const ended = () => {
+          since = undefined;
+        };
+        ws.on("ping", ended).on("pong", ended).on("message", ended);
+      }
       const connection = yield* opened(connections, admitted, {
         send: (path, args) => send({ type: "push", path, args: [...args] }),
         ask,
@@ -500,17 +532,20 @@ const connected = <R>(
       // `SILENT_MS`, is gone. One that last said it is hidden, or never said
       // it shows, says nothing more until it shows again: it is kept until
       // its socket closes. Asked when the limit is reached, so a presence
-      // its handler took meanwhile counts.
-      const next =
-        admitted.kind === "device"
-          ? Effect.timeoutOrElse(pull, {
-              duration: SILENT_MS,
-              orElse: (): Effect.Effect<
-                Effect.Success<typeof pull>,
-                ClientSilent | Socket.SocketError
-              > => (connection.presence().visible ? Effect.fail(new ClientSilent()) : pull),
-            })
-          : pull;
+      // its handler took meanwhile counts, and the limit goes on from the last
+      // bytes of a message still coming in.
+      const heardWithin = (
+        ms: number,
+      ): Effect.Effect<Effect.Success<typeof pull>, ClientSilent | Socket.SocketError> =>
+        Effect.timeoutOrElse(pull, {
+          duration: ms,
+          orElse: () => {
+            if (!connection.presence().visible) return pull;
+            const left = arrivedAt + SILENT_MS - performance.now();
+            return left > 0 ? heardWithin(left) : Effect.fail(new ClientSilent());
+          },
+        });
+      const next = admitted.kind === "device" ? heardWithin(SILENT_MS) : pull;
       const reading = Effect.forever(
         Effect.flatMap(next, (batch) =>
           Effect.forEach(
