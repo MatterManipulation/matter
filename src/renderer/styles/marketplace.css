@@ -18,7 +18,7 @@
   border-radius: var(--matter-radius-small);
   background: transparent;
   color: var(--matter-text-secondary);
-  font: 13px var(--matter-font);
+  font: var(--matter-size-body) var(--matter-font);
   text-align: left;
   cursor: pointer;
 }
@@ -150,7 +150,7 @@
 .marketplace-shelf-desc {
   margin: 0;
   color: var(--matter-text-faint);
-  font: 12px / 1.5 var(--matter-font);
+  font: var(--matter-size-small) / 1.5 var(--matter-font);
 }
 /* Reload and Remove: quiet until pointed at. */
 .marketplace-head-actions {
@@ -165,7 +165,7 @@
 .marketplace-note {
   margin: 0;
   color: var(--matter-text-secondary);
-  font-size: 12px;
+  font-size: var(--matter-size-small);
 }
 
 /* ── The shelf: tiles that fill the window, one column when it is narrow ── */
@@ -215,7 +215,7 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
   overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -223,7 +223,7 @@
 .marketplace-quark-problem {
   margin: 0;
   color: var(--matter-danger);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
   overflow-wrap: anywhere;
 }
 .marketplace-tile-open .marketplace-glyph {
@@ -250,7 +250,7 @@ button.marketplace-tile-open:focus-visible {
   align-items: center;
   gap: 6px;
   color: var(--matter-text-secondary);
-  font: 12px var(--matter-font);
+  font: var(--matter-size-small) var(--matter-font);
 }
 .marketplace-actions .matter-problem,
 .marketplace-actions .quark-problem {
@@ -421,6 +421,99 @@ button.marketplace-tile-open:focus-visible {
     gap: 12px;
   }
   .marketplace-page-title {
-    font-size: 21px;
+    font-size: var(--matter-size-large);
   }
 }
+
+/* biome-ignore-start lint/style/noDescendingSpecificity: the hand's sizes follow the whole of the desk's; a state that weighs more there keeps standing over them */
+/* ━━ In the hand ━━
+   The quarks are the window's list, a row each with its act at the end; a
+   quark's page is over it, its pictures a strip that snaps. */
+[data-hand] .marketplace-content {
+  gap: 24px;
+  padding: 8px 0 32px;
+}
+[data-hand] .marketplace-content > * {
+  max-width: none;
+}
+[data-hand] .marketplace-section {
+  gap: 4px;
+}
+[data-hand] .marketplace-shelf-head {
+  padding-inline: var(--matter-gutter);
+}
+[data-hand] .marketplace-shelf-head > .marketplace-mark,
+[data-hand] .marketplace-shelf-desc {
+  display: none;
+}
+[data-hand] .marketplace-shelf-name {
+  color: var(--matter-text-secondary);
+  font: 500 var(--matter-size-caption) / 1.4 var(--matter-font);
+}
+[data-hand] .marketplace-shelf {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+[data-hand] .marketplace-tile {
+  flex-direction: row;
+  align-items: center;
+  min-height: var(--matter-row-tall);
+  padding: 8px var(--matter-gutter);
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+[data-hand] .marketplace-tile-open {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 14px;
+  align-items: center;
+}
+[data-hand] .marketplace-tile-open > .marketplace-glyph {
+  grid-row: 1 / span 3;
+  margin: 0;
+}
+[data-hand] .marketplace-tile-open > :not(.marketplace-glyph) {
+  grid-column: 2;
+}
+[data-hand] :is(.marketplace-tile-title, .marketplace-tile-summary) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-hand] .marketplace-tile-title {
+  font: 500 var(--matter-size-body) / 1.3 var(--matter-font);
+}
+[data-hand] .marketplace-tile > .marketplace-actions {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  max-width: 45%;
+}
+[data-hand]
+  :is(
+    .marketplace-page-head,
+    .marketplace-readme,
+    .marketplace-failure,
+    .marketplace-section > .marketplace-note,
+    .marketplace-content > .matter-problem
+  ) {
+  padding-inline: var(--matter-gutter);
+}
+[data-hand] .marketplace-page-summary {
+  margin: 0;
+  font-size: var(--matter-size-body);
+}
+[data-hand] .marketplace-readme {
+  font-size: var(--matter-size-body);
+  line-height: 1.55;
+}
+[data-hand] .marketplace-screenshots {
+  gap: 8px;
+  padding: 0 var(--matter-gutter);
+  scroll-padding-inline: var(--matter-gutter);
+}
+[data-hand] .marketplace-picture {
+  flex-basis: 86%;
+}
+/* biome-ignore-end lint/style/noDescendingSpecificity: as above */

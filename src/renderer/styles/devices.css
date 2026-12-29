@@ -128,7 +128,7 @@
   display: block;
   margin-top: 4px;
   color: var(--matter-text);
-  font: 12px / 1.5 var(--matter-font-mono);
+  font: var(--matter-size-code) / 1.5 var(--matter-font-mono);
 }
 /* What can be pressed while a step is left or after a refusal: quiet text
    actions on one line under the row's words, wrapping as words do, their
@@ -247,14 +247,14 @@
 .computers-offline {
   margin: 0 0 8px;
   color: var(--matter-text-secondary);
-  font: 13px / 1.4 var(--matter-font);
+  font: var(--matter-size-body) / 1.4 var(--matter-font);
 }
 /* What the Computers card is for, quiet at the top of its card. */
 .connections-lead {
   margin: 0;
   padding: 12px 14px 0;
   color: var(--matter-text-secondary);
-  font: 13px / 1.4 var(--matter-font);
+  font: var(--matter-size-body) / 1.4 var(--matter-font);
 }
 /* Remote access's address, on its own line under what the row does. */
 .devices-address {
@@ -265,7 +265,7 @@
   margin: 0;
   padding: 12px 14px;
   color: var(--matter-text-secondary);
-  font: 13px / 1.4 var(--matter-font);
+  font: var(--matter-size-body) / 1.4 var(--matter-font);
 }
 .computers-form {
   display: flex;
@@ -500,6 +500,26 @@
   gap: 0 4px;
   margin: 0;
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
   font-variant-numeric: tabular-nums;
+}
+
+/* ━━ In the hand ━━ */
+[data-hand] :is(.connections-this, .connections-computers, .connections-phones) .matter-setting {
+  align-items: center;
+}
+[data-hand] .connections-add {
+  gap: 8px;
+  padding-inline: 0;
+}
+[data-hand] .connections-add > .matter-confirm-title {
+  padding-inline: var(--matter-gutter);
+  font-size: var(--matter-size-title);
+}
+[data-hand] .computers-none {
+  padding-block: 8px;
+  font-size: var(--matter-size-small);
+}
+[data-hand] .connections-lets {
+  display: block;
 }

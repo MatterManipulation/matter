@@ -1,11 +1,10 @@
-import { KeptPerComputer, ListState } from "@matter/ui/host";
+import { KeptPerComputer } from "@matter/ui/host";
 import { lazy, Suspense } from "react";
 import { toast } from "sonner";
 import { AwayWindow, NoComputerWindow } from "./AwayWindow.tsx";
 import { Conversation } from "./Conversation.tsx";
 import { type Connections, connectionOf, isKept } from "./connections.ts";
 import { KeptOrAway } from "./KeptConversation.tsx";
-import { OnTheComputer } from "./on-the-computer.tsx";
 import type { useQuarkRuntimes } from "./QuarkLoaders.tsx";
 import { QuarkWindowView } from "./QuarkWindowView.tsx";
 import { firstNeed } from "./quark-page-helpers.ts";
@@ -14,6 +13,9 @@ import { SetupCard } from "./SetupCard.tsx";
 
 const LazySettingsWindow = lazy(() =>
   import("./SettingsWindow.tsx").then((m) => ({ default: m.SettingsWindow })),
+);
+const LazyMarketplaceAway = lazy(() =>
+  import("./MarketplaceAway.tsx").then((m) => ({ default: m.MarketplaceAway })),
 );
 const LazyMarketplaceWindow = lazy(() =>
   import("./MarketplaceWindow.tsx").then((m) => ({ default: m.MarketplaceWindow })),
@@ -106,14 +108,23 @@ export function windowContents({
           />
         </Suspense>
       );
-    // The Marketplace is the app's own computer's in this slice; none on a
-    // page with no computer of its own. Matter's conversation is any
-    // computer's (`matterShown`).
+    // The Marketplace installs only in the app's own computer's window; a
+    // page with no computer of its own has `MarketplaceAway`. Matter's
+    // conversation is any computer's (`matterShown`).
     if (id === "marketplace" && !here)
       return (
-        <ListState>
-          <OnTheComputer act="Open the Marketplace" />
-        </ListState>
+        <Suspense fallback={null}>
+          <LazyMarketplaceAway
+            scope={scopeOf}
+            onOpen={(quark, computer) => {
+              const result = openedForPerson(openQuarkWindow({ action: "open", quark, computer }));
+              // Turned off, or it can't start: its page in Settings says so.
+              if (!result.ok) showSettings({ target: { quark }, on: { computer } });
+            }}
+            onAsk={(computer, draft) => askMatter({ computer }, draft)}
+            openExternal={openExternal}
+          />
+        </Suspense>
       );
     if (id === "marketplace" && here)
       return scopeOf(

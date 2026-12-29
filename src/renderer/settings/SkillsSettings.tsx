@@ -1,4 +1,4 @@
-import { Button, Icon, ListState, Pill, ProblemNotice } from "@matter/ui";
+import { Button, Icon, ListState, Pill, ProblemNotice, useInHand, WindowDock } from "@matter/ui";
 import { useComputerAway } from "@matter/ui/host";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { QuarkSkillListing, SkillsBridge, YourSkill } from "../../contract/skills.ts";
@@ -96,6 +96,7 @@ export function SkillsSettings({
   onUnsaved(unsaved: boolean): void;
 }) {
   const onTheComputer = useOnTheComputer();
+  const hand = useInHand();
   const [yours, readYours] = useReading(useCallback(() => skills.yours(), [skills]));
   const sharing = useSkillSharing(skills, shown, readYours);
   const [quarkSkills, readQuarkSkills] = useReading(useCallback(() => skills.quarks(), [skills]));
@@ -240,15 +241,23 @@ export function SkillsSettings({
   }
   return (
     <div ref={page} className="skills-page">
+      {hand && (
+        <WindowDock
+          label="Skills"
+          lead={{ label: "New skill", quiet: true, onSelect: () => setCreating(true) }}
+        />
+      )}
       <PageActions>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={<Icon name="add" />}
-          onClick={() => setCreating(true)}
-        >
-          New skill
-        </Button>
+        {!hand && (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Icon name="add" />}
+            onClick={() => setCreating(true)}
+          >
+            New skill
+          </Button>
+        )}
         {onTheComputer && (
           <Button
             size="sm"
@@ -313,7 +322,9 @@ export function SkillsSettings({
                     className="skills-tile"
                     onClick={() => open({ kind: "yours", name: skill.name })}
                   >
-                    <span className="skills-tile-title">{skillTitle(skill.name)}</span>
+                    <span className="skills-tile-title">
+                      <span>{skillTitle(skill.name)}</span>
+                    </span>
                     {skill.state === "unreadable" ? (
                       <span className="skills-tile-text" data-tone="danger">
                         Matter can't read this skill.
@@ -327,7 +338,8 @@ export function SkillsSettings({
                     )}
                     {note && <span className="skills-share-note">{note}</span>}
                   </button>
-                  {offersKeeping && (
+                  {/* In the hand a row is one press: its page has the switch. */}
+                  {offersKeeping && !hand && (
                     <OnlyHere
                       skills={skills}
                       sharing={sharing.view}
@@ -421,7 +433,7 @@ function QuarkSkills({
           >
             <span className="skills-tile-title">
               <QuarkMark quark={row.quark} />
-              {skillTitle(row.name)}
+              <span>{skillTitle(row.name)}</span>
             </span>
             <span className="skills-tile-text" title={row.description}>
               {row.description}

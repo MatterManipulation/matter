@@ -1,4 +1,4 @@
-import { SettingRow, SettingsAdvanced, useCompact, useEscapeToClose } from "@matter/ui";
+import { SettingRow, SettingsAdvanced, useCompact, useEscapeToClose, useInHand } from "@matter/ui";
 import { ComputerAwayContext, dismissTop, WindowFrameContext } from "@matter/ui/host";
 import {
   createContext,
@@ -163,7 +163,8 @@ export function HeldWhileAway({ children }: { children: ReactNode }) {
  * `parent` is the page this one is part of, as Quarks is of a quark's page:
  * named before it in the head, a press away.
  * Compact, the window's pill names the page and its lead is Back to the
- * parent, as Escape and the system's Back are; the head is a row only where
+ * parent, as Escape and the system's Back are, in the hand and in a narrow
+ * window alike; the head is a row only where
  * it holds something besides the title (the computer, the away badge, the
  * page's actions), and the title stays for screen readers and the focus.
  */
@@ -194,6 +195,7 @@ export function SettingsPane({
   const away = useContext(ComputerAwayContext);
   const connection = useConnection();
   const compact = useCompact();
+  const hand = useInHand();
   const frame = useContext(WindowFrameContext);
   const pane = useRef<HTMLDivElement>(null);
   const windowOf = () => pane.current?.closest("[data-window-id]") ?? pane.current;
@@ -209,14 +211,14 @@ export function SettingsPane({
   // Back goes through too: a sheet or menu over the page closes first, a busy
   // one holds. Under a drawer of the window (its list, a skill's Files) the
   // layer is off, so the page stays where it is under it.
+  // In the hand the list is a page of its own, and the page under it is the same.
+  const onList = hand && frame?.page?.at === "list";
   const covered =
-    frame?.sidebar.drawerOpen === true ||
-    frame?.endPanel.drawerOpen === true ||
-    (frame?.hand === true && frame.page?.at === "list");
+    frame?.sidebar.drawerOpen === true || frame?.endPanel.drawerOpen === true || onList;
   const goesBack = compact && parent !== undefined;
   useEscapeToClose(toParent, goesBack && !covered, windowOf);
   useHeadPlace(
-    compact ? place : undefined,
+    compact && !onList ? place : undefined,
     goesBack
       ? {
           label: `Back to ${parent.label}`,
@@ -264,7 +266,12 @@ export function SettingsPane({
     </header>
   );
   return (
-    <div ref={pane} className="settings-pane" data-compact={compact || undefined}>
+    <div
+      ref={pane}
+      className="settings-pane"
+      data-compact={(compact && !hand) || undefined}
+      data-paged={hand || undefined}
+    >
       {compact && title}
       {head}
       <PageActionsContext.Provider value={actions}>

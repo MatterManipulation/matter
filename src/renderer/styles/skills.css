@@ -53,7 +53,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
 }
 .skills-sharing-name,
 .skills-sharing-hint {
@@ -61,7 +61,7 @@
 }
 .skills-sharing-name {
   color: var(--matter-text);
-  font-size: 13px;
+  font-size: var(--matter-size-body);
   font-weight: 500;
 }
 .skills-sharing-hint,
@@ -71,7 +71,7 @@
 .skills-sharing-note {
   flex-basis: 100%;
   margin: 0;
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
 }
 /* Under the heading, the switch keeps to the tiles' far edge. */
 @container skills-list (max-width: 640px) {
@@ -90,7 +90,7 @@
 .skills-section-intro {
   margin: 3px 0 0;
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
   text-wrap: pretty;
 }
 
@@ -184,7 +184,7 @@
   gap: 12px;
   min-width: 0;
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
   cursor: pointer;
 }
 .skill-only-here > span {
@@ -217,13 +217,13 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
   overflow-wrap: anywhere;
 }
 .skills-share-note {
   margin-top: auto;
   color: var(--matter-text);
-  font: 500 12px / 1.45 var(--matter-font);
+  font: 500 var(--matter-size-small) / 1.45 var(--matter-font);
   overflow-wrap: anywhere;
 }
 .skills-tile-text[data-tone="danger"] {
@@ -317,7 +317,7 @@
   flex: 1;
   margin: 0;
   color: var(--matter-text);
-  font: 600 13px / 1.4 var(--matter-font);
+  font: 600 var(--matter-size-body) / 1.4 var(--matter-font);
 }
 .skill-files-rows {
   margin: 0;
@@ -367,7 +367,7 @@
   border-radius: inherit;
   background: transparent;
   color: var(--matter-text-secondary);
-  font: 13px / 1.4 var(--matter-font);
+  font: var(--matter-size-body) / 1.4 var(--matter-font);
   text-align: start;
   cursor: pointer;
 }
@@ -455,7 +455,7 @@
 }
 .skills-only-count {
   color: var(--matter-text-secondary);
-  font: 12px var(--matter-font);
+  font: var(--matter-size-small) var(--matter-font);
 }
 .skills-only-turn {
   width: 14px;
@@ -484,7 +484,7 @@
   padding-inline: 12px;
   background: var(--matter-raised);
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
 }
 @container not scroll-state(stuck: top) {
   .skills-only-picks {
@@ -568,7 +568,7 @@
   width: 200px;
   overflow: hidden;
   color: var(--matter-text);
-  font-size: 13px;
+  font-size: var(--matter-size-body);
   font-weight: 500;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -578,7 +578,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--matter-text-secondary);
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -633,7 +633,7 @@
   border-radius: var(--matter-radius);
   background: var(--matter-raised);
   color: var(--matter-text);
-  font: 13px / 1.4 var(--matter-font);
+  font: var(--matter-size-body) / 1.4 var(--matter-font);
   animation: fade-in var(--matter-motion-quick) 1s backwards;
 }
 
@@ -667,7 +667,7 @@
   margin: 0;
   padding: 12px 14px 14px;
   color: var(--matter-text);
-  font: 13px / 1.5 var(--matter-font);
+  font: var(--matter-size-body) / 1.5 var(--matter-font);
   overflow-wrap: anywhere;
 }
 .skill-body {
@@ -712,7 +712,7 @@
   margin: 0;
   text-wrap: pretty;
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
 }
 
 @media (pointer: coarse) {
@@ -730,13 +730,116 @@
 }
 .skill-topic-name {
   color: var(--matter-text-strong);
-  font: 500 13px var(--matter-font);
+  font: 500 var(--matter-size-body) var(--matter-font);
 }
 .skill-topic-when {
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
 }
 /* An opened topic's text sits under its row, inside the row's own padding. */
 .quark-guide-body > .skill-body {
   padding: 0;
 }
+
+/* biome-ignore-start lint/style/noDescendingSpecificity: the hand's sizes follow the whole of the desk's; a state that weighs more there keeps standing over them */
+/* ━━ Skills in the hand: each a row, from edge to edge ━━ */
+[data-hand] .settings-pane:has(.settings-content > .skills-page) .settings-content {
+  padding-inline: 0;
+  scrollbar-gutter: auto;
+}
+[data-hand] .skills-page {
+  gap: 24px;
+}
+[data-hand] .skills-section {
+  gap: 4px;
+}
+[data-hand] .skills-section-title {
+  color: var(--matter-text-secondary);
+  font: 500 var(--matter-size-caption) / 1.4 var(--matter-font);
+}
+[data-hand] .skills-sharing-name {
+  color: var(--matter-text-strong);
+  font-size: var(--matter-size-body);
+}
+[data-hand] .skills-tiles {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+[data-hand] .skills-tile {
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--matter-row-tall);
+  padding: 8px var(--matter-gutter);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-hand] .skills-tile:active {
+  background: var(--matter-press);
+}
+[data-hand] .skills-tile:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--matter-accent);
+}
+[data-hand] .skills-tile-title {
+  display: flex;
+  gap: 14px;
+  width: 100%;
+  font: 500 var(--matter-size-body) / 1.3 var(--matter-font);
+}
+[data-hand] .skills-tile-title > :is(.matter-nav-icon, .matter-quark-icon) {
+  width: 20px;
+  height: 20px;
+  color: var(--matter-text-secondary);
+}
+[data-hand] .skills-tile-title > span:not([class]) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-hand] .skills-tile:not(.skills-teach) > .skills-tile-text {
+  display: block;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A line starts where its name does, past the icon. */
+[data-hand]
+  .skills-tile:has(.skills-tile-title > :is(.matter-nav-icon, .matter-quark-icon))
+  > .skills-tile-text {
+  padding-inline-start: 34px;
+}
+[data-hand] .skills-section > div:has(> .skills-section-title) {
+  padding-inline: var(--matter-gutter);
+}
+[data-hand] .skills-only-toggle {
+  min-height: var(--matter-target);
+}
+[data-hand] :is(.skills-only-bar, .skills-only-row::before) {
+  margin-inline: 0;
+  inset-inline: 0;
+}
+[data-hand] .skills-only-bar {
+  top: -8px;
+}
+[data-hand] :is(.skills-only-picks, .skills-only-row) {
+  min-height: var(--matter-row-tall);
+  padding-inline: var(--matter-gutter);
+  border-top: 0;
+}
+[data-hand] .skills-only-tick {
+  margin-inline-start: calc(-1 * var(--matter-gutter));
+  padding-inline: var(--matter-gutter);
+}
+[data-hand] .skills-only-tick > input {
+  width: 20px;
+  height: 20px;
+}
+[data-hand] .skills-only-name {
+  font-size: var(--matter-size-body);
+}
+[data-hand] .skill-notes {
+  border-bottom: 0;
+}
+/* biome-ignore-end lint/style/noDescendingSpecificity: as above */

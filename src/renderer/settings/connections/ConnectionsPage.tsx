@@ -1,8 +1,20 @@
 import { useAtom, useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, ConfirmModal, ListState, ProblemNotice, SettingsCard, useNow } from "@matter/ui";
-import { waitingBack, waitingOn } from "@matter/ui/host";
+import {
+  Button,
+  ConfirmModal,
+  Icon,
+  ListState,
+  ModalBackdrop,
+  ModalPanel,
+  ProblemNotice,
+  SettingsCard,
+  useInHand,
+  useNow,
+  WindowDock,
+} from "@matter/ui";
+import { HandRow, waitingBack, waitingOn } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import {
   type ReachedComputer,
   removeAsk,
@@ -159,6 +171,9 @@ function Connections({
   onProblem(problem: Problem | undefined): void;
 } & SetUp) {
   const now = useNow();
+  const hand = useInHand();
+  /** In the hand, the sheet that asks which of the two to add is open. */
+  const [choosing, setChoosing] = useState(false);
   const held = useAtomValue(connectionsAtom);
   const here = held.here;
   const records = useAtomValue(recordsAtom);
@@ -440,7 +455,8 @@ function Connections({
         <HeldWhileAway>
           <div className="connections-this">
             <ThisComputerCard
-              title={atHere ? "This computer" : (atName ?? "Computer")}
+              // In the hand the page's head names the computer it is at.
+              title={atHere ? "This computer" : hand ? undefined : (atName ?? "Computer")}
               own={atHere}
               named={atHere ? undefined : atName}
               reached={side.reached}
@@ -456,7 +472,7 @@ function Connections({
         <div className="connections-computers">
           <SettingsCard
             title="Computers"
-            {...(roster.kind === "none"
+            {...(roster.kind === "none" || hand
               ? {}
               : {
                   action: (
@@ -466,11 +482,13 @@ function Connections({
                   ),
                 })}
           >
-            <p className="connections-lead">
-              {roster.kind === "pairing"
-                ? "Work on your computers from this phone."
-                : "Work on your other computers from this one."}
-            </p>
+            {!hand && (
+              <p className="connections-lead">
+                {roster.kind === "pairing"
+                  ? "Work on your computers from this phone."
+                  : "Work on your other computers from this one."}
+              </p>
+            )}
             {listed.kind === "loading" ? (
               <ListState tone="loading">Loading computers…</ListState>
             ) : listed.kind === "unreadable" && computers.length === 0 ? (
@@ -510,20 +528,23 @@ function Connections({
             <SettingsCard
               title={atHere ? "Phones" : "Devices"}
               action={
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<NavIcon name="add" />}
-                  busy={side.link.asking}
-                  disabled={!side.view?.ok || !side.reached.forwarding}
-                  onClick={() => side.link.pair("Pair a phone")}
-                >
-                  {side.link.asking ? "Making a link…" : "Pair a phone"}
-                </Button>
+                !hand && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<NavIcon name="add" />}
+                    busy={side.link.asking}
+                    disabled={!side.view?.ok || !side.reached.forwarding}
+                    onClick={() => side.link.pair("Pair a phone")}
+                  >
+                    {side.link.asking ? "Making a link…" : "Pair a phone"}
+                  </Button>
+                )
               }
             >
               {/* Pair a phone is off until the forward is: said, as a disabled button shows no tooltip. */}
-              {side.reached.reach !== undefined &&
+              {!hand &&
+                side.reached.reach !== undefined &&
                 "kind" in side.reached.reach &&
                 (side.reached.reach.kind === "step" || side.reached.reach.kind === "command") &&
                 side.reached.turn?.running !== true && (
@@ -547,6 +568,27 @@ function Connections({
         </HeldWhileAway>
       )}
       {side?.link.linkLeft}
+      {hand && (roster.kind !== "none" || side) && (
+        <WindowDock
+          label="Connections"
+          lead={{
+            label: "Add a computer or phone",
+            quiet: true,
+            busy: side?.link.asking,
+            onSelect: () => setChoosing(true),
+          }}
+        />
+      )}
+      {choosing && (
+        <AddWhich
+          onComputer={roster.kind === "none" ? undefined : add}
+          onPhone={side ? () => side.link.pair("Pair a phone") : undefined}
+          phoneOff={
+            side?.view?.ok && side.reached.forwarding ? undefined : "Turn on Remote access first."
+          }
+          onClose={() => setChoosing(false)}
+        />
+      )}
       {problem && <ProblemNotice problem={problem} />}
       {asked && (
         <Confirmation
@@ -577,6 +619,53 @@ function Connections({
       )}
       {side?.link.sheets}
     </>
+  );
+}
+
+/** In the hand, what Add a computer or phone asks first: which of the two. */
+function AddWhich({
+  onComputer,
+  onPhone,
+  phoneOff,
+  onClose,
+}: {
+  onComputer: (() => void) | undefined;
+  onPhone: (() => void) | undefined;
+  /** Why a phone can't be paired now. */
+  phoneOff: string | undefined;
+  onClose(): void;
+}) {
+  const title = useId();
+  const then = (act: () => void) => () => {
+    onClose();
+    act();
+  };
+  return (
+    <ModalBackdrop label="Close Add a computer or phone" onClose={onClose}>
+      <ModalPanel width="medium" className="connections-add" aria-labelledby={title}>
+        <h2 id={title} className="matter-confirm-title">
+          Add a computer or phone
+        </h2>
+        <div className="matter-hand-rows">
+          {onComputer && (
+            <HandRow
+              icon={<Icon name="laptop" />}
+              name="Add a computer"
+              onClick={then(onComputer)}
+            />
+          )}
+          {onPhone && (
+            <HandRow
+              icon={<Icon name="devices" />}
+              name="Pair a phone"
+              line={phoneOff}
+              disabled={phoneOff !== undefined}
+              onClick={then(onPhone)}
+            />
+          )}
+        </div>
+      </ModalPanel>
+    </ModalBackdrop>
   );
 }
 

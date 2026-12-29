@@ -7,6 +7,7 @@ import {
   SearchField,
   SettingsCard,
   useEscapeToClose,
+  useInHand,
 } from "@matter/ui";
 import { ComputerAwayContext } from "@matter/ui/host";
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -394,6 +395,7 @@ function LicenceViewer({
   const backButtonRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const focusedSearch = useRef(false);
+  const hand = useInHand();
 
   useEffect(() => {
     // Place focus inside the viewer immediately so it never falls to document.body
@@ -402,13 +404,15 @@ function LicenceViewer({
   }, []);
 
   useEffect(() => {
-    if (state.state === "read" && !focusedSearch.current) {
+    // Under a finger the search would raise the keyboard over the list.
+    if (state.state === "read" && !focusedSearch.current && !hand) {
       focusedSearch.current = true;
       searchRef.current?.focus();
     }
-  }, [state.state]);
+  }, [state.state, hand]);
 
-  useEscapeToClose(onBack, true);
+  // In the hand it is a page over About, which the page's head leads back to.
+  useEscapeToClose(onBack, !hand);
 
   useEffect(read, [read]);
 
@@ -451,19 +455,21 @@ function LicenceViewer({
 
   return (
     <div className="about-licences-view">
-      <div className="about-licences-bar">
-        <button
-          ref={backButtonRef}
-          type="button"
-          className="about-back-link"
-          aria-label="Back to About"
-          onClick={onBack}
-        >
-          <Icon name="chevronLeft" className="about-back-icon" />
-          Back
-        </button>
-        <h3 className="about-licences-heading">Open-source licences</h3>
-      </div>
+      {!hand && (
+        <div className="about-licences-bar">
+          <button
+            ref={backButtonRef}
+            type="button"
+            className="about-back-link"
+            aria-label="Back to About"
+            onClick={onBack}
+          >
+            <Icon name="chevronLeft" className="about-back-icon" />
+            Back
+          </button>
+          <h3 className="about-licences-heading">Open-source licences</h3>
+        </div>
+      )}
 
       {state.state === "reading" ? (
         <SettingsCard>
@@ -561,6 +567,7 @@ export function AboutSettings({
   computerName,
   openExternal,
   onAsk,
+  licences,
   initialLicences,
 }: {
   updates: UpdatesView | undefined;
@@ -578,12 +585,17 @@ export function AboutSettings({
   openExternal(url: string): void;
   /** Puts a ready draft in Matter's conversation on the chosen computer without sending it. */
   onAsk?: (draft: string) => void;
+  /** In the hand, the licences as a page over this one: whether they show, and the way there. */
+  licences?: { readonly shown: boolean; show(shown: boolean): void } | undefined;
   /** Optional initial state for the licence viewer (used in tests/captures). */
   initialLicences?: { readonly query?: string; readonly pkg?: string };
 }) {
   const away = useContext(ComputerAwayContext);
+  const hand = useInHand();
   const [commands, readCommands] = useReading(useCallback(() => about.commands(), [about]));
-  const [showingLicences, setShowingLicences] = useState(Boolean(initialLicences));
+  const [opened, setOpened] = useState(Boolean(initialLicences));
+  const showingLicences = licences?.shown ?? opened;
+  const setShowingLicences = licences?.show ?? setOpened;
   const licencesButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
 
@@ -611,22 +623,26 @@ export function AboutSettings({
     );
   }
 
+  const identity = (
+    <div className="about-identity">
+      <div className="about-identity-head">
+        <Icon name="matter" className="about-mark" />
+        <span className="about-name">Matter</span>
+        <Pill size="xs">Alpha</Pill>
+      </div>
+      <p className="about-alpha-promise">
+        Your conversations and settings are kept when Matter updates. The tools for building quarks
+        may still change, and each change is written down.
+      </p>
+    </div>
+  );
   const commandsHeading = !own && computerName ? `On ${computerName}` : "On this computer";
 
   return (
     <>
       <SettingsCard>
-        <div className="about-identity">
-          <div className="about-identity-head">
-            <Icon name="matter" className="about-mark" />
-            <span className="about-name">Matter</span>
-            <Pill size="xs">Alpha</Pill>
-          </div>
-          <p className="about-alpha-promise">
-            Your conversations and settings are kept when Matter updates. The tools for building
-            quarks may still change, and each change is written down.
-          </p>
-        </div>
+        {/* In the hand the version and its update come first. */}
+        {!hand && identity}
         <HeldWhileAway>
           <MatterPanel
             view={updates}
@@ -637,6 +653,7 @@ export function AboutSettings({
             onCheck={onCheck}
           />
         </HeldWhileAway>
+        {hand && identity}
         {inApp && (
           <AboutLinkRow
             settingId="phoneApps"

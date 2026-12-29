@@ -1,4 +1,15 @@
-import { Button, Icon, ProblemNotice, SettingRow, SettingsCard, Switch } from "@matter/ui";
+import {
+  ActionMenu,
+  Button,
+  Icon,
+  ProblemNotice,
+  SettingRow,
+  SettingsCard,
+  Switch,
+  useActionMenu,
+  useInHand,
+} from "@matter/ui";
+import { HandRow } from "@matter/ui/host";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { AgentBridge } from "../agent/bridge.ts";
 import { CHANGE_LOOK } from "../contract/look.ts";
@@ -193,6 +204,7 @@ const allowKey = ({ engine, server, identity }: AppServer) =>
  * the way to take one back. Shown once there is one. */
 function AppAllowRows({ apps }: { apps: AgentBridge["apps"] }) {
   const allows = useAppAllows(apps);
+  const hand = useInHand();
   const [removing, setRemoving] = useState<string>();
   const [failed, setFailed] = useState<{ key: string; problem: Problem }>();
   if (allows.state === "loading" || (allows.state === "ready" && !allows.allowed.length))
@@ -215,6 +227,16 @@ function AppAllowRows({ apps }: { apps: AgentBridge["apps"] }) {
       ) : (
         allows.allowed.map((server) => {
           const key = allowKey(server);
+          if (hand)
+            return (
+              <AllowedApp
+                key={key}
+                server={server}
+                busy={removing !== undefined}
+                problem={failed?.key === key ? failed.problem : undefined}
+                onAskEach={() => void remove(server)}
+              />
+            );
           return (
             <SettingRow
               key={key}
@@ -239,6 +261,37 @@ function AppAllowRows({ apps }: { apps: AgentBridge["apps"] }) {
         })
       )}
     </SettingsCard>
+  );
+}
+
+/** An allowed app in the hand: one press, which opens what can be done. */
+function AllowedApp({
+  server,
+  busy,
+  problem,
+  onAskEach,
+}: {
+  server: AppServer;
+  busy: boolean;
+  problem: Problem | undefined;
+  onAskEach(): void;
+}) {
+  const menu = useActionMenu({ disabled: busy });
+  return (
+    <>
+      <HandRow
+        {...menu.button}
+        name={server.server}
+        line={agentEngineName(server.engine)}
+        problem={problem && <ProblemNotice problem={problem} />}
+        disabled={busy}
+      />
+      <ActionMenu
+        menu={menu}
+        label={server.server}
+        groups={[[{ label: "Ask each time", icon: "allowed", onSelect: onAskEach }]]}
+      />
+    </>
   );
 }
 

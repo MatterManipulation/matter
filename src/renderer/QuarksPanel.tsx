@@ -8,7 +8,10 @@ import {
   StatusDot,
   Switch,
   Tooltip,
+  useInHand,
+  WindowDock,
 } from "@matter/ui";
+import { HandRow } from "@matter/ui/host";
 import * as Effect from "effect/Effect";
 import { type ReactNode, useState } from "react";
 import type { DesktopBridge, InstalledQuarkSummary, QuarkBuilding } from "../sdk/desktop.ts";
@@ -38,24 +41,44 @@ import { updatesLine, waitingUpdates } from "./update-plan.ts";
 
 /** One installed quark on the page: its icon and title, a line about it, and
  * what can be done with it. Its version shows only where
- * it changes what happens, in an update's review. */
+ * it changes what happens, in an update's review. In the hand the row goes to
+ * its page, which has all of it, and keeps only its switch (`actions` is
+ * the caller's to cut down). */
 export function QuarkRow({
   title,
   icon,
   detail,
   actions,
+  needs,
   onOpen,
 }: {
   title: string;
   icon: string | undefined;
   detail: ReactNode;
   actions: ReactNode;
+  /** In the hand, a dot at its end for what waits on its page. */
+  needs?: string | undefined;
   /** Present while the quark runs, so its page has something to show. */
   onOpen?: () => void;
 }) {
+  const hand = useInHand();
+  const mark = icon ? <QuarkIcon url={icon} /> : <span className="matter-nav-icon" />;
+  if (hand)
+    return (
+      <li>
+        <HandRow
+          icon={mark}
+          name={title}
+          note={detail}
+          needs={needs}
+          end={actions}
+          {...(onOpen ? { "aria-label": `Open ${title}`, onClick: onOpen } : {})}
+        />
+      </li>
+    );
   const text = (
     <>
-      {icon ? <QuarkIcon url={icon} /> : <span className="matter-nav-icon" />}
+      {mark}
       <span className="quarks-text">
         <span className="quarks-title">{title}</span>
         {detail}
@@ -149,6 +172,7 @@ export function QuarksPanel({
   const problem = refusedAt.get("panel");
   const [query, setQuery] = useState("");
   const reviews = useReview(quarks);
+  const hand = useInHand();
 
   /** An update's review, shown by this window; one it can't show any more is discarded. */
   const open = (quark: InstalledQuarkSummary) =>
@@ -183,32 +207,57 @@ export function QuarksPanel({
 
   return (
     <div className="quarks-panel">
-      <div className="quarks-head">
-        <SearchField
-          className="quarks-search"
-          label="Search quarks"
-          value={query}
-          onValue={setQuery}
+      {hand ? (
+        <WindowDock
+          label="Quarks"
+          lead={{
+            label: "Ask Matter to make a quark",
+            icon: "add",
+            quiet: true,
+            onSelect: () => onAsk(),
+          }}
+        >
+          <SearchField label="Search quarks" value={query} onValue={setQuery} />
+        </WindowDock>
+      ) : (
+        <div className="quarks-head">
+          <SearchField
+            className="quarks-search"
+            label="Search quarks"
+            value={query}
+            onValue={setQuery}
+          />
+          <Tooltip label="Ask Matter to make a quark">
+            <Button icon={<Icon name="add" />} onClick={() => onAsk()} />
+          </Tooltip>
+          {here ? (
+            <Tooltip
+              label={asked.has("install:folder") ? "Setting it up…" : "Install from folder…"}
+            >
+              <Button
+                icon={<Icon name="folderAdd" />}
+                disabled={locked || !canBuild}
+                onClick={() => void installFolder()}
+              />
+            </Tooltip>
+          ) : (
+            // The folder is chosen on the computer: here the control only says so.
+            <Tooltip label="Install from folder in Matter on the computer">
+              <Button icon={<Icon name="folderAdd" />} aria-disabled />
+            </Tooltip>
+          )}
+        </div>
+      )}
+      {updates.length > 0 && hand && (
+        <HandRow
+          name={updatesLine(updates.length)}
+          value="Review"
+          goes
+          disabled={locked}
+          onClick={() => reviewUpdates(updates.map((q) => q.id))}
         />
-        <Tooltip label="Ask Matter to make a quark">
-          <Button icon={<Icon name="add" />} onClick={() => onAsk()} />
-        </Tooltip>
-        {here ? (
-          <Tooltip label={asked.has("install:folder") ? "Setting it up…" : "Install from folder…"}>
-            <Button
-              icon={<Icon name="folderAdd" />}
-              disabled={locked || !canBuild}
-              onClick={() => void installFolder()}
-            />
-          </Tooltip>
-        ) : (
-          // The folder is chosen on the computer: here the control only says so.
-          <Tooltip label="Install from folder in Matter on the computer">
-            <Button icon={<Icon name="folderAdd" />} aria-disabled />
-          </Tooltip>
-        )}
-      </div>
-      {updates.length > 0 && (
+      )}
+      {updates.length > 0 && !hand && (
         <div className="quarks-updates">
           <span>{updatesLine(updates.length)}</span>
           <Button
@@ -298,6 +347,7 @@ export function QuarksPanel({
                   key={quark.id}
                   title={quark.title}
                   icon={quark.icon}
+                  needs={quark.update ? `${quark.title} has an update` : undefined}
                   onOpen={openable.includes(quark.id) ? () => onOpen(quark.id) : undefined}
                   detail={
                     <>
@@ -336,7 +386,7 @@ export function QuarksPanel({
                   }
                   actions={
                     <>
-                      {quark.update && (
+                      {quark.update && !hand && (
                         <Button
                           size="sm"
                           variant="primary"
@@ -347,8 +397,8 @@ export function QuarksPanel({
                           {asked.has(`review:${quark.installation}`) ? "Preparing…" : "Update"}
                         </Button>
                       )}
-                      {update && <BringInButton quark={quark} onAsk={onAsk} />}
-                      {quark.updateProblem && canAskToFix(quark.updateProblem) && (
+                      {update && !hand && <BringInButton quark={quark} onAsk={onAsk} />}
+                      {!hand && quark.updateProblem && canAskToFix(quark.updateProblem) && (
                         <Button
                           size="sm"
                           aria-label={`Ask Matter to fix ${quark.title}'s update check`}

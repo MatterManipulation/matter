@@ -135,14 +135,14 @@
 .matter-field-label {
   display: block;
   color: var(--matter-text-secondary);
-  font: 500 12px / 1.4 var(--matter-font);
+  font: 500 var(--matter-size-small) / 1.4 var(--matter-font);
 }
 /* A field's hint, under it, in Matter's hint text whatever the page around
    it sets; it adds no box, so what a quark passes lays out as before. */
 .matter-field-hint {
   display: contents;
   color: var(--matter-text-secondary);
-  font: 12px / 1.4 var(--matter-font);
+  font: var(--matter-size-small) / 1.4 var(--matter-font);
 }
 
 /* The one text control for <input> and <textarea>. Its data
@@ -158,14 +158,14 @@
   background: var(--matter-sunken);
   color: var(--matter-text);
   font-family: var(--matter-font);
-  font-size: 12px;
+  font-size: var(--matter-size-small);
 }
 .matter-field::placeholder {
   color: var(--matter-text-faint);
 }
 .matter-field[data-size="sm"] {
   padding: 5px 8px;
-  font-size: 11px;
+  font-size: var(--matter-size-caption);
 }
 .matter-field[data-no-resize] {
   resize: none;
@@ -224,7 +224,7 @@
   outline: none;
   background: none;
   color: var(--matter-text);
-  font: 13px var(--matter-font);
+  font: var(--matter-size-body) var(--matter-font);
 }
 .matter-search > input:focus {
   box-shadow: none;
@@ -335,7 +335,7 @@
 .matter-button[data-size="xs"],
 .matter-menu-button[data-size="xs"] {
   padding: 2px 6px;
-  font-size: 11px;
+  font-size: var(--matter-size-caption);
 }
 /* An icon before the label, or alone in a square of the button's size. */
 .matter-button-icon {
@@ -602,7 +602,7 @@
   border: 1px solid var(--matter-border);
   border-radius: var(--matter-radius-pill);
   color: var(--matter-text-secondary);
-  font: 12px var(--matter-font);
+  font: var(--matter-size-small) var(--matter-font);
   cursor: pointer;
   transition:
     background-color var(--matter-motion-quick) var(--matter-ease-out),
@@ -879,7 +879,7 @@
   display: block;
   padding: 10px 14px 0;
   color: var(--matter-text-faint);
-  font: 500 11px var(--matter-font);
+  font: 500 var(--matter-size-caption) var(--matter-font);
 }
 .matter-settings-rows {
   container: settings-rows / inline-size;
@@ -924,7 +924,7 @@
   gap: 8px;
   min-width: 0;
   color: var(--matter-text-strong);
-  font: 500 13px var(--matter-font);
+  font: 500 var(--matter-size-body) var(--matter-font);
   overflow-wrap: anywhere;
 }
 .matter-setting-label {
@@ -938,7 +938,7 @@
 .matter-setting-description {
   margin-top: 4px;
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
   text-wrap: pretty;
 }
 /* What the person must know now stays inside its row, under its name. */
@@ -946,7 +946,7 @@
   grid-column: 1 / -1;
   min-width: 0;
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
   overflow-wrap: anywhere;
 }
 .matter-setting-control {
@@ -1047,7 +1047,7 @@
   border: 0;
   background: transparent;
   color: var(--matter-text-secondary);
-  font: 12px var(--matter-font);
+  font: var(--matter-size-small) var(--matter-font);
   text-align: left;
   cursor: pointer;
 }
@@ -1146,7 +1146,7 @@
   color: var(--matter-text-secondary);
   white-space: nowrap;
   font-family: var(--matter-font);
-  font-size: 11px;
+  font-size: var(--matter-size-caption);
   font-weight: 500;
 }
 .matter-pill[data-size="xs"] {
@@ -1545,6 +1545,250 @@
    computer: a short sentence, which wraps where its row is narrow. */
 .matter-on-the-computer {
   color: var(--matter-text-secondary);
-  font: 12px / 1.4 var(--matter-font);
+  font: var(--matter-size-small) / 1.4 var(--matter-font);
   text-wrap: balance;
 }
+
+/* biome-ignore-start lint/style/noDescendingSpecificity: the hand's sizes follow the whole of the desk's; a state that weighs more there keeps standing over them */
+/* ━━ The same parts in the hand ━━
+   A finger's sizes: a button 48 high (small, 40), a field 48, a search and a
+   segmented choice 44, a switch 52 by 32, and a setting's row from edge to
+   edge with no box round it. Each rule weighs what it follows, so a quark's
+   own stands over it as at the desk; only the heights weigh more, to stand
+   over the 40 px of any coarse pointer (touch.css). A dock's are its own. */
+:where([data-hand]) :is(.matter-button, .matter-menu-button) {
+  padding: 0 20px;
+  border-radius: var(--matter-radius);
+  font-size: var(--matter-size-body);
+}
+[data-hand] .matter-button:where(:not([data-icon-only], .matter-dock *)) {
+  min-height: 48px;
+}
+/* As narrow as at the desk: a card's three answers stay on one line of a phone. */
+:where([data-hand]) :is(.matter-button, .matter-menu-button)[data-size="sm"] {
+  padding: 0 10px;
+  font-size: var(--matter-size-small);
+}
+:where([data-hand]) :is(.matter-button, .matter-menu-button)[data-size="xs"] {
+  padding: 0 10px;
+  font-size: var(--matter-size-caption);
+}
+[data-hand] .matter-button:where([data-size]:not([data-icon-only], .matter-dock *)) {
+  min-height: 40px;
+}
+:where([data-hand]) .matter-button[data-variant="link"] {
+  padding: 0 8px;
+  font-size: var(--matter-size-small);
+}
+[data-hand] .matter-button[data-icon-only]:where(:not(.matter-dock *)) {
+  min-width: var(--matter-target);
+  min-height: var(--matter-target);
+}
+:where([data-hand]) .matter-button-icon {
+  width: 18px;
+  height: 18px;
+}
+:where([data-hand]) .matter-button[data-icon-only] .matter-button-icon {
+  width: 20px;
+  height: 20px;
+}
+
+:where([data-hand]) .matter-field {
+  padding: 11px 14px;
+  border-radius: var(--matter-radius);
+  font-size: var(--matter-size-body);
+}
+[data-hand] .matter-field:where(:not(.matter-dock *)) {
+  min-height: 48px;
+}
+:where([data-hand]) .matter-field-row {
+  gap: 8px;
+}
+[data-hand] .matter-search:where(:not(.matter-dock *)) {
+  height: 44px;
+  border-radius: var(--matter-radius);
+}
+:where([data-hand]) .matter-search > svg {
+  width: 18px;
+  height: 18px;
+}
+/* The field over the box's edge and its magnifier, as touch.css lays it. */
+[data-hand] .matter-search > input {
+  margin-inline-start: -36px;
+  padding-inline-start: 36px;
+}
+:where([data-hand]) .matter-segmented label {
+  padding: 0 16px;
+  font-size: var(--matter-size-small);
+}
+[data-hand] .matter-segmented label {
+  min-height: 44px;
+}
+:where([data-hand]) .matter-switch {
+  width: 52px;
+  height: 32px;
+}
+:where([data-hand]) .matter-switch::after {
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+}
+:where([data-hand]) .matter-switch[aria-checked="true"]::after {
+  translate: 20px 0;
+}
+[data-hand] .matter-switch::before {
+  inset: -6px 0;
+}
+:where([data-hand]) .matter-pill {
+  padding: 2px 8px;
+}
+:where([data-hand]) .matter-pill[data-size="xs"] {
+  padding: 1px 6px;
+  font-size: var(--matter-size-caption);
+}
+:where([data-hand]) .matter-checkbox {
+  width: 20px;
+  height: 20px;
+}
+:where([data-hand]) .matter-checkbox:checked::after {
+  width: 7px;
+  height: 11px;
+}
+
+/* A group is a quiet heading, then its rows, with nothing drawn round them. */
+:where([data-hand]) .matter-settings-card {
+  gap: 4px;
+}
+:where([data-hand]) .matter-settings-card-title {
+  padding: 0 var(--matter-gutter);
+  color: var(--matter-text-secondary);
+  font: 500 var(--matter-size-caption) / 1.4 var(--matter-font);
+}
+:where([data-hand]) .matter-settings-card-head {
+  padding-inline-end: var(--matter-gutter);
+}
+:where([data-hand]) .matter-settings-subgroup-title {
+  padding: 12px var(--matter-gutter) 0;
+}
+:where([data-hand]) .matter-settings-rows {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+:where([data-hand])
+  :is(
+    .matter-settings-subgroup + .matter-settings-subgroup,
+    .matter-setting + .matter-settings-subgroup,
+    .matter-setting + .matter-setting
+  ) {
+  border-top: 0;
+}
+[data-hand] .matter-setting {
+  grid-template-columns: minmax(min(8.5rem, 100%), 1fr) minmax(0, auto);
+  gap: 4px 16px;
+  min-height: var(--matter-row);
+  padding: 8px var(--matter-gutter);
+}
+[data-hand] .matter-setting-name {
+  gap: 14px;
+  font: 500 var(--matter-size-body) / 1.3 var(--matter-font);
+}
+:where([data-hand]) .matter-setting-description {
+  margin-top: 2px;
+  line-height: 1.4;
+}
+[data-hand] .matter-setting-control {
+  justify-content: flex-end;
+  min-height: 32px;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+/* A name alone, what needs the whole row, and a field or a segmented choice,
+   which take the line under the name. */
+[data-hand]
+  .matter-setting:is(
+    [data-stacked],
+    :not(:has(> .matter-setting-control)),
+    :has(
+      > .matter-setting-control
+        > :is(.matter-field:not(.matter-menu-button), .matter-segmented, .matter-range)
+    )
+  ) {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-hand]
+  .matter-setting-control:has(
+    > :is(.matter-field:not(.matter-menu-button), .matter-segmented, .matter-range)
+  ) {
+  margin-block: 4px;
+}
+[data-hand] .matter-setting-control > :is(.matter-field:not(.matter-menu-button), .matter-range) {
+  flex: 1;
+  width: 100%;
+}
+[data-hand] .matter-setting-control > .matter-segmented {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+[data-hand] .matter-setting-control > .matter-segmented label {
+  flex: 1;
+  justify-content: center;
+}
+/* A choice among a few: its value now and a chevron at the row's end, and the
+   whole row the press. */
+[data-hand]
+  .matter-setting:not([data-stacked]):has(
+    > .matter-setting-control > .matter-menu-field:only-child
+  ) {
+  grid-template-columns: minmax(52%, 1fr) minmax(0, auto);
+}
+[data-hand] .matter-setting-control > .matter-menu-field:only-child {
+  position: static;
+}
+[data-hand] .matter-setting-control > .matter-menu-field:only-child .matter-menu-button {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  font-weight: 400;
+}
+[data-hand]
+  .matter-setting-control
+  > .matter-menu-field:only-child
+  .matter-menu-button:focus-visible {
+  box-shadow: none;
+}
+[data-hand] .matter-setting-control > .matter-menu-field:only-child .matter-menu-button::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+[data-hand]
+  .matter-setting-control
+  > .matter-menu-field:only-child
+  .matter-menu-button:active::after {
+  background: var(--matter-press);
+}
+[data-hand]
+  .matter-setting-control
+  > .matter-menu-field:only-child
+  .matter-menu-button:focus-visible::after {
+  box-shadow: inset 0 0 0 2px var(--matter-accent);
+}
+:where([data-hand]) .matter-menu-chevron {
+  width: 16px;
+  height: 16px;
+}
+:where([data-hand]) .matter-settings-advanced-toggle {
+  min-height: var(--matter-row);
+  padding: 8px var(--matter-gutter);
+  font-size: var(--matter-size-small);
+}
+:where([data-hand]) .matter-settings-advanced-chevron {
+  width: 16px;
+  height: 16px;
+}
+/* biome-ignore-end lint/style/noDescendingSpecificity: as above */

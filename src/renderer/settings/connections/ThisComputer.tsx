@@ -138,7 +138,7 @@ export function ThisComputerCard({
   on,
   ...setUp
 }: {
-  title: string;
+  title: string | undefined;
   /** Settings is at the page's own computer, whose name it renames. */
   own: boolean;
   /** The computer's name, where Settings is at another and has it. */
@@ -147,7 +147,7 @@ export function ThisComputerCard({
   on: ReadOn;
 } & SetUp) {
   return (
-    <SettingsCard title={title}>
+    <SettingsCard {...(title === undefined ? {} : { title })}>
       {own && <ThisComputer />}
       <Reach
         help={

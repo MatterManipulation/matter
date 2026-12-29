@@ -13,7 +13,7 @@ import {
   Tooltip,
   useEscapeToClose,
 } from "@matter/ui";
-import { formatCompactTarget, parseCompactTarget } from "@matter/ui/host";
+import { formatCompactTarget, HandRow, parseCompactTarget } from "@matter/ui/host";
 import * as Atom from "effect/reactivity/Atom";
 import { type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -60,12 +60,19 @@ const tabAtom = Atom.keepAlive(Atom.make<ProviderTab | undefined>(undefined));
 const hasIntegrations = (tab: ProviderTab): tab is IntegrationEngine =>
   integrationEngine.literals.some((id) => id === tab);
 
+/** Where an engine stands, with the conversation where it runs on it. */
+export const engineStanding = (view: AgentView, choice: AgentEngineChoice) =>
+  standingOf(
+    view.engines[choice.id],
+    view.session?.engine === choice.id ? view.session : null,
+    choice,
+  );
+
 /** What an engine's tab carries as a dot: it is here and needs the person. */
-function attentionOf(view: AgentView | null, choice: AgentEngineChoice): string | undefined {
+export function attentionOf(view: AgentView | null, choice: AgentEngineChoice): string | undefined {
   const here = view?.engines[choice.id];
   if (!view || here?.install.state !== "installed") return undefined;
-  const session = view.session?.engine === choice.id ? view.session : null;
-  if (standingOf(here, session, choice).kind === "signIn") return `Sign in to ${choice.name}`;
+  if (engineStanding(view, choice).kind === "signIn") return `Sign in to ${choice.name}`;
   return here.optionsDiscovery?.state === "failed" || here.firstUse?.state === "failed"
     ? `${choice.name} needs attention`
     : undefined;
@@ -78,7 +85,11 @@ export function AgentSettings({
   openExternal,
   connectCommands,
   integrations,
+  paged,
 }: {
+  /** In the hand each agent is a page over this one, a list of them: the one
+   * open, if any, and the way to one. */
+  paged?: { readonly at: string | undefined; open(tab: string): void };
   openExternal(url: string): void;
   connectCommands(): Promise<ConnectCommand[]>;
   integrations?: (
@@ -106,7 +117,8 @@ export function AgentSettings({
   const [first, setFirst] = useState<ProviderTab>();
   const usual = first ?? view?.session?.engine ?? installed[0] ?? "codex";
   if (view && !first) setFirst(usual);
-  const tab = useAtomValue(tabAtom) ?? usual;
+  const chosen = useAtomValue(tabAtom) ?? usual;
+  const tab = paged ? (isEngineId(paged.at) ? paged.at : "general") : chosen;
   // A search's pick opens the tab its setting is on.
   const found = useContext(SettingsStateContext)?.found;
   const pick = found && (isEngineId(found.setting) ? found.setting : "general");
@@ -138,14 +150,33 @@ export function AgentSettings({
         />
       )
     );
-  const ready =
-    !!view &&
-    !!choice &&
-    standingOf(
-      view.engines[choice.id],
-      view.session?.engine === choice.id ? view.session : null,
-      choice,
-    ).kind === "ready";
+  const ready = !!view && !!choice && engineStanding(view, choice).kind === "ready";
+  if (paged && paged.at === undefined)
+    return (
+      <>
+        {view && <PathUnread agent={agent} view={view} />}
+        {!view && agent.ended && <AgentMissing agent={agent} />}
+        <div className="matter-hand-rows">
+          <HandRow
+            icon={<Icon name="agent" />}
+            name="All agents"
+            goes
+            onClick={() => paged.open("general")}
+          />
+          {ENGINE_CHOICES.map((each) => (
+            <HandRow
+              key={each.id}
+              icon={<AgentIcon engine={each.id} size="md" />}
+              name={each.name}
+              value={view ? listedStanding(view, each) : undefined}
+              needs={attentionOf(view, each)}
+              goes
+              onClick={() => paged.open(each.id)}
+            />
+          ))}
+        </div>
+      </>
+    );
   return (
     <div
       className="integrations"
@@ -156,32 +187,33 @@ export function AgentSettings({
         if (currentTarget.contains(target) && !list.contains(target)) list.scrollTop += deltaY;
       }}
     >
-      <div className="integrations-tabs">
-        <SettingsTabs<ProviderTab>
-          label="Providers"
-          current={tab}
-          onTab={(next) => choose(next)}
-          tabs={[
-            { id: "general", label: "All agents" },
-            ...ENGINE_CHOICES.map((each) => ({
-              id: each.id,
-              label: (
-                <>
-                  <AgentIcon engine={each.id} size="md" />
-                  <span className="integrations-tab-name">{each.name}</span>
-                  {attentionOf(view, each) && (
-                    <span className="matter-sr-only">{attentionOf(view, each)}</span>
-                  )}
-                </>
-              ),
-              attention: attentionOf(view, each),
-            })),
-          ]}
-        />
-      </div>
+      {!paged && (
+        <div className="integrations-tabs">
+          <SettingsTabs<ProviderTab>
+            label="Providers"
+            current={tab}
+            onTab={(next) => choose(next)}
+            tabs={[
+              { id: "general", label: "All agents" },
+              ...ENGINE_CHOICES.map((each) => ({
+                id: each.id,
+                label: (
+                  <>
+                    <AgentIcon engine={each.id} size="md" />
+                    <span className="integrations-tab-name">{each.name}</span>
+                    {attentionOf(view, each) && (
+                      <span className="matter-sr-only">{attentionOf(view, each)}</span>
+                    )}
+                  </>
+                ),
+                attention: attentionOf(view, each),
+              })),
+            ]}
+          />
+        </div>
+      )}
       <div
-        role="tabpanel"
-        aria-label={choice?.name ?? "All agents"}
+        {...(paged ? {} : { role: "tabpanel", "aria-label": choice?.name ?? "All agents" })}
         className="integrations-panel"
         key={tab}
       >
@@ -196,6 +228,13 @@ export function AgentSettings({
       </div>
     </div>
   );
+}
+
+/** An agent's standing in a word or two, at its row's end in the hand. */
+function listedStanding(view: AgentView, choice: AgentEngineChoice): string | undefined {
+  if (view.engines[choice.id]?.install.state === "absent") return "Not installed";
+  const { kind } = engineStanding(view, choice);
+  return kind === "ready" ? "Ready" : kind === "signIn" ? "Sign in" : undefined;
 }
 
 /** What holds whichever engine runs. */

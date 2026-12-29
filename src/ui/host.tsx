@@ -64,6 +64,7 @@ export {
   type Touch,
   useHand,
 } from "./hand.ts";
+export { HandRow } from "./hand-row.tsx";
 export * from "./index.tsx";
 export { onKeyboardGone } from "./keyboard-gone.ts";
 export {

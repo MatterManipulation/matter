@@ -312,7 +312,7 @@ test("what Settings' search finds shows on the item's page", async () => {
     await act(() => new Promise<void>((done) => setTimeout(done, 20)));
   expect(shown()).toBe("list");
   await typeInto(container.querySelector('input[aria-label^="Search"]'), "Theme");
-  await press(container.querySelector('[role="option"]'));
+  await press(container.querySelector('[aria-label="Settings found"] button'));
   expect(shown()).toBe("item");
 });
 
