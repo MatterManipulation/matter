@@ -4,10 +4,10 @@
 // Matter lets go of it unreleased, so a Matter that dies takes its groups with it.
 import { type ChildProcess, execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { setTimeout as delay, setImmediate as nextTurn } from "node:timers/promises";
 import { promisify } from "node:util";
 import * as Schema from "effect/Schema";
 import type * as Koffi from "koffi";
@@ -172,23 +172,34 @@ export function macGroupLive(listing: string, pid: number): boolean {
     });
 }
 
-/** A zombie has exited; a disappearing stat belongs to a process that exited mid-scan. */
+/** How many `stat` files `linuxStats` reads before other work has its turn. */
+const STATS_A_TURN = 16;
+
+/** Every process on this Linux computer, as its `stat` says it is. Each is read
+ * synchronously: awaiting each takes over ten times as long, and closing a
+ * terminal waits for them all. A disappearing stat belongs to a process that
+ * exited mid-scan. */
+async function* linuxStats(signal: AbortSignal, proc: string) {
+  for (const [index, entry] of (await readdir(proc)).entries()) {
+    if (index % STATS_A_TURN === 0) await nextTurn(undefined, { signal });
+    if (!Number.isInteger(Number(entry))) continue;
+    try {
+      const stat = procStatFields(readFileSync(join(proc, entry, "stat"), "utf8"));
+      yield { pid: Number(entry), ...stat };
+    } catch (error) {
+      if (!["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    }
+  }
+}
+
+/** Whether a process of group `pid` runs: a zombie has exited. */
 export async function linuxGroupLive(
   pid: number,
   signal: AbortSignal,
   proc = "/proc",
 ): Promise<boolean> {
-  for (const entry of await readdir(proc)) {
-    if (!Number.isInteger(Number(entry))) continue;
-    try {
-      const { group, state } = procStatFields(
-        await readFile(join(proc, entry, "stat"), { encoding: "utf8", signal }),
-      );
-      if (group === pid && !hasExited(state, "linux")) return true;
-    } catch (error) {
-      if (!["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
-    }
-  }
+  for await (const { group, state } of linuxStats(signal, proc))
+    if (group === pid && !hasExited(state, "linux")) return true;
   return false;
 }
 
@@ -255,20 +266,11 @@ export async function endSession(
 }
 
 /** The processes in session `id` that haven't exited. */
-async function sessionMembers(id: number, signal: AbortSignal, proc = "/proc"): Promise<number[]> {
+async function sessionMembers(id: number, signal: AbortSignal): Promise<number[]> {
   const members: number[] = [];
   if (process.platform === "linux") {
-    for (const entry of await readdir(proc)) {
-      if (!Number.isInteger(Number(entry))) continue;
-      try {
-        const { session, state } = procStatFields(
-          await readFile(join(proc, entry, "stat"), { encoding: "utf8", signal }),
-        );
-        if (session === id && !hasExited(state, "linux")) members.push(Number(entry));
-      } catch (error) {
-        if (!["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
-      }
-    }
+    for await (const { pid, session, state } of linuxStats(signal, "/proc"))
+      if (session === id && !hasExited(state, "linux")) members.push(pid);
     return members;
   }
   // macOS's ps prints no session, so the system is asked for each process's;
