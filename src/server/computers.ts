@@ -338,6 +338,9 @@ const LET_IN_WITHIN = Duration.seconds(30);
  * asleep on the Tailscale network accepts nothing and refuses nothing, and
  * the person reads it as not reachable by then. */
 const ANSWER_WITHIN = Duration.seconds(10);
+/** How long `standings` gives one whose last ticket failed: enough for one
+ * back on a slow link, whose first answer takes about three round trips. */
+const AWAY_ANSWER_WITHIN = Duration.seconds(2);
 
 /** How long Remove gives the computer it removes to end this one's pairing
  * there: once, and Remove goes on. */
@@ -345,12 +348,12 @@ const UNPAIR_THERE = Duration.millis(UNPAIR_THERE_MS);
 /** The most Remove waits for its helpers there to stop: their admitted work
  * settling, then the follow naming none (`REMOVE_WITHIN_MS`). */
 const REMOVE_STOP = Duration.millis(REMOVE_SETTLE_MS + REMOVE_ASK_MS);
-/** `exchange` given up past `ANSWER_WITHIN`, by the clock, as unreachable. */
+/** `exchange` given up past `within`, by the clock, as unreachable. */
 const inTime =
-  (computer: string) =>
+  (computer: string, within = ANSWER_WITHIN) =>
   <A, E>(exchange: Effect.Effect<A, E>) =>
     Effect.timeoutOrElse(exchange, {
-      duration: ANSWER_WITHIN,
+      duration: within,
       orElse: () => Effect.fail(new ComputerUnreachable({ computer })),
     });
 
@@ -727,7 +730,8 @@ export class Computers extends Context.Service<
     readonly listed: Effect.Effect<readonly ReachedComputer[], ComputersUnreadable>;
     /** Each computer now with where it stands, each asked who it is once,
      * all at once, as a ticket asks it, and what it said it runs: none waits
-     * past `ANSWER_WITHIN` for each thing it is asked. One on another
+     * past `ANSWER_WITHIN` for each thing it is asked, nor one whose last
+     * ticket failed past `AWAY_ANSWER_WITHIN` to say who it is. One on another
      * release is asked too what a press of its Update would meet. */
     readonly standings: Effect.Effect<
       readonly {
@@ -1152,7 +1156,10 @@ export class Computers extends Context.Service<
          * outdated without it where that can't be read. */
         const standingOf = (record: ReachedRecord) =>
           Effect.gen(function* () {
-            const said = yield* whoIs(record.origin, record.session, record.name, record.id);
+            const away = boughtLast.get(record.id) === false;
+            const said = yield* whoIs(record.origin, record.session, record.name, record.id).pipe(
+              inTime(record.name, away ? AWAY_ANSWER_WITHIN : ANSWER_WITHIN),
+            );
             const runs = {
               ...(said.version !== undefined ? { version: said.version } : {}),
               ...(said.platform !== undefined ? { platform: said.platform } : {}),
