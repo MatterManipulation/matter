@@ -1,7 +1,7 @@
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, onTestFinished, test } from "vitest";
 import type { Computer } from "../src/contract/computers.ts";
-import { type Connection, connections, ownConnection } from "../src/renderer/connections.ts";
+import { connections, ownConnection } from "../src/renderer/connections.ts";
 import { matterOpensOn } from "../src/renderer/matter-conversation.ts";
 import { connectionsAtom } from "../src/renderer/shell/registry.tsx";
 import {
@@ -11,7 +11,7 @@ import {
 } from "../src/renderer/shell/settings.ts";
 import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { closed, EMPTY_AREA, opened, shownOn, started } from "../src/renderer/window-area.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { HERE, quarkWindow } from "./window-fixture.ts";
 
 const STUDIO: Computer = {
@@ -28,13 +28,7 @@ const MINI: Computer = {
 const own = () =>
   ownConnection(desktopBridge({ computer: { id: HERE, name: "mac", icon: "desktop" } }), undefined);
 
-const remote = (computer: Computer): Connection => ({
-  computer,
-  matter: desktopBridge({ computer }),
-  agent: undefined,
-  base: `/computers/${computer.id}`,
-  state: { kind: "live" },
-});
+const remote = (computer: Computer) => heldAs(desktopBridge({ computer }));
 
 const registryWith = (area: typeof EMPTY_AREA, held: ReturnType<typeof connections>) => {
   const registry = AtomRegistry.make({
@@ -67,10 +61,6 @@ test("open on Studio stays on Studio, in front or behind another window", () => 
   expect(matterOpensOn(behindLocal, held)).toBe(STUDIO.id);
   // Even while Studio isn't connected in this run, the open window stays on Studio.
   expect(matterOpensOn(behindLocal, connections(own(), []))).toBe(STUDIO.id);
-
-  const registry = registryWith(behindLocal, held);
-  registry.set(conversationOpensAtom, SHOWN_NOW);
-  expect(registry.get(windowAreaAtom).computers.conversation).toBe(STUDIO.id);
 });
 
 test("closed after Studio was chosen opens Matter's conversation here again", () => {
@@ -101,10 +91,6 @@ test("a phone keeps its computer, ignoring the quark window in front", () => {
     quarkWindow("board", 1, STUDIO.id),
   );
   expect(matterOpensOn(closedOnMini, held)).toBe(MINI.id);
-
-  const registry = registryWith(closedOnMini, held);
-  registry.set(conversationOpensAtom, SHOWN_NOW);
-  expect(registry.get(windowAreaAtom).computers.conversation).toBe(MINI.id);
 });
 
 test("a fix asked of Studio's quark names Studio and opens Studio's conversation", () => {

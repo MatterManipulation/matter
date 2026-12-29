@@ -16,33 +16,16 @@ import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { type TestMain, testEndpoint } from "./endpoint-on.ts";
 import { testHost } from "./host-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
+import { quarkOf, WITH_WINDOW } from "./window-fixture.ts";
 
 /** A quark as Matter's state lists it, from `source`. */
-const quark = (
-  id: string,
-  status: QuarkDescriptor["status"],
-  source: QuarkDescriptor["source"],
-): QuarkDescriptor => ({
-  manifest: {
-    id,
-    title: id,
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    backend: { entry: "matter/backend.mjs" },
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    icon: "icon.svg",
-    description: `${id}.`,
-    operations: [],
-  },
-  installation: id,
-  revision: "r1",
-  enabled: true,
-  status,
-  run: 1,
-  source,
-  rendererUrl: `app://matter/quarks/${id}/ui.js`,
-});
+const quark = (id: string, status: QuarkDescriptor["status"], source: QuarkDescriptor["source"]) =>
+  quarkOf(id, WITH_WINDOW, {
+    status,
+    run: 1,
+    source,
+    rendererUrl: `app://matter/quarks/${id}/ui.js`,
+  });
 
 const MATTERS = { kind: "matter" } as const;
 

@@ -402,6 +402,11 @@ export function turnTo(
   streams.since = t;
 }
 
+/** Whether every turn, colour and growth has flowed by `t`: what moves after is
+ * the shape's own motion. */
+export const settled = ({ since, ink, growth }: Streams, t: number): boolean =>
+  t - Math.max(since, ink.since, growth.since) >= TAIL + MORPH;
+
 const only = (shape: Shape): Record<Shape, number> => ({
   galaxy: 0,
   blackHole: 0,

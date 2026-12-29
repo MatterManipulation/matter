@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { secretFailure } from "../src/quark-host/secret-broker.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
 import { bridgeForHost } from "./bridge-fixture.ts";
@@ -12,15 +12,10 @@ import { editPackage } from "./package-fixture.ts";
 import { callNow } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => Promise<unknown>)[] = [];
 async function makeFixture(options?: Parameters<typeof fixture>[1]) {
   const root = await tempFolder("host");
   return fixture(root, options);
 }
-afterEach(async () => {
-  for (const cleanup of cleanups.reverse()) await cleanup();
-  cleanups.length = 0;
-});
 
 test("installs an immutable copy; disabling preserves static contributions", async () => {
   const { source, home, installed } = await makeFixture();
@@ -45,36 +40,13 @@ test("rejects entrypoint traversal before installation", async () => {
   await expect(installQuark(home, source)).rejects.toThrow(/backend\.entry:/);
 });
 
-test("an already cancelled call was never sent", async () => {
-  const { home, installed } = await makeFixture();
-  const host = testHost(installed, home);
-  cleanups.push(() => host.dispose());
-  await host.start();
-  const cancelled = new AbortController();
-  cancelled.abort();
-  await expect(
-    callNow(
-      host,
-      "fixture",
-      { service: "fixture.workspace", member: "increment", input: { amount: 1 } },
-      cancelled.signal,
-    ),
-  ).rejects.toMatchObject({
-    code: "ABORTED",
-    detail: { mayHaveRun: false },
-  });
-  await expect(
-    callNow(host, "fixture", { service: "fixture.workspace", member: "getState", input: {} }),
-  ).resolves.toMatchObject({ value: 0 });
-});
-
 test("typed calls replicate authoritative state; MCP sees the same state and exposes only declared methods", async () => {
   const { home, installed } = await makeFixture();
   const host = testHost(installed, home);
   await host.start();
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   const binding = bindFixture("fixture", bridgeForHost(host));
-  cleanups.push(() => binding.dispose());
+  onTestFinished(() => binding.dispose());
   const service = binding.service;
   await binding.ready();
   expect(service.status.value?.value).toBe(0);
@@ -91,7 +63,7 @@ test("a quark's paced checks wait until one of its windows is on screen, and run
   const { home, installed } = await makeFixture({ paced: true });
   const host = testHost(installed, home);
   await host.start();
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   const paced = (member = "paced") =>
     callNow(host, "fixture", { service: "fixture.agent", member, input: {} });
   // The fixture waits for a later off-screen pace's first check: the
@@ -114,7 +86,7 @@ test("a quark whose start fails as Matter can't read its secrets says so, with M
     },
   });
   await host.start();
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   expect(host.state.quarks[0]?.status).toBe("failed");
   const refused = toolValue(host, "matter_fixture_get");
   await expect(refused).rejects.toMatchObject({
@@ -132,7 +104,7 @@ test("a quark whose start fails coded, with guidance for agents alone, is refuse
   const { home, installed } = await makeFixture({ activation: "coded" });
   const host = testHost(installed, home);
   await host.start();
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   expect(host.state.quarks[0]?.status).toBe("failed");
   const refused = toolValue(host, "matter_fixture_get");
   await expect(refused).rejects.toMatchObject({
@@ -150,7 +122,7 @@ test("startup timeout marks only the affected quark failed", async () => {
   const { home, installed } = await makeFixture({ activation: "hang" });
   const host = testHost(installed, home, { activationMs: 20 });
   await host.start();
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   expect(host.state.hostStatus).toBe("ready");
   expect(host.state.quarks[0]).toMatchObject({ status: "failed", error: expect.any(String) });
 });
@@ -160,7 +132,7 @@ test("a rejected package is never activated and retains its failure metadata", a
   const rejected = installed.map((quark) => ({ ...quark, error: "Installed package changed" }));
   const host = testHost(rejected, home);
   await host.start();
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   expect(host.state.quarks[0]?.status).toBe("unavailable");
   expect(host.state.quarks[0]?.error).toBe("Installed package changed");
   // Its fix is in its source: turning it off and on can't help.

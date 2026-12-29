@@ -1,14 +1,9 @@
-import { execFile } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { promisify } from "node:util";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { makeCallDescriptions } from "../src/agent/described-calls.ts";
 import type { FromAgent } from "../src/agent/protocol.ts";
 import { Home } from "../src/home/home.ts";
@@ -17,26 +12,16 @@ import { listeners } from "../src/listeners.ts";
 import { describeFromSession } from "../src/quark-host/described-calls.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { OwnAgents } from "../src/quark-host/ports.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { MATTER_SERVER } from "../src/sdk/matter-names.ts";
 import { type DescribeAsked, type HeardPort, makeHeard } from "../src/server/agent/heard.ts";
 import type { AgentProcess } from "../src/server/agent/process.ts";
+import { builtFixtures } from "./built-fixtures.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
-import { KIT_COMMAND, testHost } from "./host-fixture.ts";
+import { testHost } from "./host-fixture.ts";
 import { sessionHarness } from "./session-harness.ts";
+import { tempFolder } from "./temp-folder.ts";
 
-const run = promisify(execFile);
-let root: string;
-beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "matter-call-lines-"));
-  await run(process.execPath, [
-    KIT_COMMAND,
-    "build",
-    "tests/fixtures/call-lines",
-    "--out",
-    join(root, "package"),
-  ]);
-});
+const built = builtFixtures("call-lines");
 
 test.each([
   { who: "own", title: "an own agent's approval carries its key to the describer" },
@@ -47,9 +32,9 @@ test.each([
   { who: "forged-outside", title: "an outside agent's input cannot claim an own-agent key" },
   { who: "helper", title: "a helper's approval carries the same own-agent key as its calls" },
 ])("$title", async ({ who }) => {
-  const home = join(root, who);
+  const home = await tempFolder(`call-lines-${who}`);
   await startHome(home);
-  await installQuark(home, join(root, "package"), {
+  await installQuark(home, built("call-lines"), {
     source: { kind: "folder", path: "tests/fixtures/call-lines" },
   });
   const installed = await loadInstalledQuarks(home);
@@ -174,11 +159,4 @@ test.each([
   } finally {
     await host.dispose();
   }
-});
-
-afterAll(async () => {
-  if (root)
-    await Effect.runPromise(
-      removeTree(root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
 });

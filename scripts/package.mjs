@@ -1,7 +1,7 @@
 // pnpm package [--dir]: Matter as an app of its own, in release/, for the
 // machine this runs on. Matter and its dev kit are built, electron-builder
-// makes the app (with --dir the app's folder alone; else a DMG and a zip on a
-// Mac, a tarball and a .deb on Linux, an installer and a zip on Windows), and
+// makes the app (with --dir the app's folder alone; else a DMG on a Mac, a
+// tarball and a .deb on Linux, an installer on Windows), and
 // scripts/package-check.mjs checks it as someone without a checkout uses it.
 // The DMG and the Windows installer are `installerFile`'s name, which
 // `pnpm release` looks for.
@@ -102,7 +102,7 @@ if (signing?.kind === "developer-id") {
     signing.env.CSC_LINK ?? "",
     async (certPath, signal) => {
       const builderEnv = { ...signing.env, CSC_LINK: certPath };
-      await signKitArchive(KIT, builderEnv, { cwd: root, signal });
+      await signKitArchive(KIT, certPath, builderEnv, signal);
       await runInAsync(builderEnv, signal, "pnpm", ...packageAppArgs);
     },
     { cwd: root },

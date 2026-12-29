@@ -46,5 +46,4 @@ export const Board = defineService("board", {
   clear: {
     tool: { title: "Clear the board", description: "Takes every card off the board." },
   },
-  openAgent: { input: { card: id } },
 });

@@ -28,16 +28,6 @@ export const Notes = defineService("notes", {
     output: Schema.String,
     tool: { title: "Rename a note", description: "Renames the open note to `title`." },
   },
-  publish: {
-    permission: "edit",
-    input: { title },
-    output: Schema.String,
-    tool: {
-      title: "Publish a note",
-      description: "Asks the person, then publishes the note titled `title`.",
-      asks: true,
-    },
-  },
   share: {
     permission: "share",
     input: { title },

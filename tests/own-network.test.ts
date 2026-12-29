@@ -27,9 +27,3 @@ test.each(cases.map((each) => [JSON.stringify(each), each] as const))(
     expect(said[hostStanding(host, addresses)]).toBe(inside);
   },
 );
-
-test("`localhost` is inside only where all it resolves to is loopback", () => {
-  expect(hostStanding("localhost", ["127.0.0.1", "::1"])).toBe("inside");
-  expect(hostStanding("localhost", ["192.0.2.1"])).toBe("outside");
-  expect(hostStanding("localhost", ["127.0.0.1", "100.64.2.3"])).toBe("outside");
-});

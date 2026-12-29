@@ -7,7 +7,11 @@ import type { OpenedWindow, ToolCard } from "../../sdk/cards.ts";
 import type { SendKey } from "../../sdk/chat.ts";
 import type { ComputerIcon } from "../../sdk/computer-icons.ts";
 import type { ConfirmationRequest, ConfirmationResolution } from "../../sdk/confirmations.ts";
-import type { ConversationAddress, ConversationTarget } from "../../sdk/conversations.ts";
+import type {
+  ConversationAddress,
+  ConversationTarget,
+  ParentConversation,
+} from "../../sdk/conversations.ts";
 import type { Problem } from "../../sdk/errors.ts";
 import type { ToolImage } from "../../sdk/images.ts";
 import type { PageTheme } from "../../sdk/pages.ts";
@@ -81,7 +85,7 @@ export interface ConversationConnection {
  * life it was read as, who answers in it, when it was kept, and the newest
  * part of what was said. What its agent waited on and its cards aren't kept. */
 export interface KeptJournal {
-  readonly owner: ConversationAddress;
+  readonly owner: ParentConversation;
   readonly name: string;
   readonly at: number;
   readonly entries: readonly AgentEntry[];

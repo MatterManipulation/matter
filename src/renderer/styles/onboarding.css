@@ -21,7 +21,6 @@
   left: 0;
   right: 0;
   margin-inline: auto;
-  box-sizing: border-box;
   width: min(620px, calc(100vw - 24px));
   max-height: calc(100dvh - 120px);
   overflow: auto;
@@ -40,13 +39,7 @@
    on its thread and its words come in, so a step reads as the next page of
    one card rather than a new one dropping. */
 .onboarding-page {
-  animation: onboarding-page var(--matter-motion-arrive) var(--matter-ease-out) backwards;
-}
-@keyframes onboarding-page {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
+  animation: rise-in var(--matter-motion-arrive) var(--matter-ease-out) backwards;
 }
 .onboarding-title {
   margin: 4px 0 8px;
@@ -164,12 +157,6 @@
   align-items: flex-start;
   gap: 8px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .onboarding-card,
-  .onboarding-page {
-    animation: none;
-  }
-}
 
 /* The intro: one canvas over the windows' place and under the cards, its light
    added to the sky, which stays dark under it, on a light theme until its end. */
@@ -211,16 +198,6 @@
 .intro-skip:focus-visible {
   outline: 1px solid var(--matter-accent);
   outline-offset: 1px;
-}
-/* The intro's words are drawn in grains; this says them to a screen reader. */
-.intro-spoken {
-  position: fixed;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 /* The intro, still, where it can't play: the word and the line under it. */
 .intro-still-name {
@@ -294,7 +271,6 @@
   width: min(360px, calc(100vw - 48px));
   animation: intro-title-in 0.8s ease-out both;
 }
-.intro-ask .matter-text-field,
 .intro-ask input {
   flex: 1;
   min-width: 0;
@@ -340,24 +316,10 @@
 }
 /* the dark comes on with the name, rather than at once */
 .intro-dim {
-  animation: intro-dark-in 1.2s ease-out;
+  animation: intro-title-in 1.2s ease-out;
 }
 @keyframes intro-title-in {
   from {
     opacity: 0;
-  }
-}
-@keyframes intro-dark-in {
-  from {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .intro-title,
-  .intro-title h1,
-  .intro-title button,
-  .intro-dim {
-    animation: none;
-    transition: none;
   }
 }

@@ -344,9 +344,6 @@
 }
 
 /* ── The docs' front page: three ways in, then every page with its line ── */
-.docs-index h2 {
-  margin-top: 2em;
-}
 .docs-index dl {
   margin: 0;
 }

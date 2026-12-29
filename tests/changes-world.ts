@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -26,6 +25,7 @@ import { QuarkSet } from "../src/server/quarks.ts";
 import { Scheduler } from "../src/server/scheduler.ts";
 import { ServedPackages } from "../src/server/served-packages.ts";
 import { Looks } from "../src/server/themes.ts";
+import { loggedTo } from "./logged-to.ts";
 
 /** A quark as the registry would load it, by its ID alone. */
 export const quark = (id: string) =>
@@ -47,6 +47,29 @@ export interface WorldHost {
   /** What each stop of every quark was told follows it, in order. */
   readonly stops?: StopFollows[];
 }
+
+/** The services a change only passes through: the kit is ready, and nothing
+ * is painted, held or cloned. */
+export const quietServices = Layer.mergeAll(
+  Layer.effect(
+    Kit,
+    Effect.gen(function* () {
+      return {
+        packages: Effect.succeed(""),
+        state: yield* SubscriptionRef.make({ status: "ready" as const }),
+        workshopProblem: yield* SubscriptionRef.make(undefined),
+        startWorkshop: () => Effect.void,
+        workshopChanged: () => Effect.void,
+      } as unknown as Kit["Service"];
+    }),
+  ),
+  Layer.succeed(Looks, { refresh: () => Effect.void } as unknown as Looks["Service"]),
+  Layer.succeed(AgentSecrets, {
+    across: (_quarks: unknown, take: Effect.Effect<unknown>) => take,
+    changed: () => Effect.void,
+  } as unknown as AgentSecrets["Service"]),
+  Layer.succeed(Repositories, { collect: Effect.void } as unknown as Repositories["Service"]),
+);
 
 /**
  * `QuarkChanges` over a home of the test's own, as main builds it: the
@@ -107,23 +130,7 @@ export function changesWorld(
     Layer.succeed(InstalledQuarks, {
       collectPackages: () => Effect.void,
     } as unknown as InstalledQuarks["Service"]),
-    Layer.effect(
-      Kit,
-      Effect.gen(function* () {
-        return {
-          state: yield* SubscriptionRef.make({ status: "ready" as const }),
-          workshopProblem: yield* SubscriptionRef.make(undefined),
-          startWorkshop: () => Effect.void,
-          workshopChanged: () => Effect.void,
-        } as unknown as Kit["Service"];
-      }),
-    ),
-    Layer.succeed(Looks, { refresh: () => Effect.void } as unknown as Looks["Service"]),
-    Layer.succeed(AgentSecrets, {
-      across: (_quarks: unknown, take: Effect.Effect<unknown>) => take,
-      changed: () => Effect.void,
-    } as unknown as AgentSecrets["Service"]),
-    Layer.succeed(Repositories, { collect: Effect.void } as unknown as Repositories["Service"]),
+    quietServices,
     Layer.succeed(Agent, {
       quarksInstalled: () => said("agents"),
     } as unknown as Agent["Service"]),
@@ -148,13 +155,7 @@ export function changesWorld(
       ),
     ),
     Layer.provideMerge(homeOwners),
-    Layer.provideMerge(
-      Logger.layer([
-        Logger.make(({ message }) =>
-          logged.push((Array.isArray(message) ? message : [message]).join(" ")),
-        ),
-      ]),
-    ),
+    Layer.provideMerge(loggedTo(logged)),
   );
   const runtime = ManagedRuntime.make(layer);
   onTestFinished(() => runtime.dispose());

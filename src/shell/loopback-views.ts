@@ -19,14 +19,6 @@ const NOWHERE = {
   proxyBypassRules: "<-loopback>",
 } as const satisfies ProxyConfig;
 
-/** Electron's `login` as a guest hears it. */
-type Login = (
-  event: Electron.Event,
-  details: Electron.AuthenticationResponseDetails,
-  authInfo: Electron.AuthInfo,
-  callback: (username?: string, password?: string) => void,
-) => void;
-
 /**
  * The views in Matter's window of other computers' `localhost`: one session
  * per computer, in memory and apart from every profile and Matter's page,
@@ -107,19 +99,15 @@ export class LoopbackViews extends Context.Service<
           await views.closeAllConnections();
         });
 
-      const login =
-        (computer: string): Login =>
-        (event, _details, authInfo, callback) => {
+      const guard = (computer: string, guest: WebContents) => {
+        guest.setWindowOpenHandler(() => ({ action: "deny" }));
+        guest.on("will-prevent-unload", (event) => event.preventDefault());
+        guest.on("login", (event, _details, authInfo, callback) => {
           const port = routes.get(computer);
           if (!authInfo.isProxy || authInfo.host !== "127.0.0.1" || authInfo.port !== port) return;
           event.preventDefault();
           callback(computer, Redacted.value(secret));
-        };
-
-      const guard = (computer: string, guest: WebContents) => {
-        guest.setWindowOpenHandler(() => ({ action: "deny" }));
-        guest.on("will-prevent-unload", (event) => event.preventDefault());
-        guest.on("login", login(computer));
+        });
       };
 
       return LoopbackViews.of({

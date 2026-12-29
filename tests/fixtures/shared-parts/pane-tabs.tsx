@@ -27,12 +27,12 @@ let root: Root | undefined;
 let current: WindowArea;
 let received: Promise<boolean>;
 
-export function clearPaneTabs() {
+function clearPaneTabs() {
   root?.unmount();
   host?.remove();
 }
 
-export async function drawPaneTabs(layout: WindowLayout, count: number) {
+async function drawPaneTabs(layout: WindowLayout, count: number) {
   clearPaneTabs();
   const windows = Array.from({ length: count + 2 }, (_, i) => quarkWindow(`pane-${i}`));
   const initial = started(windows);
@@ -142,13 +142,8 @@ const stripOf = () => {
 export function readPaneTabs() {
   const strip = stripOf();
   return {
-    strip: box(strip),
-    scroll: strip.scrollLeft,
-    scrollWidth: strip.scrollWidth,
-    clientWidth: strip.clientWidth,
     selected: current.active,
     open: current.open,
-    inRow: !!strip.closest("header[data-title-row]"),
     tabs: [...strip.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map((tab) => {
       const parent = tab.parentElement;
       const icon = tab.querySelector("svg");
@@ -164,8 +159,6 @@ export function readPaneTabs() {
         selected: tab.getAttribute("aria-selected") === "true",
         closeShown:
           style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity) > 0,
-        text: tab.textContent,
-        cut: label.scrollWidth > label.clientWidth,
       };
     }),
   };
@@ -189,7 +182,6 @@ export function paneTabPoint(index: number, close: boolean) {
     y,
     inStrip: x >= strip.left && x <= strip.right && y >= strip.top && y <= strip.bottom,
     hit: (close ? target : tab)?.contains(document.elementFromPoint(x, y)),
-    width: rect.width,
   };
 }
 export async function paneTabPress() {

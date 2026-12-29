@@ -23,14 +23,14 @@ import { saveOnboarding } from "../../home/onboarding.ts";
 import { ledgerOf, ownProcess, ProcessLedger } from "../../owned-process.ts";
 import { isCodedFailure, matterFailure, matterFailureOf } from "../coded-error.ts";
 import { problemText } from "../errors.ts";
-import { removeTree, replace } from "../files.ts";
+import { missingFile, removeTree, replace } from "../files.ts";
 import { KIT, kitAccount, kitChangesSince, kitStanding, newerKitRefusal } from "../kit-version.ts";
 import { MATTER_TOOLS } from "../matter-names.ts";
 import { ONBOARDED } from "../onboarding.ts";
 import { searchKeysLabel } from "../search-keys.ts";
 import { jsonText, parseJson } from "./build-json.ts";
 import { readDevelopment } from "./development.ts";
-import { checked, errorOf, probe, recover, writing } from "./effects.ts";
+import { checked, errorOf, reading, recover, writing } from "./effects.ts";
 import { isGenerated, STAGING } from "./generated.ts";
 import { launcherLine } from "./launcher-line.ts";
 import { commandPackages, linkKit, linkRepository } from "./links.ts";
@@ -95,14 +95,16 @@ const outputFolder = Effect.fn("outputFolder")(function* (
   const output = resolve(flag ?? join(folder, "dist"));
   if (folder === output || folder.startsWith(`${output}${sep}`))
     throw new Error(`${output} holds the quark's own files; choose another folder for --out`);
-  const entries = yield* probe(() => readdir(output), []);
+  const entries = yield* reading(() => readdir(output)).pipe(
+    Effect.catch(({ cause }) => {
+      if (missingFile(cause)) return Effect.succeed([]);
+      throw new Error(`${output} can't be read as a folder; choose an empty folder`);
+    }),
+  );
   if (entries.length && !(yield* isBuiltPackage(output)))
     throw new Error(`${output} holds files matter-quark didn't build; choose an empty folder`);
   return output;
 });
-
-/** The name a build's folder starts with, beside its output until it
- * replaces it; the repository template's .gitignore names it too. */
 
 /** Builds into a folder beside `output`, at its depth so every relative path
  * and hashed name is the same, and replaces `output` with it only once the
@@ -115,6 +117,8 @@ const build = Effect.fn("build")(function* (folder: string, output: string, sour
       output: staging,
       ...(sourceRoot ? { sourceRoot } : {}),
     });
+    // Asked again: something else may have been put there while it built.
+    yield* outputFolder(folder, output);
     yield* removeTree(output).pipe(Effect.catch(({ cause }) => Effect.die(cause)));
     yield* replace(staging, output).pipe(Effect.catch(({ cause }) => Effect.die(cause)));
     return { manifest, warnings };
@@ -418,8 +422,7 @@ const dev = Effect.fn("dev")(function* (folder: string, home: string, replace: b
     process.once("SIGINT", stop);
     return Effect.sync(() => process.removeListener("SIGINT", stop));
   });
-  // The old command's pending timer and requests kept Node alive after
-  // SIGINT. Drain the same admitted work before this scope closes.
+  // A last debounce and the installs it starts end before this scope closes.
   if (debounce) yield* Deferred.await(debounce);
   yield* FiberSet.awaitEmpty(pending);
 });
@@ -619,8 +622,7 @@ const main = Effect.gen(function* () {
   ),
 );
 
-// The two commands that start a program own its cancellation. Dev keeps its
-// existing signal handler: it drains installs.
+// A signal cancels what `new` and `test` run; dev has its own handler, which drains its installs.
 const cancelled = new AbortController();
 const program = Effect.gen(function* () {
   if (command === "new" || command === "test") {
@@ -645,7 +647,7 @@ const program = Effect.gen(function* () {
         }),
     );
   }
-  // As before, a failure selecting the test project precedes command reporting.
+  // Outside `main`: its failure is thrown as it is, past main's own reporting.
   if (command === "test") ({ folder, filters } = yield* testTarget(args, process.cwd()));
   yield* main;
 });

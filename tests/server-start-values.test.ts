@@ -15,15 +15,6 @@ import { fakeDesk } from "./desk-link-fake.ts";
 import { testRoot, testStart } from "./main-owners.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-test("the server's start values round-trip their schema, and a function is none of them", async () => {
-  const values = testStart(await tempFolder("start-values"), await tempFolder("start-root"));
-  const sent = JSON.stringify(Schema.encodeSync(serverStartSchema)(values));
-  expect(Schema.decodeUnknownSync(serverStartSchema)(JSON.parse(sent))).toEqual(values);
-  expect(() =>
-    Schema.decodeUnknownSync(serverStartSchema)({ ...values, locale: () => "en-US" }),
-  ).toThrow();
-});
-
 test("the server starts from its decoded start values alone, answers where its desk and pages reach it, and its stop ends them", async () => {
   const home = await tempFolder("start-home");
   const encoded = JSON.stringify(

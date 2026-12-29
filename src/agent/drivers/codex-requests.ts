@@ -463,8 +463,6 @@ function elicitation(
     };
   }
   const question = questionOf({
-    mode: "form",
-    sessionId: params.threadId,
     message: params.message,
     requestedSchema: params.requestedSchema,
   });

@@ -1,6 +1,6 @@
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { readFile, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { build } from "esbuild";
 import { build as viteBuild } from "vite";
@@ -15,18 +15,11 @@ import {
   suppliedFile,
   viteRecord,
 } from "../src/sdk/build/licence-notices.ts";
-import { tempFolder } from "./temp-folder.ts";
-
-/** Writes `files` (relative path to text) under `root`, resolving to `root`. */
-async function tree(root: string, files: Record<string, string>) {
-  for (const [path, text] of Object.entries(files)) {
-    await mkdir(dirname(join(root, path)), { recursive: true });
-    await writeFile(join(root, path), text);
-  }
-  return root;
-}
+import { tempFolder, writeFiles } from "./temp-folder.ts";
 
 const manifest = (fields: Record<string, unknown>) => JSON.stringify(fields);
+const packed = (name: string, version = "1.0.0", license = "MIT") =>
+  manifest({ name, version, license });
 const collect = (inputs: readonly string[], built: readonly string[], supplied?: string) =>
   Effect.runPromise(collectLicenceNotices(inputs, { built, ...(supplied ? { supplied } : {}) }));
 const listed = (result: { packages: readonly { name: string; version: string }[] }) =>
@@ -35,45 +28,32 @@ const listed = (result: { packages: readonly { name: string; version: string }[]
 test("a bundled file belongs to its nearest folder whose package.json has a name and a version, wherever it sits", async () => {
   const root = await tempFolder("licence-notices-owner");
   const quark = join(root, "workspace", "quark");
-  await tree(root, {
+  await writeFiles(root, {
     // Above the quark: a named package the walk must never reach from the quark's own files.
-    "workspace/package.json": manifest({
-      name: "enclosing-repo",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "workspace/package.json": packed("enclosing-repo"),
     // The quark's own root, whose package.json has no name.
     "workspace/quark/package.json": manifest({ dependencies: {} }),
     "workspace/quark/src/index.ts": "",
-    "workspace/quark/node_modules/plain/package.json": manifest({
-      name: "plain",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "workspace/quark/node_modules/plain/package.json": packed("plain"),
     "workspace/quark/node_modules/plain/LICENSE": "plain licence",
     // A nameless package.json that only sets `type` is passed over.
     "workspace/quark/node_modules/plain/dist/esm/package.json": manifest({ type: "module" }),
     "workspace/quark/node_modules/plain/dist/esm/index.js": "",
-    "workspace/quark/node_modules/plain/node_modules/@scope/nested/package.json": manifest({
-      name: "@scope/nested",
-      version: "2.0.0",
-      license: "ISC",
-    }),
+    "workspace/quark/node_modules/plain/node_modules/@scope/nested/package.json": packed(
+      "@scope/nested",
+      "2.0.0",
+      "ISC",
+    ),
     "workspace/quark/node_modules/plain/node_modules/@scope/nested/LICENSE": "nested licence",
     "workspace/quark/node_modules/plain/node_modules/@scope/nested/lib/a.js": "",
-    "workspace/quark/node_modules/.pnpm/stored@3.0.0/node_modules/stored/package.json": manifest({
-      name: "stored",
-      version: "3.0.0",
-      license: "MIT",
-    }),
+    "workspace/quark/node_modules/.pnpm/stored@3.0.0/node_modules/stored/package.json": packed(
+      "stored",
+      "3.0.0",
+    ),
     "workspace/quark/node_modules/.pnpm/stored@3.0.0/node_modules/stored/LICENSE": "stored licence",
     "workspace/quark/node_modules/.pnpm/stored@3.0.0/node_modules/stored/index.js": "",
     // A `file:` dependency, which the bundler names by its real path.
-    "workspace/quark/vendor/local-helper/package.json": manifest({
-      name: "local-helper",
-      version: "0.1.0",
-      license: "MIT",
-    }),
+    "workspace/quark/vendor/local-helper/package.json": packed("local-helper", "0.1.0"),
     "workspace/quark/vendor/local-helper/LICENSE": "local licence",
     "workspace/quark/vendor/local-helper/index.js": "",
     // Matter's own packages are no third party, wherever they sit.
@@ -112,10 +92,12 @@ test("a bundled file belongs to its nearest folder whose package.json has a name
 
 test("a removed scratch folder reached through a link to the built root is still the built package's own", async () => {
   const root = await tempFolder("licence-notices-scratch");
-  const built = await tree(join(root, "real", "app"), {
+  const built = await writeFiles(join(root, "real", "app"), {
     "package.json": manifest({ name: "built-app", version: "1.0.0", license: "MIT" }),
   });
-  await tree(root, { "real/package.json": manifest({ name: "enclosing", version: "1.0.0" }) });
+  await writeFiles(root, {
+    "real/package.json": manifest({ name: "enclosing", version: "1.0.0" }),
+  });
   await symlink(join(root, "real"), join(root, "linked"));
   const result = await collect(
     [join(root, "linked", "app", "dist", "gone-scratch", "entry.js")],
@@ -176,29 +158,17 @@ test("resolveLicence reads SPDX expressions: allow list, OR preference, AND, cas
 
 test("every licence and notice file at a package's root is carried, sorted, each under its name", async () => {
   const root = await tempFolder("licence-notices-files");
-  await tree(root, {
-    "node_modules/dual/package.json": manifest({
-      name: "dual",
-      version: "1.0.0",
-      license: "(MPL-2.0 OR Apache-2.0)",
-    }),
+  await writeFiles(root, {
+    "node_modules/dual/package.json": packed("dual", "1.0.0", "(MPL-2.0 OR Apache-2.0)"),
     "node_modules/dual/LICENSE": "Mozilla Public License text",
     "node_modules/dual/LICENSE-APACHE": "Apache License text",
     "node_modules/dual/index.js": "",
-    "node_modules/both/package.json": manifest({
-      name: "both",
-      version: "1.0.0",
-      license: "MIT AND Apache-2.0",
-    }),
+    "node_modules/both/package.json": packed("both", "1.0.0", "MIT AND Apache-2.0"),
     "node_modules/both/LICENSE-MIT.md": "MIT text",
     "node_modules/both/license-apache.txt": "Apache text",
     "node_modules/both/NOTICE": "Attribution notice",
     "node_modules/both/index.js": "",
-    "node_modules/spelled/package.json": manifest({
-      name: "spelled",
-      version: "1.0.0",
-      license: "Unlicense",
-    }),
+    "node_modules/spelled/package.json": packed("spelled", "1.0.0", "Unlicense"),
     "node_modules/spelled/COPYING.txt": "Copying text",
     "node_modules/spelled/UNLICENSE": "Unlicense text",
     "node_modules/spelled/licence": "British licence text",
@@ -264,34 +234,18 @@ test("every licence and notice file at a package's root is carried, sorted, each
 
 test("a package that ships no licence text takes a supplied one, and is a problem when there is none", async () => {
   const root = await tempFolder("licence-notices-supplied");
-  await tree(root, {
+  await writeFiles(root, {
     "node_modules/bare/package.json": manifest({ name: "bare", version: "6.0.0", license: "MIT" }),
     "node_modules/bare/index.js": "",
-    "node_modules/@scope/bare/package.json": manifest({
-      name: "@scope/bare",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "node_modules/@scope/bare/package.json": packed("@scope/bare"),
     "node_modules/@scope/bare/index.js": "",
-    "node_modules/unknown/package.json": manifest({
-      name: "unknown",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "node_modules/unknown/package.json": packed("unknown"),
     "node_modules/unknown/index.js": "",
     // A notice alone is no licence.
-    "node_modules/noticed/package.json": manifest({
-      name: "noticed",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "node_modules/noticed/package.json": packed("noticed"),
     "node_modules/noticed/NOTICE": "Noticed attribution",
     "node_modules/noticed/index.js": "",
-    "node_modules/notice-only/package.json": manifest({
-      name: "notice-only",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "node_modules/notice-only/package.json": packed("notice-only"),
     "node_modules/notice-only/NOTICE.txt": "Notice-only attribution",
     "node_modules/notice-only/index.js": "",
     [`supplied/${suppliedFile("noticed", "1.0.0")}`]:
@@ -348,7 +302,7 @@ test("notices sort by name then version, one entry per version, with no path of 
     files[`${place}/LICENSE`] = `${name} ${version} licence`;
     files[`${place}/index.js`] = "";
   }
-  await tree(root, files);
+  await writeFiles(root, files);
   const result = await collect(
     [
       "node_modules/zeta/index.js",
@@ -371,7 +325,7 @@ test("notices sort by name then version, one entry per version, with no path of 
 
 test("only files whose code reached an output count: an import tree-shaking dropped reaches none", async () => {
   const root = await tempFolder("licence-notices-shaken");
-  await tree(root, {
+  await writeFiles(root, {
     "node_modules/kept/package.json": manifest({
       name: "kept",
       version: "1.0.0",
@@ -422,36 +376,20 @@ test("only files whose code reached an output count: an import tree-shaking drop
 
 test("what a Vite page's stylesheet @imports and url()s from packages reaches its notices, and a copyleft one fails Matter's", async () => {
   const root = await tempFolder("licence-notices-vite-styles");
-  await tree(root, {
-    "node_modules/style-dep/package.json": manifest({
-      name: "style-dep",
-      version: "1.0.0",
-      license: "GPL-3.0-only",
-    }),
+  await writeFiles(root, {
+    "node_modules/style-dep/package.json": packed("style-dep", "1.0.0", "GPL-3.0-only"),
     "node_modules/style-dep/LICENSE": "style-dep GPL text",
     "node_modules/style-dep/style.css":
       '@import "inner-dep/inner.css";\n.css-from-style-dep { background: url("image-dep/big.png"); }\n',
-    "node_modules/inner-dep/package.json": manifest({
-      name: "inner-dep",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "node_modules/inner-dep/package.json": packed("inner-dep"),
     "node_modules/inner-dep/LICENSE": "inner-dep MIT text",
     "node_modules/inner-dep/inner.css":
       '.css-from-inner-dep { background: url("tiny-dep/tiny.png"); }\n',
     // Only an image, which Vite inlines into the stylesheet.
-    "node_modules/tiny-dep/package.json": manifest({
-      name: "tiny-dep",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "node_modules/tiny-dep/package.json": packed("tiny-dep"),
     "node_modules/tiny-dep/LICENSE": "tiny-dep MIT text",
     "node_modules/tiny-dep/tiny.png": "tiny",
-    "node_modules/image-dep/package.json": manifest({
-      name: "image-dep",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "node_modules/image-dep/package.json": packed("image-dep"),
     "node_modules/image-dep/LICENSE": "image-dep MIT text",
     "node_modules/image-dep/big.png": "x".repeat(8192),
     "page/index.html": '<script type="module" src="./main.js"></script>\n',
@@ -489,19 +427,11 @@ test("what a Vite page's stylesheet @imports and url()s from packages reaches it
 
 test("what an esbuild stylesheet's url()s inline from another package reaches its notices", async () => {
   const root = await tempFolder("licence-notices-esbuild-styles");
-  await tree(root, {
-    "node_modules/style-dep/package.json": manifest({
-      name: "style-dep",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+  await writeFiles(root, {
+    "node_modules/style-dep/package.json": packed("style-dep"),
     "node_modules/style-dep/style.css":
       '.from-style-dep { background: url("image-dep/tiny.png"); }\n',
-    "node_modules/image-dep/package.json": manifest({
-      name: "image-dep",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "node_modules/image-dep/package.json": packed("image-dep"),
     "node_modules/image-dep/tiny.png": "tiny",
     "src/entry.css": '@import "style-dep/style.css";\n',
   });
@@ -529,22 +459,14 @@ test("what an esbuild stylesheet's url()s inline from another package reaches it
 
 test("a manifest without a version is no package, and folders saying one name and version are one entry with the files of both", async () => {
   const root = await tempFolder("licence-notices-nested");
-  await tree(root, {
+  await writeFiles(root, {
     // A sub-entry's manifest with a name and no version belongs to its package.
-    "node_modules/outer/package.json": manifest({
-      name: "outer",
-      version: "1.0.0",
-      license: "MIT",
-    }),
+    "node_modules/outer/package.json": packed("outer"),
     "node_modules/outer/LICENSE": "outer licence",
     "node_modules/outer/hooks/package.json": manifest({ name: "outer-hooks", main: "index.js" }),
     "node_modules/outer/hooks/index.js": "",
     // A build folder's copy of the manifest: the same package, its files and the root's together.
-    "node_modules/copied/package.json": manifest({
-      name: "copied",
-      version: "2.0.0",
-      license: "MIT",
-    }),
+    "node_modules/copied/package.json": packed("copied", "2.0.0"),
     "node_modules/copied/LICENSE": "copied licence",
     "node_modules/copied/esm/package.json": manifest({
       name: "copied",
@@ -554,18 +476,10 @@ test("a manifest without a version is no package, and folders saying one name an
     "node_modules/copied/esm/NOTICE": "copied esm notice",
     "node_modules/copied/esm/index.js": "",
     // Two installed copies of one version, their licence files differing.
-    "node_modules/twice/package.json": manifest({
-      name: "twice",
-      version: "3.0.0",
-      license: "MIT",
-    }),
+    "node_modules/twice/package.json": packed("twice", "3.0.0"),
     "node_modules/twice/LICENSE": "twice licence, first copy",
     "node_modules/twice/index.js": "",
-    "node_modules/other/node_modules/twice/package.json": manifest({
-      name: "twice",
-      version: "3.0.0",
-      license: "MIT",
-    }),
+    "node_modules/other/node_modules/twice/package.json": packed("twice", "3.0.0"),
     "node_modules/other/node_modules/twice/LICENSE": "twice licence, second copy",
     "node_modules/other/node_modules/twice/LICENSE.md": "twice licence, second copy's own file",
     "node_modules/other/node_modules/twice/index.js": "",
@@ -593,7 +507,7 @@ test("a manifest without a version is no package, and folders saying one name an
 /** A package under `root` with a licence text, and its entry file. */
 async function licensed(root: string, name: string, version: string, license?: unknown) {
   const at = join(root, "packages", `${name}-${version}`, "node_modules", name);
-  await tree(at, {
+  await writeFiles(at, {
     "package.json": manifest({ name, version, ...(license === undefined ? {} : { license }) }),
     LICENSE: `${name} licence text`,
     "index.js": "",
@@ -603,7 +517,7 @@ async function licensed(root: string, name: string, version: string, license?: u
 
 test("Matter's notices refuse a file in dist that no shipped bundle or copy placed", async () => {
   const root = await tempFolder("licence-notices-dropped");
-  const dist = await tree(join(root, "dist"), {
+  const dist = await writeFiles(join(root, "dist"), {
     "desktop/main.cjs": "",
     "renderer/assets/index.css": "",
     "agent/agent-process.mjs": "",
@@ -635,13 +549,13 @@ test("Matter's notices refuse a file in dist that no shipped bundle or copy plac
 
 test("Matter's notices enforce the allow list, licence texts, pinned exact-version exceptions, and unused exceptions", async () => {
   const root = await tempFolder("licence-notices-matter");
-  const dist = await tree(join(root, "dist"), { "bundle.js": "" });
+  const dist = await writeFiles(join(root, "dist"), { "bundle.js": "" });
   const shippedFrom = (...inputs: string[]) => [{ file: join(dist, "bundle.js"), inputs }];
   const copyleft = await licensed(root, "strict-pkg", "1.0.0", "GPL-3.0-only");
   const unreadable = await licensed(root, "weird-pkg", "1.0.0", "MIT WITH Custom-Exception");
   const missing = await licensed(root, "unlabelled-pkg", "1.0.0");
   const textless = join(root, "textless/index.js");
-  await tree(join(root, "textless"), {
+  await writeFiles(join(root, "textless"), {
     "package.json": manifest({ name: "textless", version: "1.0.0", license: "MIT" }),
     "index.js": "",
   });
@@ -690,10 +604,10 @@ test("the package check refuses a packaged app whose notices are missing or empt
   await expect(checkMatterNotices(files)).rejects.toThrow(
     "dist/THIRD-PARTY-NOTICES.txt is missing from the packaged app",
   );
-  await tree(files, { "dist/THIRD-PARTY-NOTICES.txt": " \n\n" });
+  await writeFiles(files, { "dist/THIRD-PARTY-NOTICES.txt": " \n\n" });
   await expect(checkMatterNotices(files)).rejects.toThrow(
     "dist/THIRD-PARTY-NOTICES.txt is empty in the packaged app",
   );
-  await tree(files, { "dist/THIRD-PARTY-NOTICES.txt": "Third-party notices\n" });
+  await writeFiles(files, { "dist/THIRD-PARTY-NOTICES.txt": "Third-party notices\n" });
   await expect(checkMatterNotices(files)).resolves.toBeUndefined();
 });

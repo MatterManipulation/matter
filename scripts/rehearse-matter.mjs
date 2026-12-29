@@ -14,12 +14,11 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import * as Effect from "effect/Effect";
-import { groupLeader, groupOf } from "../src/process-group.ts";
-import { beginSession } from "../src/sdk/build/mcp-bridge.ts";
 import { LAYOUTS } from "./app-layout.mjs";
 import { namespacesRestricted } from "./linux-sandbox.mjs";
+import { endpointCaller } from "./package-check-reads.ts";
 import { askMatterToQuit } from "./quit-matter.ts";
+import { startXvfb } from "./xvfb.ts";
 
 const windows = process.platform === "win32";
 const layout = LAYOUTS[process.platform];
@@ -280,27 +279,8 @@ let ownX;
  * pictured but its pages. Answers how to end it. */
 export async function ownDisplay() {
   if (process.platform !== "linux") return async () => {};
-  const server = spawn(
-    "Xvfb",
-    ["-displayfd", "3", "-screen", "0", "1280x1024x24", "-noreset", "-nolisten", "tcp"],
-    { ...groupLeader, stdio: ["ignore", "ignore", "pipe", "pipe"] },
-  );
-  const group = groupOf(server);
-  let said = "";
-  server.stderr.on("data", (chunk) => {
-    said += chunk;
-  });
-  ownX = await new Promise((named, failed) => {
-    let number = "";
-    server.stdio[3].on("data", (chunk) => {
-      number += chunk;
-      if (number.includes("\n")) named(`:${number.trim()}`);
-    });
-    server.once("error", failed);
-    server.once("exit", (code) =>
-      failed(new Error(`Xvfb ended (${code}) before it named its display: ${said}`)),
-    );
-  });
+  const { group, display } = startXvfb("1280x1024");
+  ownX = await display;
   process.env.DISPLAY = ownX;
   return () => group.kill();
 }
@@ -327,30 +307,8 @@ export function screen(file) {
 export async function tool(home, name, args = {}) {
   const { url } = JSON.parse(await readFile(join(home, "mcp.json"), "utf8"));
   const token = (await readFile(join(home, "mcp-token"), "utf8")).trim();
-  const session = await Effect.runPromise(beginSession({ url, token }));
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-session-id": session,
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name, arguments: args },
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  const text = await response.text();
-  const body = text.startsWith("event:")
-    ? (text.split("\n").find((line) => line.startsWith("data:")) ?? "").slice(5)
-    : text;
-  const { result } = JSON.parse(body);
-  if (!result || result.isError) throw new Error(`${name} failed: ${body}`);
-  return result.content;
+  // Asked while Matter starts too, so a call that hangs ends well before what waits on it.
+  return endpointCaller({ url, token }, 60_000)(name, args);
 }
 
 /** Waits until Matter's window shows and its endpoint answers; then what its
@@ -364,8 +322,8 @@ export async function opened(port, home, child, ms = 120_000) {
       if (!pages.some((page) => page.url === "app://matter/index.html")) return undefined;
       if (!existsSync(join(home, "mcp.json"))) return undefined;
       try {
-        const [said] = await tool(home, "matter_computers");
-        return JSON.parse(said.text).updates ?? said.text;
+        const said = await tool(home, "matter_computers");
+        return said.updates ?? JSON.stringify(said);
       } catch {
         return undefined;
       }

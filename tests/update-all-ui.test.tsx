@@ -5,8 +5,7 @@
 // ticked one alone, and restarts this computer last. A phone, which has no
 // computer of its own, says on home each connected computer's ready update.
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import type { PageBridge } from "../src/contract/channels.ts";
 import type { PressFor, ReachedComputer } from "../src/contract/computers.ts";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
@@ -25,12 +24,9 @@ import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { started } from "../src/renderer/window-area.ts";
 import type { DesktopBridge, InstalledQuarkSummary, QuarkReview } from "../src/sdk/desktop.ts";
 import { INSTALLED, sessionOn, viewOf } from "./agent-store-fixture.tsx";
-import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
+import { agentBridge, desktopBridge, heldAs } from "./bridge-fixture.ts";
+import { root, rootPerTest } from "./page-root.ts";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 const HERE = "2026.11.21.09";
 const NEWER = "2026.11.22.10";
@@ -43,17 +39,7 @@ const STUDIO = computer(4, "studio");
 const MINI = computer(2, "mini");
 const LAPTOP = computer(3, "laptop");
 
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 const press = (label: string) =>
@@ -258,6 +244,7 @@ function offerQuarks(bridge: PageBridge) {
     failed: [],
   });
   bridge.quarks.prepareUpdate = async (id) => ({ ok: true, review: reviews[id] as QuarkReview });
+  return { quark, review };
 }
 test("bulk quark updates submit only the ticked review IDs and discard unticked ones", async () => {
   const accepted: string[][] = [];
@@ -281,6 +268,77 @@ test("bulk quark updates submit only the ticked review IDs and discard unticked 
   await press("Update 1");
   expect(accepted).toEqual([["review-notes"]]);
   expect(discarded).toEqual(["review-code"]);
+});
+
+/** Six quarks with updates, each review answering only as `answer` says;
+ * `asked` and `discarded` in the order the sheet did them. */
+function slowReviews(bridge: PageBridge) {
+  const ids = ["a", "b", "c", "d", "e", "f"];
+  const { quark, review } = offerQuarks(bridge);
+  const gates = new Map(
+    ids.map((id) => [
+      id,
+      Promise.withResolvers<Awaited<ReturnType<typeof bridge.quarks.prepareUpdate>>>(),
+    ]),
+  );
+  const asked: string[] = [];
+  const discarded: string[] = [];
+  bridge.quarks.snapshot = async () => ({
+    installed: ids.map((id) => quark(id, `Quark ${id}`)),
+    building: [],
+    failed: [],
+  });
+  bridge.quarks.prepareUpdate = (id) => {
+    asked.push(id);
+    return (gates.get(id) as NonNullable<ReturnType<typeof gates.get>>).promise;
+  };
+  bridge.quarks.discard = async (id) => {
+    discarded.push(id);
+  };
+  const answer = (id: string, problem?: string) =>
+    act(async () => {
+      gates
+        .get(id)
+        ?.resolve(
+          problem
+            ? { ok: false, problem: { message: problem } }
+            : { ok: true, review: review(id, `Quark ${id}`) },
+        );
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    });
+  return { asked, discarded, answer };
+}
+test("reviews are prepared a few at once, another as each ends", async () => {
+  const bridge = desktopBridge() as PageBridge;
+  const { asked, answer } = slowReviews(bridge);
+  await sheet({ bridge });
+  expect(asked).toEqual(["a", "b", "c", "d"]);
+  await answer("c");
+  expect(asked).toEqual(["a", "b", "c", "d", "e"]);
+});
+test("reviews and problems are listed in the quarks' order, whichever is prepared first", async () => {
+  const bridge = desktopBridge() as PageBridge;
+  const { answer } = slowReviews(bridge);
+  await sheet({ bridge });
+  await answer("d", "No answer");
+  await answer("b", "Not found");
+  for (const id of ["c", "a", "f", "e"]) await answer(id);
+  expect(
+    [...(dialog()?.querySelectorAll("li label") ?? [])].map((each) => each.textContent),
+  ).toEqual(["Quark a", "Quark c", "Quark e", "Quark f"]);
+  expect(
+    [...(dialog()?.querySelectorAll('[role="alert"]') ?? [])].map((each) => each.textContent),
+  ).toEqual(["Quark b · Not found", "Quark d · No answer"]);
+});
+test("closing the sheet while reviews are prepared starts no more and discards each that still comes", async () => {
+  const bridge = desktopBridge() as PageBridge;
+  const { asked, discarded, answer } = slowReviews(bridge);
+  await sheet({ bridge });
+  await answer("a");
+  await act(async () => root.render(null));
+  for (const id of ["b", "c", "d", "e"]) await answer(id);
+  expect(asked).toEqual(["a", "b", "c", "d", "e"]);
+  expect(new Set(discarded)).toEqual(new Set(asked.map((id) => `review-${id}`)));
 });
 
 test("a quark-only review counts just the agents in selected quarks", async () => {
@@ -493,13 +551,8 @@ const matterOn = (id: string, name: string, version: string, ready?: string) =>
       }),
     },
   });
-const heldOf = (matter: DesktopBridge, away = false): Connection => ({
-  computer: matter.computer,
-  matter,
-  agent: agentBridge(),
-  base: `/computers/${matter.computer.id}`,
-  state: { kind: away ? "away" : "live" },
-});
+const heldOf = (matter: DesktopBridge, away = false) =>
+  heldAs(matter, agentBridge(), { kind: away ? "away" : "live" });
 /** The menu's item of this name. */
 const menuItem = (name: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].find(
@@ -535,7 +588,6 @@ const IMAC = computer(5, "imac");
 
 test("a phone's home counts its connected computers' ready updates on one line, and its review says where each one restarts", async () => {
   phoneWidth();
-  layoutStubs();
   const later = "2026.11.24.12";
   const studio = matterOn(STUDIO.id, "studio", HERE, NEWER);
   const mini = matterOn(MINI.id, "mini", "2026.11.20.08");
@@ -570,7 +622,6 @@ test("a phone's home counts its connected computers' ready updates on one line, 
 });
 
 test("Matter's window counts the ready updates on its bar for its one review", async () => {
-  layoutStubs();
   const mac = matterOn("00000000-0000-4000-8000-000000000009", "mac", HERE, NEWER);
   const studio = matterOn(STUDIO.id, "studio", HERE, "2026.11.23.11");
   const agent = agentBridge();

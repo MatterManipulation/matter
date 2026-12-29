@@ -131,8 +131,6 @@ export type ConversationComposerProps = {
   sendWorking?: string | undefined;
   /** Each change sends the draft as Send would, with its checks. */
   submit?: number;
-  /** Whether the press that asked the last `submit` was a finger's. */
-  submitByFinger?: boolean;
   attachments?: {
     items: readonly ConversationAttachment[];
     addFiles(files: readonly File[]): void;

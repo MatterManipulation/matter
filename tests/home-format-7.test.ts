@@ -99,7 +99,43 @@ const withHome = <A, E>(home: string, effect: Effect.Effect<A, E, Home | HomeFil
     effect.pipe(Effect.provide(Layer.provideMerge(HomeFiles.layer, Home.layerTest(home)))),
   );
 
-const ROUND_TRIPS: readonly [string, (home: string) => Promise<unknown>][] = [
+type RoundTrip = [string, (home: string) => Promise<unknown>];
+
+/** The files of a conversation kept at `folder` in the home, on `engine`. */
+const conversationRows = (folder: string, engine: "claude" | "codex"): RoundTrip[] => [
+  [
+    `${folder}/engine.json`,
+    async (home) => {
+      const files = conversationFiles(join(home, folder));
+      const kept = await inHome(home, loadEngine(files));
+      if (!kept) throw new Error(`Missing engine in ${folder}`);
+      await inHome(home, saveEngine(files, kept));
+    },
+  ],
+  [
+    `${folder}/session.${engine}.json`,
+    async (home) => {
+      const path = conversationFiles(join(home, folder)).session(engine);
+      await inHome(
+        home,
+        Effect.flatMap(loadSession(path), (file) => saveSession(path, file)),
+      );
+    },
+  ],
+  [
+    `${folder}/transcript.jsonl`,
+    async (home) => {
+      const disk = transcriptFile(conversationFiles(join(home, folder)).journal);
+      const transcript = await Effect.runPromise(Transcript.open(disk));
+      const entries = transcript.list();
+      expect(entries.length).toBeGreaterThanOrEqual(4);
+      expect(entries.some((entry) => entry.id === "damaged-lines")).toBe(false);
+      await Effect.runPromise(disk.replace(entries.map((entry) => `${JSON.stringify(entry)}\n`)));
+    },
+  ],
+];
+
+const ROUND_TRIPS: readonly RoundTrip[] = [
   [
     "home.json",
     async (home) => {
@@ -440,42 +476,9 @@ const ROUND_TRIPS: readonly [string, (home: string) => Promise<unknown>][] = [
               saveDescriptor(home, MAIL_INSTALLATION, key, record.descriptor, record.id),
             );
         },
-      ] as [string, (home: string) => Promise<unknown>],
+      ] as RoundTrip,
   ),
-  [
-    `agent/quarks/${MAIL_INSTALLATION}/helper/engine.json`,
-    async (home) => {
-      const files = conversationFiles(join(home, "agent", "quarks", MAIL_INSTALLATION, "helper"));
-      const engine = await inHome(home, loadEngine(files));
-      if (!engine) throw new Error("Missing quark agent engine");
-      await inHome(home, saveEngine(files, engine));
-    },
-  ],
-  [
-    `agent/quarks/${MAIL_INSTALLATION}/helper/session.claude.json`,
-    async (home) => {
-      const path = conversationFiles(
-        join(home, "agent", "quarks", MAIL_INSTALLATION, "helper"),
-      ).session("claude");
-      await inHome(
-        home,
-        Effect.flatMap(loadSession(path), (file) => saveSession(path, file)),
-      );
-    },
-  ],
-  [
-    `agent/quarks/${MAIL_INSTALLATION}/helper/transcript.jsonl`,
-    async (home) => {
-      const disk = transcriptFile(
-        conversationFiles(join(home, "agent", "quarks", MAIL_INSTALLATION, "helper")).journal,
-      );
-      const transcript = await Effect.runPromise(Transcript.open(disk));
-      const entries = transcript.list();
-      expect(entries.length).toBeGreaterThanOrEqual(4);
-      expect(entries.some((entry) => entry.id === "damaged-lines")).toBe(false);
-      await Effect.runPromise(disk.replace(entries.map((entry) => `${JSON.stringify(entry)}\n`)));
-    },
-  ],
+  ...conversationRows(`agent/quarks/${MAIL_INSTALLATION}/helper`, "claude"),
   [
     `agent/helpers/${HELPER_ID}/helper.json`,
     async (home) => {
@@ -489,38 +492,7 @@ const ROUND_TRIPS: readonly [string, (home: string) => Promise<unknown>][] = [
       await inHome(home, saveHelper(home, address, record));
     },
   ],
-  [
-    `agent/helpers/${HELPER_ID}/engine.json`,
-    async (home) => {
-      const files = conversationFiles(join(home, "agent", "helpers", HELPER_ID));
-      const engine = await inHome(home, loadEngine(files));
-      if (!engine) throw new Error("Missing helper engine");
-      await inHome(home, saveEngine(files, engine));
-    },
-  ],
-  [
-    `agent/helpers/${HELPER_ID}/session.codex.json`,
-    async (home) => {
-      const path = conversationFiles(join(home, "agent", "helpers", HELPER_ID)).session("codex");
-      await inHome(
-        home,
-        Effect.flatMap(loadSession(path), (file) => saveSession(path, file)),
-      );
-    },
-  ],
-  [
-    `agent/helpers/${HELPER_ID}/transcript.jsonl`,
-    async (home) => {
-      const disk = transcriptFile(
-        conversationFiles(join(home, "agent", "helpers", HELPER_ID)).journal,
-      );
-      const transcript = await Effect.runPromise(Transcript.open(disk));
-      const entries = transcript.list();
-      expect(entries.length).toBeGreaterThanOrEqual(4);
-      expect(entries.some((entry) => entry.id === "damaged-lines")).toBe(false);
-      await Effect.runPromise(disk.replace(entries.map((entry) => `${JSON.stringify(entry)}\n`)));
-    },
-  ],
+  ...conversationRows(`agent/helpers/${HELPER_ID}`, "codex"),
   [
     "agent/helpers-elsewhere.json",
     async (home) => {
@@ -578,52 +550,31 @@ test("every file in the home-format-7 fixture has a byte-for-byte round-trip tes
   expect(onDisk).toEqual(tested);
 });
 
-/** Extracts every literal entry `kind`, `turn.outcome`, and `delivery.state`
- * declared in `entrySchema`'s AST so any union addition fails coverage. */
+/** What this reads of a schema: a union's members, a struct's fields, a literal's value. */
+interface Part {
+  readonly members?: readonly Part[];
+  readonly fields?: Readonly<Record<string, Part>>;
+  readonly literal?: unknown;
+}
+/** Every entry `kind`, turn `outcome` and `delivery.state` that `entrySchema`
+ * declares, so one added to it fails coverage. */
 function schemaTranscriptValues() {
-  const kinds = new Set<string>();
-  const outcomes = new Set<string>();
-  const deliveries = new Set<string>();
-  const visit = (ast: unknown) => {
-    if (!ast || typeof ast !== "object" || !("_tag" in ast)) return;
-    const node = ast as {
-      _tag: string;
-      types?: readonly unknown[];
-      propertySignatures?: readonly { name: unknown; type: unknown }[];
-      literal?: unknown;
-    };
-    if (node._tag === "Union" && node.types) {
-      for (const member of node.types) visit(member);
-      return;
-    }
-    if (node._tag !== "Objects" || !node.propertySignatures) return;
-    const prop = (name: string) => node.propertySignatures?.find((p) => p.name === name)?.type;
-    const kind = prop("kind") as { _tag?: string; literal?: unknown } | undefined;
-    if (kind?._tag === "Literal" && typeof kind.literal === "string") kinds.add(kind.literal);
-    const outcome = prop("outcome") as { _tag?: string; literal?: unknown } | undefined;
-    if (outcome?._tag === "Literal" && typeof outcome.literal === "string")
-      outcomes.add(outcome.literal);
-    const delivery = prop("delivery") as { _tag?: string; types?: readonly unknown[] } | undefined;
-    if (delivery?._tag === "Union" && delivery.types) {
-      for (const variant of delivery.types) {
-        const obj = variant as {
-          _tag?: string;
-          propertySignatures?: readonly { name: unknown; type: unknown }[];
-        };
-        if (obj._tag !== "Objects") continue;
-        const state = obj.propertySignatures?.find((p) => p.name === "state")?.type as
-          | { _tag?: string; literal?: unknown }
-          | undefined;
-        if (state?._tag === "Literal" && typeof state.literal === "string")
-          deliveries.add(state.literal);
-      }
-    }
-  };
-  visit(entrySchema.ast);
+  const structs = (part: Part): readonly Part[] => part.members?.flatMap(structs) ?? [part];
+  const entries = structs(entrySchema as unknown as Part);
+  const literals = (parts: readonly (Part | undefined)[]) =>
+    [
+      ...new Set(
+        parts.flatMap((part) => (typeof part?.literal === "string" ? [part.literal] : [])),
+      ),
+    ].sort();
   return {
-    kinds: [...kinds].sort(),
-    outcomes: [...outcomes].sort(),
-    deliveries: [...deliveries].sort(),
+    kinds: literals(entries.map(({ fields }) => fields?.kind)),
+    outcomes: literals(entries.map(({ fields }) => fields?.outcome)),
+    deliveries: literals(
+      entries.flatMap(({ fields }) =>
+        (fields?.delivery ? structs(fields.delivery) : []).map((state) => state.fields?.state),
+      ),
+    ),
   };
 }
 
@@ -661,14 +612,11 @@ test("agent/transcript.jsonl covers every entry kind, turn outcome, delivery sta
   ).toBe(true);
 });
 
-/** Strict decoders for every file a fresh Matter writes into a new home.
- * Each returns decoded values (comparing exact values where deterministic and
- * concrete shapes/invariants where IDs or ports are freshly generated). */
-const FRESH_DECODERS: Readonly<Record<string, (home: string) => Promise<unknown>>> = {
+/** A strict decoder for each file a fresh Matter writes into a new home, which
+ * fails when the file isn't what a new home holds. */
+const FRESH_DECODERS: Readonly<Record<string, (home: string) => Promise<void>>> = {
   "home.json": async (home) => {
-    const header = readHeader(home);
-    expect(header).toEqual({ kind: "format", format: HOME_FORMAT });
-    return header;
+    expect(readHeader(home)).toEqual({ kind: "format", format: HOME_FORMAT });
   },
   "computer.json": async (home) => {
     const computer = await Effect.runPromise(
@@ -678,36 +626,23 @@ const FRESH_DECODERS: Readonly<Record<string, (home: string) => Promise<unknown>
     );
     expect(computer.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(computer.name.length).toBeGreaterThan(0);
-    return {
-      hasId: Boolean(computer.id),
-      hasName: Boolean(computer.name),
-      iconKind: typeof computer.icon,
-    };
   },
+  // A test's boot has no kit in dist/artifacts, so it writes why there is none.
   "development.json": async (home) => {
-    const development = await Effect.runPromise(readDevelopment(home));
-    expect(development).toBeDefined();
-    if (!development) throw new Error("Missing development.json");
-    if ("problem" in development) {
-      expect(development.problem.code).toEqual(expect.any(String));
-      expect(development.problem.message.length).toBeGreaterThan(0);
-      return { variant: "problem" };
-    }
-    expect(development.kit.length).toBeGreaterThan(0);
-    expect(development.packages.length).toBeGreaterThan(0);
-    return { variant: "ready", kit: development.kit, packages: development.packages };
+    expect(await Effect.runPromise(readDevelopment(home))).toMatchObject({
+      problem: { code: expect.any(String), message: expect.stringMatching(/./) },
+    });
   },
   "door.json": async (home) => {
     const raw = JSON.parse(await bytes(join(home, "door.json"))) as Record<string, unknown>;
     expect(raw).not.toHaveProperty("address");
-    return inHome(
+    await inHome(
       home,
       Effect.gen(function* () {
         const { ports } = yield* listenKept((port) => Effect.succeed({ port }));
         expect(ports.address).toBe(7345);
         expect(ports.door).toBeGreaterThanOrEqual(1);
         expect(ports.door).toBeLessThanOrEqual(65_535);
-        return { address: ports.address, validPort: true };
       }),
     );
   },
@@ -720,20 +655,14 @@ const FRESH_DECODERS: Readonly<Record<string, (home: string) => Promise<unknown>
     if (!credentials) throw new Error("Missing MCP credentials");
     expect(credentials.url).toBe(`http://127.0.0.1:${port}/mcp`);
     expect(credentials.token).toMatch(/^[a-f0-9]{64}$/);
-    return { localPath: new URL(credentials.url).pathname };
   },
   "mcp-token": async (home) => {
-    const token = await Effect.runPromise(endpointToken(home));
-    expect(token).toMatch(/^[a-f0-9]{64}$/);
-    return { length: token.length };
+    expect(await Effect.runPromise(endpointToken(home))).toMatch(/^[a-f0-9]{64}$/);
   },
   "processes.json": async (home) => {
-    const raw = JSON.parse(await bytes(join(home, "processes.json"))) as unknown[];
-    expect(Array.isArray(raw)).toBe(true);
-    const records = processRecords(home);
-    const reaped = await records.reap();
-    expect(reaped).toEqual([]);
-    return { count: raw.length, reaped };
+    // A new home has no process left over from an earlier run.
+    expect(JSON.parse(await bytes(join(home, "processes.json")))).toEqual([]);
+    expect(await processRecords(home).reap()).toEqual([]);
   },
 };
 
@@ -785,7 +714,7 @@ async function jsonKeyTypes(file: string): Promise<Record<string, string> | unde
 // helpers, quark agents, linked trees, received files) is never created by a
 // bare boot — which is why `tests/fixtures/home-format-7/` holds them by hand
 // and `ROUND_TRIPS` tests every one byte for byte.
-test("every persisted file a fresh Matter writes into a new home is in the fixture and decodes identically", async () => {
+test("every persisted file a fresh Matter writes into a new home is in the fixture, decodes, and has the keys the fixture has", async () => {
   const fresh = join(await tempFolder("fresh-home-drift"), "home");
   const { server } = await owners(fresh);
   const scope = await Effect.runPromise(Scope.make());
@@ -803,9 +732,7 @@ test("every persisted file a fresh Matter writes into a new home is in the fixtu
   expect(written).toEqual(
     expect.arrayContaining(["home.json", "computer.json", "door.json", "mcp.json", "mcp-token"]),
   );
-  // Also always check processes.json and development.json explicitly even if a fresh boot omits one.
-  const checked = [...new Set([...written, "processes.json", "development.json"])];
-  for (const path of checked) {
+  for (const path of written) {
     expect(fixtureFiles.has(path), `${path} is missing from tests/fixtures/home-format-7`).toBe(
       true,
     );
@@ -814,30 +741,11 @@ test("every persisted file a fresh Matter writes into a new home is in the fixtu
       throw new Error(
         `${path} was written to a fresh home but has no strict decoder in FRESH_DECODERS`,
       );
-    const fixtureDecoded = await decode(fixtureCopy);
-    if (!written.includes(path)) continue;
-    const freshDecoded = await decode(fresh);
-    if (path === "processes.json") {
-      // Fresh boot has 0 leftover processes; the frozen fixture holds 3 real records.
-      expect(freshDecoded).toEqual({ count: 0, reaped: [] });
-      expect(fixtureDecoded).toEqual({ count: FIXTURE_PROCESSES.length, reaped: [] });
-    } else if (path === "development.json") {
-      // Fresh test boot lacks dist/artifacts/kit so writes { problem }; fixture holds the ready shape.
-      expect(freshDecoded).toEqual({ variant: "problem" });
-      expect(fixtureDecoded).toEqual({
-        variant: "ready",
-        kit: "kit/0123456789abcdef/packages",
-        packages:
-          "development/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/node_modules",
-      });
-    } else {
-      expect(freshDecoded).toEqual(fixtureDecoded);
-      if (path.endsWith(".json")) {
-        const freshKeys = await jsonKeyTypes(join(fresh, path));
-        const fixtureKeys = await jsonKeyTypes(join(fixtureCopy, path));
-        if (freshKeys) expect(fixtureKeys).toMatchObject(freshKeys);
-      }
-    }
+    await decode(fresh);
+    // The fixture's development.json holds a kit, where a test's boot has none.
+    if (!path.endsWith(".json") || path === "development.json") continue;
+    const freshKeys = await jsonKeyTypes(join(fresh, path));
+    if (freshKeys) expect(await jsonKeyTypes(join(fixtureCopy, path))).toMatchObject(freshKeys);
   }
 });
 

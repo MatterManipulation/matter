@@ -11,16 +11,10 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import { fileStep, ifMissing } from "../file-step.ts";
 import type { QuarkState, State, StoredOptions } from "../sdk/backend/services.ts";
 import { StateMigrationFailed, StateUnreadable, StateWriteFailed } from "../sdk/failures.ts";
-import {
-  FileChanged,
-  FileError,
-  fileCause,
-  missingFile,
-  syncFolder,
-  writeWhole,
-} from "../sdk/files.ts";
+import { FileChanged, fileCause, syncFolder, writeWhole } from "../sdk/files.ts";
 import { issuesText } from "../sdk/problems.ts";
 import { type AnyLiveRef, stateForm } from "../sdk/service.ts";
 import type { JsonValue, Op } from "../state/delta/index.ts";
@@ -237,14 +231,8 @@ export function quarkState(dataDir: string): typeof State.Service {
             ),
           ),
         );
-      const bytes = yield* Effect.tryPromise({
-        try: () => readFile(path),
-        catch: (cause) => new FileError({ cause }),
-      }).pipe(
-        Effect.catchIf(
-          (failure) => missingFile(failure.cause),
-          () => Effect.succeed(undefined),
-        ),
+      const bytes = yield* fileStep(() => readFile(path)).pipe(
+        ifMissing(undefined),
         Effect.catch(({ cause }) => unreadable(file, String(cause))),
       );
       if (bytes === undefined) {

@@ -1,10 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import { onTestFinished } from "vitest";
 import { ChooserUnavailable } from "../src/contract/desk.ts";
 import { Home } from "../src/home/home.ts";
@@ -14,15 +12,12 @@ import { type InstalledQuark, InstalledQuarks } from "../src/home/registry.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
 import { Installer } from "../src/installer/installer.ts";
 import { packageRuntime } from "../src/installer/package-runtime.ts";
-import { Repositories } from "../src/installer/repositories.ts";
 import { InstallProgress } from "../src/installer/status.ts";
 import { QuarkHost } from "../src/quark-host/quark-host.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { Agent } from "../src/server/agent.ts";
-import { AgentSecrets } from "../src/server/agent-secrets.ts";
 import { ChooserDesk } from "../src/server/choosers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
-import { Kit } from "../src/server/kit.ts";
 import { QuarkChanges } from "../src/server/quark-changes.ts";
 import { registerQuarkIpc } from "../src/server/quark-handlers.ts";
 import { QuarkNotices } from "../src/server/quark-notifications.ts";
@@ -30,10 +25,10 @@ import { QuarkSet } from "../src/server/quarks.ts";
 import { Rebuilds } from "../src/server/rebuilds.ts";
 import { Scheduler } from "../src/server/scheduler.ts";
 import { ServedPackages } from "../src/server/served-packages.ts";
-import { Looks } from "../src/server/themes.ts";
-import { appearanceSnapshot } from "./appearance-fixture.ts";
+import { quietServices } from "./changes-world.ts";
 import { doorCalls } from "./door-calls.ts";
 import type { TestInstaller } from "./installer-services.ts";
+import { loggedTo } from "./logged-to.ts";
 
 /** What the world's host does as a change reaches it, before it takes the set. */
 export type Applying = (quarks: readonly InstalledQuark[]) => Promise<void>;
@@ -84,32 +79,7 @@ export async function quarkIpcWorld(
         preinstalledProblems: [],
       })),
     ),
-    Layer.effect(
-      Kit,
-      Effect.gen(function* () {
-        return {
-          packages: Effect.succeed(""),
-          state: yield* SubscriptionRef.make({ status: "ready" as const }),
-          workshopProblem: yield* SubscriptionRef.make(undefined),
-          startWorkshop: () => Effect.void,
-          workshopChanged: () => Effect.void,
-        } as unknown as Kit["Service"];
-      }),
-    ),
-    Layer.effect(
-      Looks,
-      Effect.gen(function* () {
-        return {
-          painted: yield* SubscriptionRef.make(appearanceSnapshot()),
-          refresh: () => Effect.void,
-        } as unknown as Looks["Service"];
-      }),
-    ),
-    Layer.succeed(AgentSecrets, {
-      across: (_quarks: unknown, take: Effect.Effect<unknown>) => take,
-      changed: () => Effect.void,
-    } as unknown as AgentSecrets["Service"]),
-    Layer.succeed(Repositories, { collect: Effect.void } as unknown as Repositories["Service"]),
+    quietServices,
     Layer.succeed(Agent, { quarksInstalled: () => Effect.void } as unknown as Agent["Service"]),
     Layer.succeed(Scheduler, { collect: Effect.void } as unknown as Scheduler["Service"]),
     Layer.succeed(QuarkNotices, {
@@ -146,13 +116,7 @@ export async function quarkIpcWorld(
         Layer.provideMerge(Home.layerTest(home)),
       ),
     ),
-    Layer.provideMerge(
-      Logger.layer([
-        Logger.make(({ message }) =>
-          logged.push((Array.isArray(message) ? message : [message]).join(" ")),
-        ),
-      ]),
-    ),
+    Layer.provideMerge(loggedTo(logged)),
   );
   const runtime = ManagedRuntime.make(layer);
   onTestFinished(() => runtime.dispose());

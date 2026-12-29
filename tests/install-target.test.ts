@@ -1,25 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
-import { identityOf } from "../src/quark-host/identity.ts";
+import { expect, onTestFinished, test } from "vitest";
+import { identityOf } from "../src/contract/quark-identity.ts";
 import { loadInstalledQuarks, removeQuark } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, type TestInstaller } from "./installer-services.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-/** A promise and what settles it. */
-function gate<T = void>() {
-  let open = (_value: T) => {};
-  const opened = new Promise<T>((resolve) => {
-    open = resolve;
-  });
-  return { open, opened };
-}
 
 /** A folder holding the smallest quark that builds, under `id`. */
 async function quarkFolder(root: string, id: string): Promise<string> {
@@ -53,23 +39,23 @@ test("a folder that comes to hold another quark while its build waits for the ki
   const root = await tempFolder("install-target");
   const home = join(root, "home");
   const folder = await quarkFolder(root, "alpha");
-  const kit = gate<string>();
-  const building = gate();
+  const kit = Promise.withResolvers<string>();
+  const building = Promise.withResolvers<void>();
   const installer: TestInstaller = installerOn({
     home,
     ...buildEnvironment,
-    packages: kit.opened,
+    packages: kit.promise,
     installed: () => loadInstalledQuarks(home),
     changed: () => {
-      if (installer.progress.length) building.open();
+      if (installer.progress.length) building.resolve();
     },
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   const installing = installer.installFolder(folder, { by: "person" });
   // Read as alpha and building: it waits for the kit, as on a first start.
-  await building.opened;
+  await building.promise;
   await renamed(folder, "beta");
-  kit.open(buildEnvironment.packages);
+  kit.resolve(buildEnvironment.packages);
   await expect(installing).rejects.toMatchObject({ code: "QUARK_CHANGED" });
   expect(await loadInstalledQuarks(home)).toEqual([]);
 });
@@ -100,7 +86,7 @@ test("a folder's update that waited its turn installs over the same installation
       return write();
     },
   });
-  cleanups.push(() => installer.stop());
+  onTestFinished(() => installer.stop());
   const installedNow = async () => {
     const [quark] = await loadInstalledQuarks(home);
     if (!quark) throw new Error("Nothing installed");
@@ -110,16 +96,16 @@ test("a folder's update that waited its turn installs over the same installation
   const twoUpdates = async (version: string) => {
     const file = join(folder, "quark.json");
     await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, "utf8")), version }));
-    const storing = gate();
-    const release = gate();
-    reached = storing.open;
-    held = release.opened;
+    const storing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    reached = storing.resolve;
+    held = release.promise;
     const first = installer.installFolder(folder, { by: "person" });
-    await storing.opened;
+    await storing.promise;
     // Asked now, over what is installed now; built once the first has ended.
     const asked = await installer.prepareFolder(folder, { by: "agent" });
     const second = asked.install(new AbortController().signal);
-    return { first, second, release: release.open };
+    return { first, second, release: release.resolve };
   };
   await installer.installFolder(folder, { by: "person" });
   const original = await installedNow();

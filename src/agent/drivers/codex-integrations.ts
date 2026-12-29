@@ -248,6 +248,14 @@ export const codexDirectory = Effect.fn("Codex.directory")(function* (
   return { ...account, items: [...items.values()] };
 });
 
+/** Writes one of the person's Codex settings. */
+export const writeSetting = (peer: JsonRpcPeer, keyPath: string, value: boolean) =>
+  peer.request(
+    "config/value/write",
+    { keyPath, value, mergeStrategy: "upsert" },
+    Schema.Struct({ status: Schema.Literal("ok") }),
+  );
+
 /** Codex owns this setting across chats. Check the account and installed ID
  * again before writing. A directory entry alone never authorizes a change. */
 export const setCodexIntegration = Effect.fn("Codex.setIntegration")(function* (
@@ -266,13 +274,5 @@ export const setCodexIntegration = Effect.fn("Codex.setIntegration")(function* (
     !apps.some((app) => app.id === action.name && app.enabled === (action.kind === "disable-app"))
   )
     return yield* new EngineRefused({ message: "The connector list changed." });
-  yield* peer.request(
-    "config/value/write",
-    {
-      keyPath: `apps."${action.name}".enabled`,
-      value: action.kind === "enable-app",
-      mergeStrategy: "upsert",
-    },
-    Schema.Struct({ status: Schema.Literal("ok") }),
-  );
+  yield* writeSetting(peer, `apps."${action.name}".enabled`, action.kind === "enable-app");
 });

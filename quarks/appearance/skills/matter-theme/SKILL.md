@@ -39,7 +39,7 @@ A status colour counts only inside its OKLCH hue window, with chroma ≥ 0.04:
 - red 345–45°;
 - blue 175–290°.
 
-Outside its window it falls back to neutral text, and the glyph alone carries the meaning.
+Outside its window, Matter uses its own green, amber, red or blue for that status.
 
 ## Choosing colours
 

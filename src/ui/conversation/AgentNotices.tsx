@@ -21,8 +21,8 @@ export function AgentNotices({
   gone?: string;
   retry(): Promise<{ ok: true } | { ok: false; problem: Problem }>;
   reconnect(): Promise<unknown>;
-  signIn?: () => void;
-  engineName?: string;
+  signIn?: (() => void) | undefined;
+  engineName?: string | undefined;
   /** Whether a start that failed can go better again: one refused as too
    * old (`ConversationHost.tooOld`) can't, and only its guidance shows. */
   retryable?: boolean;
@@ -79,7 +79,7 @@ export function AgentNotices({
             Sign in
           </Button>
         )}
-        {retryable && (
+        {retryable && !away && (
           <Button size="sm" onClick={() => void reconnect()}>
             Try again
           </Button>

@@ -12,36 +12,20 @@ import {
   isMatterFailure,
   matterFailure,
 } from "../sdk/coded-error.ts";
+import { failureOf } from "../sdk/errors.ts";
 import { WIRE_TEXT_MAX } from "../sdk/limits.ts";
 import { INTERRUPTED } from "../sdk/problems.ts";
-import type { Failure } from "./rpc.ts";
+import { type Failure, isFailure } from "./rpc.ts";
 
 /** Text as long as Matter reads (`rpc.ts`): a longer one would fail its
  * message whole. */
 export const clip = (text: string) =>
   text.length > WIRE_TEXT_MAX ? `${text.slice(0, WIRE_TEXT_MAX - 1)}…` : text;
 
-/** A coded failure as it crosses to main: its code, words and fields. The
- * process's own refusals are made as they cross, where its handlers answer
- * main in the wire's own form. */
-export function crossed(failure: CodedFailure): Failure {
-  const { _tag, message, guidance, agentGuidance, detail } = failure;
-  return {
-    code: _tag,
-    message: clip(message),
-    ...(guidance !== undefined ? { guidance: clip(guidance) } : {}),
-    ...(agentGuidance !== undefined ? { agentGuidance: clip(agentGuidance) } : {}),
-    // Its fields but its cause, which its log has and nothing sends.
-    ...(detail && Object.keys(detail).length ? { detail } : {}),
-  };
-}
-
-/** One of the process's own refusals, already as it crosses. */
-const isWireFailure = (value: unknown): value is Failure =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof (value as { message?: unknown }).message === "string" &&
-  !("_tag" in value);
+/** A coded failure as it crosses to main: its code, words and fields but its
+ * cause, which its log has and nothing sends. The process's own refusals are
+ * made as they cross, where its handlers answer main in the wire's own form. */
+export const crossed = (failure: CodedFailure) => failureOf(failure) as Failure;
 
 /**
  * The failure `cause` answers when it is one someone expected: its coded
@@ -63,7 +47,7 @@ export function expectedFailure(
       ? Effect.succeed(sent)
       : Effect.as(Effect.logWarning(`${what} failed ${sent.code}`, Cause.fail(wrapped)), sent);
   }
-  if (Option.isSome(failure) && isWireFailure(failure.value)) return Effect.succeed(failure.value);
+  if (Option.isSome(failure) && isFailure(failure.value)) return Effect.succeed(failure.value);
   return Effect.succeed(Cause.hasInterruptsOnly(cause) ? INTERRUPTED : undefined);
 }
 

@@ -1,14 +1,11 @@
 // This computer asking another's agents' routes (`Computers.tool`,
 // `Computers.follow`): what it sends, and how each answer reads.
-import { writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { join } from "node:path";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import {
   COMPUTER_ANSWER_MAX_BYTES,
@@ -16,15 +13,10 @@ import {
   COMPUTER_TOOL_PATH,
 } from "../src/contract/computer-agents.ts";
 import { COMPUTER_PATH, NOT_PAIRED_HEADER } from "../src/contract/computer-paths.ts";
-import { Devices } from "../src/door/devices.ts";
-import { ThisComputer } from "../src/home/computer.ts";
-import { Home } from "../src/home/home.ts";
-import { HomeFiles } from "../src/home/home-files.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { Computers } from "../src/server/computers.ts";
-import { Updates } from "../src/updates/updates.ts";
-import { fakeTailscale } from "./tailscale-fixture.ts";
-import { tempFolder } from "./temp-folder.ts";
+import { homeThatAdded, computersOver as layerAt } from "./computers-fixture.ts";
+import { closedPort, onLoopback, portOf } from "./loopback-fixture.ts";
 
 const STUDIO = { id: "00000000-0000-4000-8000-000000000001", name: "studio" };
 const MAC = {
@@ -61,51 +53,42 @@ const playing = (
   says: () => unknown = () => who(),
   asked = { who: 0 },
 ) =>
-  new Promise<Server>((listening) => {
-    const server = createServer((request, response) => {
-      if (request.method === "GET" && request.url === COMPUTER_PATH) {
-        asked.who++;
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end(JSON.stringify(says()));
-        return;
-      }
-      void read(request).then((text) => {
-        heard.push({
-          path: request.url,
-          cookie: request.headers.cookie,
-          body: JSON.parse(text),
-        });
-        const said = answer();
-        if (said === "silent") return;
-        response.writeHead(said.status, {
-          "content-type": "application/json",
-          ...(said.headers ?? {}),
-        });
-        response.end(said.body === undefined ? "" : JSON.stringify(said.body));
+  onLoopback((request, response) => {
+    if (request.method === "GET" && request.url === COMPUTER_PATH) {
+      asked.who++;
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(says()));
+      return;
+    }
+    void read(request).then((text) => {
+      heard.push({
+        path: request.url,
+        cookie: request.headers.cookie,
+        body: JSON.parse(text),
       });
+      const said = answer();
+      if (said === "silent") return;
+      response.writeHead(said.status, {
+        "content-type": "application/json",
+        ...(said.headers ?? {}),
+      });
+      response.end(said.body === undefined ? "" : JSON.stringify(said.body));
     });
-    server.listen(0, "127.0.0.1", () => listening(server));
-  });
-const stop = (server: Server) =>
-  new Promise<void>((closed) => {
-    server.closeAllConnections();
-    server.close(() => closed());
   });
 
-const layerAt = (home: string, port: number) =>
-  Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-    Layer.provideMerge(Updates.layerOff("0.0.0-test", false)),
-    Layer.provideMerge(ThisComputer.layer),
-    Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-    Layer.provideMerge(HomeFiles.layer),
-    Layer.provide(Home.layerTest(home)),
-  );
-const homeWith = async (computers: readonly unknown[]) => {
-  const home = await tempFolder("computer-agents-client");
-  await writeFile(join(home, "computer.json"), JSON.stringify(STUDIO));
-  await writeFile(join(home, "computers.json"), JSON.stringify({ computers }));
-  return home;
-};
+const homeWith = (computers: readonly unknown[]) =>
+  homeThatAdded("computer-agents-client", STUDIO, computers);
+
+/** `use`, with the computers of a home that added `added`, all asked at `server`. */
+const onMac = <A, E>(
+  server: ReturnType<typeof onLoopback>,
+  use: (computers: Computers["Service"]) => Effect.Effect<A, E>,
+  added: readonly unknown[] = [MAC],
+) =>
+  Effect.gen(function* () {
+    const home = yield* Effect.promise(() => homeWith(added));
+    return yield* Computers.use(use).pipe(Effect.provide(layerAt(home, portOf(yield* server))));
+  }).pipe(Effect.scoped);
 
 const ANSWER = { content: [{ type: "text", text: "Subagent started." }] };
 const START = {
@@ -135,62 +118,60 @@ it.effect(
         { status: 400 },
         { status: 200, body: { content: [] } },
       ];
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(() => playing(heard, () => answers.shift() ?? { status: 500 })),
-        (each) => Effect.promise(() => stop(each)),
+      yield* onMac(
+        playing(heard, () => answers.shift() ?? { status: 500 }),
+        (computers) =>
+          Effect.gen(function* () {
+            const ask = computers.tool(MAC.id, START, Duration.seconds(30));
+            expect(yield* ask).toEqual(ANSWER);
+            expect(heard[0]).toEqual({
+              path: COMPUTER_TOOL_PATH,
+              cookie: expect.stringContaining(MAC.session),
+              body: { ...START, build: "tests" },
+            });
+            expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_UNPAIRED" });
+            expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_UNREACHABLE" });
+            // Restarting there, or its Remote access off: away, nothing was done.
+            expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_UNREACHABLE" });
+            expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_ANSWERED_WRONG" });
+            expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_ANSWERED_WRONG" });
+            // One not added here points the agent to the list of those that are.
+            expect(
+              yield* Effect.flip(
+                computers.tool("00000000-0000-4000-8000-0000000000ff", START, Duration.seconds(30)),
+              ),
+            ).toMatchObject({
+              _tag: "COMPUTER_NOT_ADDED",
+              agentGuidance: expect.stringContaining("matter_computers"),
+            });
+            // One off here is asked nothing.
+            const before = heard.length;
+            expect(
+              yield* Effect.flip(computers.tool(OFF.id, START, Duration.seconds(30))),
+            ).toMatchObject({ _tag: "COMPUTER_OFF" });
+            expect(heard.length).toBe(before);
+            // A follow carries the truth and its wait, and reads its answer.
+            answers.push({ status: 200, body: { helpers: [] } });
+            const truth = {
+              helpers: [{ helper: "a".repeat(32), bound: START.origin.bound, stop: false }],
+              waitMs: 0,
+            } as const;
+            expect(yield* computers.follow(MAC.id, truth)).toEqual({ helpers: [] });
+            expect(heard.at(-1)).toMatchObject({
+              path: COMPUTER_HELPERS_PATH,
+              body: { ...truth, build: "tests" },
+            });
+            // Another build there: refused, and not asked again within the minute.
+            answers.push({ status: 409 });
+            expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_OUTDATED" });
+            const after = heard.length;
+            expect(yield* Effect.flip(computers.follow(MAC.id, truth))).toMatchObject({
+              _tag: "COMPUTER_OUTDATED",
+            });
+            expect(heard.length).toBe(after);
+          }),
+        [MAC, OFF],
       );
-      const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => homeWith([MAC, OFF]));
-      yield* Effect.gen(function* () {
-        const computers = yield* Computers;
-        const ask = computers.tool(MAC.id, START, Duration.seconds(30));
-        expect(yield* ask).toEqual(ANSWER);
-        expect(heard[0]).toEqual({
-          path: COMPUTER_TOOL_PATH,
-          cookie: expect.stringContaining(MAC.session),
-          body: { ...START, build: "tests" },
-        });
-        expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_UNPAIRED" });
-        expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_UNREACHABLE" });
-        // Restarting there, or its Remote access off: away, nothing was done.
-        expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_UNREACHABLE" });
-        expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_ANSWERED_WRONG" });
-        expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_ANSWERED_WRONG" });
-        // One not added here points the agent to the list of those that are.
-        expect(
-          yield* Effect.flip(
-            computers.tool("00000000-0000-4000-8000-0000000000ff", START, Duration.seconds(30)),
-          ),
-        ).toMatchObject({
-          _tag: "COMPUTER_NOT_ADDED",
-          agentGuidance: expect.stringContaining("matter_computers"),
-        });
-        // One off here is asked nothing.
-        const before = heard.length;
-        expect(
-          yield* Effect.flip(computers.tool(OFF.id, START, Duration.seconds(30))),
-        ).toMatchObject({ _tag: "COMPUTER_OFF" });
-        expect(heard.length).toBe(before);
-        // A follow carries the truth and its wait, and reads its answer.
-        answers.push({ status: 200, body: { helpers: [] } });
-        const truth = {
-          helpers: [{ helper: "a".repeat(32), bound: START.origin.bound, stop: false }],
-          waitMs: 0,
-        } as const;
-        expect(yield* computers.follow(MAC.id, truth)).toEqual({ helpers: [] });
-        expect(heard.at(-1)).toMatchObject({
-          path: COMPUTER_HELPERS_PATH,
-          body: { ...truth, build: "tests" },
-        });
-        // Another build there: refused, and not asked again within the minute.
-        answers.push({ status: 409 });
-        expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_OUTDATED" });
-        const after = heard.length;
-        expect(yield* Effect.flip(computers.follow(MAC.id, truth))).toMatchObject({
-          _tag: "COMPUTER_OUTDATED",
-        });
-        expect(heard.length).toBe(after);
-      }).pipe(Effect.provide(layerAt(home, port)));
     }).pipe(Effect.scoped),
 );
 
@@ -201,33 +182,28 @@ it.effect(
       const heard: Heard[] = [];
       // It said this build when it was added, and updated since.
       let build = "tests";
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          playing(
-            heard,
-            () => ({ status: 400 }),
-            () => who(build),
-          ),
+      yield* onMac(
+        playing(
+          heard,
+          () => ({ status: 400 }),
+          () => who(build),
         ),
-        (each) => Effect.promise(() => stop(each)),
+        (computers) =>
+          Effect.gen(function* () {
+            const ask = computers.tool(MAC.id, START, Duration.seconds(30));
+            // Still this build: a request it can't read is answered wrong.
+            expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_ANSWERED_WRONG" });
+            build = "newer";
+            expect(yield* Effect.flip(ask)).toMatchObject({
+              _tag: "COMPUTER_OUTDATED",
+              message: expect.stringContaining("mac"),
+            });
+            // Known so: not asked again within the minute.
+            const after = heard.length;
+            expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_OUTDATED" });
+            expect(heard.length).toBe(after);
+          }),
       );
-      const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => homeWith([MAC]));
-      yield* Effect.gen(function* () {
-        const computers = yield* Computers;
-        const ask = computers.tool(MAC.id, START, Duration.seconds(30));
-        // Still this build: a request it can't read is answered wrong.
-        expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_ANSWERED_WRONG" });
-        build = "newer";
-        expect(yield* Effect.flip(ask)).toMatchObject({
-          _tag: "COMPUTER_OUTDATED",
-          message: expect.stringContaining("mac"),
-        });
-        // Known so: not asked again within the minute.
-        const after = heard.length;
-        expect(yield* Effect.flip(ask)).toMatchObject({ _tag: "COMPUTER_OUTDATED" });
-        expect(heard.length).toBe(after);
-      }).pipe(Effect.provide(layerAt(home, port)));
     }).pipe(Effect.scoped),
 );
 
@@ -237,38 +213,28 @@ it.effect(
     Effect.gen(function* () {
       const heard: Heard[] = [];
       const took = yield* Deferred.make<void>();
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          playing(heard, () => {
-            Deferred.doneUnsafe(took, Effect.void);
-            return "silent";
-          }),
-        ),
-        (each) => Effect.promise(() => stop(each)),
-      );
-      const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => homeWith([MAC]));
-      yield* Effect.gen(function* () {
-        const computers = yield* Computers;
-        const ask = yield* Effect.forkChild(computers.tool(MAC.id, START, Duration.seconds(30)));
-        yield* Deferred.await(took);
-        yield* TestClock.adjust("30 seconds");
-        expect(yield* Effect.flip(Fiber.join(ask))).toMatchObject({
-          _tag: "COMPUTER_DIDNT_ANSWER",
-          // Its outcome isn't known: read it before starting another.
-          agentGuidance: expect.stringContaining("matter_subagent_read"),
-        });
-      }).pipe(Effect.provide(layerAt(home, port)));
-      // Nothing listens there: the connection never opens.
-      const closed = yield* Effect.promise(
-        () =>
-          new Promise<number>((free) => {
-            const probe = createServer().listen(0, "127.0.0.1", () => {
-              const { port: was } = probe.address() as { port: number };
-              probe.close(() => free(was));
+      yield* onMac(
+        playing(heard, () => {
+          Deferred.doneUnsafe(took, Effect.void);
+          return "silent";
+        }),
+        (computers) =>
+          Effect.gen(function* () {
+            const ask = yield* Effect.forkChild(
+              computers.tool(MAC.id, START, Duration.seconds(30)),
+            );
+            yield* Deferred.await(took);
+            yield* TestClock.adjust("30 seconds");
+            expect(yield* Effect.flip(Fiber.join(ask))).toMatchObject({
+              _tag: "COMPUTER_DIDNT_ANSWER",
+              // Its outcome isn't known: read it before starting another.
+              agentGuidance: expect.stringContaining("matter_subagent_read"),
             });
           }),
       );
+      // Nothing listens there: the connection never opens.
+      const home = yield* Effect.promise(() => homeWith([MAC]));
+      const closed = yield* Effect.promise(closedPort);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
         expect(
@@ -285,22 +251,20 @@ it.effect(
 /** A loopback computer that answers who it is, and each tool call as
  * `answer` says, given how many requests its connection has carried with
  * this one: `posts` hears each call's count, 1 on a new connection. */
-const dropping = (posts: number[], answer: (carried: number, response: ServerResponse) => void) =>
-  new Promise<Server>((listening) => {
-    const carried = new WeakMap<object, number>();
-    const server = createServer((request, response) => {
-      const count = (carried.get(request.socket) ?? 0) + 1;
-      carried.set(request.socket, count);
-      if (request.method === "GET" && request.url === COMPUTER_PATH) {
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end(JSON.stringify(who()));
-        return;
-      }
-      posts.push(count);
-      answer(count, response);
-    });
-    server.listen(0, "127.0.0.1", () => listening(server));
+const dropping = (posts: number[], answer: (carried: number, response: ServerResponse) => void) => {
+  const carried = new WeakMap<object, number>();
+  return onLoopback((request, response) => {
+    const count = (carried.get(request.socket) ?? 0) + 1;
+    carried.set(request.socket, count);
+    if (request.method === "GET" && request.url === COMPUTER_PATH) {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(who()));
+      return;
+    }
+    posts.push(count);
+    answer(count, response);
   });
+};
 
 it.effect(
   "a follow on a kept connection the other computer had closed goes once more on a new one; a follow on a new connection, one it began to answer, or any tool call, didn't answer and goes once",
@@ -319,13 +283,8 @@ it.effect(
         Effect.gen(function* () {
           const posts: number[] = [];
           let kept = false;
-          const server = yield* Effect.acquireRelease(
-            Effect.promise(() =>
-              dropping(posts, (carried, response) =>
-                kept ? answer(carried, response) : answering(response),
-              ),
-            ),
-            (each) => Effect.promise(() => stop(each)),
+          const server = yield* dropping(posts, (carried, response) =>
+            kept ? answer(carried, response) : answering(response),
           );
           const { port } = server.address() as { port: number };
           const ended = yield* Effect.gen(function* () {
@@ -383,35 +342,30 @@ it.effect(
     Effect.gen(function* () {
       const heard: Heard[] = [];
       const asked = { who: 0 };
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(() =>
-          playing(
-            heard,
-            () => ({ status: 200, body: ANSWER }),
-            () => who("older"),
-            asked,
-          ),
+      yield* onMac(
+        playing(
+          heard,
+          () => ({ status: 200, body: ANSWER }),
+          () => who("older"),
+          asked,
         ),
-        (each) => Effect.promise(() => stop(each)),
+        (computers) =>
+          Effect.gen(function* () {
+            expect(yield* computers.outdated(MAC.id)).toBe(false);
+            expect(
+              yield* Effect.flip(computers.tool(MAC.id, START, Duration.seconds(30))),
+            ).toMatchObject({ _tag: "COMPUTER_OUTDATED" });
+            expect(heard).toEqual([]);
+            expect(asked.who).toBe(1);
+            expect(yield* computers.outdated(MAC.id)).toBe(true);
+            // Within the minute it is taken as said; after it, asked again.
+            yield* Effect.flip(computers.tool(MAC.id, START, Duration.seconds(30)));
+            expect(asked.who).toBe(1);
+            yield* TestClock.adjust("61 seconds");
+            yield* Effect.flip(computers.tool(MAC.id, START, Duration.seconds(30)));
+            expect(asked.who).toBe(2);
+          }),
       );
-      const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => homeWith([MAC]));
-      yield* Effect.gen(function* () {
-        const computers = yield* Computers;
-        expect(yield* computers.outdated(MAC.id)).toBe(false);
-        expect(
-          yield* Effect.flip(computers.tool(MAC.id, START, Duration.seconds(30))),
-        ).toMatchObject({ _tag: "COMPUTER_OUTDATED" });
-        expect(heard).toEqual([]);
-        expect(asked.who).toBe(1);
-        expect(yield* computers.outdated(MAC.id)).toBe(true);
-        // Within the minute it is taken as said; after it, asked again.
-        yield* Effect.flip(computers.tool(MAC.id, START, Duration.seconds(30)));
-        expect(asked.who).toBe(1);
-        yield* TestClock.adjust("61 seconds");
-        yield* Effect.flip(computers.tool(MAC.id, START, Duration.seconds(30)));
-        expect(asked.who).toBe(2);
-      }).pipe(Effect.provide(layerAt(home, port)));
     }).pipe(Effect.scoped),
 );
 
@@ -419,36 +373,13 @@ it.effect(
   "a tool answer larger than COMPUTER_ANSWER_MAX_BYTES stops reading and fails coded RESULT_TOO_LARGE",
   () =>
     Effect.gen(function* () {
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(
-          () =>
-            new Promise<Server>((listening) => {
-              const http = createServer((req, res) => {
-                if (req.url === COMPUTER_PATH) {
-                  res.writeHead(200, { "content-type": "application/json" });
-                  res.end(JSON.stringify(who("tests")));
-                  return;
-                }
-                req.resume();
-                req.on("end", () => {
-                  res.writeHead(200, { "content-type": "application/json" });
-                  const chunk = Buffer.alloc(256 * 1024, 0x61);
-                  const total = Math.ceil((COMPUTER_ANSWER_MAX_BYTES + 1024) / chunk.byteLength);
-                  for (let i = 0; i < total; i++) res.write(chunk);
-                  res.end();
-                });
-              });
-              http.listen(0, "127.0.0.1", () => listening(http));
-            }),
-        ),
-        (each) => Effect.promise(() => stop(each)),
+      yield* onMac(
+        playing([], () => ({ status: 200, body: "a".repeat(COMPUTER_ANSWER_MAX_BYTES + 1024) })),
+        (computers) =>
+          Effect.gen(function* () {
+            const failed = yield* Effect.flip(computers.tool(MAC.id, START, Duration.seconds(30)));
+            expect(failed).toMatchObject({ _tag: "RESULT_TOO_LARGE", code: "RESULT_TOO_LARGE" });
+          }),
       );
-      const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => homeWith([MAC]));
-      yield* Effect.gen(function* () {
-        const computers = yield* Computers;
-        const failed = yield* Effect.flip(computers.tool(MAC.id, START, Duration.seconds(30)));
-        expect(failed).toMatchObject({ _tag: "RESULT_TOO_LARGE", code: "RESULT_TOO_LARGE" });
-      }).pipe(Effect.provide(layerAt(home, port)));
     }).pipe(Effect.scoped),
 );

@@ -1,93 +1,29 @@
-import { watch } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
-import { request } from "node:http";
-import { dirname, join, resolve } from "node:path";
+import { writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { expect, onTestFinished, test } from "vitest";
 import { COMPUTER_HELPERS_PATH, COMPUTER_TOOL_PATH } from "../src/contract/computer-agents.ts";
-import { saysNotPaired } from "../src/contract/computer-paths.ts";
 import { Connections } from "../src/door/connections.ts";
 import { Devices } from "../src/door/devices.ts";
-import { sessionCookieName } from "../src/door/session.ts";
 import { ADDRESS_PORT } from "../src/home/door-ports.ts";
 import { startHome } from "../src/home/home-format.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { Agent } from "../src/server/agent.ts";
 import { ConfirmationAnswers } from "../src/server/confirmation-answers.ts";
-import { Confirmations } from "../src/server/confirmations.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { fixture } from "./fixture.ts";
-import { owners } from "./main-owners.ts";
-import { CODE } from "./pairing-fixture.ts";
+import { posted } from "./listener-fixture.ts";
+import { holding, owners, quarksReady } from "./main-owners.ts";
+import { cardsWaiting, pairedComputer, remoteAccessOn } from "./pairing-fixture.ts";
 import { tailscaleIn } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
 
 const MAC = { id: "0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b", name: "mac" };
 const TREE = "a".repeat(32);
-
-/** Answers once `file` holds `times` lines with `fragment` in them, as it is written: no polling. */
-const holding = (file: string, fragment: string, times = 1) =>
-  new Promise<void>((resolved) => {
-    const holds = () =>
-      readFile(file, "utf8").then(
-        (text) => text.split("\n").filter((line) => line.includes(fragment)).length >= times,
-        () => false,
-      );
-    const watcher = watch(dirname(file), () => {
-      void holds().then((yes) => {
-        if (yes) {
-          watcher.close();
-          resolved();
-        }
-      });
-    });
-    void holds().then((yes) => {
-      if (yes) {
-        watcher.close();
-        resolved();
-      }
-    });
-  });
-
-/** One POST of the door at `port` as a paired device asks it, with its cookie and origin. */
-const posted = (
-  port: number,
-  path: string,
-  headers: Record<string, string>,
-  body: string,
-  signal?: AbortSignal,
-) =>
-  new Promise<{ status: number; body: string; notPaired: boolean }>((answered, failed) => {
-    const asked = request(
-      {
-        host: "127.0.0.1",
-        port,
-        path,
-        method: "POST",
-        headers: { ...headers, "content-type": "application/json" },
-        ...(signal ? { signal } : {}),
-      },
-      (response) => {
-        const parts: Buffer[] = [];
-        response.on("data", (part: Buffer) => parts.push(part));
-        response.on("end", () =>
-          answered({
-            status: response.statusCode ?? 0,
-            body: Buffer.concat(parts).toString(),
-            notPaired: saysNotPaired(response.headers),
-          }),
-        );
-      },
-    );
-    asked.on("error", failed);
-    asked.end(body);
-  });
 
 // tailscaleIn writes a #!/bin/sh stand-in; tailnet.ts looks for tailscale.exe on Windows.
 test.skipIf(process.platform === "win32")(
@@ -109,22 +45,8 @@ test.skipIf(process.platform === "win32")(
     await runtime.runPromise(Agent.use((agent) => agent.request({ type: "open" })));
     // The asking computer, paired here as a device is.
     const origin = `https://computer.example.ts.net:${ADDRESS_PORT}`;
-    const paired = await runtime.runPromise(
-      Effect.gen(function* () {
-        const devices = yield* Devices;
-        yield* devices.listening({ address: ADDRESS_PORT, door: port });
-        // Remote access on: a device comes in only while it is.
-        yield* devices.serve(true);
-        const link = new URL(yield* devices.link("terminal", () => Effect.succeed(true)));
-        return yield* devices.redeem({
-          token: link.hash.slice(1),
-          origin,
-          name: "Matter on studio",
-          code: CODE,
-        });
-      }),
-    );
-    const asDevice = { cookie: `${sessionCookieName(ADDRESS_PORT)}=${paired.token}`, origin };
+    await runtime.runPromise(remoteAccessOn(port));
+    const { paired, headers: asDevice } = await runtime.runPromise(pairedComputer(origin));
     const bound = { access: "own", run: 1, at: 1 };
     const origin1 = { conversation: { kind: "matter" }, call: "call-1", helper: TREE, bound };
     const start = JSON.stringify({
@@ -190,35 +112,11 @@ async function macWithQuark(id = "asks", operationMember = "ship") {
   const runtime = ManagedRuntime.make(server);
   onTestFinished(() => runtime.dispose());
   const { port } = await runtime.runPromise(Effect.service(WindowDoor));
-  await runtime.runPromise(
-    QuarkStates.use((states) =>
-      SubscriptionRef.changes(states.state).pipe(
-        Stream.filter(
-          (state) =>
-            state.hostStatus === "ready" &&
-            state.quarks.length > 0 &&
-            state.quarks.every((quark) => quark.status === "ready"),
-        ),
-        Stream.runHead,
-      ),
-    ),
+  await runtime.runPromise(quarksReady);
+  await runtime.runPromise(remoteAccessOn(port));
+  const { paired, headers: asDevice } = await runtime.runPromise(
+    pairedComputer(`https://computer.example.ts.net:${ADDRESS_PORT}`),
   );
-  const origin = `https://computer.example.ts.net:${ADDRESS_PORT}`;
-  const paired = await runtime.runPromise(
-    Effect.gen(function* () {
-      const devices = yield* Devices;
-      yield* devices.listening({ address: ADDRESS_PORT, door: port });
-      yield* devices.serve(true);
-      const link = new URL(yield* devices.link("terminal", () => Effect.succeed(true)));
-      return yield* devices.redeem({
-        token: link.hash.slice(1),
-        origin,
-        name: "Matter on studio",
-        code: CODE,
-      });
-    }),
-  );
-  const asDevice = { cookie: `${sessionCookieName(ADDRESS_PORT)}=${paired.token}`, origin };
   /** One tool's call through the door, as that computer asks it. */
   const asked = (
     tool: string,
@@ -256,16 +154,7 @@ async function macWithQuark(id = "asks", operationMember = "ship") {
       ),
     );
   /** The cards waiting, once there are `count`. */
-  const cards = (count: number) =>
-    runtime.runPromise(
-      Confirmations.use((confirmations) =>
-        confirmations.changes.pipe(
-          Stream.filter((waiting) => waiting.length === count),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
-        ),
-      ),
-    );
+  const cards = (count: number) => runtime.runPromise(cardsWaiting(count));
   const answer = (id: string, decision: "confirmed" | "cancelled") =>
     runtime.runPromise(ConfirmationAnswers.use((answers) => answers.resolve({ id, decision })));
   const unpair = () =>
