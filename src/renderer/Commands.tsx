@@ -52,6 +52,7 @@ export function useCommands({
   compact,
   opens: { openSettings },
   onBar,
+  closeBar,
   perform,
 }: {
   registry: AtomRegistry.AtomRegistry;
@@ -69,6 +70,8 @@ export function useCommands({
   opens: ReturnType<typeof usePersonOpens>;
   /** The palette command: opens the mark's bar, and closes it again. */
   onBar(): void;
+  /** Puts the mark's bar away, if it is open. */
+  closeBar(): void;
   /** What a palette row does (`paletteActs`). */
   perform(target: PaletteTarget, title: string): void;
 }) {
@@ -104,8 +107,16 @@ export function useCommands({
     compact,
     matter: {
       palette: onBar,
-      settings: openSettings,
-      away: toggleAway,
+      // The bar never stays over the windows these show; with none shown, the
+      // empty stage opens it again.
+      settings: () => {
+        closeBar();
+        openSettings();
+      },
+      away: () => {
+        closeBar();
+        toggleAway();
+      },
     },
     perform,
     elsewhere: elsewhereFront,

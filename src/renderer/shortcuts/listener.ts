@@ -5,8 +5,8 @@ import { type Bound, type Command, resolve } from "./registry.ts";
 const MODAL = '[aria-modal="true"], dialog:modal';
 
 /** A dialog holds the keys pressed in it, and one over all of Matter holds
- * every key; with `bar`, the mark's bar (`data-matter-bar`) holds none, so
- * the keys that open it close it again, and open it over nothing else. */
+ * every key; with `bar`, the mark's bar (`data-matter-bar`) holds none
+ * (`worksOverBar`). */
 export const heldByDialog = (
   target: Element | null,
   { bar = false }: { bar?: boolean } = {},
@@ -21,8 +21,10 @@ export const heldByDialog = (
   );
 };
 
-/** The command that opens and closes the mark's bar. */
-const opensBar = (command: Command) => command.owner.kind === "matter" && command.key === "palette";
+/** The commands the mark's bar lets through: Matter's own, as with no window
+ * shown the bar is open by itself, but Find, whose conversation is under it. */
+const worksOverBar = (command: Command) =>
+  command.owner.kind === "matter" && command.key !== "find";
 
 /** Bubble phase lets the focused control keep a press before the shell sees it. */
 export function listenForShortcuts(
@@ -45,7 +47,7 @@ export function listenForShortcuts(
       },
       mac,
     );
-    if (!command || heldByDialog(target, { bar: opensBar(command) })) return;
+    if (!command || heldByDialog(target, { bar: worksOverBar(command) })) return;
     event.preventDefault();
     if (!event.repeat) run(command, event.target);
   };

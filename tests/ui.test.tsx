@@ -807,6 +807,62 @@ describe("generic Matter shell", () => {
     expect(words()).not.toBeNull();
   });
 
+  it("⇧⌘D puts the windows away and brings them back, over the bar the empty stage opens and over one opened by hand", async () => {
+    leftOpen("board");
+    await render(
+      <MatterApp
+        bridge={bridge({ quarks: [descriptor()], hostStatus: "ready" })}
+        loadQuark={async () => ({ default: oneScreen({ View: () => <p>Board view</p> }) })}
+      />,
+    );
+    const shown = () => container.querySelector(".floating-window:not([hidden])") !== null;
+    const press = () =>
+      act(async () => {
+        (document.activeElement ?? document.body).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "d", metaKey: true, shiftKey: true, bubbles: true }),
+        );
+      });
+    await vi.waitFor(() => expect(shown()).toBe(true));
+    await press();
+    expect(shown()).toBe(false);
+    expect(paletteField()).not.toBeNull();
+    await press();
+    expect(shown()).toBe(true);
+    expect(paletteField()).toBeNull();
+    // Away again, the bar put away and opened by hand: it goes as they come back.
+    await press();
+    await click(container.querySelector(MARK));
+    await click(container.querySelector(MARK));
+    expect(paletteField()).not.toBeNull();
+    await press();
+    expect(shown()).toBe(true);
+    expect(paletteField()).toBeNull();
+  });
+
+  it("⌘, opens Settings over the bar, the empty stage's and one opened by hand, and Settings has the focus", async () => {
+    await render(<MatterApp bridge={bridge({ quarks: [], hostStatus: "ready" })} />);
+    const settings = () =>
+      container.querySelector('[data-window-id="settings"] .floating-window:not([hidden])');
+    const press = () =>
+      act(async () => {
+        (document.activeElement ?? document.body).dispatchEvent(
+          new KeyboardEvent("keydown", { key: ",", code: "Comma", metaKey: true, bubbles: true }),
+        );
+      });
+    const opened = () =>
+      vi.waitFor(() => {
+        expect(settings()?.contains(document.activeElement)).toBe(true);
+        expect(paletteField()).toBeNull();
+      });
+    expect(paletteField()).not.toBeNull();
+    await press();
+    await opened();
+    await click(container.querySelector(MARK));
+    expect(paletteField()).not.toBeNull();
+    await press();
+    await opened();
+  });
+
   it("an element that says it keeps its keys keeps Ctrl+K off a Mac while it has the focus", async () => {
     await render(
       <MatterApp bridge={{ ...bridge({ quarks: [], hostStatus: "ready" }), platform: "linux" }} />,
