@@ -497,14 +497,11 @@ const SEPARATOR = "=".repeat(80);
 const RULE = "-".repeat(80);
 const NO_LICENCE_TEXT = "No licence text was found in the package or supplied for it.";
 
-/** Formats a deterministic plain-text notices document from resolved packages. */
+/** Formats a plain-text notices document from resolved packages, in their order. */
 function formatLicenceNotices(packages: readonly NoticePackage[]): string | undefined {
   if (packages.length === 0) return undefined;
-  const sorted = [...packages].sort(
-    (a, b) => compareCodeUnits(a.name, b.name) || compareCodeUnits(a.version, b.version),
-  );
   const blocks: string[] = ["Third-party notices for bundled packages"];
-  for (const pkg of sorted) {
+  for (const pkg of packages) {
     const header = [
       SEPARATOR,
       `${pkg.name} ${pkg.version}`,

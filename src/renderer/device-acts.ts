@@ -27,16 +27,11 @@ function openHere(url: string, name: string): void {
   else toast(name, { action: { label: "Open", onClick: open } });
 }
 
-/** Not offered in a page on another device: nothing there calls it. */
-const notOffered = (what: string) => () =>
-  Promise.reject(new Error(`${what} isn't offered in a page on another device`));
-
 /**
  * Matter's bridges as a page on another device has them (`inApp` false).
  * What acts on the device that asked acts in this browser and never reaches
  * the server: a link or the download page opens in a tab here, and drafts
- * need no keeping, as a browser keeps its own storage; dictation, which the
- * page doesn't offer here, isn't called. What only the computer's desktop
+ * need no keeping, as a browser keeps its own storage. What only the computer's desktop
  * does rejects in the door's words, without asking it: a chooser, which
  * quarks show, and opening or showing a file, which Matter's page does in
  * its own sheet and chooser instead (`openPath` and `showInFolder` of a
@@ -63,11 +58,6 @@ export function onThisDevice(
       updates: {
         ...matter.updates,
         download: async () => openHere(downloadPage(MATTER_SITE), "Matter's download page"),
-      },
-      dictation: {
-        ...matter.dictation,
-        toggle: notOffered("Dictation"),
-        openMicrophoneSettings: notOffered("Dictation"),
       },
     },
     agent: {

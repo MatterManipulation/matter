@@ -29,7 +29,7 @@ export type {
   HelperTold,
 } from "./computer-agents-schema.ts";
 
-/** Where a computer asks one call of one of `COMPUTER_TOOLS` here
+/** Where a computer asks one tool call `computerToolAskedSchema` allows here
  * (`ComputerToolAsked`, answered `ComputerToolAnswer`). */
 export const COMPUTER_TOOL_PATH = "/computer/tool";
 
@@ -64,25 +64,6 @@ export const TREE_TOOLS = [
   MATTER_TOOLS.subagentRead,
   MATTER_TOOLS.subagentAnswer,
 ] as const;
-
-/**
- * The tools another computer's agents may call here, through
- * `COMPUTER_TOOL_PATH`, and nothing else: the one list both the route's
- * dispatch and what X offers its agents for another computer read. The
- * plain ones; `matter_task`, held up to `waitMs` while the task waits
- * (`ComputerToolAsked`); and the helper tools, which start, message, stop,
- * read and answer helpers in a tree X started. A task is the
- * asking computer's own: one its calls here became, never another's. @public
- */
-export const COMPUTER_TOOLS = [
-  ...PLAIN_TOOLS,
-  MATTER_TOOLS.task,
-  MATTER_TOOLS.subagentStart,
-  MATTER_TOOLS.subagentSend,
-  ...TREE_TOOLS,
-] as const;
-/** X's half's. @public */
-export type ComputerTool = (typeof COMPUTER_TOOLS)[number];
 
 /** The most either request's body may be, read before it is parsed: a
  * start's prompt and its origin fit many times over. */

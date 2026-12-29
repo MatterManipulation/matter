@@ -4,23 +4,15 @@ import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { onTestFinished } from "vitest";
+import { quarkDataDir } from "../src/home/home-path.ts";
 import { processRecords } from "../src/home/processes.ts";
-import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { fixture } from "./fixture.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import type { QuarkHost } from "./host-fixture.ts";
 import { testHost } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";
+import { alive } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 const call = (host: QuarkHost, member: string) =>
   callNow(host, "fixture", { service: "fixture.workspace", member, input: {} });
@@ -36,8 +28,6 @@ const failed = (host: QuarkHost) =>
     });
   });
 
-// Seeds 2 and 5 found a crashed update still reported ready and a refused
-// start left running. These traces fix the interleavings at those boundaries.
 it.live(
   "an updated process that crashes stops being ready, and reapplying starts its same revision",
   () =>

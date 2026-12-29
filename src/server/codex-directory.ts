@@ -10,9 +10,10 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import type { ConnectorList } from "../contract/integrations.ts";
+import { fileStep } from "../file-step.ts";
 import type { Unsaved } from "../home/file.ts";
 import { HomeFiles } from "../home/home-files.ts";
-import { FileError } from "../sdk/files.ts";
+import type { FileError } from "../sdk/files.ts";
 
 /** Past this, the kept directory is shown and read again behind it. */
 const FRESH_MS = Duration.toMillis("24 hours");
@@ -75,10 +76,7 @@ export const codexDirectory = Effect.fn("codexDirectory")(function* <E>(
         (): Effect.Effect<void, Unsaved | FileError> =>
           current
             ? files.write(FILE, kept, current)
-            : Effect.tryPromise({
-                try: () => rm(join(home, FILE), { force: true }),
-                catch: (cause) => new FileError({ cause }),
-              }),
+            : fileStep(() => rm(join(home, FILE), { force: true })),
       ),
     )
     .pipe(

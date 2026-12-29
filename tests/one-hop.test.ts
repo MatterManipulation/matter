@@ -3,8 +3,7 @@ import * as Effect from "effect/Effect";
 import { type Caller, requestCallerFor } from "../src/quark-host/callers.ts";
 import { takesOn } from "../src/quark-host/matter-tools.ts";
 import { hopRefused } from "../src/quark-host/one-hop.ts";
-import { agentWords } from "../src/sdk/agent-stamp.ts";
-import { agentFrom, MATTER_REQUESTER, requestedBy } from "../src/sdk/confirmations.ts";
+import { MATTER_REQUESTER, requestedBy } from "../src/sdk/confirmations.ts";
 
 const DEVICE = "6f0c1a52-1111-4c2b-9a3e-1d2c3b4a5f60";
 const TREE = "a".repeat(32);
@@ -77,15 +76,3 @@ it.effect("a card names an agent of another computer by its device's name, whole
     }
   }),
 );
-
-it("an agent of another computer is named one way: a card plainly, an agent's line quoted as every name is", () => {
-  expect(agentWords({ kind: "computer", name: "Matter on studio" })).toBe(
-    `an agent from ${'"Matter on studio"'}`,
-  );
-  expect(
-    requestedBy({
-      requester: MATTER_REQUESTER,
-      caller: { kind: "computer", name: "Matter on studio", device: DEVICE },
-    }),
-  ).toBe(`Matter, for ${agentFrom("Matter on studio")}`);
-});

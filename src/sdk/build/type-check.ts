@@ -251,14 +251,24 @@ export function typeCheck(
       : [];
     // A backend's own time and runtime: Matter's, never its own (`backend-rules.ts`),
     // in `src/` and every file of the quark's own it imports, its tests apart.
-    for (const file of backendFiles(directory, quarkFiles, literals, resolvedLiterals))
+    const backend = filesReached(directory, quarkFiles, literals, resolvedLiterals, {
+      starts: isBackendSource,
+      runtimeOnly: true,
+    });
+    for (const file of quarkFiles) {
+      if (!backend.has(pathKey(file.fileName))) continue;
+      if (isTestSource(portable(relative(directory, file.fileName)))) continue;
       for (const { node, code, text } of backendFindings(file))
         diagnostics.push(matterError(code, file, node, text));
+    }
     // Every file of the quark's own reached from its tests (including barrels
     // outside `test/`), following both runtime and type-only edges. A window's
     // own files are its build's to refuse (`QUARK_WINDOW_HOST_IMPORT`), which
     // names the way in.
-    const testReachable = testReachableFiles(directory, quarkFiles, literals, resolvedLiterals);
+    const testReachable = filesReached(directory, quarkFiles, literals, resolvedLiterals, {
+      starts: isTestSource,
+      runtimeOnly: false,
+    });
     const uiLayout = resolveUiPackage(directory);
     /** Providers whose contract an import names, which no package here holds. */
     const missing = new Set<string>();
@@ -389,8 +399,6 @@ const pathKey = (name: string) => {
   return process.platform === "linux" ? portableName : portableName.toLowerCase();
 };
 
-/** The quark's backend files: `src/`, outside its tests, and every file of
- * the quark's own those import, however far, but its tests. */
 /** An import or export that names types alone, which the build erases:
  * `import type`, `export type`, every specifier `type`, or `import("…").T`. */
 function namesTypesOnly(node: Node): boolean {
@@ -418,49 +426,20 @@ function namesTypesOnly(node: Node): boolean {
 
 type ResolvedSymbol = { declarations: readonly { path: string }[] } | undefined;
 
-function backendFiles(
+/** The files of `quarkFiles`, by `pathKey`, that `starts` takes by their path in
+ * the quark's folder, and every one those import, however far: with
+ * `runtimeOnly`, by the imports the bundle takes, not those of types alone. */
+function filesReached(
   directory: string,
   quarkFiles: readonly SourceFile[],
   literals: readonly { file: SourceFile; literal: StringLiteral; runtime: boolean }[],
   resolvedLiterals: readonly ResolvedSymbol[],
-): SourceFile[] {
-  const byKey = new Map(quarkFiles.map((file) => [pathKey(file.fileName), file]));
-  const imports = new Map<string, string[]>();
-  // What the bundle takes: an import its types alone name is erased.
-  literals.forEach(({ file, runtime }, index) => {
-    if (!runtime) return;
-    const target = resolvedLiterals[index]?.declarations[0]?.path;
-    if (!target) return;
-    const from = pathKey(file.fileName);
-    imports.set(from, [...(imports.get(from) ?? []), pathKey(target)]);
-  });
-  const reached = new Set<string>();
-  const visit = (key: string) => {
-    if (reached.has(key) || !byKey.has(key)) return;
-    reached.add(key);
-    for (const next of imports.get(key) ?? []) visit(next);
-  };
-  for (const file of quarkFiles)
-    if (isBackendSource(portable(relative(directory, file.fileName))))
-      visit(pathKey(file.fileName));
-  return [...reached].flatMap((key) => {
-    const file = byKey.get(key);
-    return file && !isTestSource(portable(relative(directory, file.fileName))) ? [file] : [];
-  });
-}
-
-/** Every file in `quarkFiles` that is a test file or imported (runtime or
- * type-only, directly or transitively) by a test file, such as a shared test
- * barrel placed outside `test/`. */
-function testReachableFiles(
-  directory: string,
-  quarkFiles: readonly SourceFile[],
-  literals: readonly { file: SourceFile; literal: StringLiteral; runtime: boolean }[],
-  resolvedLiterals: readonly ResolvedSymbol[],
+  { starts, runtimeOnly }: { starts: (path: string) => boolean; runtimeOnly: boolean },
 ): ReadonlySet<string> {
-  const byKey = new Map(quarkFiles.map((file) => [pathKey(file.fileName), file]));
+  const known = new Set(quarkFiles.map((file) => pathKey(file.fileName)));
   const imports = new Map<string, string[]>();
-  literals.forEach(({ file }, index) => {
+  literals.forEach(({ file, runtime }, index) => {
+    if (runtimeOnly && !runtime) return;
     const target = resolvedLiterals[index]?.declarations[0]?.path;
     if (!target) return;
     const from = pathKey(file.fileName);
@@ -468,11 +447,11 @@ function testReachableFiles(
   });
   const reached = new Set<string>();
   const visit = (key: string) => {
-    if (reached.has(key) || !byKey.has(key)) return;
+    if (reached.has(key) || !known.has(key)) return;
     reached.add(key);
     for (const next of imports.get(key) ?? []) visit(next);
   };
   for (const file of quarkFiles)
-    if (isTestSource(portable(relative(directory, file.fileName)))) visit(pathKey(file.fileName));
+    if (starts(portable(relative(directory, file.fileName)))) visit(pathKey(file.fileName));
   return reached;
 }

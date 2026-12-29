@@ -42,7 +42,6 @@ export function usePours(mark: { x: number; y: number }) {
       for (const { formed } of asked) formed();
       return;
     }
-    const from = mark;
     const fresh = asked.flatMap(({ id, formed }) => {
       const frame = windowFrame(id);
       // None where the page can't animate an element, as in a test's document.
@@ -62,9 +61,7 @@ export function usePours(mark: { x: number; y: number }) {
       const { x, y, width, height } = frame.getBoundingClientRect();
       count.current += 1;
       const seed = count.current;
-      return [
-        { id: seed, motes: motesFor({ x, y, width, height }, from, seed), start: pourStart() },
-      ];
+      return [{ id: seed, motes: motesFor({ x, y, width, height }, mark, seed), start: seconds() }];
     });
     if (fresh.length > 0) setPours((current) => [...current, ...fresh]);
   });
@@ -86,7 +83,7 @@ export function usePours(mark: { x: number; y: number }) {
       const seed = count.current;
       setPours((current) => [
         ...current,
-        { id: seed, motes: motesHome(rect, to, seed), start: pourStart() },
+        { id: seed, motes: motesHome(rect, to, seed), start: seconds() },
       ]);
     },
     [still, x, y],
@@ -165,5 +162,3 @@ export function Pour({
   }, [pours, sprites, inks, ratio]);
   return <canvas ref={canvas} className="matter-pour" />;
 }
-
-const pourStart = seconds;

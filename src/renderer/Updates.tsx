@@ -79,7 +79,6 @@ export function useUpdates({
             .map((q) => q.id)
         : [],
     ),
-    applying: false,
     updateActions: {
       review,
       check: () => show("check"),

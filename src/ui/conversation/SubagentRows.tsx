@@ -9,7 +9,7 @@ import { Icon } from "../icons.tsx";
 import { useClockStyle } from "../relative-time.ts";
 import { Tooltip, tooltipPlace } from "../Tooltip.tsx";
 import { useCompact } from "../use-compact.ts";
-import { usePersonAct } from "./controls.ts";
+import { usePersonStop } from "./controls.ts";
 import type { ToolPart } from "./flow-types.ts";
 import { AnswerOwner, ConversationHostContext } from "./host.ts";
 import { Chevron, Elapsed } from "./marks.tsx";
@@ -205,15 +205,17 @@ export function SubagentRow({
   const { openSubagent: open, openedSubagent } = useContext(TranscriptActionsContext);
   // A helper's row a fork copied reads as it ended: its conversation stays its parent's.
   const openSubagent = opensItsWork(call) ? open : undefined;
-  const act = usePersonAct();
-  const [going, setGoing] = useState(false);
-  const [problem, setProblem] = useState<string>();
   // Another computer is its glyph, never its name in words: named on a tap on a compact page.
   const helper = call.subagent?.helper;
   const machine = !end && typeof helper === "object" ? helper.on : undefined;
   const [machineShown, setMachineShown] = useState(false);
   const status = outcomeOf(call);
   const running = !end && isSubagentAtWork(call);
+  const { going, problem, stop } = usePersonStop(
+    owner,
+    { op: "stop-subagent", call: call.id },
+    running,
+  );
   const tone = end
     ? end.state === "failed"
       ? "problem"
@@ -228,19 +230,8 @@ export function SubagentRow({
   const short = dense;
   const ended = end && `${ENDED_WORDS[end.state]} · `;
   const when = end && clockText(end.at, clock);
-  // Its stop is done once it stops: given work again, it can be stopped again.
-  if (going && !running) setGoing(false);
   // What it waits for is the panel's over the box to say: its dot says it waits.
   const state = going && running ? "Stopping" : subagentState(call);
-  const stop = async () => {
-    if (!owner || going) return;
-    setProblem(undefined);
-    setGoing(true);
-    const result = await act(owner, { op: "stop-subagent", call: call.id });
-    if (result.ok) return;
-    setProblem(result.problem.message);
-    setGoing(false);
-  };
   const machineName = machine && machineShown && (
     <span className="conversation-subagent-machine-name">{machine.name}</span>
   );

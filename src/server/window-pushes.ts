@@ -6,6 +6,7 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { encodeValue } from "../contract/codec.ts";
+import { identityOf } from "../contract/quark-identity.ts";
 import { Connections } from "../door/connections.ts";
 import { Devices } from "../door/devices.ts";
 import { AppServers } from "../home/app-servers.ts";
@@ -15,7 +16,6 @@ import { Permissions } from "../home/permissions.ts";
 import { Person } from "../home/person.ts";
 import { AgentPreferences, ViewPreferences } from "../home/preferences.ts";
 import { Marketplaces } from "../installer/marketplaces.ts";
-import { identityOf } from "../quark-host/identity.ts";
 import { QuarkLogs } from "../quark-host/quark-log.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import { Updates } from "../updates/updates.ts";
@@ -90,55 +90,32 @@ export const windowPushesLayer = Layer.effectDiscard(
     /** Pushes each value of `stream` on `channel`. */
     const pushed = <A>(stream: Stream.Stream<A>, tell: (value: A) => void) =>
       Stream.runForEach(stream, (value) => Effect.sync(() => tell(value))).pipe(Effect.forkScoped);
-    /** Pushes each value of `stream` whose 32-byte wire digest differs from
-     * the last successfully broadcast value. */
+    /** Tells each value whose 32-byte wire digest differs from the last
+     * successfully broadcast value's. The first is told too, or only
+     * remembered where a window reads it with its snapshot. */
+    const distinct = <A>(channel: string, tell: (value: A) => void, first: "told" | "read") => {
+      let seeded = first === "told";
+      let last: Buffer | undefined;
+      return (value: A) =>
+        Effect.gen(function* () {
+          const next = yield* wireDigest(channel, value);
+          const tells = seeded && next !== undefined && !last?.equals(next);
+          seeded = true;
+          last = !tells || (yield* tryTell(channel, tell, value)) ? next : undefined;
+        });
+    };
     const pushedDistinct = <A>(
       channel: string,
       stream: Stream.Stream<A>,
       tell: (value: A) => void,
-    ) => {
-      let last: Buffer | undefined;
-      return Stream.runForEach(stream, (value) =>
-        Effect.gen(function* () {
-          const next = yield* wireDigest(channel, value);
-          if (next === undefined) {
-            last = undefined;
-            return;
-          }
-          if (last?.equals(next)) return;
-          last = (yield* tryTell(channel, tell, value)) ? next : undefined;
-        }),
-      ).pipe(Effect.forkScoped);
-    };
-    /** Pushes each change of `ref` after its initial value, skipping no-op
-     * updates whose 32-byte wire digest matches what was last broadcast. */
-    const pushedChanges = <A>(
-      channel: string,
-      ref: SubscriptionRef.SubscriptionRef<A>,
-      tell: (value: A) => void,
-    ) => {
-      let seeded = false;
-      let last: Buffer | undefined;
-      return Stream.runForEach(SubscriptionRef.changes(ref), (value) =>
-        Effect.gen(function* () {
-          const next = yield* wireDigest(channel, value);
-          if (!seeded) {
-            seeded = true;
-            last = next;
-            return;
-          }
-          if (next === undefined) {
-            last = undefined;
-            return;
-          }
-          if (last?.equals(next)) return;
-          last = (yield* tryTell(channel, tell, value)) ? next : undefined;
-        }),
-      ).pipe(Effect.forkScoped);
-    };
+      first: "told" | "read",
+    ) => Stream.runForEach(stream, distinct(channel, tell, first)).pipe(Effect.forkScoped);
 
-    yield* pushedChanges("matterAgent.schedules.subscribe", (yield* Scheduler).published, (book) =>
-      push("matterAgent.schedules.subscribe", book),
+    yield* pushedDistinct(
+      "matterAgent.schedules.subscribe",
+      SubscriptionRef.changes((yield* Scheduler).published),
+      (book) => push("matterAgent.schedules.subscribe", book),
+      "read",
     );
     // `agent.waiting` and `agent.activity` are already deduplicated at source (`kept.ts`).
     yield* pushed(later(agent.waiting), (waiting) =>
@@ -152,13 +129,17 @@ export const windowPushesLayer = Layer.effectDiscard(
       "matter.marketplaces.subscribe",
       (yield* Marketplaces).changes,
       (snapshot) => push("matter.marketplaces.subscribe", snapshot),
+      "told",
     );
     yield* pushed((yield* Updates).views, (view) => push("matter.updates.subscribe", view));
     yield* pushed(Stream.drop(notices.views, 1), (view) =>
       push("matter.notifications.subscribe", view),
     );
-    yield* pushedChanges("matter.quarks.subscribe", (yield* QuarkChanges).snapshot, (quarks) =>
-      push("matter.quarks.subscribe", quarks),
+    yield* pushedDistinct(
+      "matter.quarks.subscribe",
+      SubscriptionRef.changes((yield* QuarkChanges).snapshot),
+      (quarks) => push("matter.quarks.subscribe", quarks),
+      "read",
     );
     // What waits for the person shows in every connection and draws them, as each card comes and goes.
     yield* Stream.runForEach(confirmations.changes, (requests) =>
@@ -168,36 +149,26 @@ export const windowPushesLayer = Layer.effectDiscard(
       ),
     ).pipe(Effect.forkScoped);
     // Matter's state: the window's (trimmed to wire fields, deduplicated),
-    // the palette's quarks, and what notices keep only for quarks still installed.
-    let seededState = false;
-    let lastState: Buffer | undefined;
-    yield* Stream.runForEach(SubscriptionRef.changes(states.state), (state) =>
-      Effect.gen(function* () {
-        const wired = wireMatterState(state);
-        const next = yield* wireDigest("matter.subscribe", wired);
-        if (!seededState) {
-          seededState = true;
-          lastState = next;
-          return;
-        }
-        if (next === undefined) {
-          lastState = undefined;
-        } else if (!lastState?.equals(next)) {
-          lastState = (yield* tryTell(
-            "matter.subscribe",
-            (value) => push("matter.subscribe", value),
-            wired,
-          ))
-            ? next
-            : undefined;
-        }
-        const installed = yield* Ref.get(states.installed);
-        const has = (installation: string) =>
-          installed.some((quark) => quark.installation === installation);
-        yield* palettes.follow(installed.map(identityOf));
-        run(notice.removed(has));
-        run(going.keep((source) => source === "matter" || has(source)));
-      }),
+    // the palette's quarks, and what notices keep only for quarks still
+    // installed, from one fiber: they follow each other in the same order.
+    const toldState = distinct(
+      "matter.subscribe",
+      (state: ReturnType<typeof wireMatterState>) => push("matter.subscribe", state),
+      "read",
+    );
+    yield* Stream.runForEach(
+      Stream.zipWithIndex(SubscriptionRef.changes(states.state)),
+      ([state, index]) =>
+        Effect.gen(function* () {
+          yield* toldState(wireMatterState(state));
+          if (index === 0) return;
+          const installed = yield* Ref.get(states.installed);
+          const has = (installation: string) =>
+            installed.some((quark) => quark.installation === installation);
+          yield* palettes.follow(installed.map(identityOf));
+          run(notice.removed(has));
+          run(going.keep((source) => source === "matter" || has(source)));
+        }),
     ).pipe(Effect.forkScoped);
 
     // A grant reaches the quarks' processes before its change returns; the

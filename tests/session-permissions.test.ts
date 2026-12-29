@@ -463,29 +463,34 @@ it.effect(
     }),
 );
 
+/** What a session's asks reach of it, all quiet but for the cards, which each test keeps. */
+const asksPort: Omit<Parameters<typeof makeSessionAsks>[0], "set"> = {
+  spawn: () => Effect.void,
+  live: Effect.succeed({ link: {}, session: { id: "session" } }),
+  turns: {
+    turn: Effect.succeed(undefined),
+    underRunningSubagent: () => Effect.succeed(false),
+    requestWithdrawn: () => Effect.void,
+  },
+  deps: { engine: "claude", driver: { declineNotes: true, questionNotes: true } },
+  policy: () => Effect.succeed(undefined),
+  chooseMode: () => Effect.void,
+  openSteps: () => Effect.succeed(new Set()),
+  latest: () => Effect.succeed(undefined),
+  goneAhead: () => Effect.void,
+  record: () => Effect.succeed(true),
+  hold: () => Effect.void,
+  tell: () => Effect.void,
+  drain: () => Effect.void,
+};
+
 for (const kind of ["approval", "question"] as const) {
   it.effect(`interrupting a host ${kind} removes its card before interruption completes`, () =>
     Effect.gen(function* () {
       const shown = yield* Deferred.make<void>();
       let cards: Partial<SessionView> = {};
       const asks = yield* makeSessionAsks({
-        spawn: () => Effect.void,
-        live: Effect.succeed({ link: {}, session: { id: "session" } }),
-        turns: {
-          turn: Effect.succeed(undefined),
-          underRunningSubagent: () => Effect.succeed(false),
-          requestWithdrawn: () => Effect.void,
-        },
-        deps: { engine: "claude", driver: { declineNotes: true, questionNotes: true } },
-        policy: () => Effect.succeed(undefined),
-        chooseMode: () => Effect.void,
-        openSteps: () => Effect.succeed(new Set()),
-        latest: () => Effect.succeed(undefined),
-        goneAhead: () => Effect.void,
-        record: () => Effect.succeed(true),
-        hold: () => Effect.void,
-        tell: () => Effect.void,
-        drain: () => Effect.void,
+        ...asksPort,
         set: (patch) =>
           Effect.sync(() => {
             cards = patch;
@@ -523,23 +528,9 @@ it.effect(
       let cards: Partial<SessionView> = {};
       const recorded: string[] = [];
       const asks = yield* makeSessionAsks({
-        spawn: () => Effect.void,
+        ...asksPort,
         live: Effect.sync(() => live),
-        turns: {
-          turn: Effect.succeed(undefined),
-          underRunningSubagent: () => Effect.succeed(false),
-          requestWithdrawn: () => Effect.void,
-        },
-        deps: { engine: "claude", driver: { declineNotes: true, questionNotes: true } },
-        policy: () => Effect.succeed(undefined),
-        chooseMode: () => Effect.void,
-        openSteps: () => Effect.succeed(new Set()),
-        latest: () => Effect.succeed(undefined),
-        goneAhead: () => Effect.void,
         record: (entry) => Effect.sync(() => recorded.push(entry.kind) > 0),
-        hold: () => Effect.void,
-        tell: () => Effect.void,
-        drain: () => Effect.void,
         set: (patch) =>
           Effect.sync(() => {
             cards = patch;

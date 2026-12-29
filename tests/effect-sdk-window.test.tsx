@@ -2,9 +2,7 @@
 
 import { RegistryContext, RegistryProvider } from "@effect/atom-react/RegistryContext";
 import { CodedError, defineService, defineSettings, Setting } from "@matter/sdk";
-// Named apart from today's useRead(load, deps), whose lint options Biome holds
-// until stage 2b replaces it.
-import { useCall, useRead as useKeyedRead, useLive, useSetting } from "@matter/sdk/window";
+import { useCall, useLive, useRead, useSetting } from "@matter/sdk/window";
 import { Button, ProblemNotice } from "@matter/ui";
 import { type WindowFrame, WindowFrameContext } from "@matter/ui/host";
 import * as Deferred from "effect/Deferred";
@@ -12,12 +10,9 @@ import * as Effect from "effect/Effect";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 import { act, type ReactNode, Suspense, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { bindingAtom, type WindowBinding } from "../src/sdk/window/atoms.ts";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+import { container, root, rootPerTest } from "./page-root.ts";
 
 class Full extends CodedError<Full>()("FULL", {
   message: "The list is full.",
@@ -115,17 +110,7 @@ function fakeRun() {
   };
 }
 
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 async function draw(run: ReturnType<typeof fakeRun>, view: ReactNode) {
   await act(async () =>
@@ -320,8 +305,8 @@ test("a call or setting that answers at once lets go of its run", async () => {
 test("one input read in two key orders is one read", async () => {
   const run = fakeRun();
   function Pair() {
-    const first = useKeyedRead(Notes.find, { query: "mi", limit: 5 } as never);
-    const second = useKeyedRead(Notes.find, { limit: 5, query: "mi" } as never);
+    const first = useRead(Notes.find, { query: "mi", limit: 5 } as never);
+    const second = useRead(Notes.find, { limit: 5, query: "mi" } as never);
     return <p>{`${first.kind} ${second.kind}`}</p>;
   }
   await draw(run, <Pair />);
@@ -333,7 +318,7 @@ test("one input read in two key orders is one read", async () => {
 test("a read again says it loads with the last value beside it, and failed with it after", async () => {
   const run = fakeRun();
   function Find() {
-    const found = useKeyedRead(Notes.find, { query: "mi" });
+    const found = useRead(Notes.find, { query: "mi" });
     const last = "last" in found && found.last ? ` (last ${found.last.join(",")})` : "";
     return (
       <>

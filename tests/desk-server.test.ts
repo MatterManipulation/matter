@@ -24,7 +24,6 @@ import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
 import { Attention } from "../src/server/attention.ts";
 import { OpenDesk, UpdateDesk } from "../src/server/desks.ts";
 import { Dictation } from "../src/server/dictation.ts";
-import { deskVerify } from "../src/server/installer-layers.ts";
 import { AppDocuments, appPage } from "../src/server/mcp-apps.ts";
 import { QuarkNotices } from "../src/server/quark-notifications.ts";
 import { Looks } from "../src/server/themes.ts";
@@ -36,6 +35,24 @@ import { owners } from "./main-owners.ts";
 import { testSigner, trustedKeys } from "./release-signers.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { testSides } from "./test-connection.ts";
+
+/** A page's socket, opened with everything the app's own page starts with. */
+const pageAt = (port: number, ticket: string) =>
+  holdSocket(
+    doorAddress(
+      {
+        kind: "app",
+        door: `ws://127.0.0.1:${port}`,
+        ticket,
+        windowState: { fullScreen: false },
+        preload: __MATTER_BUILD__,
+        platform: "linux",
+        pathOf: () => null,
+        served: APP_SERVED,
+      },
+      __MATTER_BUILD__,
+    ),
+  );
 
 /** What attention and quarks' notices were told of the person's focus, in
  * order, and whether the person was looking at Matter, as the server held
@@ -176,28 +193,12 @@ test("a ticket the desk asked for admits one page, once, and the one before it n
   const { door, connect } = await server();
   const { client } = await connect();
   const ticket = () => Effect.runPromise(client.raise.ticket());
-  const page = (given: string) =>
-    holdSocket(
-      doorAddress(
-        {
-          kind: "app",
-          door: `ws://127.0.0.1:${door.port}`,
-          ticket: given,
-          windowState: { fullScreen: false },
-          preload: __MATTER_BUILD__,
-          platform: "linux",
-          pathOf: () => null,
-          served: APP_SERVED,
-        },
-        __MATTER_BUILD__,
-      ),
-    );
   const older = await ticket();
   const newer = await ticket();
-  expect(await page(older).closed).toMatchObject({ code: 1006 });
-  const admitted = doorClient(page(newer), async () => undefined);
+  expect(await pageAt(door.port, older).closed).toMatchObject({ code: 1006 });
+  const admitted = doorClient(pageAt(door.port, newer), async () => undefined);
   await admitted.snapshot;
-  expect(await page(newer).closed).toMatchObject({ code: 1006 });
+  expect(await pageAt(door.port, newer).closed).toMatchObject({ code: 1006 });
 });
 
 test("an app document's frames are allowed on the desk before its address is given, and forgotten as it closes and as its connection ends", async () => {
@@ -342,7 +343,7 @@ test("the loader's check of an update, asked of the desk: a manifest it accepts 
   /** What the server's check of `sent` answers: the manifest, or its failure. */
   const verify = (sent: string) =>
     run(
-      UpdateDesk.use((desk) => deskVerify(desk)(sent)).pipe(
+      UpdateDesk.use((desk) => desk.verify(sent)).pipe(
         Effect.catch((failure) => Effect.succeed(failure)),
       ),
     );
@@ -359,7 +360,7 @@ test("the loader's check of an update, asked of the desk: a manifest it accepts 
   const tampered = JSON.stringify({ ...JSON.parse(text), electron: 44 });
   expect(await verify(tampered)).toMatchObject({
     code: "UPDATE_UNTRUSTED",
-    words: "The update Matter downloaded isn't one it can trust",
+    message: "The update Matter downloaded isn't one it can trust",
     report: "latest.json: Its signature by release-1 doesn't match",
   });
 });
@@ -369,21 +370,7 @@ test("as Matter quits, the pages' connections close first, and the desk still an
   const desk = await connect();
   await desk.next();
   await desk.next();
-  const page = holdSocket(
-    doorAddress(
-      {
-        kind: "app",
-        door: `ws://127.0.0.1:${door.port}`,
-        ticket: await Effect.runPromise(desk.client.raise.ticket()),
-        windowState: { fullScreen: false },
-        preload: __MATTER_BUILD__,
-        platform: "linux",
-        pathOf: () => null,
-        served: APP_SERVED,
-      },
-      __MATTER_BUILD__,
-    ),
-  );
+  const page = pageAt(door.port, await Effect.runPromise(desk.client.raise.ticket()));
   await doorClient(page, async () => undefined).snapshot;
   const live = () =>
     run(

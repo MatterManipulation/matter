@@ -14,7 +14,6 @@ export function useComposerSend(
     onStop,
     onSendNow,
     submit = 0,
-    submitByFinger = false,
   }: ConversationComposerProps,
   {
     open,
@@ -70,7 +69,7 @@ export function useComposerSend(
       setSending(false);
     }
   };
-  const sendNow = useEffectEvent(() => send(false, submitByFinger));
+  const sendNow = useEffectEvent(() => send());
   const submitted = useRef(submit);
   useEffect(() => {
     if (submit === submitted.current) return;

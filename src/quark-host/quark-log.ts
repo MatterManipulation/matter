@@ -74,16 +74,6 @@ export function logWriter() {
   };
 }
 
-/** Matter's agent's log, `<home>/logs/_agent.log`. */
-export function agentLog(home: string) {
-  const writer = logWriter();
-  return {
-    settled: writer.settled,
-    write: (line: string, detail?: string) =>
-      writer.append(agentLogFile(home), matterLine(line, detail)),
-  };
-}
-
 /** Matter's own log, `<home>/logs/_matter.log`: what went wrong in main that no window shows. */
 export function matterLog(home: string) {
   const writer = logWriter();
@@ -248,7 +238,9 @@ export class QuarkLogs extends Context.Service<
           writer.after(tailOf(quarkOwnLog(home, quarkId), lines)),
         // Written by the shell and the server's own writer, never this one's:
         // a read sees what is on disk now.
-        matterTail: Effect.map(tailOf(matterLogFile(home), MATTER_LOG_SHOWN.lines), within),
+        matterTail: Effect.map(tailOf(matterLogFile(home), MATTER_LOG_SHOWN.lines), (lines) =>
+          newestWithin(lines, MATTER_LOG_SHOWN),
+        ),
         lines: told.heard,
         settled: writer.settled(),
       });
@@ -294,14 +286,14 @@ function shownLine(line: string): string {
  * and bytes, so one answer stays a small frame of the page's socket. */
 export const MATTER_LOG_SHOWN = { lines: 500, bytes: 131_072 };
 
-/** The newest of `lines`, each cut (`shownLine`), within `MATTER_LOG_SHOWN.bytes`. */
-function within(lines: readonly string[]): string[] {
+/** The newest of `lines` but the `before` newest, each cut (`shownLine`), within `most`. */
+function newestWithin(lines: readonly string[], most: typeof LOG_PAGE, before = 0): string[] {
   const kept: string[] = [];
   let bytes = 0;
-  for (let at = lines.length - 1; at >= 0; at -= 1) {
+  for (let at = lines.length - 1 - before; at >= 0 && kept.length < most.lines; at -= 1) {
     const line = shownLine(lines[at] ?? "");
     bytes += Buffer.byteLength(line, "utf8") + 1;
-    if (bytes > MATTER_LOG_SHOWN.bytes) break;
+    if (bytes > most.bytes) break;
     kept.unshift(line);
   }
   return kept;
@@ -317,14 +309,7 @@ export const pageOf = Effect.fn("Log.page")(function* (path: string, before = 0)
   const lines = (yield* Effect.forEach(files, logLines, { concurrency: LOG_KEPT + 1 }))
     .reverse()
     .flat();
-  const page: string[] = [];
-  let bytes = 0;
-  for (let at = lines.length - 1 - before; at >= 0 && page.length < LOG_PAGE.lines; at -= 1) {
-    const line = shownLine(lines[at] ?? "");
-    bytes += Buffer.byteLength(line, "utf8") + 1;
-    if (page.length && bytes > LOG_PAGE.bytes) break;
-    page.unshift(line);
-  }
+  const page = newestWithin(lines, LOG_PAGE, before);
   const seen = before + page.length;
   const text = page.join("\n");
   return seen < lines.length ? { text, before: seen } : { text };

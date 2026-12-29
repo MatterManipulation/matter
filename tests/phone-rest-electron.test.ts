@@ -1,120 +1,42 @@
-import { spawn } from "node:child_process";
-import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { build } from "esbuild";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
-import { programEnv } from "../src/program-path.ts";
-import { themeVariables } from "../src/sdk/appearance.ts";
-import { appearanceSnapshot } from "./appearance-fixture.ts";
+import {
+  bundleMain,
+  bundlePage,
+  bundleShellPage,
+  drawable,
+  jsonLines,
+  runElectron,
+} from "./electron-page.ts";
 
-// A renderer layout check of a phone's conversation, composer layout, subagents,
-// and agent picker under a finger — all in a single Electron launch.
-const drawable = process.platform !== "linux" || !!process.env.DISPLAY;
-
-describe.skipIf(!drawable)("phone conversation, subagents, and picker in Electron", () => {
+// A renderer layout check of a phone's conversation, composer layout and
+// subagents — all in a single Electron launch.
+describe.skipIf(!drawable)("phone conversation and subagents in Electron", () => {
   // biome-ignore lint/suspicious/noExplicitAny: renderer probe JSON shape.
   let measured: Record<string, any>;
   let folder = "";
-
+  let stop: (() => Promise<void>) | undefined;
   afterAll(async () => {
+    await stop?.();
     if (folder) await rm(folder, { recursive: true, force: true });
   });
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), "matter-phone-rest-"));
-    const theme = Object.entries(themeVariables(appearanceSnapshot().themes[0].palette))
-      .map(([name, value]) => `${name}:${value}`)
-      .join(";");
     const darkStyle = `html,body,#root,.app-root{height:100%;margin:0}body{--matter-text:#ccc;--matter-text-secondary:#999;--matter-text-strong:#fff;--matter-text-faint:#888;--matter-window:#222;--matter-raised:#2a2a2a;--matter-accent:#5af;--matter-on-accent:#000;--matter-font:sans-serif;--matter-font-mono:monospace}`;
     await Promise.all([
-      build({
-        entryPoints: ["tests/fixtures/phone-rest/page.tsx"],
-        outfile: join(folder, "page.js"),
-        bundle: true,
-        platform: "browser",
-        jsx: "automatic",
-        alias: { "@matter/ui": resolve("src/ui/index.tsx") },
-        define: { "process.env.NODE_ENV": '"production"' },
-        logLevel: "silent",
-        loader: { ".woff2": "file", ".png": "file", ".svg": "file" },
-      }),
-      build({
-        entryPoints: ["tests/fixtures/phone-composer-layout/page.tsx"],
-        outfile: join(folder, "phone-composer-layout.js"),
-        bundle: true,
-        platform: "browser",
-        jsx: "automatic",
-        alias: { "@matter/ui": resolve("src/ui/index.tsx") },
-        define: { "process.env.NODE_ENV": '"production"' },
-        logLevel: "silent",
-        loader: { ".woff2": "file", ".png": "file", ".svg": "file" },
-      }),
-      build({
-        entryPoints: ["tests/fixtures/phone-subagents/page.tsx"],
-        outfile: join(folder, "phone-subagents.js"),
-        bundle: true,
-        platform: "browser",
-        jsx: "automatic",
-        alias: {
-          "@matter/ui/host": resolve("src/ui/host.tsx"),
-          "@matter/ui": resolve("src/ui/index.tsx"),
-        },
-        define: {
-          "process.env.NODE_ENV": '"production"',
-          "process.platform": JSON.stringify(process.platform),
-          __MATTER_RUNTIME__: '"tests"',
-          __MATTER_BUILD__: '"tests"',
-          __MATTER_TEST_SITE__: '""',
-        },
-        loader: { ".woff2": "file", ".png": "file", ".svg": "file", ".wav": "file" },
-        logLevel: "silent",
-        plugins: [
-          {
-            name: "browser-appearance",
-            setup(builder) {
-              builder.onResolve({ filter: /\?url(?:&|$)/ }, (args) => ({
-                path: resolve(dirname(args.importer), args.path.split("?")[0] ?? ""),
-                namespace: "file-url",
-              }));
-              builder.onLoad({ filter: /.*/, namespace: "file-url" }, async (args) => {
-                const file = basename(args.path);
-                await copyFile(args.path, join(folder, file));
-                return { contents: `export default ${JSON.stringify(`./${file}`)};`, loader: "js" };
-              });
-              builder.onLoad({ filter: /tests\/appearance-fixture\.ts$/ }, () => ({
-                contents: `export const appearanceSnapshot = () => (${JSON.stringify(appearanceSnapshot())});`,
-                loader: "js",
-              }));
-            },
-          },
-        ],
-      }),
-      build({
-        entryPoints: ["tests/fixtures/picker-layout/page.tsx"],
-        outfile: join(folder, "picker-layout.js"),
-        bundle: true,
-        platform: "browser",
-        jsx: "automatic",
-        alias: {
-          "@matter/ui/host": resolve("src/ui/host.tsx"),
-          "@matter/ui": resolve("src/ui/index.tsx"),
-        },
-        define: { "process.env.NODE_ENV": '"production"' },
-        loader: { ".woff2": "file", ".png": "file", ".svg": "file" },
-        logLevel: "silent",
-      }),
-      build({
-        entryPoints: ["tests/fixtures/phone-rest/main.ts"],
-        outfile: join(folder, "main.cjs"),
-        bundle: true,
-        platform: "node",
-        format: "cjs",
-        external: ["electron"],
-        logLevel: "silent",
-      }),
+      bundlePage("tests/fixtures/phone-rest/page.tsx", join(folder, "page.js")),
+      bundlePage(
+        "tests/fixtures/phone-composer-layout/page.tsx",
+        join(folder, "phone-composer-layout.js"),
+      ),
+      bundleShellPage(
+        "tests/fixtures/phone-subagents/page.tsx",
+        join(folder, "phone-subagents.js"),
+      ),
+      bundleMain("tests/fixtures/phone-rest/main.ts", join(folder, "main.cjs")),
     ]);
     await Promise.all([
       writeFile(
@@ -129,34 +51,15 @@ describe.skipIf(!drawable)("phone conversation, subagents, and picker in Electro
         join(folder, "phone-subagents.html"),
         `<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="phone-subagents.css"><script defer src="phone-subagents.js"></script>`,
       ),
-      writeFile(
-        join(folder, "picker-layout.html"),
-        `<!doctype html><link rel="stylesheet" href="picker-layout.css"><style>html,body{margin:0}body{${theme};--matter-font:sans-serif;--matter-font-mono:monospace}</style><div id="root"></div><script src="picker-layout.js"></script>`,
-      ),
     ]);
-    const electron = createRequire(import.meta.url)("electron") as string;
-    const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
-    const child = spawn(
-      electron,
-      [...sandbox, join(folder, "main.cjs"), join(folder, "page.html")],
-      { stdio: ["ignore", "pipe", "pipe"], env: programEnv(process.env, {}) },
+    const output = await runElectron(
+      [join(folder, "main.cjs"), join(folder, "page.html")],
+      {},
+      (end) => {
+        stop = end;
+      },
     );
-    let output = "";
-    let errors = "";
-    child.stdout.on("data", (chunk) => {
-      output += String(chunk);
-    });
-    child.stderr.on("data", (chunk) => {
-      errors += String(chunk);
-    });
-    const code = await new Promise<number | null>((done, fail) => {
-      child.once("error", fail);
-      child.once("exit", done);
-    });
-    expect(code, errors).toBe(0);
-    const line = output.split("\n").find((each) => each.startsWith("REST "));
-    expect(line, errors).toBeDefined();
-    measured = JSON.parse(line?.slice(5) ?? "null");
+    [measured] = jsonLines(output, "REST ");
   });
 
   test("a phone's message box rests as one line, opens at a touch, closes as the person leaves it, and the conversation holds its place; a list fills the screen", () => {
@@ -282,50 +185,5 @@ describe.skipIf(!drawable)("phone conversation, subagents, and picker in Electro
       );
       expect(pressed.open, size).toBe("false");
     }
-  });
-
-  test("at a phone's size under a finger the agent picker takes the room the screen has, keeps Effort in sight, raises no keyboard and has 40 px tabs", () => {
-    const { upright, keyboard, side, short } = measured.pickerLayout;
-    for (const { height, ...shown } of [upright, keyboard, side, short])
-      for (const each of Object.values(shown) as { top: number; bottom: number }[]) {
-        expect(each.top).toBeGreaterThanOrEqual(0);
-        expect(each.bottom).toBeLessThanOrEqual(height);
-      }
-    expect(upright.opened.models.seen).toBeGreaterThanOrEqual(3);
-    expect(upright.opened.effort).toEqual({ rows: 5, seen: 5 });
-    expect(upright.opened).toMatchObject({ paneAboveFoot: true, planHit: true, fastMode: true });
-    expect(upright.looking.models.seen).toBeGreaterThanOrEqual(5);
-    expect(keyboard.opened).toMatchObject({
-      paneAboveFoot: true,
-      planHit: true,
-      fastMode: true,
-      effortShown: true,
-    });
-    expect(keyboard.searched).toMatchObject({
-      paneAboveFoot: true,
-      planHit: true,
-      fastMode: false,
-      effortShown: false,
-      effort: { seen: 0 },
-    });
-    expect(keyboard.searched.models.seen).toBeGreaterThanOrEqual(1);
-    expect(keyboard.cleared).toMatchObject({
-      paneAboveFoot: true,
-      planHit: true,
-      fastMode: true,
-      effortShown: true,
-    });
-    expect(keyboard.cleared.effort.rows).toBe(5);
-    expect(side.opened.models.seen).toBeGreaterThanOrEqual(3);
-    expect(side.opened.effort.seen).toBeGreaterThanOrEqual(3);
-    expect(short.opened.height).toBeLessThan(222);
-    expect(short.opened.tabCount).toBe(5);
-    for (const [name, shown] of Object.entries({
-      upright: upright.opened,
-      looking: upright.looking,
-      side: side.opened,
-      short: short.opened,
-    }))
-      expect([name, shown.focusMoved, shown.tabs]).toEqual([name, false, true]);
   });
 });

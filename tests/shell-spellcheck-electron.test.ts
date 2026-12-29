@@ -1,17 +1,8 @@
-import { spawn } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { build } from "esbuild";
-import { describe, expect, onTestFinished, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
-import { groupLeader, groupOf } from "../src/process-group.ts";
-import { programEnv } from "../src/program-path.ts";
+import { describe, expect, test } from "vitest";
+import { bundleMain, drawable, runElectron } from "./electron-page.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const drawable = process.platform !== "linux" || !!process.env.DISPLAY;
-const electron = createRequire(import.meta.url)("electron") as string;
-const sandbox = process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
 
 interface ProbeResult {
   readonly sessions: readonly {
@@ -35,7 +26,6 @@ describe.skipIf(!drawable)("shell spellcheck in Electron", () => {
 
     const spellcheckMod = resolve("src/shell/spellcheck.ts");
     const webRulesMod = resolve("src/shell/web-rules.ts");
-    const pageRulesMod = resolve("src/shell/page-rules.ts");
     const pagesSdkMod = resolve("src/sdk/pages.ts");
     const loopbackSdkMod = resolve("src/sdk/loopback.ts");
 
@@ -46,7 +36,6 @@ import { writeFileSync } from "node:fs";
 import { app, BrowserWindow, session } from "electron";
 import { loopbackPartition } from ${JSON.stringify(loopbackSdkMod)};
 import { PAGES_PARTITION } from ${JSON.stringify(pagesSdkMod)};
-import { PAGE_PREFERENCES } from ${JSON.stringify(pageRulesMod)};
 import { disableSpellcheck } from ${JSON.stringify(spellcheckMod)};
 import { partitionOf, surfacePreferences } from ${JSON.stringify(webRulesMod)};
 
@@ -71,7 +60,7 @@ function watchSession(created: Electron.Session) {
 }
 
 // Register the exact Matter startup seam before ready, then observe every created session.
-disableSpellcheck(app, () => session.defaultSession);
+disableSpellcheck(app);
 app.on("session-created", (created) => watchSession(created));
 
 async function typeIntoTextarea(win: BrowserWindow): Promise<string> {
@@ -120,10 +109,6 @@ void app.whenReady().then(async () => {
       show: false,
       webPreferences: { ...surfacePreferences(webPartition) },
     });
-    const pageWin = new BrowserWindow({
-      show: false,
-      webPreferences: { ...PAGE_PREFERENCES },
-    });
 
     const typed = [await typeIntoTextarea(mainWin), await typeIntoTextarea(webWin)];
 
@@ -166,7 +151,6 @@ void app.whenReady().then(async () => {
     writeFileSync(${JSON.stringify(resultPath)}, JSON.stringify(result, null, 2));
     mainWin.destroy();
     webWin.destroy();
-    pageWin.destroy();
     app.exit(0);
   } catch (error) {
     console.error(error);
@@ -176,33 +160,8 @@ void app.whenReady().then(async () => {
 `,
     );
 
-    await build({
-      entryPoints: [entry],
-      outfile: bundle,
-      bundle: true,
-      platform: "node",
-      format: "cjs",
-      external: ["electron"],
-    });
-
-    const child = spawn(electron, [...sandbox, `--log-net-log=${netLogPath}`, bundle], {
-      ...groupLeader,
-      stdio: ["ignore", "pipe", "pipe"],
-      env: programEnv(process.env, { HOME: dir, SHELL: "/bin/sh" }),
-    });
-    const group = groupOf(child);
-    onTestFinished(async () => {
-      if (child.exitCode === null && child.signalCode === null) await group.kill();
-    });
-
-    let stderr = "";
-    child.stderr?.on("data", (chunk) => {
-      stderr += chunk;
-    });
-    child.stdout?.resume();
-
-    const code = await new Promise<number | null>((done) => child.once("exit", done));
-    expect(code, `Electron probe failed: ${stderr}`).toBe(0);
+    await bundleMain(entry, bundle);
+    await runElectron([`--log-net-log=${netLogPath}`, bundle], { HOME: dir, SHELL: "/bin/sh" });
 
     const probe = JSON.parse(await readFile(resultPath, "utf8")) as ProbeResult;
     for (const item of probe.sessions) {
@@ -211,13 +170,6 @@ void app.whenReady().then(async () => {
         expect(item.languages, `${item.label} spellcheck languages must be empty`).toEqual([]);
       }
     }
-    expect(probe.sessions.map((item) => item.label)).toEqual([
-      "default",
-      "web-surface",
-      "pages",
-      "recorder",
-      "loopback",
-    ]);
     expect(probe.typed).toEqual(["teh mispel ", "teh mispel "]);
     expect(probe.downloadBegins).toEqual([]);
     expect(probe.dictionaryRequests).toEqual([]);

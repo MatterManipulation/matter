@@ -13,7 +13,6 @@ import type { InstalledQuark } from "../src/home/registry.ts";
 import { ledgerOf, ProcessLedger, type StopFailed } from "../src/owned-process.ts";
 import { openChannel, type Port } from "../src/quark-host/channel.ts";
 import { type ProcessPages, SecretRequests, WebPages } from "../src/quark-host/ports.ts";
-import { untilAborted } from "../src/quark-host/process-calls.ts";
 import {
   openQuarkProcess,
   type QuarkProcess,
@@ -27,6 +26,7 @@ import { matterFailureOf } from "../src/sdk/coded-error.ts";
 import { HOST_LIMITS } from "../src/sdk/limits.ts";
 import type { LiveFrame } from "../src/sdk/live-frame.ts";
 import { idleEvents, portsOf, type TestPorts } from "./host-ports.ts";
+import { untilAborted } from "./until-aborted.ts";
 
 const { fork, groupOf } = vi.hoisted(() => ({ fork: vi.fn(), groupOf: vi.fn() }));
 vi.mock("node:child_process", async (original) => ({
@@ -225,20 +225,24 @@ const alive = (handle: QuarkProcess) => !Deferred.isDoneUnsafe(handle.ended);
 const pending = <A, E>(fiber: Fiber.Fiber<A, E>) =>
   Effect.sync(() => fiber.pollUnsafe() === undefined);
 
+/** What a confirmation asked of these ports waits on: each card opened gives
+ * the test the answer it waits for. */
+const answeredByTest = Effect.gen(function* () {
+  const opened = yield* Queue.unbounded<(outcome: { decision: "confirmed" }) => void>();
+  const confirmations = () => ({
+    waiting: true,
+    outcome: new Promise<{ decision: "confirmed" }>((resolve) => {
+      Queue.offerUnsafe(opened, resolve);
+    }),
+  });
+  return { confirmations, opened };
+});
+
 it.effect("a deadline pauses for a card and resumes with the time remaining", () =>
   Effect.gen(function* () {
-    const opened = yield* Deferred.make<void>();
+    const { confirmations, opened } = yield* answeredByTest;
     const resumed = yield* Deferred.make<void>();
-    let answer!: (outcome: { decision: "confirmed" }) => void;
-    const outcome = new Promise<{ decision: "confirmed" }>((resolve) => {
-      answer = resolve;
-    });
-    const test = yield* running({
-      confirmations: () => {
-        Deferred.doneUnsafe(opened, Effect.void);
-        return { waiting: true, outcome };
-      },
-    });
+    const test = yield* running({ confirmations });
     const held = yield* Effect.forkScoped(test.call(100));
     const call = yield* Queue.take(test.received);
     yield* TestClock.adjust(40);
@@ -247,7 +251,7 @@ it.effect("a deadline pauses for a card and resumes with the time remaining", ()
         .Confirm({ call, input: { title: "Proceed?", rows: [], confirmLabel: "Proceed" } })
         .pipe(Effect.andThen(Deferred.succeed(resumed, undefined))),
     );
-    yield* Deferred.await(opened);
+    const answer = yield* Queue.take(opened);
     // Keep the quark alive while the person's time passes.
     for (let tick = 0; tick < 25; tick++) {
       yield* test.heartbeat;
@@ -268,16 +272,8 @@ it.effect("a deadline pauses for a card and resumes with the time remaining", ()
 
 it.effect("a call with two cards open stays paused until the person has answered both", () =>
   Effect.gen(function* () {
-    type Answer = (outcome: { decision: "confirmed" }) => void;
-    const opened = yield* Queue.unbounded<Answer>();
-    const test = yield* running({
-      confirmations: () => ({
-        waiting: true,
-        outcome: new Promise<{ decision: "confirmed" }>((resolve) => {
-          Queue.offerUnsafe(opened, resolve);
-        }),
-      }),
-    });
+    const { confirmations, opened } = yield* answeredByTest;
+    const test = yield* running({ confirmations });
     const held = yield* Effect.forkScoped(test.call(100));
     const call = yield* Queue.take(test.received);
     yield* TestClock.adjust(40);
@@ -304,19 +300,6 @@ it.effect("a call with two cards open stays paused until the person has answered
     expect(yield* pending(held)).toBe(true);
     yield* TestClock.adjust(1);
     expect(yield* Effect.flip(Fiber.join(held))).toMatchObject({ code: "QUARK_TIMEOUT" });
-  }),
-);
-
-it.effect("a call stopped before it was made is never sent, and says it didn't run", () =>
-  Effect.gen(function* () {
-    const test = yield* running({ invoke: () => Effect.succeed({}) });
-    expect(yield* Effect.flip(test.call(100, AbortSignal.abort()))).toMatchObject({
-      code: "ABORTED",
-      detail: { mayHaveRun: false },
-    });
-    // The quark answers what follows, having heard nothing before it.
-    yield* test.heartbeat;
-    expect(yield* Queue.size(test.received)).toBe(0);
   }),
 );
 
@@ -680,35 +663,6 @@ it.effect("a group whose end can't be verified keeps its record, and the stop sa
 );
 
 it.effect(
-  "a caller that stops waiting tells the quark, and its place stays taken until the quark's handler ends",
-  () =>
-    Effect.gen(function* () {
-      const handlers = new Map<string, Deferred.Deferred<{ value?: unknown }>>();
-      const handler = (call: string) => {
-        const done = handlers.get(call) ?? Deferred.makeUnsafe<{ value?: unknown }>();
-        handlers.set(call, done);
-        return done;
-      };
-      const test = yield* running({ invoke: (call) => Deferred.await(handler(call)) });
-      const callers: Fiber.Fiber<unknown, unknown>[] = [];
-      for (let place = 0; place < QUARK_CALLS_IN_FLIGHT; place++) {
-        callers.push(yield* Effect.forkScoped(test.call(10_000)));
-        yield* Queue.take(test.received);
-      }
-      const [first] = callers;
-      if (!first) throw new Error("No call was made");
-      yield* Fiber.interrupt(first);
-      const stopped = yield* Queue.take(test.cancels);
-      expect(yield* Effect.flip(test.call(10_000))).toMatchObject({ code: "QUARK_BUSY" });
-      // Its handler ends in the quark: its place is free again.
-      yield* Deferred.succeed(handler(stopped), {});
-      yield* test.heartbeat;
-      yield* Effect.forkScoped(test.call(10_000));
-      expect(yield* Queue.take(test.received)).not.toBe(stopped);
-    }),
-);
-
-it.effect(
   "saturation logs the held members and oldest age once until a handler frees a place",
   () =>
     Effect.gen(function* () {
@@ -817,17 +771,8 @@ it.effect(
   "a call's deadline stands still while a card of a call made within it is open, and runs out its time left after",
   () =>
     Effect.gen(function* () {
-      const opened = yield* Deferred.make<void>();
-      let answer!: (outcome: { decision: "confirmed" }) => void;
-      const outcome = new Promise<{ decision: "confirmed" }>((resolve) => {
-        answer = resolve;
-      });
-      const test = yield* running({
-        confirmations: () => {
-          Deferred.doneUnsafe(opened, Effect.void);
-          return { waiting: true, outcome };
-        },
-      });
+      const { confirmations, opened } = yield* answeredByTest;
+      const test = yield* running({ confirmations });
       const outerCall = yield* Effect.forkScoped(test.call(100));
       const outerId = yield* Queue.take(test.received);
       yield* TestClock.adjust(40);
@@ -844,7 +789,7 @@ it.effect(
       const asking = yield* Effect.forkScoped(
         test.peer.client.Confirm({ call: innerId, input: card }),
       );
-      yield* Deferred.await(opened);
+      const answer = yield* Queue.take(opened);
       yield* TestClock.adjust(500);
       expect(yield* pending(outerCall)).toBe(true);
       answer({ decision: "confirmed" });

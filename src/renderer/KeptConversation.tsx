@@ -4,12 +4,17 @@ import {
   AwayConversationView,
   KeptConversationView,
   type KeptJournal,
+  type KeptPreferences,
   type WindowLocation,
 } from "@matter/ui/host";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { ConversationTarget } from "../sdk/conversations.ts";
 import { failureError } from "../sdk/errors.ts";
+import { preference, toolCallsShown } from "../sdk/preferences.ts";
 import { AwayWindow, usePresented } from "./AwayWindow.tsx";
+import { commandKey } from "./command-key.ts";
+import { personAtom } from "./shell/person.ts";
+import { viewPreferencesAtom } from "./shell/preferences.ts";
 import { deviceAtom } from "./shell/registry.tsx";
 
 const MATTER: ConversationTarget = { kind: "matter" };
@@ -48,16 +53,35 @@ export function KeptOrAway({
   );
 }
 
+function useKeptPreferences(computer: string): KeptPreferences {
+  const platform = useAtomValue(deviceAtom)?.platform;
+  const view = useAtomValue(viewPreferencesAtom);
+  const person = useAtomValue(personAtom(computer));
+  return useMemo(() => {
+    const shown = view ?? {};
+    return {
+      ...(platform
+        ? { send: { key: preference(shown, "send"), command: commandKey(platform).held } }
+        : {}),
+      timeFormat: preference(shown, "timeFormat"),
+      toolCalls: toolCallsShown(shown, person),
+      wrapCode: preference(shown, "wrapCode"),
+    };
+  }, [platform, view, person]);
+}
+
 function AwayConversation({ computer }: { computer: string }) {
   const presented = usePresented(computer);
   const name = presented?.name ?? "its computer";
   const now = useNow();
+  const preferences = useKeptPreferences(computer);
   return (
     <AwayConversationView
       computer={computer}
       computerName={name}
       empty={<AwayWindow computer={computer} />}
       now={now}
+      preferences={preferences}
     />
   );
 }
@@ -98,6 +122,7 @@ export function KeptConversation({
   const presented = usePresented(computer);
   const name = presented?.name ?? "its computer";
   const now = useNow();
+  const preferences = useKeptPreferences(computer);
   return (
     <div className="conversation-window kept-conversation">
       <KeptConversationView
@@ -106,6 +131,7 @@ export function KeptConversation({
         kept={kept}
         caption={line ? `Kept ${relativeTime(kept.at, now)}` : undefined}
         now={now}
+        preferences={preferences}
         onOpenLink={(url) => device?.openExternal(url)}
         onOpenAttachment={() => {
           throw failureError(NOT_HERE(name));

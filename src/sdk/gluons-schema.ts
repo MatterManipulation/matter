@@ -79,8 +79,6 @@ export const gluonFoundSchema = Schema.Struct({
   more: Schema.Boolean,
 });
 
-// Not in `gluons.ts`: the window loads that, and holds no Effect Schema until Effect is a module it shares.
-
 /** Which item a gluon is: its owner's installation, its kind, and the
  * owner's own ID for it, opaque to everyone else. Matter routes by it, and
  * matches nothing by a title or an ID's shape. */

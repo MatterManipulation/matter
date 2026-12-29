@@ -19,8 +19,12 @@ type Answer = Record<string, unknown>;
 export type MatterCall = (name: string, args: Record<string, unknown>) => Promise<Answer>;
 
 /** Calls Matter's tools through the endpoint at `url` with its `token`, as an
- * agent does, in a session of its own, as any outside client's calls are. */
-export function endpointCaller(endpoint: { readonly url: string; readonly token: string }) {
+ * agent does, in a session of its own, as any outside client's calls are.
+ * Each call may take `ms`. */
+export function endpointCaller(
+  endpoint: { readonly url: string; readonly token: string },
+  ms = 300_000,
+) {
   let session: Promise<string> | undefined;
   const call: MatterCall = async (name, args) => {
     session ??= Effect.runPromise(beginSession(endpoint));
@@ -38,7 +42,7 @@ export function endpointCaller(endpoint: { readonly url: string; readonly token:
         method: "tools/call",
         params: { name, arguments: args },
       }),
-      signal: AbortSignal.timeout(300_000),
+      signal: AbortSignal.timeout(ms),
     });
     const text = await response.text();
     const body = text.startsWith("event:")

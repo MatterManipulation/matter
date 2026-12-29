@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
 import { MenuField } from "@matter/ui";
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { typeAhead } from "../src/ui/menu.tsx";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+import { pressKey as press } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
 test("typed letters go to the next option starting with them; one letter again moves on", () => {
   const names = ["System (4:30 PM)", "12-hour", "24-hour", "Sound", "Sound and notification"];
@@ -22,8 +20,6 @@ test("typed letters go to the next option starting with them; one letter again m
   expect(typeAhead([], -1, "a")).toBeUndefined();
 });
 
-let root: Root;
-let container: HTMLDivElement;
 const picked: string[] = [];
 const OPTIONS = [
   { value: "off", label: "Off" },
@@ -48,27 +44,15 @@ function Field() {
     </>
   );
 }
+rootPerTest();
 beforeEach(async () => {
   picked.length = 0;
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   await act(async () => root.render(<Field />));
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
 });
 
 const field = () => container.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]');
 const list = () => container.querySelector('[role="listbox"]');
 const focused = () => document.activeElement?.textContent;
-const press = (key: string) =>
-  act(async () => {
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
-    );
-  });
 const open = () =>
   act(async () => {
     field()?.focus();

@@ -11,116 +11,41 @@
 // Files are read and removed with wrangler; the bucket is listed through
 // Cloudflare's API, which wrangler can't do, with CLOUDFLARE_API_TOKEN and
 // CLOUDFLARE_ACCOUNT_ID, never printed.
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import * as Schema from "effect/Schema";
-import { PLATFORMS, type Platform } from "../src/platforms.ts";
-import { commandLine } from "../src/sdk/commands.ts";
+import { join } from "node:path";
+import { PLATFORMS } from "../src/platforms.ts";
 import { isVersion } from "../src/sdk/date-version.ts";
-import { type ReleaseFile, releaseFileSchema, verifyManifest } from "../src/updates/manifest.ts";
+import type { ReleaseFile } from "../src/updates/manifest.ts";
 import { RELEASE_KEYS } from "../src/updates/release-keys.ts";
-import {
-  archiveName,
-  installerName,
-  MATTER_SITE,
-  releaseUrl,
-  updateKey,
-  updatesPath,
-} from "../src/updates/site.ts";
-import { keptReleases, keyIsFree, notNewerThanLive } from "./release-files.ts";
+import { MATTER_SITE, updateKey, updatesPath } from "../src/updates/site.ts";
+import { BUCKET, readIfThere, wrangler } from "./bucket.ts";
+import { keptReleases, notNewerThanLive, readLatest } from "./release-files.ts";
 
-/** The bucket site/wrangler.jsonc binds as BUILDS. */
-const BUCKET = "matter-builds";
-const site = resolve(import.meta.dirname, "../site");
 const scratch = mkdtempSync(join(tmpdir(), "matter-release-bucket-"));
-
-const wrangler = (...args: string[]) => {
-  const [command, line, options] = commandLine("pnpm", [
-    "exec",
-    "wrangler",
-    "r2",
-    "object",
-    ...args,
-  ]);
-  execFileSync(command, line, { ...options, cwd: site, stdio: ["ignore", "ignore", "inherit"] });
-};
 
 /** An object's bytes, read back with wrangler as the release wrote it. */
 function read(key: string): Buffer {
   const file = join(scratch, "object");
-  wrangler("get", `${BUCKET}/${key}`, "--file", file, "--remote");
+  wrangler(["get", `${BUCKET}/${key}`, "--file", file], ["ignore", "ignore", "inherit"]);
   const bytes = readFileSync(file);
   rmSync(file);
   return bytes;
 }
 
-/** An object's bytes, or undefined where wrangler says the key is free
- * (`keyIsFree`); any other failure to read it stops the step. */
-function readIfThere(key: string): Buffer | undefined {
-  const file = join(scratch, "object");
-  const [command, line, options] = commandLine("pnpm", [
-    "exec",
-    "wrangler",
-    "r2",
-    "object",
-    "get",
-    `${BUCKET}/${key}`,
-    "--file",
-    file,
-    "--remote",
-  ]);
-  try {
-    execFileSync(command, line, { ...options, cwd: site, stdio: ["ignore", "ignore", "pipe"] });
-  } catch (error) {
-    rmSync(file, { force: true });
-    const said = String((error as { stderr?: unknown }).stderr ?? error);
-    if (keyIsFree(said)) return undefined;
-    throw new Error(`Reading ${key} from R2 failed:\n${said}`);
-  }
-  const bytes = readFileSync(file);
-  rmSync(file);
-  return bytes;
-}
-
-/** The key of a file a platform's manifest names: under that platform's own
- * folder on Matter's site, as `releaseUrl` writes it; refused otherwise. */
-function keyOf(platform: Platform, { url }: ReleaseFile): string {
-  const key = updateKey(new URL(url).pathname);
-  if (!key?.startsWith(`${updatesPath(platform)}/`) || url !== `${MATTER_SITE}/${key}`)
-    throw new Error(`${platform}'s latest.json names ${url}, outside its own updates`);
-  return key;
-}
+/** The key of a file a latest.json names, whose whole address `readLatest` checked. */
+const keyOf = ({ url }: ReleaseFile) => url.slice(`${MATTER_SITE}/`.length);
 
 /** Each platform's latest.json, its signature checked, and the files it names. */
 function released() {
   return PLATFORMS.map((platform) => {
     const latest = `${updatesPath(platform)}/latest.json`;
-    const text = read(latest).toString("utf8");
-    const manifest = verifyManifest(text, RELEASE_KEYS);
-    if (manifest.platform !== platform)
-      throw new Error(`${platform}'s latest.json names platform ${manifest.platform}`);
-    const expectedArchive = releaseUrl(MATTER_SITE, platform, archiveName(manifest.version));
-    if (manifest.archive.url !== expectedArchive)
-      throw new Error(
-        `${platform}'s latest.json names ${manifest.archive.url}, not ${expectedArchive}`,
-      );
-    // `app` is signed with the rest, outside the schema every app keeps (manifest.ts).
-    const { app } = JSON.parse(text) as { app?: unknown };
-    const files = [manifest.archive];
-    if (app !== undefined) {
-      const installer = Schema.decodeUnknownSync(releaseFileSchema)(app);
-      const expectedInstaller = installerName(manifest.version, platform);
-      if (
-        !expectedInstaller ||
-        installer.url !== releaseUrl(MATTER_SITE, platform, expectedInstaller)
-      )
-        throw new Error(`${platform}'s latest.json names unexpected installer ${installer.url}`);
-      files.push(installer);
-    }
-    return { platform, latest, version: manifest.version, files };
+    return {
+      platform,
+      latest,
+      ...readLatest(read(latest).toString("utf8"), platform, RELEASE_KEYS),
+    };
   });
 }
 
@@ -129,7 +54,7 @@ function verify(version: string) {
     if (named !== version)
       throw new Error(`${platform}'s latest.json names ${named}, not ${version}`);
     for (const file of files) {
-      const key = keyOf(platform, file);
+      const key = keyOf(file);
       const bytes = read(key);
       const sha256 = createHash("sha256").update(bytes).digest("hex");
       if (bytes.length !== file.size || sha256 !== file.sha256)
@@ -200,10 +125,7 @@ async function clean() {
   // The release before each latest stays too: its installer bridges an
   // install the newest no longer reaches (docs/releasing.md).
   const kept = new Set([
-    ...releases.flatMap(({ platform, latest, files }) => [
-      latest,
-      ...files.map((file) => keyOf(platform, file)),
-    ]),
+    ...releases.flatMap(({ latest, files }) => [latest, ...files.map(keyOf)]),
     ...keptReleases(
       listed.map(({ key }) => key),
       releases,
@@ -214,7 +136,7 @@ async function clean() {
     // Only what a release writes goes: anything else under updates/ is told and left.
     if (kept.has(key)) keptBytes += size;
     else if (updateKey(`/${key}`) === key) {
-      wrangler("delete", `${BUCKET}/${key}`, "--remote");
+      wrangler(["delete", `${BUCKET}/${key}`], ["ignore", "ignore", "inherit"]);
       console.log(`Removed ${key} (${size} bytes)`);
     } else console.log(`Left ${key}: not an update file`);
   }

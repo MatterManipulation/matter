@@ -94,13 +94,13 @@ function ShownFile({ file, onClose }: { file: FileShown; onClose: () => void }) 
   const answer = useServed(file.url, kind !== "picture" && !failed && !away);
   if (away)
     return (
-      <FilePanel file={file} kind={kind} onClose={onClose}>
+      <FilePanel title={file.name} kind={kind} onClose={onClose}>
         <ProblemNotice problem={unreached(registry, file.computer)} />
       </FilePanel>
     );
   if (failed || answer === "failed")
     return (
-      <FilePanel file={file} kind={kind} onClose={onClose}>
+      <FilePanel title={file.name} kind={kind} onClose={onClose}>
         <ProblemNotice problem={{ message: NOT_OPENED }} />
       </FilePanel>
     );
@@ -109,7 +109,7 @@ function ShownFile({ file, onClose }: { file: FileShown; onClose: () => void }) 
       <LargeView src={file.url} alt={file.name} onError={() => setFailed(true)} onClose={onClose} />
     );
   return (
-    <FilePanel file={file} kind={kind} onClose={onClose}>
+    <FilePanel title={file.name} kind={kind} onClose={onClose}>
       {answer === undefined ? (
         <Waiting />
       ) : kind === "frame" ? (
@@ -156,26 +156,26 @@ function Waiting() {
   return <p className="file-sheet-size">{shown && <WorkingDots />}</p>;
 }
 
-/** The sheet around a file that isn't a picture shown large: its name, its
- * close control, and what shows it. */
-function FilePanel({
-  file,
+/** The sheet around a file that isn't a picture shown large, or a log
+ * (`LogSheet`): its name, its close control, and what shows it. */
+export function FilePanel({
+  title,
   kind,
   onClose,
   children,
 }: {
-  file: FileShown;
-  kind: ReturnType<typeof fileKind>;
+  title: string;
+  kind?: ReturnType<typeof fileKind>;
   onClose: () => void;
   children: ReactNode;
 }) {
   const heading = useId();
   return (
-    <ModalBackdrop onClose={onClose} label={`Close ${file.name}`}>
+    <ModalBackdrop onClose={onClose} label={`Close ${title}`}>
       <ModalPanel width="medium" className="file-sheet" data-kind={kind} aria-labelledby={heading}>
         <div className="file-sheet-head">
           <h2 id={heading} className="pairing-sheet-title">
-            {file.name}
+            {title}
           </h2>
           <Tooltip label="Close">
             <Button size="sm" variant="ghost" icon={<Icon name="close" />} onClick={onClose} />

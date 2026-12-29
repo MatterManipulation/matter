@@ -70,14 +70,14 @@ export const onACard =
  * The devices the person paired, as their connections read and change them:
  * the list and how devices reach Matter, asked as Settings → Connections opens,
  * which device the page is on, a new link, Serve's forward turned on or off,
- * renaming, unpairing one, and unpairing all but the device asking. These
- * are the switch's only ways, and a link's but one: an agent's tool has one
- * made for Matter's window and shown there; it also turns Serve, only at the
- * person's yes on Matter's card (`agent-remote-access.ts`). No command or
- * file does either. A link shows on its asker's page: its closing sheet or
- * its end hides it, and no other connection's does. The person's link is one
- * fact: every connection reads how long it has left and may end it (End
- * it). A device that opens it is let in at the card's yes.
+ * renaming and unpairing one. These are the switch's only ways, and a link's
+ * but one: an agent's tool has one made for Matter's window and shown there;
+ * it also turns Serve, only at the person's yes on Matter's card
+ * (`agent-remote-access.ts`). No command or file does either. A link shows on
+ * its asker's page: its closing sheet or its end hides it, and no other
+ * connection's does. The person's link is one fact: every connection reads
+ * how long it has left and may end it (End it). A device that opens it is let
+ * in at the card's yes.
  */
 export function registerDevicesIpc(door: Answers<Devices | Confirmations>) {
   door.answer("matter.devices.snapshot", () => Devices.use((devices) => devices.view));
@@ -110,16 +110,6 @@ export function registerDevicesIpc(door: Answers<Devices | Confirmations>) {
     Devices.use((devices) => Effect.map(devices.linkLeft, (left) => left ?? null)),
   );
   door.answer("matter.devices.unpair", (id) => Devices.use((devices) => devices.unpair(id)));
-  // Never the device that asks: a page on one keeps it, Matter's window keeps none.
-  door.answer("matter.devices.unpairOthers", (ids) =>
-    Effect.gen(function* () {
-      const connection = yield* Connection;
-      return yield* (yield* Devices).unpairOthers(
-        connection.kind === "device" ? connection.device : undefined,
-        ids,
-      );
-    }),
-  );
   door.answer("matter.devices.rename", (id, name) =>
     Devices.use((devices) => devices.rename(id, name)),
   );

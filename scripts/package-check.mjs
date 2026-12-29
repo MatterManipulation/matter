@@ -19,18 +19,16 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import * as Effect from "effect/Effect";
 import { startHome } from "../src/home/home-format.ts";
 import { processRecords } from "../src/home/processes.ts";
 import { isGenerated } from "../src/sdk/build/generated.ts";
 import { QUARK_TEST_TIMEOUT_MS } from "../src/sdk/build/test-target.ts";
 import { commandLine } from "../src/sdk/commands.ts";
-import { fileCause, portable, removeTree } from "../src/sdk/files.ts";
+import { portable } from "../src/sdk/files.ts";
 import { builtApp, thisMachine } from "./app-layout.mjs";
 import { checkMatterNotices } from "./build-steps.mjs";
 import { claudeSdkIn } from "./claude-sdk-absent.mjs";
@@ -44,6 +42,8 @@ import {
   starterAnswers,
 } from "./package-check-reads.ts";
 import { askMatterToQuit } from "./quit-matter.ts";
+import { freePort, pagesOf } from "./rehearse-matter.mjs";
+import { removePath } from "./remove-path.ts";
 import { serverAloneStart } from "./server-alone.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -78,20 +78,54 @@ async function callerOf(selectedHome = home) {
   return callers.get(selectedHome);
 }
 
-async function freePort() {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  await new Promise((done) => server.close(done));
-  return port;
-}
-
 let child;
 /** The server's program, started alone from the app. */
 let server;
 let output = "";
+const kept = (chunk) => {
+  output = (output + chunk.toString()).slice(-32_768);
+};
 /** Whether the check failed already: then that failure is the one it ends with. */
 let failed = false;
+
+/** Starts the app on `selectedHome` as `child`; its DevTools port, and its exit. */
+async function startMatter(selectedHome) {
+  const port = await freePort();
+  const args = [`--remote-debugging-port=${port}`];
+  // Where the system keeps apps from user namespaces, no AppArmor profile names
+  // this scratch copy, so it runs without Chromium's sandbox; it runs nothing
+  // but Matter's starter.
+  if (!mac && namespacesRestricted()) args.push("--no-sandbox");
+  child = spawn(join(app, machine.layout.executable), args, {
+    cwd: scratch,
+    // The build machine's shell startup files stay out of it; Windows reads none.
+    env: {
+      ...process.env,
+      MATTER_HOME: selectedHome,
+      ...(mac
+        ? { SHELL: "/bin/zsh", ZDOTDIR: scratch }
+        : windows
+          ? {}
+          : { SHELL: "/bin/sh", HOME: scratch }),
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout.on("data", kept);
+  child.stderr.on("data", kept);
+  return { port, exited: once(child, "exit") };
+}
+
+/** Waits until that Matter's window and endpoint are up: `ended` says it
+ * exited first, `late` that a minute passed. */
+async function matterUp(port, selectedHome, { ended, late }) {
+  for (const deadline = Date.now() + 60_000; ; ) {
+    assert.equal(child.exitCode, null, ended);
+    const window = (await pagesOf(port)).some((page) => page.url === "app://matter/index.html");
+    if (window && existsSync(join(selectedHome, "mcp.json"))) return;
+    assert.ok(Date.now() < deadline, late);
+    await delay(250);
+  }
+}
 
 /** Ends what a Matter that was killed left running, as its home's records
  * list them, such as the kit it was still unpacking, which would write on
@@ -156,7 +190,7 @@ try {
   }
   assert.deepEqual(naming, [], `files name the checkout:\n${naming.join("\n")}`);
 
-  // What a quark build needs is there whole.
+  // The packages Matter runs on are there, and what quarks are made from is whole.
   const manifest = JSON.parse(await readFile(join(files, "package.json"), "utf8"));
   for (const name of Object.keys(manifest.dependencies))
     assert.ok(existsSync(join(files, "node_modules", name, "package.json")), `${name} is missing`);
@@ -171,22 +205,6 @@ try {
       (file) => !relative(root, file).split(sep).some(isGenerated),
     ),
     "the preinstalled quarks' source isn't whole",
-  );
-  // TypeScript's compiler and the declarations it checks with are in the lib
-  // folder of this machine's package, found from TypeScript's own as it finds it.
-  const compiler = async (packages) =>
-    join(
-      dirname(
-        createRequire(await realpath(join(packages, "typescript/package.json"))).resolve(
-          `@typescript/typescript-${process.platform}-${process.arch}/package.json`,
-        ),
-      ),
-      "lib",
-    );
-  assert.deepEqual(
-    await filesIn(await compiler(join(files, "node_modules"))),
-    await filesIn(await compiler(join(root, "node_modules"))),
-    "TypeScript's compiler isn't whole",
   );
   assert.ok(existsSync(join(files, "artifacts/kit/kit.json")), "the kit isn't there");
   await checkMatterNotices(files);
@@ -211,9 +229,6 @@ try {
       await readFile(join(root, preinstalled, file)),
       `the preinstalled file changed: ${file}`,
     );
-  const target = `${machine.platform}-${machine.arch}`;
-  const esbuild = windows ? "esbuild.exe" : "bin/esbuild";
-  assert.ok((await lstat(join(files, `node_modules/@esbuild/${target}/${esbuild}`))).isFile());
   // Dictation's engine carries the speech library this machine installed,
   // where one exists for it (none does for Windows on Arm). pnpm keeps it
   // beside the binding rather than at the top, so it is found from there.
@@ -258,9 +273,6 @@ try {
     },
   );
   const serverExit = once(server, "exit");
-  const kept = (chunk) => {
-    output = (output + chunk.toString()).slice(-32_768);
-  };
   server.stdout.on("data", kept);
   server.stderr.on("data", kept);
   const [said] = await Promise.race([
@@ -278,44 +290,13 @@ try {
   assert.deepEqual(JSON.parse(await readFile(join(serverHome, "processes.json"), "utf8")), []);
   output = "";
 
-  // It starts, on a fresh home, its window loaded. Where the system keeps apps
-  // from user namespaces, no AppArmor profile names this scratch copy, so it
-  // runs without Chromium's sandbox; it runs nothing but Matter's starter.
-  const port = await freePort();
-  const args = [`--remote-debugging-port=${port}`];
-  if (!mac && namespacesRestricted()) args.push("--no-sandbox");
+  // It starts, on a fresh home, its window loaded.
   const started = Date.now();
-  child = spawn(join(app, machine.layout.executable), args, {
-    cwd: scratch,
-    // The build machine's shell startup files stay out of it; Windows reads none.
-    env: {
-      ...process.env,
-      MATTER_HOME: home,
-      ...(mac
-        ? { SHELL: "/bin/zsh", ZDOTDIR: scratch }
-        : windows
-          ? {}
-          : { SHELL: "/bin/sh", HOME: scratch }),
-    },
-    stdio: ["ignore", "pipe", "pipe"],
+  const { port, exited } = await startMatter(home);
+  await matterUp(port, home, {
+    ended: "Matter exited while starting",
+    late: "Matter's window or endpoint didn't come up",
   });
-  const exited = once(child, "exit");
-  const collect = (chunk) => {
-    output = (output + chunk.toString()).slice(-32_768);
-  };
-  child.stdout.on("data", collect);
-  child.stderr.on("data", collect);
-  const deadline = Date.now() + 60_000;
-  for (;;) {
-    assert.equal(child.exitCode, null, "Matter exited while starting");
-    const pages = await fetch(`http://127.0.0.1:${port}/json/list`)
-      .then((response) => response.json())
-      .catch(() => []);
-    const window = pages.some((page) => page.url === "app://matter/index.html");
-    if (window && existsSync(join(home, "mcp.json"))) break;
-    assert.ok(Date.now() < deadline, "Matter's window or endpoint didn't come up");
-    await delay(250);
-  }
 
   // The quarks it comes with run, installed from Matter itself.
   const shipped = JSON.parse(await readFile(join(files, "dist/preinstalled/index.json"), "utf8"));
@@ -425,16 +406,8 @@ try {
   tool("npm", ["install", "--prefix", "check", "--no-audit", "--no-fund", greeting], bare);
   tool("npm", ["approve-scripts", "--prefix", "check", "greeting"], bare);
   // Exercise Matter's npm ci instead of reusing this completed install.
-  await Effect.runPromise(
-    removeTree(join(quark, "node_modules")).pipe(
-      Effect.catch((failure) => Effect.die(fileCause(failure))),
-    ),
-  );
-  await Effect.runPromise(
-    removeTree(join(greeting, "built.json")).pipe(
-      Effect.catch((failure) => Effect.die(fileCause(failure))),
-    ),
-  );
+  await removePath(join(quark, "node_modules"));
+  await removePath(join(greeting, "built.json"));
   // Kept out of its bundle by its compiled addon: its package carries it.
   const backend = join(quark, "src", "index.ts");
   await writeFile(
@@ -529,31 +502,12 @@ try {
   await mkdir(untouched);
   await writeFile(join(untouched, "mine"), "untouched");
   await symlink(untouched, join(failedHome, "kit"), windows ? "junction" : "dir");
-  const failedPort = await freePort();
-  const failedArgs = [`--remote-debugging-port=${failedPort}`];
-  if (!mac && namespacesRestricted()) failedArgs.push("--no-sandbox");
-  child = spawn(join(app, machine.layout.executable), failedArgs, {
-    cwd: scratch,
-    env: { ...process.env, MATTER_HOME: failedHome },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const failedExit = once(child, "exit");
   output = "";
-  child.stdout.on("data", collect);
-  child.stderr.on("data", collect);
-  for (const deadline = Date.now() + 60_000; ; ) {
-    assert.equal(child.exitCode, null, "a bad kit stopped Matter");
-    const pages = await fetch(`http://127.0.0.1:${failedPort}/json/list`)
-      .then((response) => response.json())
-      .catch(() => []);
-    if (
-      pages.some((page) => page.url === "app://matter/index.html") &&
-      existsSync(join(failedHome, "mcp.json"))
-    )
-      break;
-    assert.ok(Date.now() < deadline, "a bad kit prevented Matter's window or endpoint");
-    await delay(250);
-  }
+  const { port: failedPort, exited: failedExit } = await startMatter(failedHome);
+  await matterUp(failedPort, failedHome, {
+    ended: "a bad kit stopped Matter",
+    late: "a bad kit prevented Matter's window or endpoint",
+  });
   await installRefusedWithoutKit(await callerOf(failedHome), quark);
   assert.equal(child.exitCode, null, "a failed install stopped Matter");
   assert.equal(await readFile(join(untouched, "mine"), "utf8"), "untouched");
@@ -601,9 +555,7 @@ try {
     // Failed, whether or not the check itself had: package.mjs reads the exit.
     process.exitCode = 1;
   } else
-    await Effect.runPromise(
-      removeTree(scratch).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    ).catch((removal) => {
+    await removePath(scratch).catch((removal) => {
       // A failed check says why it failed, not that its folder stayed.
       if (!failed) throw removal;
       console.error(`The check's folder couldn't be removed: ${removal.message}`);

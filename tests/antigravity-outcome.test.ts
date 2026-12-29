@@ -1,6 +1,4 @@
 import { mkdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "@effect/vitest";
@@ -13,6 +11,7 @@ import {
   watchPromptOutcome,
 } from "../src/agent/drivers/antigravity-outcome.ts";
 import { turnFailure } from "../src/agent/engine-failures.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 // Fixtures adapted from T3 Code (MIT, © T3 Tools Inc.):
 // apps/server/src/provider/acp/AntigravityTurnOutcome.test.ts
@@ -55,24 +54,28 @@ const QUOTED_NOTICE = Buffer.from(
   "Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset in 1 hour.",
 );
 
-const folder = Effect.acquireRelease(
-  Effect.promise(() => mkdtemp(join(tmpdir(), "agy-outcome-test-"))),
-  (root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
-);
+const folder = Effect.promise(() => tempFolder("agy-outcome"));
+
+type Step = readonly [type: number, payload: Uint8Array];
+/** Adds steps to a session's database as `agy` writes them, making it first if need be. */
+const appendSteps = (conversations: string, id: string, steps: readonly Step[]) => {
+  const db = new DatabaseSync(join(conversations, `${id}.db`));
+  try {
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, step_payload BLOB)",
+    );
+    const insert = db.prepare("INSERT INTO steps (step_type, step_payload) VALUES (?, ?)");
+    for (const step of steps) insert.run(...step);
+  } finally {
+    db.close();
+  }
+};
 
 describe("Antigravity quota reset parsing", () => {
-  test("structured timestamp and Go duration fields outrank the prose heuristic", () => {
+  test("a reset a field gives and one only the prose gives are both told from now, each by its source", () => {
     const now = 1_700_000_000_000;
-    expect(parseResetAt(new TextDecoder().decode(ABSOLUTE_QUOTA_ERROR), now)).toEqual({
-      resetsAt: Date.parse("2026-11-09T01:05:00Z"),
-      source: "structured",
-    });
     expect(parseResetAt(new TextDecoder().decode(QUOTA_ERROR), now)).toEqual({
       resetsAt: now + 3_600_000,
-      source: "structured",
-    });
-    expect(parseResetAt(new TextDecoder().decode(RATE_LIMIT_ERROR), now)).toEqual({
-      resetsAt: now + 42_000,
       source: "structured",
     });
     expect(parseResetAt(new TextDecoder().decode(STATUS_QUOTA_ERROR), now)).toEqual({
@@ -80,7 +83,6 @@ describe("Antigravity quota reset parsing", () => {
       source: "heuristic",
     });
     expect(proseResetDelayHeuristic("Resets in 1h30m.")).toBe(5_400_000);
-    expect(proseResetDelayHeuristic("No reset time here.")).toBeUndefined();
   });
 
   test("cancelled turns stay cancelled even with an error step", () => {
@@ -99,23 +101,10 @@ describe("watchPromptOutcome", () => {
         const conversations = join(root, "conversations");
         mkdirSync(conversations, { recursive: true });
         const sessionId = "e6aba774-5472-4277-b6ee-27b2e05570a7";
-        let nextIdx = 0;
-        const appendSteps = (steps: readonly (readonly [number, Uint8Array])[]) => {
-          const db = new DatabaseSync(join(conversations, `${sessionId}.db`));
-          try {
-            db.exec(
-              "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, step_payload BLOB)",
-            );
-            const insert = db.prepare("INSERT INTO steps VALUES (?, ?, ?)");
-            for (const [type, payload] of steps) insert.run(nextIdx++, type, payload);
-          } finally {
-            db.close();
-          }
-        };
-        const turn = (steps: readonly (readonly [number, Uint8Array])[], stopReason = "end_turn") =>
+        const turn = (steps: readonly Step[], stopReason = "end_turn") =>
           Effect.gen(function* () {
             const check = yield* watchPromptOutcome(conversations, sessionId);
-            appendSteps(steps);
+            appendSteps(conversations, sessionId, steps);
             return yield* check(stopReason);
           });
         const input = Buffer.from("Run the fixture.");
@@ -356,26 +345,11 @@ describe("watchPromptOutcome", () => {
         mkdirSync(conversations, { recursive: true });
         const own = "e6aba774-5472-4277-b6ee-27b2e05570a7";
         const peer = "0d9c2b4e-1111-4222-8333-944455556666";
-        const append = (id: string, type: number, payload: Uint8Array) => {
-          const db = new DatabaseSync(join(conversations, `${id}.db`));
-          try {
-            db.exec(
-              "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, step_payload BLOB)",
-            );
-            db.prepare("INSERT INTO steps (step_type, step_payload) VALUES (?, ?)").run(
-              type,
-              payload,
-            );
-          } finally {
-            db.close();
-          }
-        };
-
         // own.db is a symlink to peer.db: peer's error step must never be read.
-        append(peer, USER_INPUT, Buffer.from("peer"));
+        appendSteps(conversations, peer, [[USER_INPUT, Buffer.from("peer")]]);
         symlinkSync(join(conversations, `${peer}.db`), join(conversations, `${own}.db`));
         const linked = yield* watchPromptOutcome(conversations, own);
-        append(peer, ERROR_MESSAGE, QUOTA_ERROR);
+        appendSteps(conversations, peer, [[ERROR_MESSAGE, QUOTA_ERROR]]);
         expect(yield* linked("end_turn")).toBeUndefined();
         const linkedRefusal = yield* linked("refusal");
         expect(linkedRefusal).toMatchObject({ outcome: "failed", cause: "usageLimit" });

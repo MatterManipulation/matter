@@ -29,6 +29,7 @@ import {
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { resolvesToLoopback } from "./loopback-name.ts";
+import { reached } from "./reached-door.ts";
 import { served } from "./served-door.ts";
 
 const STUDIO = {
@@ -44,44 +45,23 @@ test("a socket given up at the probe's verdict fails what is under way as unknow
   door.answer("matterAgent.act", () => Effect.never);
   const studio = await served(door);
   onTestFinished(studio.close);
-  const own = deviceOf(desktopBridge(), undefined);
-  if (own.computers.kind !== "link") throw new Error("Not Matter's window");
   /** What the page told its server of each socket it gave up. */
   const lost: unknown[][] = [];
-  const device: ReachingDevice = {
-    ...own,
-    computers: {
-      ...own.computers,
-      ticket: async () => {
-        const given = studio.start();
-        if (given.kind !== "app") throw new Error("Not an app's start");
-        return { door: given.door, ticket: given.ticket };
-      },
-      lost: async (...said) => void lost.push(said),
-    },
-  };
   // A probe's limit that runs out only when the test says so.
   const probes: (() => void)[] = [];
-  const life: ReachLife = {
-    after: (ms, then) => {
-      if (ms === PROBE_LIMIT_MS) probes.push(then);
-      return () => {};
-    },
-    shows: () => true,
-    focused: () => true,
-    onPresence: () => () => {},
-    onNetwork: () => () => {},
-    random: () => 0,
-  };
   const told: Connection[] = [];
-  const { stop } = reach(
-    { ...STUDIO, origin: "https://studio.example.ts.net:4000" },
-    device,
-    "this-build",
-    { state: () => {}, connection: (now) => now && told.push(now), trying: () => {} },
-    life,
+  reached(
+    STUDIO,
+    () => studio,
+    (now) => now && told.push(now),
+    {
+      lost: async (...said) => void lost.push(said),
+      after: (ms, then) => {
+        if (ms === PROBE_LIMIT_MS) probes.push(then);
+        return () => {};
+      },
+    },
   );
-  onTestFinished(stop);
   while (told.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
   const [live] = told;
   const agent = live?.agent;
@@ -109,49 +89,26 @@ test("a computer quitting says so before its quarks stop: the page's try again a
   door.answer("matter.presence", () => Effect.void);
   const studio = await served(door);
   onTestFinished(studio.close);
-  const own = deviceOf(desktopBridge(), undefined);
-  if (own.computers.kind === "none") throw new Error("This device reaches no computer");
   let tickets = 0;
-  const device: ReachingDevice = {
-    ...own,
-    computers: {
-      ...own.computers,
+  const told: string[] = [];
+  reached(
+    STUDIO,
+    () => studio,
+    (now) => void told.push(now ? now.state.kind : "none"),
+    {
       // Its door still gives tickets while the rest of it stops: twice here.
-      ticket: async () => {
+      asleep: () => {
         tickets += 1;
-        if (tickets > 2) return new Promise<never>(() => {});
-        const given = studio.start();
-        if (given.kind !== "app") throw new Error("Not an app's start");
-        return { door: given.door, ticket: given.ticket };
+        return tickets > 2;
+      },
+      // Every wait but the probe's limit ends at once: the try again comes now.
+      after: (ms, then) => {
+        if (ms === PROBE_LIMIT_MS) return () => {};
+        const timer = setTimeout(then, 0);
+        return () => clearTimeout(timer);
       },
     },
-  };
-  // Every wait but the probe's limit ends at once: the try again comes now.
-  const life: ReachLife = {
-    after: (ms, then) => {
-      if (ms === PROBE_LIMIT_MS) return () => {};
-      const timer = setTimeout(then, 0);
-      return () => clearTimeout(timer);
-    },
-    shows: () => true,
-    focused: () => true,
-    onPresence: () => () => {},
-    onNetwork: () => () => {},
-    random: () => 0,
-  };
-  const told: string[] = [];
-  const { stop } = reach(
-    { ...STUDIO, origin: "https://studio.example.ts.net:4000" },
-    device,
-    "this-build",
-    {
-      state: () => {},
-      connection: (now) => void told.push(now ? now.state.kind : "none"),
-      trying: () => {},
-    },
-    life,
   );
-  onTestFinished(stop);
   while (told.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
   expect(told).toEqual(["live"]);
   // The Studio quits: its pages close first, and its door stays up meanwhile.
@@ -194,7 +151,6 @@ async function overTailscale(
         // Past what it gives, asleep: neither an answer nor a refusal comes.
         if (tickets > ticketsGiven) return asleep();
         const given = studio.start();
-        if (given.kind !== "app") throw new Error("Not an app's start");
         return { door: given.door.replace("127.0.0.1", name), ticket: given.ticket };
       },
     },
@@ -298,7 +254,7 @@ test("a change of the network checks at once, its pace not waited for; another w
   // Flapping: nothing more now, one check at the floor's end.
   studio.networkChanged();
   studio.networkChanged();
-  await waitsFor(studio, NETWORK_TRY_GAP_MS);
+  await studio.paced(NETWORK_TRY_GAP_MS);
   expect(studio.probed()).toBe(2);
   studio.runOut(NETWORK_TRY_GAP_MS);
   await studio.checked(3);
@@ -346,40 +302,18 @@ test("a socket that closed with a request under way tells the page's server so, 
   );
   const studio = await served(door);
   onTestFinished(studio.close);
-  const own = deviceOf(desktopBridge(), undefined);
-  if (own.computers.kind !== "link") throw new Error("Not Matter's window");
   const lost: unknown[][] = [];
-  const device: ReachingDevice = {
-    ...own,
-    computers: {
-      ...own.computers,
-      ticket: async () => {
-        // Once: the next try waits, so nothing after the close is said.
-        if (lost.length > 0) return new Promise<never>(() => {});
-        const given = studio.start();
-        if (given.kind !== "app") throw new Error("Not an app's start");
-        return { door: given.door, ticket: given.ticket };
-      },
+  const told: Connection[] = [];
+  reached(
+    STUDIO,
+    () => studio,
+    (now) => now && told.push(now),
+    {
+      // Once: the next try waits, so nothing after the close is said.
+      asleep: () => lost.length > 0,
       lost: async (...said) => void lost.push(said),
     },
-  };
-  const life: ReachLife = {
-    after: () => () => {},
-    shows: () => true,
-    focused: () => true,
-    onPresence: () => () => {},
-    onNetwork: () => () => {},
-    random: () => 0,
-  };
-  const told: Connection[] = [];
-  const { stop } = reach(
-    { ...STUDIO, origin: "https://studio.example.ts.net:4000" },
-    device,
-    "this-build",
-    { state: () => {}, connection: (now) => now && told.push(now), trying: () => {} },
-    life,
   );
-  onTestFinished(stop);
   while (told.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
   const agent = told[0]?.agent;
   if (!agent) throw new Error("The Studio's connection has no agents");
@@ -416,11 +350,6 @@ test("a computer whose connections end before they stayed up thirty seconds is t
 });
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-/** Until something waits `ms`. */
-const waitsFor = async (studio: Awaited<ReturnType<typeof overTailscale>>, ms: number) => {
-  while (![...studio.waits].some((each) => each.ms === ms))
-    await new Promise((resolve) => setTimeout(resolve, 5));
-};
 /** Until the first check's answer came, so no frame of it comes later. */
 const answered = async (studio: Awaited<ReturnType<typeof overTailscale>>) => {
   while ([...studio.waits].some(({ ms }) => ms === TAILNET_PROBE_LIMIT_MS))
@@ -481,9 +410,9 @@ test("woken, a computer that doesn't answer is asked again each second, and its 
   studio.networkChanged();
   studio.runOut(WAKE_SETTLE_MS);
   studio.runOut(WAKE_SILENT_MS - WAKE_SETTLE_MS);
-  await waitsFor(studio, WAKE_ASK_AGAIN_MS);
+  await studio.paced(WAKE_ASK_AGAIN_MS);
   studio.runOut(WAKE_ASK_AGAIN_MS);
-  await waitsFor(studio, WAKE_ASK_AGAIN_MS);
+  await studio.paced(WAKE_ASK_AGAIN_MS);
   expect(studio.tickets()).toBe(3);
   expect(studio.told).toEqual(["live"]);
   studio.runOut(TAILNET_PROBE_LIMIT_MS);

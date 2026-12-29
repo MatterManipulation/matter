@@ -5,17 +5,14 @@ import { isCodedFailure } from "./coded-error.ts";
 import type { CodedEnvelope } from "./errors.js";
 import { codedFailureSchema } from "./problems-schema.ts";
 
-/** A result of one text part, the shape most tool results take. */
-const oneText = (text: string) => ({ content: [{ type: "text" as const, text }] });
-
 export function jsonContent(data: unknown) {
-  return oneText(JSON.stringify(data));
+  return textContent(JSON.stringify(data));
 }
 
 /** Prose as the result itself, not JSON-encoded, for a tool whose answer is
  * the text, such as a markdown guide. */
 export function textContent(text: string) {
-  return oneText(text);
+  return { content: [{ type: "text" as const, text }] };
 }
 
 /** An image as an MCP `image` part, base64 with its MIME type: how a capture
@@ -25,7 +22,7 @@ export function imageContent(data: string, mimeType: string) {
 }
 
 function errorContent(message: string) {
-  return { ...oneText(JSON.stringify({ error: message })), isError: true as const };
+  return { ...textContent(JSON.stringify({ error: message })), isError: true as const };
 }
 
 /** A failure as the tool's result: coded when it was expected, an error otherwise. */

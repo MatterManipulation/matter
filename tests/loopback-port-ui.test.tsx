@@ -13,13 +13,10 @@ import {
   WindowFrameContext,
 } from "@matter/ui/host";
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { matterFailure } from "../src/sdk/coded-error.ts";
 import { type LoopbackPort, useLoopbackPort } from "../src/sdk/loopback-port.ts";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+import { root, rootPerTest } from "./page-root.ts";
 
 class LoopbackNothing extends matterFailure<LoopbackNothing>()("LOOPBACK_NOTHING", {
   message: "Nothing on studio",
@@ -28,7 +25,6 @@ class LoopbackNothing extends matterFailure<LoopbackNothing>()("LOOPBACK_NOTHING
 const STUDIO = "0f9a3c1e-2b4d-4e6f-8a1b-3c5d7e9f1a2b";
 const RUN = {} as QuarkWindowPort;
 
-let root: Root;
 let asked: string[];
 /** Each forward as the host answers it, in order. */
 let forwards: {
@@ -58,13 +54,12 @@ const host: LoopbackHost = {
 };
 
 beforeEach(() => {
-  root = createRoot(document.createElement("div"));
   asked = [];
   forwards = [];
   reached = true;
   hear = () => {};
 });
-afterEach(() => act(() => root.unmount()));
+rootPerTest();
 
 const runs: QuarkRuns = {
   nameOf: () => "studio",
@@ -143,7 +138,6 @@ test("away, it opens at a port here, for the window's computer, and is let go wi
   expect(seen).toEqual({ kind: "open", url: "http://127.0.0.1:5200" });
   act(() => root.unmount());
   expect(asked).toEqual([`forward ${STUDIO} devices-1 4100`, "end 5200"]);
-  root = createRoot(document.createElement("div"));
 });
 
 test("answered after the part went, it is let go at once", async () => {
@@ -211,5 +205,4 @@ test("one that can't open, or ends by itself, says why, and again asks anew", as
   expect(asked).toEqual([`forward ${STUDIO} devices-1 4100`, `forward ${STUDIO} devices-1 4100`]);
   act(() => root.unmount());
   expect(asked.at(-1)).toBe("end 5200");
-  root = createRoot(document.createElement("div"));
 });

@@ -1,10 +1,12 @@
 // Native reads used to decide whether a build input is present. Recovery
 // belongs to the build; every callback here performs exactly one native call.
+import { writeFile } from "node:fs/promises";
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { isCodedFailure } from "../coded-error.ts";
 import { missingFile } from "../files.ts";
+import { jsonText } from "./build-json.ts";
 
 export class ReadFailed extends Data.TaggedError("BuildReadFailed")<{
   readonly cause: unknown;
@@ -67,6 +69,9 @@ export const present = (read: () => Promise<unknown>) =>
 /** A native write must settle before its caller removes the build folder. */
 export const writing = <A>(write: () => Promise<A>) =>
   Effect.uninterruptible(Effect.promise(write));
+
+export const writeJson = (file: string, value: unknown) =>
+  writing(() => writeFile(file, `${jsonText(value, null, 2)}\n`));
 
 /** Promise recovery never meant that cancellation was an answer. */
 export const recover =

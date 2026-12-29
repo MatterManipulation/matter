@@ -1,12 +1,10 @@
 import { useContext, useRef, useState } from "react";
 import { type GluonRef, gluonKey } from "../../sdk/gluons.ts";
-import { Icon } from "../icons.tsx";
-import { Button } from "../primitives.tsx";
-import { Tooltip } from "../Tooltip.tsx";
 import { BesideContext } from "./beside.ts";
 import { GluonChip } from "./GluonChip.tsx";
 import { GluonPeek } from "./GluonPeek.tsx";
-import { type HeldItem, HeldItemWays, useHeldItem } from "./held-item.tsx";
+import { GluonWays } from "./GluonWays.tsx";
+import { HeldItemWays, useHeldItem } from "./held-item.tsx";
 import { GluonHostContext } from "./host.ts";
 import { LargeContext } from "./large.ts";
 import type { GluonShowing } from "./showing.ts";
@@ -54,20 +52,42 @@ export function GluonCard({
     "data-state": item.showing.state,
     "data-needs-you": item.needsYou || undefined,
   };
+  // Matter keeps where the focus was, to give it back as beside or large closes.
+  const handOff = () => {
+    const held = place.current;
+    if (held?.contains(document.activeElement)) held.focus({ preventScroll: true });
+  };
   if (card)
     return (
       <li ref={place} tabIndex={holds} className="matter-gluon-item" data-open {...marks}>
         <div className="matter-gluon-card">
           <div className="matter-gluon-card-head">
             <GluonChip gluon={gluon} item={item} icon={icon} />
-            <CardWays
-              gluon={gluon}
-              item={item}
-              handOff={() => {
-                const held = place.current;
-                if (held?.contains(document.activeElement)) held.focus({ preventScroll: true });
-              }}
-            />
+            {item.drawable && (
+              <span className="matter-gluon-ways">
+                <GluonWays
+                  gluon={gluon}
+                  title={item.title}
+                  size="xs"
+                  className="matter-gluon-way"
+                  beside={
+                    beside &&
+                    (() => {
+                      handOff();
+                      beside.open(gluon);
+                    })
+                  }
+                  large={
+                    large &&
+                    (() => {
+                      handOff();
+                      large.open(gluon);
+                    })
+                  }
+                  open={() => host.open(gluon)}
+                />
+              </span>
+            )}
           </div>
           <HeldItemWays gluon={gluon} item={item} />
           {item.shown && (
@@ -97,66 +117,5 @@ export function GluonCard({
         <GluonPeek gluon={gluon} item={item} anchor={chip} onClose={() => setPeeking(false)} />
       )}
     </li>
-  );
-}
-
-/** An open card's ways, quiet at its top right: beside, large and into its
- * quark, each only where it can be done. Beside and large `handOff` the focus
- * first, if it is in the card: Matter keeps where it was to give it back
- * when they close. */
-function CardWays({
-  gluon,
-  item,
-  handOff,
-}: {
-  gluon: GluonRef;
-  item: HeldItem;
-  handOff: () => void;
-}) {
-  const host = useContext(GluonHostContext);
-  const beside = useContext(BesideContext);
-  const large = useContext(LargeContext);
-  if (!host || !item.drawable) return null;
-  const { title } = item;
-  return (
-    <span className="matter-gluon-ways">
-      {beside && (
-        <Tooltip label="Open beside">
-          <Button
-            size="xs"
-            className="matter-gluon-way"
-            aria-label={`Open ${title} beside`}
-            icon={<Icon name="endPanel" />}
-            onClick={() => {
-              handOff();
-              beside.open(gluon);
-            }}
-          />
-        </Tooltip>
-      )}
-      {large && (
-        <Tooltip label="Open large">
-          <Button
-            size="xs"
-            className="matter-gluon-way"
-            aria-label={`Open ${title} large`}
-            icon={<Icon name="focus" />}
-            onClick={() => {
-              handOff();
-              large.open(gluon);
-            }}
-          />
-        </Tooltip>
-      )}
-      <Tooltip label={`Open in ${gluon.quark.title}`}>
-        <Button
-          size="xs"
-          className="matter-gluon-way"
-          aria-label={`Open ${title} in ${gluon.quark.title}`}
-          icon={<Icon name="ownWindow" />}
-          onClick={() => host.open(gluon)}
-        />
-      </Tooltip>
-    </span>
   );
 }

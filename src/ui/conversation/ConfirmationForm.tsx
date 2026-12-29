@@ -163,7 +163,12 @@ export function ConfirmationForm({
     >
       <div className="confirm-rows">
         {permission ? (
-          <PermissionFacts permission={permission} title={request.title} staysOn={staysOn} />
+          <PermissionFacts
+            permission={permission}
+            title={request.title}
+            summary={request.summary}
+            staysOn={staysOn}
+          />
         ) : (
           <RequestFacts request={request} />
         )}
@@ -374,18 +379,20 @@ function RequestFacts({ request }: { request: ConfirmationRequest }) {
 }
 
 /** Matter's card turning an allowed action on, as the person reads it: the
- * call in one line (its tool's title, then what it is given, by key), a path
- * it is given whole under it, its values under Details, closed, then every tool
- * the switch covers, from the installed manifest, marked where the quark
- * asks the person itself. Its title is said once it shows, for whoever hears
- * the page. */
+ * call in one line (its tool's title, then what it is given, by key), what of
+ * it the card doesn't list, a path it is given whole under it, its values
+ * under Details, closed, then every tool the switch covers, from the installed
+ * manifest, marked where the quark asks the person itself. Its title is said
+ * once it shows, for whoever hears the page. */
 function PermissionFacts({
   permission,
   title,
+  summary,
   staysOn,
 }: {
   permission: PermissionCard;
   title: string;
+  summary: string | undefined;
   staysOn: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -422,6 +429,7 @@ function PermissionFacts({
           </button>
         ) : null}
       </p>
+      {summary ? <p className="confirm-asks-first">{summary}</p> : null}
       {keyed(paths, (field) => field.name).map(({ key, item }) => (
         <p className="confirm-call-path" key={key}>
           <span className="confirm-call-path-name">{item.name}:</span> {item.value}

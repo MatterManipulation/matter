@@ -1,25 +1,11 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { FIRST_PUBLIC_HOME_FORMAT, HOME_FORMAT, MIN_HOME_FORMAT } from "../src/home/home-format.ts";
+import { FIRST_PUBLIC_HOME_FORMAT, HOME_FORMAT } from "../src/home/home-format.ts";
 import { migratingFile } from "../src/home/migrating.ts";
-import { openingHome } from "../src/shell/home-opening.ts";
 import { refusalBox } from "../src/shell/refusal.ts";
+import { openingAsBundled as opening } from "./bundled-opening.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const opening = (home: string) =>
-  openingHome({
-    home,
-    bundled: {
-      root: "/app",
-      version: "2026.11.01.10",
-      homeFormat: HOME_FORMAT,
-      minHomeFormat: MIN_HOME_FORMAT,
-    },
-    here: { platform: "linux-x64", electron: 43 },
-    keys: undefined,
-    log: () => {},
-  });
 
 const header = (home: string, format: number) =>
   writeFileSync(join(home, "home.json"), JSON.stringify({ format }));
@@ -100,18 +86,8 @@ test.each(REFUSED)(
 test("a home older than this build opens, though no longer pre-release: it is an older home, which a download that opens it may run", async () => {
   const home = await tempFolder("refusal");
   header(home, FIRST_PUBLIC_HOME_FORMAT);
-  const later = openingHome({
-    home,
-    bundled: {
-      root: "/app",
-      version: "2026.11.01.10",
-      homeFormat: FIRST_PUBLIC_HOME_FORMAT + 1,
-      minHomeFormat: FIRST_PUBLIC_HOME_FORMAT + 1,
-    },
-    here: { platform: "linux-x64", electron: 43 },
-    keys: undefined,
-    log: () => {},
-  });
+  const next = FIRST_PUBLIC_HOME_FORMAT + 1;
+  const later = opening(home, { homeFormat: next, minHomeFormat: next });
   expect(later).toMatchObject({
     kind: "refused",
     problem: { code: "HOME_FORMAT_MISMATCH", newer: false, format: FIRST_PUBLIC_HOME_FORMAT },

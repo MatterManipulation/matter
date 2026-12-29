@@ -76,6 +76,20 @@ test("one the quark doesn't carry comes from the folder Matter names, else from 
   );
 });
 
+/** What the ESM backend at `entry` answers its start with, loaded for as long as that takes. */
+async function startedOf(entry: string, quark: string, source?: string) {
+  const scope = Effect.runSync(Scope.make());
+  try {
+    const loaded = await Effect.runPromise(
+      loadQuark(entry, quark, source).pipe(Scope.provide(scope)),
+    );
+    const { start } = loaded.definition as unknown as { start: () => unknown };
+    return await Reflect.apply(start, undefined, []);
+  } finally {
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+  }
+}
+
 test.each([false, true])(
   "ESM backends use import conditions, including import-only packages: %s",
   async (onlyImport) => {
@@ -97,22 +111,7 @@ test.each([false, true])(
       entry,
       'import value from "word"; const dynamic = await import("word"); export default {[Symbol.for("matter.quark")]: true, start(){return {value, dynamic:dynamic.default};}};',
     );
-    const scope = Effect.runSync(Scope.make());
-    const loaded = await Effect.runPromise(loadQuark(entry, quark).pipe(Scope.provide(scope)));
-    try {
-      expect(
-        await Reflect.apply(
-          (loaded.definition as unknown as { start: () => unknown }).start,
-          undefined,
-          [],
-        ),
-      ).toEqual({
-        value: "import",
-        dynamic: "import",
-      });
-    } finally {
-      await Effect.runPromise(Scope.close(scope, Exit.void));
-    }
+    expect(await startedOf(entry, quark)).toEqual({ value: "import", dynamic: "import" });
   },
 );
 
@@ -127,19 +126,5 @@ test("an ESM backend falls through a missing source package to Matter's kit", as
     entry,
     'import {version} from "react"; export default {[Symbol.for("matter.quark")]: true, start(){return typeof version;}};',
   );
-  const scope = Effect.runSync(Scope.make());
-  const loaded = await Effect.runPromise(
-    loadQuark(entry, quark, source).pipe(Scope.provide(scope)),
-  );
-  try {
-    expect(
-      await Reflect.apply(
-        (loaded.definition as unknown as { start: () => unknown }).start,
-        undefined,
-        [],
-      ),
-    ).toBe("string");
-  } finally {
-    await Effect.runPromise(Scope.close(scope, Exit.void));
-  }
+  expect(await startedOf(entry, quark, source)).toBe("string");
 });

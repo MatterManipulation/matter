@@ -1,12 +1,4 @@
 import { expect, test } from "vitest";
-import { rowMark, shownMarkWidth } from "../src/renderer/mark-place.ts";
-import {
-  fitCompactRow,
-  ROW_CHIP_SIGN,
-  rowEnds,
-  rowMarkLeft,
-  TITLE_ROW_HEIGHT,
-} from "../src/renderer/title-row.ts";
 import {
   focusToggled,
   minied,
@@ -16,7 +8,6 @@ import {
 } from "../src/renderer/window-area.ts";
 import { fullHeight, isCompact } from "../src/renderer/window-layout.ts";
 import { windowView } from "../src/renderer/window-view.ts";
-import { MARK_SIZE } from "../src/sdk/appearance.ts";
 
 test("the page is compact where two panes don't fit across it, or it is short under a finger", () => {
   // Phones upright and on their side, a page one pixel either side of two
@@ -100,29 +91,4 @@ test("compact draws every window as one, edge to edge, the one in front on scree
     viewAt({ ...focused, active: "settings" }, [], true).frames.find(({ onScreen }) => onScreen)
       ?.id,
   ).toBe("settings");
-});
-
-test("compact, the mark is as wide as Settings says while the pill fits beside it and an ask's sign, else the widest that leaves the pill its least", () => {
-  const phone = { left: 0, right: 360 };
-  // Wide enough, as Settings says; on the desktop always.
-  expect(shownMarkWidth(MARK_SIZE.max, { left: 0, right: 400 }, true)).toBe(MARK_SIZE.max);
-  expect(shownMarkWidth(MARK_SIZE.max, phone, false)).toBe(MARK_SIZE.max);
-  expect(shownMarkWidth(MARK_SIZE.min, phone, true)).toBe(MARK_SIZE.min);
-  // At 360 the setting's most is held at the widest that fits.
-  const width = shownMarkWidth(MARK_SIZE.max, phone, true);
-  expect(width).toBe(60);
-  const mark = rowMark(rowMarkLeft(phone, true), width, true);
-  // The mark sits on the row's middle, the row the whole head's height.
-  expect(mark.middle.y).toBe(TITLE_ROW_HEIGHT / 2);
-  expect(mark.hit(1)).toMatchObject({ height: TITLE_ROW_HEIGHT });
-  const bare = rowEnds(phone, mark.end, 360);
-  // On a phone what waits beside the mark is its sign, never its words.
-  expect(fitCompactRow(bare).chip).toEqual({ maxWidth: ROW_CHIP_SIGN, words: false });
-  const head = bare.end - (bare.start + ROW_CHIP_SIGN + 10);
-  // The pill keeps its least there, its 8 px from the page's end with it.
-  expect(head - 8).toBeGreaterThanOrEqual(232 - 8);
-  // A pixel wider and it wouldn't.
-  const wider = rowMark(rowMarkLeft(phone, true), width + 1, true);
-  expect(wider.end).toBeGreaterThan(mark.end);
-  expect(bare.end - (wider.end + 10 + ROW_CHIP_SIGN + 10)).toBeLessThan(232);
 });

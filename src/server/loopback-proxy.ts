@@ -29,8 +29,8 @@ import { Computers } from "./computers.ts";
 import { WebDesk } from "./desks.ts";
 import { OwnPorts } from "./own-ports.ts";
 
-/** What the listener forwards of a request's own headers: none that speak
- * to the proxy or of its connection, which each side keeps its own. */
+/** Headers that speak to the proxy or of one connection, which each side
+ * keeps its own: neither a request's nor an answer's are passed on. */
 const HOP = new Set([
   "proxy-authorization",
   "proxy-connection",
@@ -41,15 +41,6 @@ const HOP = new Set([
 ]);
 const passed = (headers: IncomingHttpHeaders) =>
   Object.fromEntries(Object.entries(headers).filter(([name]) => !HOP.has(name)));
-
-/** A carrier says it is there at the pace a device's page says its presence
- * at the door, while it is open, and terminates dead peers that stop answering
- * pings: an idle one (a hot-reload socket between two edits) stays open across
- * Tailscale Serve, and a dead one after sleep or disconnect ends cleanly. */
-const keptOpen = (socket: WebSocket) => {
-  keepWebSocketAlive(socket, PRESENCE_PACE_MS);
-  return socket;
-};
 
 /** The computer a request's `Proxy-Authorization` names, when it carries
  * Matter's own credential and that computer's view shows now; none otherwise. */
@@ -99,7 +90,11 @@ export const carriersOf = () => {
      * the listener: the function that ends it, which forgets it. */
     opened: (socket: WebSocket | undefined, ends: () => void, computer = "") => {
       if (!socket) return undefined;
-      keptOpen(socket);
+      // A carrier says it is there at the pace a device's page says its presence
+      // at the door, while it is open, and terminates dead peers that stop answering
+      // pings: an idle one (a hot-reload socket between two edits) stays open across
+      // Tailscale Serve, and a dead one after sleep or disconnect ends cleanly.
+      keepWebSocketAlive(socket, PRESENCE_PACE_MS);
       // Ended before or after its handshake, a socket says so here, not as a crash.
       socket.on("error", () => {});
       const end = () => {
@@ -177,10 +172,7 @@ export const loopbackProxy = (
           response.writeHead(502).end();
           return;
         }
-        const headers = Object.fromEntries(
-          Object.entries(answer.headers).filter(([name]) => !HOP.has(name)),
-        );
-        response.writeHead(answer.statusCode ?? 502, headers);
+        response.writeHead(answer.statusCode ?? 502, passed(answer.headers));
         answer.pipe(response);
       },
     );

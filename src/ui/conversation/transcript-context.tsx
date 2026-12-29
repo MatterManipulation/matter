@@ -43,10 +43,10 @@ export const NO_JUMP: { calls: ReadonlySet<string>; at?: number } = { calls: new
 
 export const Reveal = createContext(NO_JUMP);
 
-/** The step a turn at work is on, which its row draws where the step
+/** The ID of the step a turn at work is on, which its row draws where the step
  * comes, as running: from running to
  * done the call stays one row in one place, its open details and focus kept. */
-export const LiveStep = createContext<{ id: string } | undefined>(undefined);
+export const LiveStep = createContext<string | undefined>(undefined);
 
 /** Quotes an answer whole into the person's next message, where the
  * conversation takes quotes: its words, who wrote them, and the record they end in. */

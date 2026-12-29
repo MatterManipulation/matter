@@ -13,7 +13,6 @@ import { Particles, StoryParticles } from "../components/landing/Particles.tsx";
 import { QuarkShelf } from "../components/Quarks.tsx";
 import Frame from "../layouts/Frame.astro";
 import { DEFAULT_THEME, THEMES } from "../lib/appearance.ts";
-import { FONT_ENTRIES } from "../lib/reference.ts";
 import "../../../src/renderer/styles/conversation.css";
 import "../../../src/renderer/styles/engine-setup.css";
 import "../../../src/renderer/styles/marketplace.css";
@@ -151,7 +150,7 @@ const BEATS: readonly { id: string; title: string; words: string; label: string 
         <h2 id="look">Make it yours</h2>
       </div>
       <div class="island">
-        <LookPicker client:visible themes={themes} fonts={FONT_ENTRIES} />
+        <LookPicker client:visible themes={themes} />
       </div>
     </section>
 

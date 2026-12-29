@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, watch } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { defineQuark, implement, Person, Quark, State } from "@matter/sdk/backend";
+import { defineQuark, implement, Quark, State } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Redacted from "effect/Redacted";
-import { Broken, Notes, Probe } from "./service.js";
+import { Broken, Probe } from "./service.js";
 
 /** Until `file` is in `folder`: an outside signal, which no call carries. */
 const until = (folder: string, file: string) =>
@@ -18,14 +18,14 @@ const until = (folder: string, file: string) =>
   });
 
 export default defineQuark({
-  services: [Probe, Notes],
+  services: [Probe],
   start: Effect.gen(function* () {
     const { dataDir } = yield* Quark;
     yield* Effect.promise(() => writeFile(join(dataDir, "starting"), ""));
     if (existsSync(join(dataDir, "hold-start"))) return yield* Effect.never;
     const state = yield* State.stored(Probe.state, {
       file: "probe.json",
-      initial: { count: 0, entered: 0, left: 0, outside: "waiting", second: "waiting" },
+      initial: { entered: 0, left: 0, outside: "waiting", second: "waiting" },
     });
     const outside = Effect.gen(function* () {
       yield* until(dataDir, "ask");
@@ -63,12 +63,10 @@ export default defineQuark({
         ),
       ),
     );
-    const notes = yield* State.memory(Notes.state, { notes: ["kept"] });
     const list = yield* State.memory(Probe.list, { items: [] });
     const opened = yield* State.memory(Probe.opened, { ids: [] });
     const tally = yield* State.memory(Probe.tally, { opens: 0, closes: 0, alive: 0, peak: 0 });
     return [
-      implement(Notes, { state: notes }),
       implement(Probe, {
         state,
         stopOutside: () => Fiber.interrupt(outsideFiber).pipe(Effect.asVoid),
@@ -135,13 +133,6 @@ export default defineQuark({
           Effect.sync(
             () => Object.getPrototypeOf(state.get) === Object.getPrototypeOf(Effect.sync(() => 0)),
           ),
-        confirmThenCount: Effect.fn("Probe.confirmThenCount")(function* () {
-          yield* Person.confirm({ title: "Count one?", confirmLabel: "Count" });
-          yield* state.change((draft) => {
-            draft.count += 1;
-          });
-          return (yield* state.get).count;
-        }),
         stubborn: Effect.fn("Probe.stubborn")(function* () {
           yield* state.change((draft) => {
             draft.entered += 1;

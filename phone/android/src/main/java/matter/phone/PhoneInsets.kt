@@ -14,10 +14,6 @@ internal data class EdgeInsets(
         .put("right", right)
         .put("bottom", bottom)
         .put("left", left)
-
-    companion object {
-        val ZERO = EdgeInsets()
-    }
 }
 
 internal data class RawInsets(

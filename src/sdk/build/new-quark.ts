@@ -12,7 +12,7 @@ import { issuesText } from "../errors.ts";
 import { removeTree } from "../files.ts";
 import { quarkIdSchema } from "../quark-id.ts";
 import { jsonText, parseJson } from "./build-json.ts";
-import { optional, reading, writing } from "./effects.ts";
+import { optional, reading, writeJson, writing } from "./effects.ts";
 import { fillKit } from "./fill-kit.ts";
 import { QUARK_FILE, QUARK_SOURCE } from "./source-manifest.ts";
 
@@ -171,6 +171,3 @@ const keepDependencies = Effect.fn("keepDependencies")(function* (example: strin
   const dependencies = { ...repository.dependencies, ...parseJson(own).dependencies };
   yield* writeJson(file, { ...repository, dependencies });
 });
-
-const writeJson = (file: string, value: unknown) =>
-  writing(() => writeFile(file, `${jsonText(value, null, 2)}\n`));
