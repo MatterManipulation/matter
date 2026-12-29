@@ -45,6 +45,19 @@ const recordsSchema = Schema.Array(
 const readRecords = Schema.decodeUnknownSync(recordsSchema);
 const recordsText = (records: readonly ProcessRecord[]) =>
   `${JSON.stringify(Schema.encodeSync(recordsSchema)(records, STRICT))}\n`;
+/** The records `text` holds. Text that isn't JSON is what a power cut left of
+ * a write the disk never had whole (empty, cut short or zeros), and a crash of
+ * Matter alone never does: every process it named ended with the power, so it
+ * is read as none. JSON of another format is refused. */
+const recordsIn = (text: string): readonly ProcessRecord[] => {
+  let found: unknown;
+  try {
+    found = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  return readRecords(found, STRICT);
+};
 /** The record of Matter's processes couldn't be written. */
 class ProcessRecordsUnsaved extends matterFailure<ProcessRecordsUnsaved>()(
   "HOME_FILE_WRITE_FAILED",
@@ -209,10 +222,7 @@ export function processRecords(home: string) {
    * anything and kept in the file until `reap` has ended it. */
   let left: ProcessRecord[];
   try {
-    const raw = readFileSync(file, "utf8");
-    // Only a cut-short unflushed write leaves a 0-byte ledger, and a power cut
-    // already ended every recorded process; any non-empty malformed file refuses.
-    left = raw.length === 0 ? [] : [...readRecords(JSON.parse(raw), STRICT)];
+    left = [...recordsIn(readFileSync(file, "utf8"))];
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw fileFailure(file, error);
     left = [];
@@ -220,19 +230,14 @@ export function processRecords(home: string) {
   let unreaped = left;
   const owned = new Map<number, ProcessRecord>();
   // Written synchronously and whole, so a process is recorded before anything
-  // else runs. A power cut ends every recorded process anyway, so adding a
-  // record flushes the temporary file before the rename (no folder flush) to
-  // avoid a torn or 0-byte file that would block startup or restore, while
-  // removing one renames unflushed. On Windows the rename waits while the file
-  // is open, blocking this process: a reader in it reads the file at once, or
-  // its open file outlasts the wait.
-  const save = (sync: boolean) => {
+  // else runs. Never flushed: a program waits for this write to start, and the
+  // system keeps it when Matter dies; what loses it, a power cut, ends every
+  // recorded process too (`recordsIn`). On Windows the rename waits while the
+  // file is open, blocking this process: a reader in it reads the file at once,
+  // or its open file outlasts the wait.
+  const save = () => {
     try {
-      writeWholeSync(file, recordsText([...left, ...owned.values()]), {
-        mode: 0o600,
-        sync,
-        syncFolder: false,
-      });
+      writeWholeSync(file, recordsText([...left, ...owned.values()]), { mode: 0o600 });
     } catch (error) {
       throw new ProcessRecordsUnsaved({ file, reason: problemText(error) });
     }
@@ -249,7 +254,7 @@ export function processRecords(home: string) {
     if (!identity.started) throw new Error(`Process ${pid} isn't running`);
     owned.set(pid, identity);
     try {
-      save(true);
+      save();
     } catch (error) {
       owned.delete(pid);
       throw error;
@@ -257,7 +262,7 @@ export function processRecords(home: string) {
   };
   const remove = (pid: number) => {
     if (!owned.delete(pid)) return;
-    save(false);
+    save();
   };
   return {
     add,
@@ -328,7 +333,7 @@ export function processRecords(home: string) {
       }
       unreaped = [];
       left = stuck;
-      save(false);
+      save();
       return failures;
     },
   };
