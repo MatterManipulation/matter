@@ -1,0 +1,172 @@
+/* ━━ A page's head in the hand (HandHead) ━━
+   Its own row at the page's top, on the page's own ground: the page starts
+   under it. A list's says where the person is, large; an item's has the way
+   back. The window's header is only where a window of one page has it. */
+.app-root[data-hand] .floating-window-header {
+  display: block;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+}
+.hand-head {
+  --head-row: 48px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--head-row) + var(--compact-top, 0px));
+  padding: var(--compact-top, 0px) 4px 0;
+  color: var(--matter-text);
+}
+.hand-head[data-large] {
+  --head-row: 56px;
+  padding-inline-start: var(--matter-gutter);
+}
+/* A hairline while the page has words over what shows. */
+.hand-head::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--matter-border-subtle);
+  opacity: 0;
+  transition: opacity var(--matter-motion-quick) var(--matter-ease-out);
+}
+.hand-head[data-scrolled]::after {
+  opacity: 1;
+}
+.hand-head-control {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--matter-target);
+  height: var(--matter-target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--matter-radius-pill);
+  outline: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.hand-head-control > svg {
+  width: 20px;
+  height: 20px;
+}
+.hand-head-control:is(:active, [aria-expanded="true"]) {
+  background: var(--matter-press);
+}
+.hand-head-control[aria-pressed="true"] {
+  color: var(--matter-accent);
+}
+.hand-head-control[aria-disabled="true"]:not([aria-busy="true"]) {
+  color: var(--matter-text-faint);
+}
+.hand-head :is(.hand-head-control, .hand-head-name, .hand-head-try):focus-visible {
+  box-shadow: var(--matter-focus-ring);
+}
+.hand-head-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
+  min-width: 0;
+}
+/* The whole height is the title's target, the line under it aside. */
+.hand-head-name {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  align-self: stretch;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--matter-radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--matter-text-strong);
+  font: 600 var(--matter-size-title) / 1.25 var(--matter-font-display);
+  text-align: start;
+}
+.hand-head-name:only-child {
+  flex: 1;
+}
+.hand-head[data-large] .hand-head-name {
+  font-size: var(--matter-size-large);
+}
+.hand-head-title,
+.hand-head-says,
+.hand-head-computer > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hand-head-name > .window-pill-dot {
+  position: static;
+  flex: none;
+}
+.hand-head-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--matter-text-secondary);
+  font: 400 var(--matter-size-caption) / 1.25 var(--matter-font);
+}
+.hand-head-computer,
+.hand-head-away {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.hand-head-away[data-leaving] {
+  opacity: 0;
+  transition: opacity var(--matter-motion-leave) var(--matter-ease-in);
+}
+/* As small as its line, its target a finger's: over the line's own height. */
+.hand-head-try {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--matter-text);
+  font: 600 var(--matter-size-caption) / 1.25 var(--matter-font);
+}
+.hand-head-try::before {
+  content: "";
+  position: absolute;
+  inset: -20px -10px -8px;
+}
+/* Recorded, the dot and Stop say it. */
+.hand-head .floating-window-recording {
+  margin: 0;
+}
+.hand-head .floating-window-recording-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* The page's words start under the head: none fade out beneath it. */
+.app-root[data-hand] .conversation-transcript {
+  --conversation-top: 0px;
+  scroll-padding-top: 0;
+}
+/* On its side with the keyboard up, the head gives its room to the words. */
+@media (max-height: 179.98px) {
+  .hand-head {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand-head::after {
+    transition: none;
+  }
+}

@@ -351,6 +351,16 @@ Object.assign(window, {
       await frames(2);
       return { during, after: { parked: parked(), error: error() } };
     },
+    /** Its window's pages on their way (`SidebarLayout` in the hand). */
+    pages: async () => {
+      const around = one(`#${FIRST} .clip`);
+      around.dataset.pageMoving = "";
+      await frames(2);
+      const during = parked();
+      delete around.dataset.pageMoving;
+      await frames(2);
+      return { during, after: { parked: parked(), error: error() } };
+    },
     /** An ancestor slides by a transform, which lays nothing out. */
     slide: () =>
       restoring([one(`#${FIRST} .clip`)], async () => {

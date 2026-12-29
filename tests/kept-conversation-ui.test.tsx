@@ -18,7 +18,7 @@ import {
 import type * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act } from "react";
-import { afterEach, expect, onTestFinished, test } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import { MatterWorkspace } from "../src/renderer/App.tsx";
 import { Conversation } from "../src/renderer/Conversation.tsx";
@@ -586,57 +586,71 @@ test("a first read of Matter's agent that was refused isn't taken for an open co
   expect(container.textContent).toContain("Matter's agent is starting");
 });
 
-test("over a kept copy, the phone pill says its computer isn't reachable, with a separate Try now button that asks at once", async () => {
-  const size = { width: window.innerWidth, height: window.innerHeight };
-  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
-  Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
-  onTestFinished(() => {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: size.width });
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: size.height });
-  });
-  const at = await keptMatter();
-  let tickets = 0;
-  const phone = scriptedPhone([
-    {
-      computer: STUDIO,
-      ticket: () => {
-        tickets += 1;
-        return tickets === 1
-          ? Promise.reject({ code: "COMPUTER_UNREACHABLE", computer: STUDIO.id })
-          : new Promise(() => {});
+test.each([
+  ["a narrow window's pill", false, ".window-pill-away", ".window-pill-try"],
+  ["the hand's head", true, ".hand-head-away", ".hand-head-try"],
+])(
+  "over a kept copy, %s says its computer isn't reachable, with a separate Try now button that asks at once",
+  async (_, coarse, says, tries) => {
+    if (coarse) {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query === "(pointer: coarse)",
+        addEventListener() {},
+        removeEventListener() {},
+      }));
+      onTestFinished(() => void vi.unstubAllGlobals());
+    }
+    const size = { width: window.innerWidth, height: window.innerHeight };
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
+    onTestFinished(() => {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: size.width });
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: size.height });
+    });
+    const at = await keptMatter();
+    let tickets = 0;
+    const phone = scriptedPhone([
+      {
+        computer: STUDIO,
+        ticket: () => {
+          tickets += 1;
+          return tickets === 1
+            ? Promise.reject({ code: "COMPUTER_UNREACHABLE", computer: STUDIO.id })
+            : new Promise(() => {});
+        },
       },
-    },
-  ]);
-  const device = phoneDevice(phone.bridge, pageStorage(), null, at.kept);
-  await act(async () =>
-    root.render(
-      <ShellAtoms
-        device={device}
-        starting={
-          [
+    ]);
+    const device = phoneDevice(phone.bridge, pageStorage(), null, at.kept);
+    await act(async () =>
+      root.render(
+        <ShellAtoms
+          device={device}
+          starting={
             [
-              windowAreaAtom,
-              shownOn(opened(EMPTY_AREA, "conversation"), "conversation", STUDIO.id),
-            ],
-          ] as [Atom.Writable<unknown>, unknown][]
-        }
-      >
-        <MatterWorkspace device={device} />
-      </ShellAtoms>,
-    ),
-  );
-  for (let i = 0; i < 10; i++) await act(async () => {});
-  expect(container.querySelector(".window-pill-away")?.textContent).toBe("studio isn't reachable");
-  // Try now sits as a separate button inside the pill and asks its ticket at once.
-  const tryNow = container.querySelector<HTMLButtonElement>(
-    '.window-pill-try[aria-label="Try studio now"]',
-  );
-  expect(tryNow?.textContent).toBe("Try now");
-  expect(tickets).toBe(1);
-  await act(async () => tryNow?.click());
-  for (let i = 0; i < 5; i++) await act(async () => {});
-  expect(tickets).toBe(2);
-});
+              [
+                windowAreaAtom,
+                shownOn(opened(EMPTY_AREA, "conversation"), "conversation", STUDIO.id),
+              ],
+            ] as [Atom.Writable<unknown>, unknown][]
+          }
+        >
+          <MatterWorkspace device={device} />
+        </ShellAtoms>,
+      ),
+    );
+    for (let i = 0; i < 10; i++) await act(async () => {});
+    expect(container.querySelector(says)?.textContent).toBe("studio isn't reachable");
+    // Try now sits as a separate button beside it and asks its ticket at once.
+    const tryNow = container.querySelector<HTMLButtonElement>(
+      `${tries}[aria-label="Try studio now"]`,
+    );
+    expect(tryNow?.textContent).toBe("Try now");
+    expect(tickets).toBe(1);
+    await act(async () => tryNow?.click());
+    for (let i = 0; i < 5; i++) await act(async () => {});
+    expect(tickets).toBe(2);
+  },
+);
 
 test("reload while away on phone and desktop keeps two waiting messages and a staged file visible, grouped, editable, and removable, and preserves Not reachable", async () => {
   const staged = memoryStagedStore();

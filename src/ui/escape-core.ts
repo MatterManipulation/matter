@@ -18,6 +18,16 @@ interface Closer {
 }
 const closers: Closer[] = [];
 let attached = false;
+const hearing = new Set<() => void>();
+const changed = () => {
+  for (const heard of hearing) heard();
+};
+
+/** Tells `heard` as each layer comes or goes, until the answer is called. */
+export function onLayers(heard: () => void): () => void {
+  hearing.add(heard);
+  return () => void hearing.delete(heard);
+}
 
 /** The newest layer an Escape pressed at `target` closes. */
 const topmostFor = (target: EventTarget | null): Closer | undefined =>
@@ -65,9 +75,11 @@ export function useEscapeLayer(
       root,
     };
     closers.push(closer);
+    changed();
     return () => {
       const at = closers.lastIndexOf(closer);
       if (at >= 0) closers.splice(at, 1);
+      changed();
     };
   }, [enabled, root]);
 }
@@ -80,14 +92,13 @@ export const escapeTakenAt = (target: EventTarget | null): boolean =>
 export type Dismissed = "closed" | "held" | "none";
 
 /**
- * Dismisses what is on top for the page's Back, as Escape would: the newest
+ * What is on top for the page's Back, as Escape would find it: the newest
  * layer that isn't held to another place than `scope` (the window in front,
  * whose drawers, sheets and Find are its; none while home shows over every
- * window). One out of reach, under what covers it, is no layer then. A held
- * layer stays and answers `held`; a root with nothing open in it or over it, or
- * nothing open, answers `none`.
+ * window). One out of reach, under what covers it, is no layer then. None
+ * under a root with nothing open in it or over it.
  */
-export function dismissTop(scope: Element | null): Dismissed {
+function onTop(scope: Element | null): Closer | undefined {
   /** Where a window's root was met: what is under it is out of Back's reach. */
   let root: Element | undefined;
   for (const closer of closers.toReversed()) {
@@ -95,13 +106,26 @@ export function dismissTop(scope: Element | null): Dismissed {
     if (within?.closest("[inert]")) continue;
     if (within && !(scope !== null && (within.contains(scope) || scope.contains(within)))) continue;
     if (root && !(within && root.contains(within))) continue;
-    if (closer.root && !within) return "none";
-    if (closer.root && within) root = within;
-    else if (closer.held()) return "held";
-    else {
-      closer.close();
-      return "closed";
-    }
+    if (!closer.root) return closer;
+    if (!within) return undefined;
+    root = within;
   }
-  return "none";
+  return undefined;
+}
+
+/** What `dismissTop` would answer now, closing nothing. */
+export function peekTop(scope: Element | null): Dismissed {
+  const top = onTop(scope);
+  if (!top) return "none";
+  return top.held() ? "held" : "closed";
+}
+
+/** Dismisses what is on top for the page's Back: a layer at work stays and
+ * answers `held`; a root, or nothing open, `none`. */
+export function dismissTop(scope: Element | null): Dismissed {
+  const top = onTop(scope);
+  if (!top) return "none";
+  if (top.held()) return "held";
+  top.close();
+  return "closed";
 }

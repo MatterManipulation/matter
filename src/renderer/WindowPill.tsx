@@ -1,14 +1,5 @@
 import { ComputerMark, StatusDot, Tooltip } from "@matter/ui";
-import {
-  ComputerGlyph,
-  type WindowFrame as Frame,
-  findOwner,
-  isInert,
-  type LeadRow,
-  type MenuRow,
-  runFind,
-  type WindowActs,
-} from "@matter/ui/host";
+import type { WindowFrame as Frame, LeadRow, WindowActs } from "@matter/ui/host";
 import {
   type CSSProperties,
   type ReactNode,
@@ -19,19 +10,12 @@ import {
 } from "react";
 import { Icon } from "../ui/icons.tsx";
 import { WorkingDots } from "../ui/waiting.tsx";
-import {
-  type AwayDisplay,
-  AwayLiveRegion,
-  awayLabel,
-  checkBesideName,
-  TryNowWords,
-  trimDots,
-  useAwayStatus,
-} from "./AwayWindow.tsx";
+import { type AwayDisplay, AwayLiveRegion, TryNowWords, useAwayStatus } from "./AwayWindow.tsx";
 import type { ComputerChoice } from "./HeadParts.tsx";
 import { statusColor } from "./matter-status.tsx";
 import type { SpansLine } from "./spans-line.ts";
-import { DIALOG, WindowSheet } from "./WindowSheet.tsx";
+import { WindowSheet } from "./WindowSheet.tsx";
+import { awayState, leadState, NO_AWAY, SheetHead, windowGroups } from "./window-menu.tsx";
 import type { WindowTitle } from "./window-places.ts";
 
 /** A side of the window, as its frame shows and hides it. */
@@ -54,8 +38,6 @@ const sideWords = (side: Side, name: string) => `${side.shut ? "Show" : "Hide"} 
  * view's acts, its sides and Find, the conversation's computers, About and
  * Close window.
  */
-const NO_AWAY: AwayDisplay = { status: null, leaving: false, active: null };
-
 interface WindowPillProps {
   title: string;
   parts: WindowTitle;
@@ -147,103 +129,43 @@ function WindowPillView({
       </Tooltip>
     )
   );
-  // The conversation drawn in the window in front, under the sheet, which hides its body.
-  const conversation = open ? findOwner(null, frame.dialogs?.body) : undefined;
-  // Under a dialog of the window's, the page's acts are out of reach as the page is.
-  const covered = open && frame.dialogs?.layer.querySelector(`:scope > ${DIALOG}`);
-  const reach = (list: readonly MenuRow[]): readonly MenuRow[] =>
-    covered ? list.map((act) => ({ ...act, disabled: act.disabled || true })) : list;
-  const actions = reach(acts.actions);
-  const more = acts.more.filter((group) => group.length > 0).map(reach);
-  const own: MenuRow[] = [
-    // The list's glyph has given its place to Back.
-    ...(back && sidebar.present
-      ? [
-          {
-            label: sideWords(sidebar, "sidebar"),
-            icon: "sidebar" as const,
-            onSelect: sidebar.showOrHide,
-          },
-        ]
-      : []),
-    ...(endPanel.present
-      ? [
-          {
-            label: sideWords(endPanel, "right panel"),
-            icon: "endPanel" as const,
-            onSelect: endPanel.showOrHide,
-          },
-        ]
-      : []),
-    ...(conversation && glass.current?.contains(conversation)
-      ? [
-          {
-            label: "Find in the conversation",
-            icon: "search" as const,
-            onSelect: () => runFind(conversation),
-          },
-        ]
-      : []),
-  ];
-  const groups: (readonly MenuRow[])[] = [
-    ...(activeAway && !activeAway.waits && !activeAway.tryingNow && activeAway.tryNow
-      ? [
-          [
+  const groups = windowGroups({
+    acts,
+    own: [
+      // The list's glyph has given its place to Back.
+      ...(back && sidebar.present
+        ? [
             {
-              label: "Try now",
-              icon: "restart" as const,
-              onSelect: activeAway.tryNow,
+              label: sideWords(sidebar, "sidebar"),
+              icon: "sidebar" as const,
+              onSelect: sidebar.showOrHide,
             },
-          ],
-        ]
-      : []),
-    ...(spans?.reload || (spans?.opens.length && onOpenSpans)
-      ? [
-          [
-            ...(spans.reload
-              ? [{ label: "Reload", icon: "restart" as const, onSelect: spans.reload }]
-              : []),
-            ...(onOpenSpans
-              ? spans.opens.map(({ computer: id, name }) => ({
-                  label: `Open on ${name}`,
-                  onSelect: () => onOpenSpans(id),
-                }))
-              : []),
-          ],
-        ]
-      : []),
-    reach(acts.lead ? [acts.lead] : []),
-    ...(more.length > 0 ? [actions, ...more, own] : [[...actions, ...own]]),
-    (computer?.options ?? []).map((option) => ({
-      kind: "choice",
-      label: option.label,
-      detail: option.here ? "This computer" : undefined,
-      checked: option.value === computer?.value,
-      onSelect: () => computer?.onChange(option.value),
-    })),
-    [
-      ...(onAbout ? [{ label: "About this quark", icon: "help" as const, onSelect: onAbout }] : []),
-      { label: "Close window", icon: "close", onSelect: onClose },
+          ]
+        : []),
+      ...(endPanel.present
+        ? [
+            {
+              label: sideWords(endPanel, "right panel"),
+              icon: "endPanel" as const,
+              onSelect: endPanel.showOrHide,
+            },
+          ]
+        : []),
     ],
-  ];
-  const leads = [...(acts.lead ? [acts.lead] : []), ...docked];
-  const working = leads.find((act) => "busy" in act && act.busy);
-  const waits = working ?? leads.find((act) => act.waiting && !isInert(act));
-  const second = [parts.place && parts.quark, on?.name].filter(Boolean).join(" · ");
-  const pillAwayKind = awayStatus
-    ? awayStatus.waits
-      ? awayStatus.standing === "connecting"
-        ? "connecting"
-        : "reconnecting"
-      : "unreachable"
-    : spans
-      ? "spans"
-      : undefined;
-  const pillAwayLabel = awayStatus
-    ? awayLabel(awayStatus, Boolean(on))
-    : spans
-      ? trimDots(spans.words)
-      : undefined;
+    open: open !== undefined,
+    computer,
+    glass,
+    frame,
+    away: activeAway,
+    spans,
+    onOpenSpans,
+    onAbout,
+    onClose,
+  });
+  const { working, waits } = leadState(acts.lead, docked);
+  const state = awayState(away, spans, Boolean(on));
+  const pillAwayKind = state?.kind;
+  const pillAwayLabel = state?.label;
   const [dotOnly, setDotOnly] = useState(false);
   const pillWrapRef = useRef<HTMLDivElement>(null);
   const placeRef = useRef<HTMLSpanElement>(null);
@@ -303,12 +225,6 @@ function WindowPillView({
     if (wrap.parentElement) observer.observe(wrap.parentElement);
     return () => observer.disconnect();
   }, [hasPillAway, dotOnly, words, parts.quark, on?.name, pillAwayLabel, hasTry, remote]);
-  const sheetAdvice = activeAway ? checkBesideName(activeAway.check, activeAway.name) : undefined;
-  const sheetAwayLine = activeAway
-    ? on
-      ? `${awayLabel(activeAway, true)}.${sheetAdvice ? ` ${sheetAdvice}` : ""}`
-      : `${activeAway.said}${sheetAdvice ? ` ${sheetAdvice}` : ""}`
-    : undefined;
   return (
     <div
       ref={pillWrapRef}
@@ -403,19 +319,7 @@ function WindowPillView({
       {open && (
         <WindowSheet
           label={`More for ${title}`}
-          head={
-            <div className="window-sheet-head" role="presentation">
-              <span className="window-sheet-name">{words}</span>
-              {second && (
-                <span className="window-sheet-second">
-                  {on?.icon && <ComputerGlyph icon={on.icon} />}
-                  {second}
-                </span>
-              )}
-              {sheetAwayLine && <span className="window-sheet-away">{sheetAwayLine}</span>}
-              {!activeAway && spans && <span className="window-sheet-away">{spans.words}</span>}
-            </div>
-          }
+          head={<SheetHead parts={parts} away={activeAway} spans={spans} />}
           groups={groups}
           frame={frame}
           pill={pill.current}

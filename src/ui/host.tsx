@@ -44,9 +44,11 @@ export { sendFromAfar } from "./conversation/send-from-afar.ts";
 export { ConversationMarkdown, ConversationTranscript } from "./conversation/Transcript.tsx";
 export { formatCompactTarget, parseCompactTarget } from "./conversation/Usage.tsx";
 export { DockSide } from "./dock-foot.tsx";
-export { type Dismissed, dismissTop, useEscapeLayer } from "./escape-core.ts";
+export { type Dismissed, dismissTop, onLayers, peekTop, useEscapeLayer } from "./escape-core.ts";
 export {
   type LeadRow,
+  type PageHeads,
+  type PageName,
   type ShownAsk,
   type WindowActs,
   type WindowFrame,
@@ -62,6 +64,7 @@ export {
   WindowRouteContext,
 } from "./location.tsx";
 export { idOf, isInert, MenuLevel, type MenuRow, offOf, signOf } from "./menu-level.tsx";
+export type { PageGrip } from "./page-motion.ts";
 // A window's port and the failure it answers: the host's wire, which a
 // quark's test reaches only through `testWindowPort`.
 export type { QuarkWindowPort, WindowFailure } from "./port.ts";

@@ -38,6 +38,11 @@ describe.skipIf(!drawable)("a web surface in Electron, placed and moved", () => 
         expect(motion).toEqual({ during: true, after: { parked: false, error: 0 } });
     });
 
+    test("waits out its window's pages, moving in the hand, and is back as they land", async () => {
+      const run = await placement();
+      expect(run.pages).toEqual({ during: true, after: { parked: false, error: 0 } });
+    });
+
     test("lands where an ancestor's transform slid it, and wakes for no animation that never ends", async () => {
       const run = await placement();
       expect(run.slide.after).toBe(0);

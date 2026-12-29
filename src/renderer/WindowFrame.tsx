@@ -9,6 +9,8 @@ import {
   type LeadRow,
   type MenuRow,
   offOf,
+  type PageHeads,
+  type PageName,
   type ShownAsk,
   signOf,
   type WindowActs,
@@ -37,6 +39,7 @@ import { Icon, type IconName } from "../ui/icons.tsx";
 import { QuarkIcon } from "../ui/QuarkIcon.tsx";
 import { WorkingDots } from "../ui/waiting.tsx";
 import { AwayHeaderBadge } from "./AwayWindow.tsx";
+import { HandHeads } from "./HandHead.tsx";
 import { type ComputerChoice, ComputerName, ComputerNameBehind, TitleWords } from "./HeadParts.tsx";
 import { type HeadPlace, HeadPlaceContext } from "./head-place.ts";
 import { NavIcon } from "./nav-icon.tsx";
@@ -250,7 +253,8 @@ export interface WindowFrameProps {
   /** The small window, floating over the others: it moves and closes, and no more. */
   mini?: boolean;
   /** The one window, edge to edge, its head a pill in the title row
-   * (`isCompact`, `WindowPill`), and no Minimize or Focus. */
+   * (`isCompact`, `WindowPill`), in the hand one of each of its pages
+   * (`HandHeads`), and no Minimize or Focus. */
   compact: boolean;
   /** The page is in the hand (`useFrame`). */
   hand: boolean;
@@ -443,12 +447,22 @@ export function WindowFrame({
   // The view's acts, which the header shows beside the title, or the pill's
   // sheet. Kept out of the frame the view reads, so showing them draws the
   // header alone.
-  const [acts, setActs] = useState(NO_ACTS);
-  const showActions = useCallback((shown: WindowActs) => {
-    setActs(shown);
-    return () => setActs((current) => (current === shown ? NO_ACTS : current));
+  // Each page of the hand has its own; those said outside one are the view's,
+  // and so the item's.
+  const [said, setSaid] = useState<Partial<Record<PageName, WindowActs>>>({});
+  const showActions = useCallback((shown: WindowActs, page: PageName = "item") => {
+    setSaid((current) => ({ ...current, [page]: shown }));
+    return () =>
+      setSaid((current) => (current[page] === shown ? { ...current, [page]: undefined } : current));
   }, []);
+  const actsOf = (page: PageName) => said[page] ?? NO_ACTS;
+  const acts = actsOf("item");
   const { actions } = acts;
+  const [pages, setPages] = useState<PageHeads>();
+  const showPages = useCallback((heads: PageHeads) => {
+    setPages(heads);
+    return () => setPages((current) => (current === heads ? undefined : current));
+  }, []);
   // Where one of Matter's own windows is, which a compact window's pill says
   // after its name, with Back where that place is part of another.
   const [headPlace, setHeadPlace] = useState<HeadPlace>();
@@ -456,11 +470,14 @@ export function WindowFrame({
     setHeadPlace(place);
     return () => setHeadPlace((current) => (current === place ? undefined : current));
   }, []);
-  const [docked, setDocked] = useState<readonly LeadRow[]>([]);
-  const showDockLead = useCallback((lead: LeadRow) => {
-    setDocked((now) => [...now, lead]);
-    return () => setDocked((now) => now.filter((each) => each !== lead));
+  const [docked, setDocked] = useState<readonly { page: PageName; lead: LeadRow }[]>([]);
+  const showDockLead = useCallback((lead: LeadRow, page: PageName = "item") => {
+    const dock = { page, lead };
+    setDocked((now) => [...now, dock]);
+    return () => setDocked((now) => now.filter((each) => each !== dock));
   }, []);
+  const dockedOf = (page: PageName) =>
+    docked.flatMap((each) => (each.page === page ? [each.lead] : []));
   // What a dialog of the view's holds, and where it is drawn: over the body
   // and under the header, above the window's web pages.
   const [body, setBody] = useState<HTMLDivElement | null>(null);
@@ -469,7 +486,8 @@ export function WindowFrame({
   // conversation does (compact.css): whichever of the view's scrollers the
   // row is the top of, marked as it scrolls.
   useEffect(() => {
-    if (!compact || !body) return;
+    // In the hand its pages' heads stand over them, not on them (`HandHead`).
+    if (!compact || hand || !body) return;
     const scrolled = ({ target }: Event) => {
       if (!(target instanceof HTMLElement)) return;
       const under = target.getBoundingClientRect().top <= body.getBoundingClientRect().top + 1;
@@ -478,7 +496,7 @@ export function WindowFrame({
     };
     body.addEventListener("scroll", scrolled, { capture: true, passive: true });
     return () => body.removeEventListener("scroll", scrolled, { capture: true });
-  }, [compact, body]);
+  }, [compact, hand, body]);
   const dialogs = useMemo(() => (body && sheets ? { body, layer: sheets } : null), [body, sheets]);
   // The asks the view draws where the person can answer them.
   const [asks, setAsks] = useState<readonly ShownAsk[]>([]);
@@ -500,6 +518,7 @@ export function WindowFrame({
       compact,
       hand,
       page,
+      showPages,
       command,
       keysOf,
       sidebar: sidebar.panel,
@@ -515,6 +534,7 @@ export function WindowFrame({
       compact,
       hand,
       page,
+      showPages,
       command,
       keysOf,
       sidebar.panel,
@@ -868,7 +888,26 @@ export function WindowFrame({
             : undefined
         }
       >
-        {compact ? (
+        {hand ? (
+          <HandHeads
+            pages={pages}
+            parts={pillTitle}
+            back={(headPlace?.back ?? back)?.label}
+            actsOf={actsOf}
+            dockedOf={dockedOf}
+            onEnd={endPanel.showOrHide}
+            computer={computer}
+            recording={recordingMark}
+            glass={glassRef}
+            frame={frame}
+            awayComputer={awayComputer}
+            spans={spans}
+            onOpenSpans={onOpenSpans}
+            onAbout={onAbout}
+            converses={id === "conversation"}
+            onClose={onClose}
+          />
+        ) : compact ? (
           // Other windows are home's to list (`MatterMenu`): no tabs show.
           <WindowPill
             title={headPlace ? titleText(pillTitle) : title}
@@ -879,7 +918,7 @@ export function WindowFrame({
             endPanel={endPanel}
             back={headPlace?.back ?? back}
             acts={acts}
-            docked={docked}
+            docked={docked.map(({ lead }) => lead)}
             recording={recordingMark}
             glass={glassRef}
             frame={frame}

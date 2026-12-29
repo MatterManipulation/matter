@@ -1,9 +1,11 @@
-import { dismissTop, windowList } from "@matter/ui/host";
+import { dismissTop, onLayers, type PageGrip, peekTop, windowList } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { viewsOf } from "../sdk/views.ts";
-import { back } from "./back.ts";
+import { back, backStep } from "./back.ts";
+import type { Device } from "./bridges.ts";
 import { type Connections, connectionOf } from "./connections.ts";
+import { followEdge } from "./edge-drag.ts";
 import type { NucleusControl } from "./Nucleus.tsx";
 import type { useWindowArea } from "./use-window-area.ts";
 import { windowFrame } from "./WindowFrame.tsx";
@@ -13,15 +15,20 @@ import type { WindowId } from "./window-area.ts";
 /**
  * Back: the system's, which the app's shell asks the page about through
  * `window.matterBack`, and each quark window's own back arrow, while its
- * view names a parent. The page tells it which window it drew in front
- * (`drewFront`) once it has placed them.
+ * view names a parent. In the hand the pages follow it as it moves, the
+ * system's (`window.matterBackPreview`) and a finger's from the left edge,
+ * and the shell hears whether Back would leave the app now (`backLeaves`).
+ * The page tells it which window it drew in front (`drewFront`) once it has
+ * placed them.
  */
 export function useBack({
   registry,
+  device,
   held,
   windows: { area, owner, locationOf, navigate: navigateWindow },
 }: {
   registry: AtomRegistry.AtomRegistry;
+  device: Pick<Device, "backLeaves">;
   held: Connections;
   windows: ReturnType<typeof useWindowArea>;
 }) {
@@ -31,13 +38,15 @@ export function useBack({
   // The window the page draws in front, once this draw has placed the windows
   // (`windowView`); none while the page draws none.
   const drawn: { front: WindowId | null } = { front: null };
-  const backNow = useEffectEvent((): boolean => {
+  /** Where Back is now, and the ways it has from there. */
+  const here = () => {
     const home = nucleusControl.current?.shown() ?? false;
     const front = home ? null : drawn.front;
     const to = front ? backOf(front) : undefined;
-    return back(home, {
+    return {
+      home,
       // Home covers every window: only what lies over it then.
-      dismiss: () => dismissTop((front && windowFrame(front)) || null),
+      scope: (front && windowFrame(front)) || null,
       // A window whose computer is away goes back to where it last drew.
       headBack:
         (front && connectionOf(held, area.computers[front] ?? "")?.state.kind === "away"
@@ -45,14 +54,76 @@ export function useBack({
           : undefined) ??
         (front && to ? () => navigateWindow(front, { view: to.view, params: {} }) : undefined),
       list: windowList((front && windowFrame(front)) || null),
+    };
+  };
+  const nextStep = () => {
+    const { home, scope, ...ways } = here();
+    return backStep(home, peekTop(scope), ways);
+  };
+  /** The front window's pages, while Back's next step is one of them returning. */
+  const returning = () => {
+    const step = nextStep();
+    return step === "over" || step === "list" ? here().list?.pages : undefined;
+  };
+  /** The pages as the system's Back holds them while it moves. */
+  const previewed = useRef<PageGrip | undefined>(undefined);
+  const backNow = useEffectEvent((): boolean => {
+    const grip = previewed.current;
+    previewed.current = undefined;
+    // What came on top since goes instead, and the page it held stays.
+    if (grip && !returning()) grip.release(grip.high);
+    const { home, scope, ...ways } = here();
+    return back(home, {
+      ...ways,
+      dismiss: () => dismissTop(scope),
       goHome: () => nucleusControl.current?.show(),
     });
   });
+  const previewNow = useEffectEvent((progress: number | null): boolean => {
+    const grip = previewed.current ?? (progress === null ? undefined : returning()?.hold());
+    previewed.current = progress === null ? undefined : grip;
+    if (!grip) return false;
+    if (progress === null) grip.release(grip.high);
+    else grip.follow(grip.at - progress * (grip.at - grip.low));
+    return true;
+  });
+  const front = useEffectEvent(() => {
+    const { scope, list } = here();
+    return scope && list?.pages ? { frame: scope, pages: list.pages } : undefined;
+  });
+  const returns = useEffectEvent(() => returning() !== undefined);
   useEffect(() => {
     window.matterBack = () => backNow();
+    window.matterBackPreview = (progress) => previewNow(progress);
+    const stop = followEdge({ front: () => front(), returns: () => returns() });
     return () => {
       delete window.matterBack;
+      delete window.matterBackPreview;
+      stop();
     };
+  }, []);
+  // Home is a layer of the one stack, as what opens over it is: whether Back
+  // would leave changes only as one comes or goes.
+  const leaves = useRef(false);
+  const sayLeaves = useEffectEvent(() => {
+    const now = nextStep() === "leave";
+    if (now === leaves.current) return;
+    leaves.current = now;
+    device.backLeaves?.(now);
+  });
+  useEffect(() => {
+    let asked = false;
+    const soon = () => {
+      if (asked) return;
+      asked = true;
+      // Once every layer of this change has come or gone.
+      queueMicrotask(() => {
+        asked = false;
+        sayLeaves();
+      });
+    };
+    soon();
+    return onLayers(soon);
   }, []);
   /** A quark window's back arrow, while its view names a parent: to that view. */
   const backOf = (id: WindowId) => {

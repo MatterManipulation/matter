@@ -774,7 +774,7 @@
 /* A sidebar opened over the page is the page: the whole of it, over an end
    panel too, on the window's own ground (what it covers is cut away,
    SidebarLayout). */
-.app-root[data-compact] .matter-sidebar-layout[data-start-whole] > .matter-sidebar {
+.app-root[data-compact] .matter-sidebar-layout[data-start-whole] .matter-sidebar {
   z-index: 2;
   border-right: 0;
   background: none;
