@@ -74,7 +74,7 @@ Connection overhead is test-budgeted (`tests/mcp-budget.test.ts`, `tests/matter-
 
 | What | Bound |
 | --- | --- |
-| Connect instructions (`MATTER_INSTRUCTIONS`, `src/sdk/matter-instructions.ts`) | ≤640 bytes; only what changes an agent's first move (outside agents also get `personLine`). |
+| Connect instructions (`MATTER_INSTRUCTIONS`, `src/sdk/matter-instructions.ts`) | ≤640 bytes; only what changes an agent's first move (outside agents also get `personLine`; Pi's gate its own word back, `ECHO_HEADER`). |
 | Matter tool descriptions | ≤2 sentences and 240 bytes; field semantics live on input schemas. |
 | `matter_quark_guide` / `matter_log` | Guide returns index without a topic; log pages newest lines via `before`. |
 | Any tool answer or declared failure | ≤64 KB text and ≤4 MB total including media, else `RESULT_TOO_LARGE` (`src/quark-host/answer-size.ts`). |
