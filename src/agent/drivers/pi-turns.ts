@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { EngineEvent, ReportedImage, ToolReport, TurnEnd } from "./engine.ts";
-import type { PiRecord } from "./pi-rpc.ts";
+import { field, type PiRecord, text } from "./pi-rpc.ts";
 import { shownPath } from "./shown-path.ts";
 
 /**
@@ -66,12 +66,6 @@ export interface Step {
   readonly settled?: { readonly turn: string; readonly aborted: boolean };
 }
 
-const field = (record: unknown, key: string): unknown =>
-  typeof record === "object" && record !== null ? (record as PiRecord)[key] : undefined;
-const text = (record: unknown, key: string): string | undefined => {
-  const value = field(record, key);
-  return typeof value === "string" ? value : undefined;
-};
 const count = (record: unknown, key: string): number => {
   const value = field(record, key);
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;

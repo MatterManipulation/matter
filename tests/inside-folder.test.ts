@@ -1,18 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { insideFolder } from "../src/server/inside-folder.ts";
+import { tempFolder } from "./temp-folder.ts";
 
-const made: string[] = [];
-afterEach(() => {
-  for (const folder of made.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
-
-test("only a path inside the conversation's folder opens: none outside, none through a link", () => {
-  const folder = mkdtempSync(join(tmpdir(), "matter-open-"));
-  const outside = mkdtempSync(join(tmpdir(), "matter-outside-"));
-  made.push(folder, outside);
+test("only a path inside the conversation's folder opens: none outside, none through a link", async () => {
+  const folder = await tempFolder("open");
+  const outside = await tempFolder("outside");
   mkdirSync(join(folder, "src"));
   writeFileSync(join(folder, "src", "a.ts"), "");
   writeFileSync(join(outside, "b.ts"), "");

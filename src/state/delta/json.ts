@@ -66,7 +66,7 @@ function copy(value: unknown, ancestors: Set<object> | undefined): JsonValue {
   }
 }
 
-function defineData(target: object, key: PropertyKey, value: JsonValue): void {
+export function defineData(target: object, key: PropertyKey, value: JsonValue): void {
   DATA_DESCRIPTOR.value = value;
   Object.defineProperty(target, key, DATA_DESCRIPTOR);
   DATA_DESCRIPTOR.value = undefined;

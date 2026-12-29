@@ -108,9 +108,6 @@
 .matter-end-panel-inner {
   display: contents;
 }
-.matter-end-panel[hidden] {
-  display: none;
-}
 /* Lying over the page, a side is a raised drawer that casts its shadow there. */
 .matter-sidebar-layout[data-start-overlay] {
   grid-template-columns: 0 minmax(0, 1fr) var(--matter-end-panel-space);
@@ -127,14 +124,11 @@
   position: absolute;
   inset: 0 0 0 auto;
   width: var(--matter-end-panel-width);
-  box-sizing: border-box;
   background: var(--matter-raised);
   box-shadow: var(--matter-shadow-raised);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .matter-sidebar-layout,
-  .matter-sidebar-layout[data-collapsed] .matter-sidebar,
   .matter-sidebar-edge::after {
     transition: none;
   }

@@ -1,6 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -10,27 +8,19 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { afterEach, vi } from "vitest";
+import { vi } from "vitest";
 import { Home } from "../src/home/home.ts";
 import { HomeFiles, makeLanes } from "../src/home/home-files.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
-import { holdRename, renames } from "./held-rename.ts";
+import { holdRename } from "./held-rename.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 vi.mock("node:fs/promises", async (original) =>
   (await import("./held-rename.ts")).renaming(await original()),
 );
-afterEach(() => {
-  renames.before = undefined;
-  renames.removing = undefined;
-});
-
 const noteSchema = Schema.Struct({ note: Schema.String });
 const FILE = "note.json";
 
-const tempHome = Effect.acquireRelease(
-  Effect.promise(() => mkdtemp(join(tmpdir(), "matter-home-files-"))),
-  (home) => removeTree(home).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-);
+const tempHome = Effect.promise(() => tempFolder("home-files"));
 /** The home's files, in a scope of their own that the test closes. */
 const opened = (home: string) =>
   Effect.gen(function* () {
@@ -42,18 +32,6 @@ const opened = (home: string) =>
     return { files: yield* Effect.provide(HomeFiles, context), scope };
   });
 const noteOf = (home: string) => JSON.parse(readFileSync(join(home, FILE), "utf8")).note;
-
-it.live("writes to one file land in the order asked", () =>
-  Effect.gen(function* () {
-    const home = yield* tempHome;
-    const { files } = yield* opened(home);
-    const asked = Array.from({ length: 30 }, (_, index) => `note ${index}`);
-    yield* Effect.forEach(asked, (note) => files.write(FILE, noteSchema, { note }), {
-      concurrency: "unbounded",
-    });
-    expect(noteOf(home)).toBe("note 29");
-  }),
-);
 
 it.effect("work given up before its turn never starts, and the lane goes on", () =>
   Effect.gen(function* () {

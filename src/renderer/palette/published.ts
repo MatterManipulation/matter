@@ -10,7 +10,7 @@ import type {
 import { heard, latest } from "../shell/main.ts";
 import { quarksOfAtom } from "../shell/matter-state.ts";
 import { connectionsAtom, matterOn } from "../shell/registry.tsx";
-import { type PaletteAction, type PaletteEntry, quarkName, standing } from "./entries.ts";
+import { type PaletteAction, type PaletteEntry, standing } from "./entries.ts";
 
 type Said = { all: readonly PaletteIndex[] } | { change: PaletteChange };
 type Indexes = ReadonlyMap<string, PaletteIndex>;
@@ -103,7 +103,7 @@ export interface PublishedOn {
 
 /** A quark's name, its computer after it while there are several. */
 const nameOn = (quark: QuarkDescriptor, on: PublishedOn) =>
-  on.name ? `${quarkName(quark)} · ${on.name}` : quarkName(quark);
+  on.name ? `${quark.manifest.title} · ${on.name}` : quark.manifest.title;
 
 /**
  * One computer's quarks' published entries as the palette lists them: an
@@ -149,7 +149,7 @@ export function publishedEntries(
               actions: [
                 {
                   id: "settings",
-                  title: `Open ${quarkName(quark)}'s settings`,
+                  title: `Open ${quark.manifest.title}'s settings`,
                   // At the quark's own computer, on its page.
                   target: {
                     kind: "settings",

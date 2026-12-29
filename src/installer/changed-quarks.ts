@@ -5,9 +5,9 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type { GitFields } from "../home/registry.ts";
+import { optional, probe } from "../sdk/build/effects.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
-import { byName, FileError, missingFile, portable, removeTree } from "../sdk/files.ts";
+import { byName, portable, removeTree } from "../sdk/files.ts";
 import { type DiskFailed, diskFailed } from "./failures.ts";
 
 // A changed quark is one installed from a folder that records what it was
@@ -15,24 +15,6 @@ import { type DiskFailed, diskFailed } from "./failures.ts";
 // update brought into it last. Bringing an update in is Matter's agent's work,
 // from the original at both commits, written where it reads them, into the
 // person's own folder, which installs as a folder does.
-
-/** A Git source's own fields, as a changed quark's `upstream` holds them. */
-export const gitPart = (source: GitFields): GitFields =>
-  source.list !== undefined
-    ? {
-        url: source.url,
-        ...(source.path === undefined ? {} : { path: source.path }),
-        list: source.list,
-        commit: source.commit,
-        tree: source.tree,
-      }
-    : {
-        url: source.url,
-        ref: source.ref,
-        ...(source.path === undefined ? {} : { path: source.path }),
-        commit: source.commit,
-        tree: source.tree,
-      };
 
 /** Where the originals of quark `id` are written for Matter's agent, one folder per ask. */
 const upstreamRoot = (home: string, id: string) => join(home, "upstream", id);
@@ -102,16 +84,7 @@ export const unlinked = Effect.fn("unlinked")(function* (home: string, path: str
   let at = home;
   for (const name of inside.split(sep).filter(Boolean)) {
     at = join(at, name);
-    const found = yield* Effect.tryPromise({
-      try: () => lstat(at),
-      catch: (cause) => new FileError({ cause }),
-    }).pipe(
-      Effect.catchIf(
-        ({ cause }) => missingFile(cause),
-        () => Effect.succeed(undefined),
-      ),
-      Effect.catch(({ cause }) => Effect.die(cause)),
-    );
+    const found = yield* optional(() => lstat(at));
     if (!found) return;
     if (found.isSymbolicLink()) throw new Error(`${at} is a link, which Matter doesn't follow`);
   }
@@ -164,32 +137,12 @@ const removeUpstream = Effect.fn("removeUpstream")(function* (home: string, fold
   if (inside === "" || inside.startsWith("..") || inside.includes(`..${sep}`))
     throw new Error(`${folder} isn't under ${root}`);
   yield* unlinked(home, folder);
-  const found = yield* Effect.tryPromise({
-    try: () => lstat(folder),
-    catch: (cause) => new FileError({ cause }),
-  }).pipe(
-    Effect.catchIf(
-      ({ cause }) => missingFile(cause),
-      () => Effect.succeed(undefined),
-    ),
-    Effect.catch(({ cause }) => Effect.die(cause)),
-  );
-  if (!found) return;
   yield* removeTree(folder).pipe(Effect.catch(({ cause }) => Effect.die(cause)));
 });
 
 /** The folders under `folder` that are folders, not links. */
 const folders = Effect.fn("folders")(function* (folder: string) {
-  const entries = yield* Effect.tryPromise({
-    try: () => readdir(folder, { withFileTypes: true }),
-    catch: (cause) => new FileError({ cause }),
-  }).pipe(
-    Effect.catchIf(
-      ({ cause }) => missingFile(cause),
-      () => Effect.succeed([]),
-    ),
-    Effect.catch(({ cause }) => Effect.die(cause)),
-  );
+  const entries = (yield* optional(() => readdir(folder, { withFileTypes: true }))) ?? [];
   return entries.filter((entry) => entry.isDirectory()).map((entry) => join(folder, entry.name));
 });
 
@@ -200,10 +153,7 @@ export const collectUpstream = Effect.fn("collectUpstream")(function* (
   now = Date.now(),
 ) {
   const root = join(home, "upstream");
-  const top = yield* Effect.tryPromise({
-    try: () => lstat(root),
-    catch: (cause) => new FileError({ cause }),
-  }).pipe(Effect.catch(() => Effect.succeed(undefined)));
+  const top = yield* probe(() => lstat(root), undefined);
   if (!top?.isDirectory()) return;
   for (const quark of yield* folders(root)) {
     for (const ask of yield* folders(quark))

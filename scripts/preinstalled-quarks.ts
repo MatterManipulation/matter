@@ -6,12 +6,12 @@ import * as Schema from "effect/Schema";
 import { readManifest } from "../src/home/registry.ts";
 import { buildQuark } from "../src/installer/build.ts";
 import { preinstalledIndex } from "../src/installer/preinstalled.ts";
-import { ledgerOf, ProcessLedger } from "../src/owned-process.ts";
+import { ProcessLedger, unrecorded } from "../src/owned-process.ts";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { isGenerated } from "../src/sdk/build/generated.ts";
-import { isCodedFailure, matterFailure } from "../src/sdk/coded-error.ts";
+import { matterFailure } from "../src/sdk/coded-error.ts";
 import { failureAccount } from "../src/sdk/errors.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
+import { removePath } from "./remove-path.ts";
 
 /** A folder of `quarks/` named otherwise than the quark it holds (`id`). */
 class FolderMisnamed extends matterFailure<FolderMisnamed>()("PREINSTALLED_FOLDER_MISNAMED", {
@@ -44,9 +44,7 @@ export async function buildPreinstalledQuarks(
   output: string,
   environment: { packages: string; node: string },
 ): Promise<string[]> {
-  await Effect.runPromise(
-    removeTree(output).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-  );
+  await removePath(output);
   const names = (await readdir(quarks, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
@@ -79,38 +77,16 @@ export async function buildPreinstalledQuarks(
                   Effect.catch(({ cause }) => Effect.die(cause)),
                 );
                 if (id !== name) throw new FolderMisnamed({ id });
-                yield* Effect.tryPromise({
-                  try: () => mkdir(output, { recursive: true }),
-                  catch: (error) => {
-                    throw error;
-                  },
-                });
-                yield* Effect.tryPromise({
-                  try: () => cp(directory, join(output, id), { recursive: true }),
-                  catch: (error) => {
-                    throw error;
-                  },
-                });
-              }).pipe(
-                // Its misnamed folder is the build's to say; a disk that fails is unexpected.
-                Effect.catchDefect((error) =>
-                  isCodedFailure(error) ? Effect.fail(error) : Effect.die(error),
-                ),
-              ),
+                yield* Effect.promise(() => mkdir(output, { recursive: true }));
+                yield* Effect.promise(() => cp(directory, join(output, id), { recursive: true }));
+              }),
           ),
-        ).pipe(
-          Effect.provideService(
-            ProcessLedger,
-            ledgerOf(() => () => {}),
-          ),
-        ),
+        ).pipe(Effect.provideService(ProcessLedger, unrecorded)),
       );
     } catch (error) {
       throw new PreinstalledBuildFailed({ folder: name, said: failureAccount(error) });
     } finally {
-      await Effect.runPromise(
-        removeTree(scratch).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-      );
+      await removePath(scratch);
     }
   }
   await mkdir(output, { recursive: true });

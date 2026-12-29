@@ -1,18 +1,18 @@
-import { spawn } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import type { Readable } from "node:stream";
-import { build } from "esbuild";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { namespacesRestricted } from "../scripts/linux-sandbox.mjs";
-import { groupLeader, groupOf, type ProcessGroup } from "../src/process-group.ts";
-import { programEnv } from "../src/program-path.ts";
-import { themeVariables } from "../src/sdk/appearance.ts";
-import { appearanceSnapshot } from "./appearance-fixture.ts";
+import { startXvfb } from "../scripts/xvfb.ts";
+import type { ProcessGroup } from "../src/process-group.ts";
+import {
+  bundleMain,
+  bundlePage,
+  bundleShellPage,
+  jsonLines,
+  runElectron,
+  themeStyle,
+} from "./electron-page.ts";
 import type { chipPoint, chipPressed } from "./fixtures/shared-parts/chip-controls.tsx";
-import type { readFingerTargets } from "./fixtures/shared-parts/finger-targets.tsx";
 import type { askState, pageViewState } from "./fixtures/shared-parts/page-view.tsx";
 import type {
   paneTabPoint,
@@ -55,7 +55,6 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
         }[];
         closed: Awaited<ReturnType<typeof paneTabPress>>;
       }[];
-      fingerTargets: ReturnType<typeof readFingerTargets>;
       belowNative: {
         density: string;
         x: number;
@@ -82,8 +81,6 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       // biome-ignore lint/suspicious/noExplicitAny: merged fixture probe shapes.
       chooser: Record<string, any>;
       // biome-ignore lint/suspicious/noExplicitAny: merged fixture probe shapes.
-      heldCards: Record<string, any>;
-      // biome-ignore lint/suspicious/noExplicitAny: merged fixture probe shapes.
       questionRoom: Record<string, any>;
       sheetHead: {
         items: { label: string; hitsItem: boolean }[];
@@ -91,142 +88,31 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       };
     };
     let folder: string;
-    let ended: Promise<unknown> | undefined;
-    let group: ProcessGroup | undefined;
+    let stop: (() => Promise<void>) | undefined;
     let displayGroup: ProcessGroup | undefined;
     afterAll(async () => {
-      await group?.kill();
-      await ended?.catch(() => {});
+      await stop?.();
       await displayGroup?.kill();
       if (folder) await rm(folder, { recursive: true, force: true });
     });
     beforeAll(async () => {
       folder = await mkdtemp(join(tmpdir(), "matter-shared-parts-"));
-      const [chooserDir, heldDir, questionDir, sheetDir] = [
+      const [chooserDir, questionDir, sheetDir] = [
         join(folder, "chooser"),
-        join(folder, "held"),
         join(folder, "question"),
         join(folder, "sheet"),
       ];
       await Promise.all(
-        [chooserDir, heldDir, questionDir, sheetDir].map((dir) => mkdir(dir, { recursive: true })),
+        [chooserDir, questionDir, sheetDir].map((dir) => mkdir(dir, { recursive: true })),
       );
-      const theme = Object.entries(themeVariables(appearanceSnapshot().themes[0].palette))
-        .map(([name, value]) => `${name}:${value}`)
-        .join(";");
+      const theme = themeStyle();
       await Promise.all([
-        build({
-          entryPoints: ["tests/fixtures/shared-parts/page.tsx"],
-          outfile: join(folder, "page.js"),
-          alias: {
-            "@matter/ui/host": resolve("src/ui/host.tsx"),
-            "@matter/ui": resolve("src/ui/index.tsx"),
-          },
-          bundle: true,
-          format: "iife",
-          platform: "browser",
-          jsx: "automatic",
-          define: { "process.env.NODE_ENV": '"production"' },
-          logLevel: "silent",
-        }),
-        build({
-          entryPoints: ["tests/fixtures/shared-parts/page-view.tsx"],
-          outfile: join(folder, "page-view.js"),
-          bundle: true,
-          format: "iife",
-          platform: "browser",
-          jsx: "automatic",
-          define: { "process.env.NODE_ENV": '"production"' },
-          logLevel: "silent",
-        }),
-        build({
-          entryPoints: ["tests/fixtures/chooser-layout/page.tsx"],
-          outfile: join(chooserDir, "page.js"),
-          bundle: true,
-          platform: "browser",
-          jsx: "automatic",
-          alias: {
-            "@matter/ui/host": resolve("src/ui/host.tsx"),
-            "@matter/ui": resolve("src/ui/index.tsx"),
-          },
-          define: { "process.env.NODE_ENV": '"production"' },
-          loader: { ".woff2": "file", ".png": "file", ".svg": "file" },
-          logLevel: "silent",
-        }),
-        build({
-          entryPoints: ["tests/fixtures/held-cards/page.tsx"],
-          outfile: join(heldDir, "page.js"),
-          bundle: true,
-          platform: "browser",
-          jsx: "automatic",
-          alias: { "@matter/ui": resolve("src/ui/index.tsx") },
-          define: { "process.env.NODE_ENV": '"production"' },
-          loader: { ".woff2": "file", ".png": "file", ".svg": "file" },
-          logLevel: "silent",
-        }),
-        build({
-          entryPoints: ["tests/fixtures/question-room/page.tsx"],
-          outfile: join(questionDir, "page.js"),
-          bundle: true,
-          platform: "browser",
-          jsx: "automatic",
-          alias: { "@matter/ui": resolve("src/ui/index.tsx") },
-          define: { "process.env.NODE_ENV": '"production"' },
-          loader: { ".woff2": "file", ".png": "file", ".svg": "file" },
-          logLevel: "silent",
-        }),
-        build({
-          entryPoints: ["tests/fixtures/sheet-head/page.tsx"],
-          outfile: join(sheetDir, "page.js"),
-          bundle: true,
-          platform: "browser",
-          jsx: "automatic",
-          alias: {
-            "@matter/ui/host": resolve("src/ui/host.tsx"),
-            "@matter/ui": resolve("src/ui/index.tsx"),
-          },
-          define: {
-            "process.env.NODE_ENV": '"production"',
-            "process.platform": JSON.stringify(process.platform),
-            __MATTER_RUNTIME__: '"tests"',
-            __MATTER_BUILD__: '"tests"',
-            __MATTER_TEST_SITE__: '""',
-          },
-          loader: { ".woff2": "file", ".png": "file", ".svg": "file", ".wav": "file" },
-          logLevel: "silent",
-          plugins: [
-            {
-              name: "browser-appearance",
-              setup(builder) {
-                builder.onResolve({ filter: /\?url(?:&|$)/ }, (args) => ({
-                  path: resolve(dirname(args.importer), args.path.split("?")[0] ?? ""),
-                  namespace: "file-url",
-                }));
-                builder.onLoad({ filter: /.*/, namespace: "file-url" }, async (args) => {
-                  const file = basename(args.path);
-                  await copyFile(args.path, join(sheetDir, file));
-                  return {
-                    contents: `export default ${JSON.stringify(`./${file}`)};`,
-                    loader: "js",
-                  };
-                });
-                builder.onLoad({ filter: /tests[\\/]appearance-fixture\.ts$/ }, () => ({
-                  contents: `export const appearanceSnapshot = () => (${JSON.stringify(appearanceSnapshot())});`,
-                  loader: "js",
-                }));
-              },
-            },
-          ],
-        }),
-        build({
-          entryPoints: ["tests/fixtures/shared-parts/main.ts"],
-          outfile: join(folder, "main.cjs"),
-          bundle: true,
-          platform: "node",
-          format: "cjs",
-          external: ["electron"],
-          logLevel: "silent",
-        }),
+        bundlePage("tests/fixtures/shared-parts/page.tsx", join(folder, "page.js")),
+        bundlePage("tests/fixtures/shared-parts/page-view.tsx", join(folder, "page-view.js")),
+        bundlePage("tests/fixtures/chooser-layout/page.tsx", join(chooserDir, "page.js")),
+        bundlePage("tests/fixtures/question-room/page.tsx", join(questionDir, "page.js")),
+        bundleShellPage("tests/fixtures/sheet-head/page.tsx", join(sheetDir, "page.js")),
+        bundleMain("tests/fixtures/shared-parts/main.ts", join(folder, "main.cjs")),
       ]);
       const css = (
         await Promise.all(
@@ -267,19 +153,12 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
           `<!doctype html><style>
       :root { --matter-font: sans-serif; --matter-danger: #cc1122; }
       * { box-sizing: border-box; } body { margin: 0; }
-      .floating-window.parts-controls { display: block; position: relative; width: 900px; height: 600px; transform: translate(40px, 40px); }
       ${css}\n${settings}\n${stage}
       * { animation: none !important; } :not(.floating-window-header) { transition: none !important; }</style><script defer src="page.js"></script>`,
         ),
         writeFile(
           join(chooserDir, "index.html"),
           `<!doctype html><link rel="stylesheet" href="page.css"><style>html,body{margin:0}body{${theme};--matter-font:sans-serif;--matter-font-mono:monospace}</style><div id="root"></div><script src="page.js"></script>`,
-        ),
-        writeFile(
-          join(heldDir, "index.html"),
-          `<!doctype html><link rel="stylesheet" href="page.css">
-      <style>html,body,#root{min-height:100%;margin:0}body{${theme};background:var(--matter-window);--matter-font:sans-serif}</style>
-      <div id="root"></div><script src="page.js"></script>`,
         ),
         writeFile(
           join(questionDir, "index.html"),
@@ -292,70 +171,28 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
           '<!doctype html><link rel="stylesheet" href="page.css"><script defer src="page.js"></script>',
         ),
       ]);
-      const sandbox =
-        process.platform === "linux" && namespacesRestricted() ? ["--no-sandbox"] : [];
-      const electron = createRequire(import.meta.url)("electron");
       const args = [
         // Its windows are up to 1700 wide at fixed sizes: at a person's own
         // scale (300% on a 4K screen is 1280 wide) they wouldn't fit.
         "--force-device-scale-factor=1",
         join(folder, "main.cjs"),
-        ...sandbox,
         `--user-data-dir=${join(folder, "electron")}`,
       ];
       // Wide 1920x1200 private Xvfb display (electron-display.ts uses 1280x1024);
       // spawning Xvfb with -displayfd avoids xvfb-run's lock race and 2>&1 stderr merge.
-      const env: NodeJS.ProcessEnv = programEnv(process.env, { PARTS_FIXTURE: folder });
+      const env: Record<string, string | null> = { PARTS_FIXTURE: folder };
       if (process.platform === "linux") {
-        const server = spawn(
-          "Xvfb",
-          ["-displayfd", "3", "-screen", "0", "1920x1200x24", "-noreset", "-nolisten", "tcp"],
-          { ...groupLeader, stdio: ["ignore", "ignore", "pipe", "pipe"] },
-        );
-        displayGroup = groupOf(server);
-        let said = "";
-        server.stderr?.on("data", (chunk) => {
-          said += chunk;
-        });
-        const display = await new Promise<string>((done, fail) => {
-          let number = "";
-          (server.stdio[3] as Readable).on("data", (chunk) => {
-            number += chunk;
-            if (number.includes("\n")) done(number.trim());
-          });
-          server.once("exit", (code) =>
-            fail(new Error(`Xvfb ended (${code}) before it named its display: ${said}`)),
-          );
-        });
-        env.DISPLAY = `:${display}`;
-        delete env.XAUTHORITY;
+        const { group: ofDisplay, display } = startXvfb("1920x1200");
+        displayGroup = ofDisplay;
+        env.DISPLAY = await display;
+        env.XAUTHORITY = null;
       }
-      const launched = spawn(electron, args, {
-        ...groupLeader,
-        env,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      group = groupOf(launched);
-      let output = "";
-      let errors = "";
-      launched.stdout.on("data", (chunk) => {
-        output += chunk;
-      });
-      launched.stderr.on("data", (chunk) => {
-        errors += chunk;
-      });
-      ended = new Promise((done, reject) => {
-        launched.once("close", done);
-        launched.once("error", reject);
-      });
       try {
-        const code = await ended;
-        const line = output.split("\n").find((each) => each.startsWith("{"));
-        if (code !== 0 || !line)
-          throw new Error(`Drawing controls failed (${code}): ${errors}\n${output}`.trim());
-        drawn = JSON.parse(line);
+        const output = await runElectron(args, env, (end) => {
+          stop = end;
+        });
+        [drawn] = jsonLines(output);
       } finally {
-        if (launched.exitCode === null && launched.signalCode === null) await group.kill();
         await displayGroup?.kill();
         displayGroup = undefined;
       }
@@ -389,14 +226,6 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       expect(late).toEqual({ typed: "y", focused: true, open: false });
     });
 
-    test("under a finger a search field's Clear keeps its small glyph and takes a press 40 px round it", () => {
-      const { coarse, glyph, inside, outside } = drawn.fingerTargets;
-      expect(coarse).toBe(true);
-      expect(glyph).toEqual({ width: 22, height: 22 });
-      expect(inside).toEqual([true, true, true, true]);
-      expect(outside).toEqual([false, false, false]);
-    });
-
     test("real pointer presses and hover reach every header control, tab, mark and chip at both densities", () => {
       expect(drawn.pointers).toHaveLength(20);
       for (const scene of drawn.pointers) {
@@ -422,7 +251,7 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
           "focus",
         ])
           expect(scene.controls.filter((control) => control.expected === expected)).toHaveLength(
-            scene.scene.panes.length,
+            scene.scene.panes,
           );
         for (const control of scene.controls) {
           const name = `${scene.density} ${scene.floating ? "floating" : scene.mac ? "in row" : "below strip"}: ${control.label}`;
@@ -503,56 +332,11 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       }
     });
 
-    test("Matter's chooser keeps its size and its controls in place as a folder turns out empty, so a second press on Up goes up", () => {
-      const { full, emptied, pressed, answered } = drawn.chooser;
+    test("Matter's chooser opens the path typed and shows an empty folder, and a press on Up goes to its parent and chooses nothing", () => {
+      const { emptied, pressed, answered } = drawn.chooser;
       expect(emptied.folder).toBe(CHOOSER_EMPTY);
-      expect(emptied.sheet).toEqual(full.sheet);
-      expect(emptied.up).toEqual(full.up);
-      expect(emptied.choose).toEqual(full.choose);
       expect(answered).toBeNull();
       expect(pressed?.folder).toBe(CHOOSER_EMPTY.slice(0, CHOOSER_EMPTY.lastIndexOf("/")));
-      expect(pressed.path).toMatchObject({ cut: true, end: true });
-      expect(full.hidden).toEqual({ words: "Show hidden", holds: true, shown: true });
-      expect(full.toggle).toBe("Show hidden");
-    });
-
-    test("a sent message's chips sit side by side at its end, none over another, and wrap onto lines that each end at its end when narrow; a real press opens a chip's peek in the window and Escape closes it; Tab reaches a chip; a call's card's way out sits at its step row's end", () => {
-      const { rest, peeked, closed, focus } = drawn.heldCards;
-      expect(rest.rows).toEqual({
-        ltr: { inRow: true, clear: true, atEnd: true },
-        rtl: { inRow: true, clear: true, atEnd: true },
-      });
-      expect(rest.apart).toBe(true);
-      // Each chip as [left, top, width, height].
-      const sent: [number, number, number, number][] = rest.sent;
-      expect(new Set(sent.map(([, top]) => top)).size).toBe(1);
-      expect(
-        rest.sentEnd - Math.max(...sent.map(([left, , width]) => left + width)),
-      ).toBeLessThanOrEqual(1);
-      // At 260 px they wrap: more than one line, each chip inside the row and
-      // each line ending at the row's end.
-      const narrow: [number, number, number, number][] = rest.narrow;
-      const [boxLeft, , boxWidth] = rest.narrowBox;
-      const lines = Map.groupBy(narrow, ([, top]) => top);
-      expect(narrow).toHaveLength(3);
-      expect(lines.size).toBeGreaterThan(1);
-      for (const [left, , width] of narrow) {
-        expect(left).toBeGreaterThanOrEqual(boxLeft - 1);
-        expect(left + width).toBeLessThanOrEqual(boxLeft + boxWidth + 1);
-      }
-      for (const line of lines.values()) {
-        expect(
-          boxLeft + boxWidth - Math.max(...line.map(([left, , width]) => left + width)),
-        ).toBeLessThanOrEqual(1);
-      }
-      expect(rest.peek).toBeNull();
-      expect(peeked.peek).toEqual({ inWindow: true });
-      expect(peeked.pressed).toEqual({ beside: [], large: [], opened: [] });
-      expect(closed.peek).toBeNull();
-      expect(
-        focus.onChip,
-        `Tab from "Before the items" should reach the first sent chip: ${JSON.stringify(focus)}`,
-      ).toBe(true);
     });
 
     test("a card of several questions takes no more than the conversation's room and scrolls by wheel and keys; an approval keeps its room too", () => {

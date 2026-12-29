@@ -60,17 +60,15 @@ const steps = {
   renderer: () => buildRenderer({ quiet: true }),
   themes: buildThemes,
 };
-/** What Matter does once a step is rebuilt. The kit is read by the next install. */
+/** What Matter does once a step is rebuilt. */
 const effect = (step) =>
   step === "renderer"
     ? "reload"
-    : step === "desktop" || step === "themes"
+    : step === "desktop" || step === "themes" || step === "kit"
       ? "restart"
-      : step === "kit"
-        ? "restart"
-        : step === "agent"
-          ? "restart-agent"
-          : "restart-quarks";
+      : step === "agent"
+        ? "restart-agent"
+        : "restart-quarks";
 const say = (message) => console.log(`[dev] ${message}`);
 
 let began = Date.now();
@@ -147,11 +145,9 @@ async function rebuild() {
   const files = changed;
   changed = new Set();
   const due = new Set([...files].flatMap((file) => [...stepsFor(file)]));
-  const order = ["desktop", "quark-process", "agent", "kit", "renderer", "themes"];
-  const rank = (step) => (order.includes(step) ? order.indexOf(step) : order.length);
   began = Date.now();
   const built = [];
-  for (const step of [...due].sort((a, b) => rank(a) - rank(b))) {
+  for (const step of Object.keys(steps).filter((step) => due.has(step))) {
     try {
       const read = (await steps[step]()).inputs;
       inputs.set(step, new Set(read));
@@ -178,7 +174,6 @@ async function rebuild() {
     }
     if (effects.has("restart"))
       done.push("the shell or the server changed: type rs and Enter to restart Matter");
-    if (effects.has("none")) done.push("the next install uses it");
     say(
       `${built.join(", ")} rebuilt in ${((Date.now() - began) / 1000).toFixed(1)} s; ${done.join("; ")}.`,
     );
@@ -229,7 +224,7 @@ const watcher = watchFolder(
 watcher.alone(readFolders());
 
 createInterface({ input: process.stdin }).on("line", async (line) => {
-  if (line.trim() !== "rs") return;
+  if (line.trim() !== "rs" || restarting) return;
   restarting = true;
   await stop();
   restarting = false;

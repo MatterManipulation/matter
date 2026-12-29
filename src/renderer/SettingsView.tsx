@@ -1,19 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
-import {
-  Button,
-  ListState,
-  ProblemNotice,
-  SettingsCard,
-  SidebarLayout,
-  WindowDock,
-} from "@matter/ui";
+import { Button, ListState, SettingsCard, SidebarLayout, WindowDock } from "@matter/ui";
 import { WindowFrameContext } from "@matter/ui/host";
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useContext, useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { changesLook } from "../contract/look.ts";
 import type { Appearance } from "../sdk/appearance.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
-import type { Problem } from "../sdk/errors.ts";
 import { standingWords } from "../sdk/quark-standing.ts";
 import { ROWS_TAB } from "../sdk/setup.ts";
 import { shortcutLabel } from "../sdk/shortcuts.ts";
@@ -48,7 +40,6 @@ import {
   SkillPanel,
   skillHeadingWords,
 } from "./settings/skill-parts.tsx";
-import { useWhenShown } from "./settings/when-shown.ts";
 import { savedAppearanceAtom } from "./shell/appearance.ts";
 import { useOnTheComputer } from "./shell/connection.tsx";
 import { dictationAtom } from "./shell/facts.ts";
@@ -114,9 +105,7 @@ export function SettingsView({
   shown,
   computer,
   connection,
-  statePending = false,
-  stateRefusal,
-  away,
+  instead,
   panels,
   appearance,
   changeAppearance,
@@ -130,12 +119,9 @@ export function SettingsView({
   /** Its connection: none while it is away or none is connected, when
    * only the device's pages show anything. */
   connection: Connection | null;
-  /** True while the connected computer's state snapshot has not arrived yet. */
-  statePending?: boolean;
-  /** Set when reading the connected computer's state snapshot was refused. */
-  stateRefusal?: Problem | undefined;
-  /** In place of the computer's quark pages while it is away: where it stands. */
-  away: ReactNode;
+  /** In place of the computer's quark pages: where it stands while it is
+   * away, or why its state isn't read. None once there is one to draw. */
+  instead: ReactNode;
   /** Each of Settings' own pages, by its place. */
   panels: Record<SettingsPage, ReactNode>;
   /** The look the page paints: a preview's while one shows. */
@@ -229,7 +215,10 @@ export function SettingsView({
   // Updates are checked each time Settings comes into view, besides main's
   // own paced checks: every page in it, Quarks and each quark's own, shows
   // what they found. Main reads again only once its last check is a minute old.
-  useWhenShown(shown, () => void bridge?.quarks.refresh().catch(() => {}));
+  const checkUpdates = useEffectEvent(() => void bridge?.quarks.refresh().catch(() => {}));
+  useEffect(() => {
+    if (shown) checkUpdates();
+  }, [shown]);
   const found =
     "page" in target && target.setting !== undefined && target.at !== undefined
       ? { setting: target.setting, at: target.at }
@@ -372,19 +361,9 @@ export function SettingsView({
               )}
             </SettingsPane>
           </SettingsStateContext.Provider>
-        ) : !connection ? (
+        ) : instead || !connection ? (
           <SettingsPane heading="Quarks" computer={<SettingsComputer />}>
-            {away}
-          </SettingsPane>
-        ) : stateRefusal ? (
-          <SettingsPane heading="Quarks" computer={<SettingsComputer />}>
-            <ListState>
-              <ProblemNotice problem={stateRefusal} />
-            </ListState>
-          </SettingsPane>
-        ) : statePending || matter === null ? (
-          <SettingsPane heading="Quarks" computer={<SettingsComputer />}>
-            <WaitingLine>Loading…</WaitingLine>
+            {instead}
           </SettingsPane>
         ) : quark && !quark.enabled ? (
           <QuarkOff

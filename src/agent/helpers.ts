@@ -1456,6 +1456,19 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
       reached(known, starter, name, () => true, "here"),
     );
 
+  /** How `one` stands now, read from its own conversation. */
+  const liveOf = Effect.fn("Helpers.liveOf")(function* (one: Held) {
+    const view = yield* one.session.view;
+    const entries = yield* one.session.transcript();
+    const { description } = one.record;
+    const row = rowOf(
+      { helper: one.address.helper, description, resumed: one.resumed },
+      view,
+      entries,
+    );
+    return { view, entries, row };
+  });
+
   /** The helpers of `starter`'s tree as an agent of it reads them, each a
    * line, as its row says it: its name, engine, what it runs on and its
    * state, and what it asks the person where it is held. Nothing is opened. */
@@ -1466,17 +1479,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
     const lines = yield* Effect.forEach(known, ({ row, one }) =>
       one
         ? Effect.gen(function* () {
-            const view = yield* one.session.view;
-            const entries = yield* one.session.transcript();
-            const live = rowOf(
-              {
-                helper: one.address.helper,
-                description: one.record.description,
-                resumed: one.resumed,
-              },
-              view,
-              entries,
-            );
+            const { view, entries, row: live } = yield* liveOf(one);
             return headOf(
               nameIn(known, starter, row),
               live,
@@ -1598,16 +1601,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
           : Option.some(yield* Deferred.await(done));
       // Read live: an end wakes a wait before its row says it ended.
       const rows = yield* Effect.forEach(yield* atWorkOf(starter, from, ids), (one) =>
-        Effect.gen(function* () {
-          const view = yield* one.session.view;
-          const entries = yield* one.session.transcript();
-          const of = {
-            helper: one.address.helper,
-            description: one.record.description,
-            resumed: one.resumed,
-          };
-          return { one, view, entries, row: rowOf(of, view, entries) };
-        }),
+        Effect.map(liveOf(one), (live) => ({ one, ...live })),
       );
       const still = rows.filter(({ row }) => row.state === "running");
       const far = yield* farAtWork(from, ids);
@@ -1663,11 +1657,9 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
     from: Pick<HelperParent, "session">,
     ids: ReadonlySet<string> | undefined,
   ) {
-    const working = new Set<string>();
-    for (const entry of yield* from.session.transcript()) {
-      const here = entry.kind === "tool" ? helperHere(entry.subagent?.helper) : undefined;
-      if (here && entry.kind === "tool" && entry.subagent?.state === "running") working.add(here);
-    }
+    const working = new Set(
+      helpersIn(yield* from.session.transcript(), "running").map(({ helper }) => helper),
+    );
     const found: Held[] = [];
     for (const id of working) {
       if (ids && !ids.has(id)) continue;
@@ -1719,11 +1711,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
       const key = starterKey(starter);
       const existing = resumedStarters.get(key);
       if (existing) return yield* Deferred.await(existing.done);
-      const targets = entries.flatMap((entry) => {
-        if (entry.kind !== "tool") return [];
-        const helper = helperHere(entry.subagent?.helper);
-        return helper && entry.subagent?.state === "running" ? [{ entry, helper }] : [];
-      });
+      const targets = helpersIn(entries, "running");
       if (targets.length === 0) return [];
       const done = Deferred.makeUnsafe<readonly string[]>();
       resumedStarters.set(key, { tree: treeOf(starter), done });
@@ -1770,12 +1758,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
     starter: Starter,
     entries: readonly Entry[],
   ) {
-    const targets = entries.flatMap((entry) => {
-      if (entry.kind !== "tool") return [];
-      const helper = helperHere(entry.subagent?.helper);
-      const state = entry.subagent?.state;
-      return helper && (state === "running" || state === "stopped") ? [{ entry, helper }] : [];
-    });
+    const targets = helpersIn(entries, "running", "stopped");
     if (targets.length === 0) return [];
     const now = yield* Clock.currentTimeMillis;
     const names = yield* Effect.forEach(
@@ -1901,6 +1884,17 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
   };
 });
 export type Helpers = Effect.Success<ReturnType<typeof makeHelpers>>;
+
+/** The calls among `entries` that hold a helper on this computer, in one of `states`. */
+function helpersIn(entries: readonly Entry[], ...states: ("running" | "stopped")[]) {
+  return entries.flatMap((entry) => {
+    if (entry.kind !== "tool") return [];
+    const helper = helperHere(entry.subagent?.helper);
+    return helper && states.some((state) => state === entry.subagent?.state)
+      ? [{ entry, helper }]
+      : [];
+  });
+}
 
 /** `mode` on `engine` as the access a helper's record keeps: read where
  * it names none of them. */

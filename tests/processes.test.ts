@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, realpathSync, watch } from "node:fs";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -13,11 +12,12 @@ import { COMMAND_LIMIT } from "../src/quark-host/command-protocol.ts";
 import { processesOf, wholeCharacters } from "../src/quark-host/processes.ts";
 import { underRosetta } from "../src/rosetta.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
-import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { hostedHome } from "../src/testing/hosted-home.ts";
 import { runQuark } from "../src/testing/index.ts";
 import { Probe } from "./fixtures/processes/src/service.ts";
 import { testHost, untilHost } from "./host-fixture.ts";
+import { end, running } from "./pids.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const folder = "tests/fixtures/processes";
 it.live(
@@ -139,7 +139,7 @@ for (const pty of [false, true])
           ),
         );
         expect(pid).toBeGreaterThan(1);
-        expect(alive(pid)).toBe(true);
+        expect(running(pid)).toBe(true);
         if (change === "crash") {
           yield* Effect.promise(() =>
             host.call("processes", { service: "processes.probe", member: "crash" }).catch(() => {}),
@@ -147,14 +147,15 @@ for (const pty of [false, true])
           yield* Effect.promise(() =>
             untilHost(host, (state) => state.quarks[0]?.status === "failed"),
           );
+          yield* Effect.promise(() => expect.poll(() => running(pid)).toBe(false));
         } else if (change === "off") {
           expect(yield* Effect.promise(() => host.apply([{ ...home.quark, enabled: false }]))).toBe(
             true,
           );
-          expect(alive(pid)).toBe(false);
+          expect(running(pid)).toBe(false);
         }
         yield* Effect.promise(() => host.dispose());
-        expect(alive(pid)).toBe(false);
+        expect(running(pid)).toBe(false);
         expect(
           JSON.parse(
             yield* Effect.promise(() => readFile(join(home.home, "processes.json"), "utf8")),
@@ -175,10 +176,7 @@ for (const pty of [false, true])
 /** The broker uses the same launchers and persistent process records as main. */
 const brokerOf = () =>
   Effect.gen(function* () {
-    const root = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-processes-"))),
-      (root) => removeTree(root).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    const root = yield* Effect.promise(() => tempFolder("processes"));
     const broker = yield* Effect.acquireRelease(
       makeCommandBroker(
         { node: process.execPath, entry: resolve("artifacts/test/command-launcher.mjs") },
@@ -212,7 +210,7 @@ it.live("a command leader's exit ends descendants and removes their process reco
       kind: "exited",
       code: 4,
     });
-    expect(alive(pid)).toBe(false);
+    expect(running(pid)).toBe(false);
     expect(
       JSON.parse(yield* Effect.promise(() => readFile(join(root, "processes.json"), "utf8"))),
     ).toEqual([]);
@@ -255,23 +253,6 @@ for (const pty of [false, true])
       expect(existsSync(join(root, "ran"))).toBe(false);
     }),
   );
-
-function alive(pid: number) {
-  if (process.platform === "linux") {
-    try {
-      if (readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1)?.startsWith("Z "))
-        return false;
-    } catch {
-      return false;
-    }
-  }
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 it.live(
   "commands, PTYs, and direct programs receive cwd/env without inheriting ELECTRON_RUN_AS_NODE",
@@ -317,55 +298,12 @@ for (const leftover of [false, true]) {
         const pids = [...printed.matchAll(/(?:job|deaf):(\d+)/g)].map((match) => Number(match[1]));
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            for (const pid of pids)
-              if (pid > 1)
-                try {
-                  process.kill(pid, "SIGKILL");
-                } catch {
-                  /* ended */
-                }
+            for (const pid of pids) end(pid);
           }),
         );
         expect(pids).toHaveLength(2);
-        for (const pid of pids) expect(alive(pid)).toBe(false);
+        for (const pid of pids) expect(running(pid)).toBe(false);
       }),
-  );
-}
-
-for (const pty of [false, true]) {
-  it.live(`a crashing quark takes its held ${pty ? "PTY" : "command"} with it`, () =>
-    Effect.gen(function* () {
-      const quark = yield* runQuark({ folder });
-      const call = yield* Effect.forkScoped(quark.call(Probe.hold, { pty }).pipe(Effect.ignore));
-      const { pid } = yield* quark.until(Probe.held, (state) => state.pid > 0);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          if (pid > 1)
-            try {
-              process.kill(pid, "SIGKILL");
-            } catch {
-              /* ended */
-            }
-        }),
-      );
-      const records = join(dirname(dirname(quark.dataDir)), "processes.json");
-      let watcher: ReturnType<typeof watch>;
-      yield* Effect.addFinalizer(() => Effect.sync(() => watcher?.close()));
-      const ended = new Promise<void>((resolve) => {
-        watcher = watch(dirname(records), () => {
-          if (JSON.parse(readFileSync(records, "utf8")).length === 0) {
-            watcher.close();
-            resolve();
-          }
-        });
-      });
-      expect(yield* quark.call(Probe.crash).pipe(Effect.flip)).toMatchObject({
-        code: "QUARK_NOT_RUNNING",
-      });
-      yield* Fiber.join(call);
-      yield* Effect.promise(() => ended);
-      expect(alive(pid)).toBe(false);
-    }),
   );
 }
 

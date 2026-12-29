@@ -4,11 +4,6 @@
 import { act } from "react";
 import type { MessageDraft } from "../src/ui/conversation/message-draft.ts";
 
-/** A test DOM lays nothing out: a selection's box is somewhere. */
-export function layoutStubs() {
-  Range.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 40, 12);
-}
-
 /** The message box named `label`, or the only one. */
 export async function messageBox(scope: ParentNode, label?: string): Promise<HTMLTextAreaElement> {
   const found = scope.querySelector<HTMLTextAreaElement>(

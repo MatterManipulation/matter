@@ -236,13 +236,6 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(sent, 1)
     }
 
-    func testLaterAnswerFromEarlierRosterMemberWins() {
-        var answers: [Int: String] = [:]
-        answers[1] = "fast"
-        answers[0] = "slow"
-        XCTAssertEqual(pageToShow(nil, answers, page: { $0 }), "slow")
-    }
-
     func testApprovalRejectionWrongResponseAndTransportFailureStayDistinct() async throws {
         let link = try PairLink("\(address)/pair#link")
         for (status, expected) in [(403, "COMPUTER_LINK_REFUSED"), (204, "COMPUTER_ANSWERED_WRONG")] {
@@ -488,15 +481,6 @@ final class ProtocolTests: XCTestCase {
         XCTAssertFalse(PhonePath(online: false).moved(from: wifi))
     }
 
-    func testHapticDropsCallsInsideIntervalWithoutExtendingIt() {
-        var interval = HapticInterval()
-        XCTAssertTrue(interval.take(at: 2))
-        XCTAssertFalse(interval.take(at: 2))
-        XCTAssertFalse(interval.take(at: 2.099))
-        XCTAssertTrue(interval.take(at: 2.1))
-        XCTAssertFalse(interval.take(at: 2.11))
-    }
-
     func testShareUsesOnlyKeptOrForwardedResourcesOnTheThreeServedOrigins() throws {
         let local = try XCTUnwrap(URL(string: "matter-phone://matter/assets/a%20b.jpg?rev=1"))
         guard case .kept(let path) = ServedAddress(local)?.resource else { return XCTFail("Expected a kept file") }
@@ -524,20 +508,17 @@ final class ProtocolTests: XCTestCase {
 
     func testTheRemainingNativeCodesCarryNoSecretsOrWords() throws {
         for (code, literal) in [
-            (PhoneCode.isThisOne, "COMPUTER_IS_THIS_ONE"), (.alreadyAdded, "COMPUTER_ALREADY_ADDED"),
+            (PhoneCode.alreadyAdded, "COMPUTER_ALREADY_ADDED"),
             (.notAdded, "COMPUTER_NOT_ADDED"), (.storeUnreadable, "COMPUTERS_UNREADABLE"),
             (.writeFailed, "HOME_FILE_WRITE_FAILED"), (.pageUnreadable, "PHONE_PAGE_UNREADABLE"),
             (.webViewUnsupported, "PHONE_WEBVIEW_UNSUPPORTED"), (.cameraDenied, "PHONE_CAMERA_PERMISSION_DENIED"),
-            (.cameraUnavailable, "PHONE_CAMERA_UNAVAILABLE"), (.linkCannotOpen, "PHONE_LINK_CANNOT_OPEN"),
+            (.cameraUnavailable, "PHONE_CAMERA_UNAVAILABLE"),
             (.debugReachUnreadable, "PHONE_DEBUG_REACH_UNREADABLE"),
         ] {
             XCTAssertEqual(PhoneFailure(code).wire, ["code": literal])
         }
         let pair = try record()
-        XCTAssertThrowsError(try accepting(pair, in: [], ownID: id)) {
-            XCTAssertEqual(($0 as? PhoneFailure)?.wire, ["code": "COMPUTER_IS_THIS_ONE"])
-        }
-        XCTAssertThrowsError(try accepting(pair, in: [pair], ownID: nil)) {
+        XCTAssertThrowsError(try accepting(pair, in: [pair])) {
             XCTAssertEqual(($0 as? PhoneFailure)?.wire, ["code": "COMPUTER_ALREADY_ADDED", "computer": "Studio"])
         }
     }

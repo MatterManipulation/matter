@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { isQueued, keepEntry } from "../contract/queued-entries.ts";
+import { ifMissing } from "../file-step.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { problemOf, problemText } from "../sdk/errors.ts";
 import { fileCause, missingFile, removeLeftCopies, syncFolder, writeWhole } from "../sdk/files.ts";
@@ -94,12 +95,6 @@ function readEntry(line: string): Entry | undefined {
   );
 }
 
-/**
- * Matter's conversation, independent of any engine's sessions.
- * `put` writes before it shows: an entry the file refused isn't kept, so the
- * conversation never runs ahead of its record. Writes run one at a time, in
- * the order asked, so an older record never lands after a newer one.
- */
 /** Named by the journal's inferred failure types in other modules. @public */
 export class TranscriptRepairFailed extends matterFailure<TranscriptRepairFailed>()(
   "TRANSCRIPT_REPAIR_FAILED",
@@ -137,6 +132,12 @@ export class TranscriptTruncateFailed extends matterFailure<TranscriptTruncateFa
   },
 ) {}
 
+/**
+ * Matter's conversation, independent of any engine's sessions.
+ * `put` writes before it shows: an entry the file refused isn't kept, so the
+ * conversation never runs ahead of its record. Writes run one at a time, in
+ * the order asked, so an older record never lands after a newer one.
+ */
 export interface Transcript {
   list(): Entry[];
   get(id: string): Entry | undefined;
@@ -383,12 +384,7 @@ export const readEntries = Effect.fn("Transcript.readEntries")(function* (
   const text = yield* Effect.tryPromise({
     try: () => readFile(path, "utf8"),
     catch: (cause) => new TranscriptFileFailure({ cause }),
-  }).pipe(
-    Effect.catchIf(
-      ({ cause }) => missingFile(cause),
-      () => Effect.succeed(""),
-    ),
-  );
+  }).pipe(ifMissing(""));
   // As `JSON.stringify` writes a key: a quote within a text is escaped.
   if (key !== undefined && !text.includes(`"${key}":`)) return [];
   const entries = new Map<string, Entry>();

@@ -334,18 +334,15 @@ class KeptResponsesTest {
         }
     }
 
-    @Test fun openingAfterAppExitDiscardsTheUnpublishedCopyAndPreviousFormat() {
+    @Test fun openingAfterAppExitDiscardsTheUnpublishedCopy() {
         val store = KeptResponses(folder.root)
         val pending = store.ask(store.access(computer), address, "GET", emptyMap()) { answer() }
         pending.use {
             assertEquals('a'.code, it.body.read())
-            val oldFormat = folder.newFolder("forwarded-answers-0").resolve("old.answer")
-            oldFormat.writeText("old bytes")
             val reopened = KeptResponses(folder.root)
             assertEquals("remote", reopened.ask(reopened.access(computer), address, "GET", emptyMap()) {
                 answer("remote", emptyMap())
             }.text())
-            assertFalse(oldFormat.exists())
             assertTrue(folder.root.walk().none { file -> file.isFile })
         }
     }

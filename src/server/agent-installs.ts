@@ -16,15 +16,12 @@ import type { QuarkChange } from "../sdk/desktop.ts";
 import { type CodedEnvelope, problemOf } from "../sdk/errors.ts";
 import type { QuarkInstallReply, QuarkInstallRequest } from "../sdk/quark-installs.ts";
 import { viewsOf } from "../sdk/views.ts";
-import type { Thrown } from "../unmoved.ts";
 import { type AskContext, personDecides } from "./agent-asks.ts";
 import { envelopeOf } from "./agent-envelope.ts";
 import type { Confirmations } from "./confirmations.ts";
 import { installQuestion } from "./install-questions.ts";
 
 type InstallerFailures = Effect.Error<ReturnType<Installer["Service"]["prepareInstall"]>>;
-type FetchFailure = InstallerFailures;
-type InvalidInput = InstallerFailures;
 type InstallFailure = Effect.Error<ReturnType<Installer["Service"]["prepareFolder"]>>;
 
 /** An install ready to build: `install` runs inside the Quarks change; what
@@ -81,29 +78,21 @@ const readiedInstall = Effect.fn("AgentInstalls.readied")(function* (
   installer: Pick<Installer["Service"], "prepareFolder" | "prepareInstall">,
   request: QuarkInstallRequest,
   context: AskContext,
-  computerName?: Effect.Effect<string>,
+  computerName: Effect.Effect<string>,
 ): Effect.fn.Return<ReadyInstall | CodedEnvelope, never, Confirmations | Scope.Scope> {
   const replace = "replace" in request && request.replace;
   const askedBy = context.asker ? yield* context.asker.pipe(Effect.result) : undefined;
   if (askedBy?._tag === "Failure") return yield* codedFailure(askedBy.failure);
   const caller = askedBy?.success;
   const fromComputer = caller?.kind === "computer";
-  const computer = fromComputer
-    ? computerName
-      ? yield* computerName
-      : "this computer"
-    : undefined;
-  if (fromComputer && replace)
-    return yield* codedFailure(
-      new ReplaceNotAllowedHere({ computer: computer ?? "that computer" }),
-    );
-  if (fromComputer && "folder" in request && request.upstream !== undefined)
-    return yield* codedFailure(
-      new UpstreamNotAllowedHere({ computer: computer ?? "that computer" }),
-    );
+  const computer = fromComputer ? yield* computerName : undefined;
+  if (computer !== undefined && replace)
+    return yield* codedFailure(new ReplaceNotAllowedHere({ computer }));
+  if (computer !== undefined && "folder" in request && request.upstream !== undefined)
+    return yield* codedFailure(new UpstreamNotAllowedHere({ computer }));
   const preparing: Effect.Effect<
     PreparedFolder | PreparedInstall,
-    FetchFailure | InstallFailure | InvalidInput,
+    InstallerFailures | InstallFailure,
     Scope.Scope
   > =
     "folder" in request
@@ -142,9 +131,9 @@ const readiedInstall = Effect.fn("AgentInstalls.readied")(function* (
         : "To use it, install with replace: true, which Matter puts to the person. For a new quark, give it another ID.",
     } satisfies CodedEnvelope;
   const remote =
-    caller?.kind === "computer"
+    caller?.kind === "computer" && computer !== undefined
       ? {
-          computer: computer ?? "this computer",
+          computer,
           from: shownDeviceName({ name: caller.name, computer: caller.device }),
         }
       : undefined;
@@ -175,12 +164,12 @@ export interface InstallPorts {
   /** Runs `install` as one Quarks change, answering as a change does. */
   readonly change: (
     install: Effect.Effect<QuarkManifest, InstallFailure>,
-  ) => Effect.Effect<QuarkChange, Thrown>;
+  ) => Effect.Effect<QuarkChange>;
   /** The quarks the host runs now, after the change. */
   readonly running: Effect.Effect<readonly InstalledQuark[]>;
   readonly state: Effect.Effect<MatterState>;
   /** This computer's authenticated name, shown on install cards asked from another computer. */
-  readonly computerName?: Effect.Effect<string>;
+  readonly computerName: Effect.Effect<string>;
 }
 
 /** What an agent hears when an install built the package already running,
@@ -207,21 +196,16 @@ const grantsAfter = ({ keeps }: Replaced): string =>
 export const agentInstalls = (ports: InstallPorts) => {
   const installed = Effect.fn("AgentInstalls.installed")(function* (
     ready: ReadyInstall,
-  ): Effect.fn.Return<QuarkInstallReply, Thrown> {
-    const deps = { running: () => runningNow, state: () => stateNow };
+  ): Effect.fn.Return<QuarkInstallReply> {
     let runningNow = yield* ports.running;
     let stateNow = yield* ports.state;
     // What ran well before: a package built the same again changes nothing, and
     // nothing restarts. A failed quark's same package starts it again.
     const ranWell = new Set(
-      deps
-        .state()
-        .quarks.filter((quark) => quark.status === "ready")
-        .map((quark) => quark.manifest.id),
+      stateNow.quarks.filter((quark) => quark.status === "ready").map((quark) => quark.manifest.id),
     );
     const before = new Map(
-      deps
-        .running()
+      runningNow
         .filter((quark) => ranWell.has(quark.manifest.id))
         .map((quark) => [quark.manifest.id, quark]),
     );
@@ -247,10 +231,10 @@ export const agentInstalls = (ports: InstallPorts) => {
     const { id, title, version } = manifest;
     const entry = outcome.quarks.installed.find((quark) => quark.id === id);
     // The host runs this package: the change applied to it.
-    const applied = deps
-      .running()
-      .some((quark) => quark.manifest.id === id && quark.revision === entry?.revision);
-    const descriptor = deps.state().quarks.find((quark) => quark.manifest.id === id);
+    const applied = runningNow.some(
+      (quark) => quark.manifest.id === id && quark.revision === entry?.revision,
+    );
+    const descriptor = stateNow.quarks.find((quark) => quark.manifest.id === id);
     if (applied && (descriptor?.status === "failed" || descriptor?.status === "unavailable")) {
       const problem = problemOf(quarkStartFailed(title, descriptor));
       return {
@@ -269,7 +253,7 @@ export const agentInstalls = (ports: InstallPorts) => {
       ? ran && ran.revision === entry?.revision
         ? builtTheSame(
             ran.source,
-            deps.running().find((quark) => quark.manifest.id === id)?.source ?? ran.source,
+            runningNow.find((quark) => quark.manifest.id === id)?.source ?? ran.source,
           )
         : undefined
       : entry?.enabled === false
@@ -280,10 +264,9 @@ export const agentInstalls = (ports: InstallPorts) => {
       .join(" ");
     // The consumers it doesn't offer what they were built for: each runs
     // without it, and its calls' refusal says which quark to update.
-    const provider = deps.running().find((quark) => quark.manifest.id === id);
+    const provider = runningNow.find((quark) => quark.manifest.id === id);
     const rebuild = provider
-      ? deps
-          .running()
+      ? runningNow
           .filter((quark) => misfit(quark.manifest, provider.manifest) !== undefined)
           .map((quark) => quark.manifest.id)
       : [];

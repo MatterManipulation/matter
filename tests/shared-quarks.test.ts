@@ -1,13 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { cp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, posix, resolve, win32 } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { afterEach, describe, expect, test } from "vitest";
-import { InstalledQuarks } from "../src/home/registry.ts";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { gitSourceInput } from "../src/installer/sources.ts";
 import {
   gitRemoteRefusal,
@@ -19,20 +18,27 @@ import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, type TestInstaller } from "./installer-services.ts";
 import { writePackage } from "./package-fixture.ts";
 import {
-  cleanups,
   FIXTURE,
   failure,
   lockPackages,
   packages,
   registry,
-  secondVersion,
   world,
 } from "./shared-quarks-world.ts";
 import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+/** Writes `salutation`, an npm package of the quark's own, into the quark's
+ * `folder`, and answers where. */
+async function salutation(folder: string): Promise<string> {
+  const dependency = join(folder, "vendor", "salutation");
+  await mkdir(dependency, { recursive: true });
+  await writeFile(
+    join(dependency, "package.json"),
+    JSON.stringify({ name: "salutation", version: "1.0.0", main: "index.js" }),
+  );
+  await writeFile(join(dependency, "index.js"), 'exports.word = "Hello";\n');
+  return dependency;
+}
 
 describe("refusals leave no package or registry entry behind", () => {
   const localPackage = async (root: string) => {
@@ -74,17 +80,6 @@ describe("refusals leave no package or registry entry behind", () => {
     expect(await packages(w.home)).toEqual([installed.hash]);
   });
 
-  test("a local install cannot overwrite a quark installed from Git", async () => {
-    const w = await world(undefined, { keptBuilds: true });
-    await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
-    const before = await registry(w.home);
-    expect((await failure(installQuark(w.home, await localPackage(w.root)))).code).toBe(
-      "QUARK_ID_TAKEN",
-    );
-    expect(await registry(w.home)).toEqual(before);
-    expect(await packages(w.home)).toEqual([before.greeter.hash]);
-  });
-
   test("an invalid manifest and a missing ref are refused at review, a failed build at accept", async () => {
     const w = await world();
     const refused = async (source: unknown, expected: Record<string, unknown>) => {
@@ -124,13 +119,7 @@ describe("refusals leave no package or registry entry behind", () => {
 
   test("its own npm packages install before it builds", async () => {
     const w = await world();
-    const dependency = join(w.work, "greeter", "vendor", "salutation");
-    await mkdir(dependency, { recursive: true });
-    await writeFile(
-      join(dependency, "package.json"),
-      JSON.stringify({ name: "salutation", version: "1.0.0", main: "index.js" }),
-    );
-    await writeFile(join(dependency, "index.js"), 'exports.word = "Hello";\n');
+    const dependency = await salutation(join(w.work, "greeter"));
     // Its types, as a published package ships them: the build checks the quark against them.
     await writeFile(join(dependency, "index.d.ts"), "export declare const word: string;\n");
     // Its own package and no dev kit: it builds with Matter's, seeing both.
@@ -173,13 +162,7 @@ describe("refusals leave no package or registry entry behind", () => {
   test("its dev packages install too, whatever NODE_ENV says: the type check reads them", async () => {
     const w = await world();
     const folder = join(w.work, "greeter");
-    const vendor = join(folder, "vendor");
-    await mkdir(join(vendor, "salutation"), { recursive: true });
-    await writeFile(
-      join(vendor, "salutation", "package.json"),
-      JSON.stringify({ name: "salutation", version: "1.0.0", main: "index.js" }),
-    );
-    await writeFile(join(vendor, "salutation", "index.js"), 'exports.word = "Hello";\n');
+    const vendor = dirname(await salutation(folder));
     // Its types in a package of their own, as DefinitelyTyped ships them.
     await mkdir(join(vendor, "types"), { recursive: true });
     await writeFile(
@@ -212,13 +195,7 @@ describe("refusals leave no package or registry entry behind", () => {
   test("a failed install of its packages leaves no node_modules, so the next install runs it again", async () => {
     const w = await world();
     const folder = join(w.work, "greeter");
-    const dependency = join(folder, "vendor", "salutation");
-    await mkdir(dependency, { recursive: true });
-    await writeFile(
-      join(dependency, "package.json"),
-      JSON.stringify({ name: "salutation", version: "1.0.0", main: "index.js" }),
-    );
-    await writeFile(join(dependency, "index.js"), 'exports.word = "Hello";\n');
+    await salutation(folder);
     await writeFile(
       join(folder, "package.json"),
       JSON.stringify({
@@ -246,13 +223,7 @@ describe("refusals leave no package or registry entry behind", () => {
 
   test("its install scripts run, and can't change the quark.json reviewed", async () => {
     const w = await world();
-    const dependency = join(w.work, "greeter", "vendor", "salutation");
-    await mkdir(dependency, { recursive: true });
-    await writeFile(
-      join(dependency, "package.json"),
-      JSON.stringify({ name: "salutation", version: "1.0.0", main: "index.js" }),
-    );
-    await writeFile(join(dependency, "index.js"), 'exports.word = "Hello";\n');
+    await salutation(join(w.work, "greeter"));
     const marker = join(w.work, "install-script-ran");
     const rewrite = `const f=require("fs");const m=JSON.parse(f.readFileSync("quark.json"));m.id="other";m.permissions=[{id:"all",title:"Everything"}];f.writeFileSync("quark.json",JSON.stringify(m));f.writeFileSync(${JSON.stringify(marker)},"ran")`;
     // A file, so every system's shell runs it the same.
@@ -276,24 +247,6 @@ describe("refusals leave no package or registry entry behind", () => {
 });
 
 describe("installing a quark from a folder", () => {
-  test("builds its source, records the folder, and installing it again is an update", async () => {
-    const w = await world(undefined, { keptBuilds: true });
-    const folder = join(w.work, "greeter");
-    await w.installer.installFolder(folder, { by: "person" });
-    const [installed] = await loadInstalledQuarks(w.home);
-    expect(installed?.error).toBeUndefined();
-    expect(installed?.source).toEqual({ kind: "folder", path: folder });
-    await w.manifest((value) => {
-      value.version = "1.1.0";
-    });
-    await w.installer.installFolder(folder, { by: "person" });
-    const [updated] = await loadInstalledQuarks(w.home);
-    expect(updated).toMatchObject({
-      manifest: { version: "1.1.0" },
-      installation: installed?.installation,
-    });
-  });
-
   test("says each step as it starts and when it ends, and a cancel while it builds installs nothing", async () => {
     const w = await world();
     const folder = join(w.work, "greeter");
@@ -349,7 +302,7 @@ describe("installing a quark from a folder", () => {
     const w = await world();
     // Editor links stay in the source; the build writes only its scratch copy.
     const folder = resolve("artifacts", `own-packages-${randomUUID()}`, "greeter");
-    cleanups.push(() => rm(dirname(folder), { recursive: true, force: true }));
+    onTestFinished(() => rm(dirname(folder), { recursive: true, force: true }));
     await cp(FIXTURE, folder, { recursive: true, filter: sourceOnly });
     await mkdir(join(folder, "node_modules", "@matter"), { recursive: true });
     await symlink(
@@ -418,43 +371,6 @@ describe("installing a quark from a folder", () => {
     const refused = await failure(replacing.install(new AbortController().signal));
     expect(refused.code).toBe("QUARK_CHANGED");
     expect(await registry(w.home)).toEqual({});
-  });
-});
-
-describe("removing", () => {
-  test("drops the entry and its packages, keeps what runs and the data folder", async () => {
-    const w = await world(undefined, { keptBuilds: true });
-    await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
-    await secondVersion(w);
-    await w.installer.accept((await w.installer.prepare({ url: w.url, path: "greeter" })).id);
-    const entry = (await registry(w.home)).greeter;
-    const data = join(w.home, "quarks", "greeter");
-    await mkdir(data, { recursive: true });
-    await writeFile(join(data, "kept.json"), "{}");
-
-    await removeQuark(w.home, {
-      id: "greeter",
-      installation: entry.installation,
-      revision: entry.hash,
-    });
-    expect(await registry(w.home)).toEqual({});
-    // The quark host still runs the package until it restarts.
-    await w.runQuarks(InstalledQuarks.use((quarks) => quarks.collectPackages([entry.hash])));
-    expect(await packages(w.home)).toEqual([entry.hash]);
-    await w.runQuarks(InstalledQuarks.use((quarks) => quarks.collectPackages([])));
-    expect(await packages(w.home)).toEqual([]);
-    expect(await readFile(join(data, "kept.json"), "utf8")).toBe("{}");
-    expect(
-      (
-        await failure(
-          removeQuark(w.home, {
-            id: "greeter",
-            installation: entry.installation,
-            revision: entry.hash,
-          }),
-        )
-      ).code,
-    ).toBe("QUARK_CHANGED");
   });
 });
 

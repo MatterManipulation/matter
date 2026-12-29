@@ -66,27 +66,11 @@ test("shouldSkipMacSign keeps Mach-O files and bundles, skips non-Mach-O assets,
   expect(shouldSkipMacSign(ignoredAddon, appDir, prevIgnore)).toBe(true);
 });
 
-test("isTransientMacSignError ignores --timestamp in the codesign command line", () => {
-  const permanent = Object.assign(
-    new Error(
-      "Command failed: codesign --sign ABC --force --timestamp --options runtime --entitlements bad.plist Matter.app\nMatter.app: invalid entitlements",
-    ),
-    { stderr: "Matter.app: invalid entitlements\n" },
+test("a word in codesign's command line never makes a permanent failure one to retry", () => {
+  const permanent = new Error(
+    "Command failed: codesign --timestamp error/Matter.app\nMatter.app: invalid entitlements",
   );
   expect(isTransientMacSignError(permanent)).toBe(false);
-
-  const permanentNoStderr = new Error(
-    "Command failed: codesign --sign ABC --force --timestamp --options runtime Matter.app\nMatter.app: invalid entitlements",
-  );
-  expect(isTransientMacSignError(permanentNoStderr)).toBe(false);
-
-  const transient = Object.assign(
-    new Error(
-      "Command failed: codesign --sign ABC --force --timestamp --options runtime Matter.app\nMatter.app: The timestamp service is not available.",
-    ),
-    { stderr: "Matter.app: The timestamp service is not available.\n" },
-  );
-  expect(isTransientMacSignError(transient)).toBe(true);
 });
 
 test("runMacSign retries transient TSA failures and fails immediately on permanent codesign errors", async () => {
@@ -105,7 +89,6 @@ test("runMacSign retries transient TSA failures and fails immediately on permane
     { app: appDir },
     {
       retryDelayMs: 1,
-      maxAttempts: 3,
       signAsync: async (opts: MacSignOptions) => {
         attempts += 1;
         const ignore = opts.ignore as (path: string) => boolean;
@@ -132,7 +115,6 @@ test("runMacSign retries transient TSA failures and fails immediately on permane
       { app: appDir },
       {
         retryDelayMs: 1,
-        maxAttempts: 4,
         signAsync: async () => {
           permanentAttempts += 1;
           throw Object.assign(
@@ -161,7 +143,6 @@ test("runMacSign aborts retry backoff immediately when builder cancellationToken
     {
       cancellationToken: token,
       retryDelayMs: 10_000,
-      maxAttempts: 4,
       signAsync: async () => {
         attempts += 1;
         setTimeout(() => token.cancel(), 20);

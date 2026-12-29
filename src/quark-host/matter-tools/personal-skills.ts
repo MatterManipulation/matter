@@ -5,8 +5,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { yourSkillNameSchema } from "../../contract/skills.ts";
+import { fileStep, ifMissing } from "../../file-step.ts";
 import { matterFailure } from "../../sdk/coded-error.ts";
-import { FileError, missingFile } from "../../sdk/files.ts";
 import { QUARK_LIMITS } from "../../sdk/limits.ts";
 import { skillFile } from "../../sdk/skill-file.ts";
 
@@ -30,14 +30,8 @@ const validName = Schema.is(yourSkillNameSchema);
 /** Match names from disk exactly, including on case-insensitive volumes.
  * An agent can ask only for SKILL.md itself, never a path or a sibling. */
 const folders = (root: string) =>
-  Effect.tryPromise({
-    try: () => readdir(root, { withFileTypes: true }),
-    catch: (cause) => new FileError({ cause }),
-  }).pipe(
-    Effect.catchIf(
-      ({ cause }) => missingFile(cause),
-      () => Effect.succeed([]),
-    ),
+  fileStep(() => readdir(root, { withFileTypes: true })).pipe(
+    ifMissing([]),
     Effect.mapError(unavailable),
     Effect.map((entries) =>
       entries

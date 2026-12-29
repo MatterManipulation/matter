@@ -1,6 +1,4 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { it } from "@effect/vitest";
@@ -9,6 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import { expect } from "vitest";
 import { ledgerOf, ownProcess, ProcessLedger } from "../src/owned-process.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 // A blocked native open cannot be interrupted. Isolate the read so a failing
 // regression still closes its own process and removes its FIFO at test end.
@@ -17,10 +16,7 @@ for (const kind of ["answer", "tool"] as const)
     `a ${kind} picture that names a FIFO without a writer is refused without waiting`,
     () =>
       Effect.gen(function* () {
-        const folder = yield* Effect.acquireRelease(
-          Effect.promise(() => mkdtemp(join(tmpdir(), "matter-image-fifo-"))),
-          (path) => Effect.promise(() => rm(path, { recursive: true, force: true })),
-        );
+        const folder = yield* Effect.promise(() => tempFolder("image-fifo"));
         const pipe = join(folder, "picture.png");
         execFileSync("mkfifo", [pipe]);
         const entry = pathToFileURL(

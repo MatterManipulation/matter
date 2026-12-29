@@ -23,6 +23,7 @@
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+  white-space: normal;
   padding: 4px 0;
   border: none;
   background: transparent;

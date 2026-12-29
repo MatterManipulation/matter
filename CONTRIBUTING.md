@@ -36,7 +36,7 @@ pnpm check
 
 `astro sync` writes the site's generated types, which `typecheck` reads. If a test times out on a busy machine, run that file alone: `pnpm vitest run <file>`.
 
-On Windows, run the list CI runs there ([on Windows](#on-windows)) and `pnpm check` instead: `pnpm test` isn't checked on Windows yet, takes about half an hour there, and two of its files time out ([what fails](docs/not-done.md#unverified-on-macos-and-windows)).
+On Windows, run the list CI runs there ([on Windows](#on-windows)) and `pnpm check` instead: `pnpm test` isn't green on Windows yet.
 
 ## Working on Matter safely
 
@@ -113,7 +113,7 @@ xvfb-run -a pnpm vitest run --project electron --project built
 
 ### On macOS
 
-On a Mac, the checks are these, the ones CI runs there, and not `pnpm test:all` or `pnpm validate`. The real-window tests (the `electron` project) are checked on Linux under Xvfb. On macOS their windows open on your screen, and many of their layout tests don't pass yet ([what fails](docs/not-done.md#unverified-on-macos-and-windows)).
+On a Mac, the checks are these, the ones CI runs there, and not `pnpm test:all` or `pnpm validate`. The real-window tests (the `electron` project) are checked on Linux under Xvfb; on macOS their windows open on your screen and many layout tests don't pass yet.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -126,7 +126,7 @@ pnpm vitest run --project built
 
 ### On Windows
 
-On Windows, the checks are these, the ones CI runs there, and not `pnpm test`, which isn't green there yet ([what fails](docs/not-done.md#unverified-on-macos-and-windows)).
+On Windows, the checks are these, the ones CI runs there, and not `pnpm test`, which isn't green there yet.
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -155,9 +155,7 @@ What you contribute is under the [MIT licence](LICENSE), and what you contribute
 
 | File | What it holds |
 | --- | --- |
-| [`AGENTS.md`](AGENTS.md) | The boundaries and invariants every change keeps, the security boundaries among them |
-| [`.agents/skills/matter-build`](.agents/skills/matter-build/SKILL.md) | How Matter is built: design, correctness, tests, interface and writing |
-| [`.agents/skills/matter-review`](.agents/skills/matter-review/SKILL.md) | How a change is reviewed before it lands |
-| [`docs/architecture.md`](docs/architecture.md) | How Matter works, part by part |
+| [`AGENTS.md`](AGENTS.md) | Operational boundaries, machine/data safety, and build/test traps |
+| [`docs/architecture.md`](docs/architecture.md) | How Matter works, and where each part lives |
 
 The entries in `.claude/skills/` are symbolic links to `.agents/skills/`. A Windows checkout without symbolic links makes them plain files that hold only the path: the skills themselves are in `.agents/skills/`.

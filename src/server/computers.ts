@@ -55,11 +55,9 @@ import {
   UPDATING_MS,
   type UpdateOutcome,
 } from "../contract/computers.ts";
-import { doorClient } from "../contract/door-client.ts";
 import { asked, forwarded, OutsideNetwork, type Target, upgraded } from "../contract/forwarded.ts";
 import { hostKind, loopbackHost } from "../contract/own-network.ts";
 import { computerOrigins, ORIGINS, type Origins, originsAt } from "../contract/page-files.ts";
-import { holdSocket, UNPAIRED_CLOSE } from "../contract/start.ts";
 import type { Connection } from "../door/connection.ts";
 import { ADD_SHEET, Devices, type LinkEnd } from "../door/devices.ts";
 import { sessionCookieName } from "../door/session.ts";
@@ -284,15 +282,7 @@ export type AddFailure =
   | ComputerAnsweredWrong
   | ComputersUnreadable
   | Unsaved;
-export type TicketFailure =
-  | ComputerOff
-  | ComputerNotAdded
-  | ComputerUnreachable
-  | ComputerOutsideNetwork
-  | ComputerAnsweredWrong
-  | ComputerUnpaired
-  | ComputerNotTheSame
-  | ComputerOutdated;
+export type TicketFailure = BehindFailure | ComputerOutdated;
 /** Why which side is older, or a press, couldn't be read or asked. */
 export type BehindFailure =
   | ComputerOff
@@ -449,78 +439,10 @@ export interface PeerExchange {
 }
 
 export type PeerExchangeOutcome =
-  | {
-      readonly kind: "answered";
-      readonly status: number;
-      readonly headers: IncomingHttpHeaders;
-      readonly body: Buffer;
-    }
+  | ({ readonly kind: "answered" } & Exchanged)
   | { readonly kind: "unpaired" }
   | { readonly kind: "unreachable" }
   | { readonly kind: "tooLarge" };
-
-/** Sends one bounded, repeatable HTTP request to `target`, retrying once on a
- * kept connection closed unseen before any response headers arrived. */
-const exchangedBounded = (
-  target: Target,
-  method: "GET" | "POST",
-  headers: Readonly<Record<string, string>>,
-  body: Buffer | string | undefined,
-  maxBytes: number,
-) =>
-  Effect.tryPromise({
-    try: (signal) =>
-      new Promise<Exchanged>((answered, failed) => {
-        const send = (fresh: boolean) => {
-          let answering = false;
-          const sent = asked(
-            target,
-            method,
-            { ...headers },
-            (response) => {
-              answering = true;
-              const parts: Buffer[] = [];
-              let size = 0;
-              let exceeded = false;
-              response.on("data", (part: Buffer) => {
-                if (exceeded) return;
-                size += part.byteLength;
-                if (size > maxBytes) {
-                  exceeded = true;
-                  parts.length = 0;
-                  response.destroy();
-                  failed(new AnswerTooLarge());
-                  return;
-                }
-                parts.push(part);
-              });
-              response.on("error", (error) => {
-                if (!exceeded) failed(error);
-              });
-              response.on("end", () => {
-                if (!exceeded)
-                  answered({
-                    status: response.statusCode ?? 0,
-                    headers: response.headers,
-                    body: Buffer.concat(parts),
-                  });
-              });
-            },
-            signal,
-            fresh,
-          );
-          sent.on("error", (error: NodeJS.ErrnoException) => {
-            const closedUnseen =
-              !fresh && sent.reusedSocket && !answering && CLOSED_THERE.has(error.code);
-            if (!closedUnseen || signal.aborted) return failed(error);
-            send(true);
-          });
-          sent.end(body);
-        };
-        send(false);
-      }),
-    catch: (cause) => ({ tooLarge: cause instanceof AnswerTooLarge }),
-  });
 
 /** What a follow's answer may take past its own `waitMs`: the way there
  * and back over the tailnet, and that computer's own reading. */
@@ -543,17 +465,19 @@ const decodeHelpersAnswer = Schema.decodeUnknownOption(
  * or written into after it closed. */
 const CLOSED_THERE: ReadonlySet<string | undefined> = new Set(["ECONNRESET", "EPIPE"]);
 
-/** `text`, a JSON body, posted to `target`, failing with whether it was
- * refused as outside the person's own network when no answer comes:
- * `reached.opened` says whether its connection opened first. Interrupted,
+/** One HTTP request to `target`, its answer at most `maxBytes`, failing with
+ * whether it was refused as outside the person's own network when no answer
+ * comes: `reached.opened` says whether its connection opened first. Interrupted,
  * the request is aborted. A `repeatable` one sent on a kept connection that
  * the other side had closed unseen (a computer that slept) goes once more,
  * on a connection of its own: Node's retry for kept connections
  * (`request.reusedSocket`). The reset doesn't prove it never arrived, so a
  * request that may change something there is never sent again. */
-const posted = (
+const exchangedBounded = (
   target: Target,
-  text: string,
+  method: "GET" | "POST",
+  headers: Readonly<Record<string, string>>,
+  body: Buffer | string | undefined,
   reached: { opened: boolean },
   repeatable: boolean,
   maxBytes = COMPUTER_ANSWER_MAX_BYTES,
@@ -565,8 +489,8 @@ const posted = (
           let answering = false;
           const sent = asked(
             target,
-            "POST",
-            { "content-type": "application/json" },
+            method,
+            { ...headers },
             (response) => {
               answering = true;
               const parts: Buffer[] = [];
@@ -621,7 +545,7 @@ const posted = (
             reached.opened = false;
             send(true);
           });
-          sent.end(text);
+          sent.end(body);
         };
         send(false);
       }),
@@ -761,11 +685,6 @@ const decodeTicket = Schema.decodeUnknownOption(
   ),
 );
 
-/** What asking another computer's agents' routes can end in, before
- * their answer: off or not added here, never reached (`COMPUTER_UNREACHABLE`,
- * so surely not done), reached with no answer (`COMPUTER_DIDNT_ANSWER`, so
- * perhaps done), no longer paired, another build, or an answer this release
- * doesn't read. */
 /** How long a computer's word that it runs another Matter holds before an
  * agent's ask checks it again. */
 const ALIKE_FRESH_MS = 60_000;
@@ -773,17 +692,12 @@ const ALIKE_FRESH_MS = 60_000;
 /** What the person did to a computer that its agents' helpers hear. */
 export type ComputerChange = "stop" | "removed" | "off" | "on";
 
-export type AgentAskFailure =
-  | ComputerNotTheSame
-  | ComputerOff
-  | ComputerNotAdded
-  | ComputerUnreachable
-  | ComputerOutsideNetwork
-  | ComputerDidntAnswer
-  | ComputerUnpaired
-  | ComputerOutdated
-  | ComputerAnsweredWrong
-  | ComputerAnswerTooLarge;
+/** What asking another computer's agents' routes can end in, before
+ * their answer: off or not added here, never reached (`COMPUTER_UNREACHABLE`,
+ * so surely not done), reached with no answer (`COMPUTER_DIDNT_ANSWER`, so
+ * perhaps done), no longer paired, another build, or an answer this release
+ * doesn't read. */
+export type AgentAskFailure = TicketFailure | ComputerDidntAnswer | ComputerAnswerTooLarge;
 
 /** What a computer said it runs. */
 interface Runs {
@@ -799,10 +713,10 @@ interface Runs {
  * computer speaks to it as that device, with its cookie and the origin it
  * paired at, as a browser does. Before a socket's ticket it asks who
  * answers there, and sends nothing more to another computer than the one
- * added. Removing forgets the session here only. A session is never sent
- * to a page, nor put in the view or a failure's words. While the file can't be
- * read, no computer is listed, reached or added, and the file is left as it
- * is.
+ * added. Removing ends the pairing there where it can, then forgets the
+ * session here. A session is never sent to a page, nor put in the view or a
+ * failure's words. While the file can't be read, no computer is listed,
+ * reached or added, and the file is left as it is.
  */
 export class Computers extends Context.Service<
   Computers,
@@ -889,7 +803,6 @@ export class Computers extends Context.Service<
     ) => Effect.Effect<void>;
     /** The page didn't show a sheet for `ask`, as `why` says. */
     readonly sheetDeclined: (ask: string, why: "away" | "busy") => Effect.Effect<void>;
-    /** Forgets computer `id`'s session here. */
     /** Forgets computer `id`, its helpers stopped first and this computer's
      * pairing there ended (`unpairThere`), if it answers in time: which it
      * did. */
@@ -1103,8 +1016,7 @@ export class Computers extends Context.Service<
 
         /** This computer's pairing there, ended within `UNPAIR_THERE`, once:
          * by one request (`COMPUTER_UNPAIR_PATH`), which that computer
-         * answers 204 once done. A Matter from before it answers the plain
-         * 404, and is asked as a device ends its own instead (`bySocket`). */
+         * answers 204 once done. */
         const unpairThere = (id: string) =>
           Effect.gen(function* () {
             const { off, origin, session, name } = yield* recordOf(id);
@@ -1117,37 +1029,12 @@ export class Computers extends Context.Service<
             );
             if (saysNotPaired(answer.headers)) return "already" as const;
             if (answer.status === 204) return "unpaired" as const;
-            return answer.status === 404 ? yield* bySocket(id) : ("unconfirmed" as const);
+            return "unconfirmed" as const;
           }).pipe(
             Effect.timeoutOption(UNPAIR_THERE),
             Effect.map((said) => Option.getOrElse(said, () => "unconfirmed" as const)),
-            // Its own not-paired answer: it had ended this one's pairing already.
-            Effect.catchTag("COMPUTER_UNPAIRED", () => Effect.succeed("already" as const)),
             Effect.orElseSucceed(() => "unconfirmed" as const),
           );
-        /** This computer's pairing there, ended as a device ends its own: one
-         * socket bought as a page buys it, and that device's own Unpair
-         * (`matter.devices.unpair` of `matter.devices.here`). Whether that
-         * computer said it is done: it ends the socket with the unpaired close. */
-        const bySocket = (id: string) =>
-          Effect.gen(function* () {
-            const { door, ticket } = yield* ticketOf(id);
-            const held = holdSocket(`${door}?ticket=${ticket}&renderer=${__MATTER_BUILD__}`);
-            return yield* Effect.tryPromise({
-              try: async () => {
-                const client = doorClient(held, async () => undefined);
-                const { reads } = await client.snapshot;
-                const here = reads["matter.devices.here"];
-                if (typeof here !== "string") return "unconfirmed" as const;
-                // Its connection hears its unpairing before any answer.
-                void client.call("matter.devices.unpair", [here]).catch(() => undefined);
-                return (await client.closed).code === UNPAIRED_CLOSE
-                  ? ("unpaired" as const)
-                  : ("unconfirmed" as const);
-              },
-              catch: () => new ComputerUnreachable({ computer: id }),
-            }).pipe(Effect.ensuring(Effect.sync(() => held.socket.close())));
-          });
 
         /** `asked` at `origin`, as the device of `session` asks it there:
          * joined to where the origin is reached, so no path changes whom it
@@ -1238,11 +1125,9 @@ export class Computers extends Context.Service<
          * asked only of a computer that says its release (`behindOf`), whose
          * Matter has this route, so a 404 is never an older Matter's. */
         const pressAt = (record: ReachedRecord, to: string) =>
-          Effect.gen(function* () {
-            // It said its release (`behindOf`), which came with this route: a 404
-            // here is a gateway's in front of it, never an older Matter's.
-            return pressOf(yield* peerRead(record, COMPUTER_UPDATE_PATH, decodeUpdatesSaid), to);
-          });
+          Effect.map(peerRead(record, COMPUTER_UPDATE_PATH, decodeUpdatesSaid), (said) =>
+            pressOf(said, to),
+          );
 
         /** Which side of this computer and `record`, which says `said`, is older. */
         const behindOf = (record: ReachedRecord, said: Said) =>
@@ -1470,16 +1355,10 @@ export class Computers extends Context.Service<
                 // Paired again, or the same computer reached at a new origin
                 // (e.g. a renamed Tailscale host): replace its row without
                 // leaving duplicate IDs in computers.json.
-                const next =
-                  ended && same
-                    ? all.flatMap((each) =>
-                        each === ended ? [record] : each === same ? [] : [each],
-                      )
-                    : ended
-                      ? all.map((each) => (each === ended ? record : each))
-                      : same
-                        ? all.map((each) => (each === same ? record : each))
-                        : [...all, record];
+                const place = ended ?? same;
+                const next = place
+                  ? all.flatMap((each) => (each === place ? [record] : each === same ? [] : [each]))
+                  : [...all, record];
                 yield* write(next);
                 yield* Ref.set(held, next);
                 if (ended) forgetSaid(ended.id);
@@ -1575,14 +1454,6 @@ export class Computers extends Context.Service<
               : Effect.succeed(record),
           );
 
-        /**
-         * `text`, a body with this build, posted to `path` of computer `id` as its
-         * device, within `within`: decoded by `decode` on 200, read as the
-         * contract says each other status (`computer-agents.ts`). A request
-         * whose connection never opened, or that heard 503 while that
-         * computer restarts, did nothing there; one cut or unanswered once it
-         * opened may have. Only a `repeatable` one goes again (`posted`).
-         */
         /** Whether computer `id` runs this Matter, as it last said: asked
          * when never said, and again a minute after it said another. */
         const runsThisMatter = (id: string, record: ReachedRecord) =>
@@ -1594,6 +1465,14 @@ export class Computers extends Context.Service<
             if (said.id !== id) return yield* new ComputerNotTheSame({ computer: record.name });
             return sameMatter(said);
           });
+        /**
+         * `text`, a body with this build, posted to `path` of computer `id` as its
+         * device, within `within`: decoded by `decode` on 200, read as the
+         * contract says each other status (`computer-agents.ts`). A request
+         * whose connection never opened, or that heard 503 while that
+         * computer restarts, did nothing there; one cut or unanswered once it
+         * opened may have. Only a `repeatable` one goes again (`exchangedBounded`).
+         */
         const agentAsk = <A>(
           id: string,
           path: string,
@@ -1609,8 +1488,10 @@ export class Computers extends Context.Service<
             if (!(yield* runsThisMatter(id, record)))
               return yield* new ComputerOutdated({ computer: name });
             const reached = { opened: false };
-            const answered = yield* posted(
+            const answered = yield* exchangedBounded(
               at(origin, { pathname: path, search: "" }, session),
+              "POST",
+              { "content-type": "application/json" },
               text,
               reached,
               repeatable,
@@ -1660,54 +1541,47 @@ export class Computers extends Context.Service<
           });
 
         const letIn = Effect.fn("Computers.letIn")(function* (id: string) {
-          return yield* Effect.scoped(letInOnce(id));
-        });
-        const letInOnce = (id: string) =>
-          Effect.gen(function* () {
-            const record = yield* askable(id);
-            const { origin, session, name } = record;
-            // Remote access off here: nothing can redeem the lent link.
-            if (!devices.open()) return yield* new ComputerLetInFailed({ computer: name });
-            // Nothing is handed to another computer than the one added, nor
-            // to one on another Matter, which has no such route.
-            const said = yield* whoIs(origin, session, name, id);
-            if (said.id !== id) return yield* new ComputerNotTheSame({ computer: name });
-            if (!sameMatter(said)) return yield* new ComputerOutdated({ computer: said.name });
-            const ends = yield* Deferred.make<LinkEnd>();
-            // Its own, lent for this call alone: dead however the call ends,
-            // and no page's or agent's link is replaced for it.
-            const link = yield* devices.lend(
-              (asked) => Effect.succeed(asked.computer === id),
-              ends,
-            );
-            const answer = yield* exchange(
-              at(origin, { pathname: COMPUTER_ADD_BACK_PATH, search: "" }, session),
-              "POST",
-              notReached(said.name),
-              { type: "application/json", text: addBackText({ link }) },
-            ).pipe(
-              Effect.timeoutOrElse({
-                duration: LET_IN_WITHIN,
-                orElse: () => Effect.fail(new ComputerLetInFailed({ computer: said.name })),
-              }),
-            );
-            if (saysNotPaired(answer.headers))
-              return yield* new ComputerUnpaired({ computer: said.name });
-            if (GATEWAY.has(answer.status))
-              return yield* new ComputerUnreachable({ computer: said.name });
-            // Added there by this link, or already paired here with a valid
-            // session (in which case the peer returned 204 without spending the link).
-            const redeemed =
-              (yield* Deferred.isDone(ends)) && "paired" in (yield* Deferred.await(ends));
-            const alreadyPaired =
-              !redeemed &&
-              answer.status === 204 &&
-              (yield* devices.view.pipe(
-                Effect.map((now) => now.ok && now.devices.some((d) => d.computer === id)),
-              ));
-            if (answer.status !== 204 || (!redeemed && !alreadyPaired))
-              return yield* new ComputerLetInFailed({ computer: said.name });
-          });
+          const record = yield* askable(id);
+          const { origin, session, name } = record;
+          // Remote access off here: nothing can redeem the lent link.
+          if (!devices.open()) return yield* new ComputerLetInFailed({ computer: name });
+          // Nothing is handed to another computer than the one added, nor
+          // to one on another Matter, which has no such route.
+          const said = yield* whoIs(origin, session, name, id);
+          if (said.id !== id) return yield* new ComputerNotTheSame({ computer: name });
+          if (!sameMatter(said)) return yield* new ComputerOutdated({ computer: said.name });
+          const ends = yield* Deferred.make<LinkEnd>();
+          // Its own, lent for this call alone: dead however the call ends,
+          // and no page's or agent's link is replaced for it.
+          const link = yield* devices.lend((asked) => Effect.succeed(asked.computer === id), ends);
+          const answer = yield* exchange(
+            at(origin, { pathname: COMPUTER_ADD_BACK_PATH, search: "" }, session),
+            "POST",
+            notReached(said.name),
+            { type: "application/json", text: addBackText({ link }) },
+          ).pipe(
+            Effect.timeoutOrElse({
+              duration: LET_IN_WITHIN,
+              orElse: () => Effect.fail(new ComputerLetInFailed({ computer: said.name })),
+            }),
+          );
+          if (saysNotPaired(answer.headers))
+            return yield* new ComputerUnpaired({ computer: said.name });
+          if (GATEWAY.has(answer.status))
+            return yield* new ComputerUnreachable({ computer: said.name });
+          // Added there by this link, or already paired here with a valid
+          // session (in which case the peer returned 204 without spending the link).
+          const redeemed =
+            (yield* Deferred.isDone(ends)) && "paired" in (yield* Deferred.await(ends));
+          const alreadyPaired =
+            !redeemed &&
+            answer.status === 204 &&
+            (yield* devices.view.pipe(
+              Effect.map((now) => now.ok && now.devices.some((d) => d.computer === id)),
+            ));
+          if (answer.status !== 204 || (!redeemed && !alreadyPaired))
+            return yield* new ComputerLetInFailed({ computer: said.name });
+        }, Effect.scoped);
 
         /** `adding`, from the sheet shown for agent's ask `ask`: it settles
          * that ask once added, and a refusal's code is kept for its end. */
@@ -2021,11 +1895,13 @@ export class Computers extends Context.Service<
                 req.method,
                 req.headers ?? {},
                 req.body,
+                { opened: false },
+                true,
                 req.maxBytes,
               ).pipe(
                 Effect.timeoutOrElse({
                   duration: Duration.millis(req.timeoutMs),
-                  orElse: () => Effect.fail({ tooLarge: false }),
+                  orElse: () => Effect.fail({ outside: false, tooLarge: false }),
                 }),
                 Effect.result,
               );
@@ -2039,12 +1915,7 @@ export class Computers extends Context.Service<
               if (response.status === 502 || response.status === 503 || response.status === 504) {
                 return { kind: "unreachable" as const };
               }
-              return {
-                kind: "answered" as const,
-                status: response.status,
-                headers: response.headers,
-                body: response.body,
-              };
+              return { kind: "answered" as const, ...response };
             }),
           isReachableMatter: (id) =>
             Effect.gen(function* () {

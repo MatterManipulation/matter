@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as Layer from "effect/Layer";
 import { app, type BrowserWindow, dialog, ipcMain, Menu, protocol, shell } from "electron";
-import type { Handoff, WindowLook } from "../contract/desk.ts";
+import type { WindowLook } from "../contract/desk.ts";
 import type { DoorReach } from "../contract/server.ts";
 import { TICKET_CHANNEL, type Ticketed } from "../contract/start.ts";
 import { framePlace, webUrl } from "../contract/web-url.ts";
@@ -14,11 +14,10 @@ import { failureAccount } from "../sdk/errors.ts";
 import { partitionComputer } from "../sdk/loopback.ts";
 import { problemText } from "../sdk/problems.ts";
 import { WITHOUT_QUARK_WINDOWS } from "../sdk/windows.ts";
-import type { Manifest } from "../updates/manifest.ts";
 import { appScheme } from "./app-scheme.ts";
 import { DeskLink } from "./desk-link.ts";
 import { DictationShell } from "./dictation-shell.ts";
-import { deskServices } from "./electron-desks.ts";
+import { type DeskMaking, deskServices } from "./electron-desks.ts";
 import { LoopbackViews } from "./loopback-views.ts";
 import { MainWindow } from "./main-window.ts";
 import { appMenu, type ZoomChange } from "./matter-zoom.ts";
@@ -31,7 +30,7 @@ import { WebPages } from "./web-surfaces.ts";
 
 /** What main.ts gives the window: how it is made, and what the shell is
  * handed of the server as it starts. */
-export interface WindowMaking {
+export interface WindowMaking extends DeskMaking {
   readonly root: string;
   /** Only `pnpm dev`: its script drives restarts and reloads through stdin. */
   readonly development: boolean;
@@ -39,12 +38,6 @@ export interface WindowMaking {
   /** Moves the page's zoom (`matterZoom`); a repaint follows. */
   readonly zoom: (window: BrowserWindow, levels: number) => ZoomChange | undefined;
   readonly door: DoorReach;
-  /** Gives Install's installer to Matter's end. */
-  readonly handOff: (handoff: Handoff) => boolean;
-  /** This version started well, as the loader marks it: whether that is on disk. */
-  readonly started: () => boolean;
-  /** The loader's check of `latest.json`, which throws its refusal. */
-  readonly verify: (text: string) => Manifest;
 }
 
 /**
@@ -234,13 +227,7 @@ export const matterWindowLayer = (making: WindowMaking) =>
       yield* Effect.addFinalizer(() => Effect.sync(() => protocol.unhandle("app")));
       // Every call of the desk's table has its handler; what both sides hold
       // comes first, and the window opens in it.
-      yield* link.serve(
-        yield* deskServices({
-          handOff: making.handOff,
-          started: making.started,
-          verify: making.verify,
-        }),
-      );
+      yield* link.serve(yield* deskServices(making));
       // Before the window, which takes its menu as it is made.
       Menu.setApplicationMenu(
         appMenu((levels) => {

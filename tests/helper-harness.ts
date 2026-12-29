@@ -5,10 +5,9 @@ import * as Scope from "effect/Scope";
 import { AGY_MODES } from "../src/agent/drivers/antigravity-catalogue.ts";
 import { MODES as CLAUDE_MODES } from "../src/agent/drivers/claude-sdk.ts";
 import { MODES as CODEX_MODES } from "../src/agent/drivers/codex-config.ts";
-import { type EngineDriver, type EngineOption, usedFor } from "../src/agent/drivers/engine.ts";
+import type { EngineDriver, EngineOption } from "../src/agent/drivers/engine.ts";
 import { ENGINE_MODES as OPENCODE_MODES } from "../src/agent/drivers/opencode-modes.ts";
 import { PI_MODES } from "../src/agent/drivers/pi-catalogue.ts";
-import type { EngineOptions } from "../src/agent/engine-options.ts";
 import type { EngineSession, SessionDeps } from "../src/agent/engine-session.ts";
 import type { EngineId } from "../src/agent/engines.ts";
 import {
@@ -56,10 +55,8 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
     access?: AgentAccess;
     installed?: boolean;
     held?: readonly EngineOption[];
-    catalogue?: Pick<EngineOptions, "read">;
     driver?: EngineDriver;
     /** The person's last pick for a helper's engine. */
-    preferred?: Readonly<Record<string, string>>;
     childScript?: Parameters<typeof sessionHarness>[0];
     parentScript?: Parameters<typeof sessionHarness>[0];
     childDeps?: Partial<SessionDeps>;
@@ -143,10 +140,7 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
   const helpersDeps: HelpersDeps = {
     engine: () => ({
       installed: () => options.installed ?? true,
-      options: (model?: string) =>
-        options.catalogue
-          ? Effect.map(options.catalogue.read(usedFor("helper"), model), (value) => value.options)
-          : Effect.succeed(options.held),
+      options: () => Effect.succeed(options.held),
     }),
     parent: () =>
       Effect.sync(() => {
@@ -168,8 +162,7 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
       options.copies
         ? options.copies.plan(of, ask)
         : Effect.die(new Error("No worktrees in this test")),
-    starting: (_engine, given) =>
-      Effect.succeed(Object.keys(given).length > 0 ? given : (options.preferred ?? {})),
+    starting: (_engine, given) => Effect.succeed(given),
     create: (address, record, engine, start) =>
       Effect.sync(() => {
         made.set(address.helper, { record, engine, start });
@@ -316,7 +309,19 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
   };
 });
 
-type HelperHarness = Effect.Success<ReturnType<typeof helperHarness>>;
+export type HelperHarness = Effect.Success<ReturnType<typeof helperHarness>>;
+
+/** Lets forked work reach where it waits: news is read in forks. */
+export const settle = Effect.repeat(Effect.yieldNow, { times: 200 });
+
+/** A turn of the parent's own, running. */
+export const parentTurn = Effect.fn(function* (h: HelperHarness, text: string) {
+  yield* h.parent.session.send({ text });
+  // Its first message connects it; the rest go on the same connection.
+  const c = h.connected.current ?? (yield* h.parent.opened);
+  h.connected.current = c;
+  return { c, p: yield* Queue.take(c.prompts) };
+});
 
 /** The parent's agent calls the start tool in a turn of its own, which ends
  * once the start has answered: the call's record is the helper's row. */
@@ -327,11 +332,7 @@ export const call = Effect.fn(function* (
   /** The other computer its `on` named, as the endpoint resolved it. */
   on?: { id: string; name: string; device: string },
 ) {
-  yield* h.parent.session.send({ text: `Work ${id}` });
-  // Its first message connects it; the rest go on the same connection.
-  const connection = h.connected.current ?? (yield* h.parent.opened);
-  h.connected.current = connection;
-  const p = yield* Queue.take(connection.prompts);
+  const { c: connection, p } = yield* parentTurn(h, `Work ${id}`);
   yield* connection.emit({
     kind: "tool",
     turn: p.turn,
@@ -360,6 +361,25 @@ export const call = Effect.fn(function* (
   return { ...answer, id: yield* helperOf(h.parent, id), row: row(id) };
 });
 export const row = (call: string) => toolEntryId("fake-1", call);
+/** The row of the call `id` in the parent's journal, as written now. */
+export const rowOf = (h: HelperHarness, id: string) =>
+  Effect.map(h.parent.session.transcript(), (entries) => {
+    const entry = entries.find((each) => each.id === row(id));
+    return entry?.kind === "tool" ? entry.subagent : undefined;
+  });
+/** What a helper is started with where what it does isn't the test's. */
+export const review = { engine: "codex", description: "Review", prompt: "Review it." };
+/** A helper the parent's agent started with `input`, at work on its first turn. */
+export const atWork = Effect.fn(function* (
+  h: HelperHarness,
+  input: Record<string, unknown> = review,
+  id = "sa1",
+) {
+  const started = yield* call(h, id, input);
+  const child = h.child(started.id);
+  const c = yield* child.opened;
+  return { id: started.id, child, c, work: yield* Queue.take(c.prompts) };
+});
 /** The helper the call `call` started, as its row in `starter`'s journal
  * names it (an engine that names no call gets a row of its own, the
  * newest): an agent reads no ID, a test needs one to reach its files. */

@@ -190,8 +190,8 @@ export const makeSessionRecords = Effect.fn("SessionRecords.make")(function* (po
     });
   });
 
-  /** The person's use their messages waiting carry, the first one's, with
-   * every one that carries one: none once none does. */
+  /** The person's use their messages waiting carry, the first one's: none
+   * once none does. */
   const carried = Effect.fn("SessionRecords.carried")(function* () {
     const queued = new Set((yield* waiting()).map((entry) => entry.id));
     // A message gone from the queue took its use with it.
@@ -199,9 +199,8 @@ export const makeSessionRecords = Effect.fn("SessionRecords.make")(function* (po
       uses,
       (all) => new Map([...all].filter(([id]) => queued.has(id))),
     );
-    const ids = [...held.keys()];
-    const first = ids[0];
-    return first === undefined ? undefined : { use: held.get(first) as Use, ids };
+    const [use] = held.values();
+    return use && { use };
   });
   /** A readying failed for what waits now: its messages stay, and their uses
    * are spent, so only the person's next use readies again. */

@@ -8,7 +8,6 @@ import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import {
   type ApprovalAnswer,
@@ -28,6 +27,7 @@ import {
   EngineStartFailed,
   type ForkStart,
   type InputPart,
+  inOwnScope,
   MODEL_OPTION,
   ModeRefused,
   OptionRefused,
@@ -44,8 +44,8 @@ import {
 } from "./pi-catalogue.ts";
 import { gateAnswer, gateAsk, gateNotice } from "./pi-gate.ts";
 import { piGenerate } from "./pi-generate.ts";
-import { launchPi, type PiDriverDeps, sessionFolderArgs, unreadable } from "./pi-launch.ts";
-import { PiCommandFailed, type PiConnection, type PiRecord } from "./pi-rpc.ts";
+import { asked, launchPi, type PiDriverDeps, sessionFolderArgs } from "./pi-launch.ts";
+import { field, PiCommandFailed, type PiConnection, type PiRecord, text } from "./pi-rpc.ts";
 import {
   ended,
   HANDLED,
@@ -110,13 +110,6 @@ const BRIEF = [
   "--no-context-files",
 ];
 
-const field = (record: unknown, key: string): unknown =>
-  typeof record === "object" && record !== null ? (record as PiRecord)[key] : undefined;
-const text = (record: unknown, key: string): string | undefined => {
-  const value = field(record, key);
-  return typeof value === "string" ? value : undefined;
-};
-
 /** Matter's record of Pi's answer that it queued a steer, put among Pi's
  * records where the answer came (`PiConnection.request`'s `inline`). */
 const STEER_QUEUED = "matter_steer_queued";
@@ -145,19 +138,11 @@ function userWords(record: PiRecord): string | undefined {
 /** What Pi offers now, from the four reads that say it, with what its state
  * and commands said. Signed out, it lists no models. */
 const readOffer = Effect.fn("Pi.readOffer")(function* (connection: PiConnection) {
-  const read = (type: string) =>
-    connection
-      .request({ type })
-      .pipe(
-        Effect.mapError((failure) =>
-          failure instanceof PiCommandFailed ? unreadable(type)(failure) : failure,
-        ),
-      );
   const answers = {
-    state: yield* read("get_state"),
-    models: yield* read("get_available_models"),
-    levels: yield* read("get_available_thinking_levels"),
-    commands: yield* read("get_commands"),
+    state: yield* asked(connection, "get_state"),
+    models: yield* asked(connection, "get_available_models"),
+    levels: yield* asked(connection, "get_available_thinking_levels"),
+    commands: yield* asked(connection, "get_commands"),
   };
   const offer = offerOf(answers);
   if (offer.models.size === 0)
@@ -228,14 +213,7 @@ export const piDriver = Effect.fn("Pi.make")(function* (config: PiDriverDeps) {
     start: SessionStart,
     host: DriverHost,
     fork?: { file: string; ephemeral: boolean },
-  ) =>
-    Effect.gen(function* () {
-      const scope = yield* Scope.fork(yield* Effect.scope);
-      return yield* session(deps, start, host, fork).pipe(
-        Scope.provide(scope),
-        Effect.onExit((exit) => (exit._tag === "Failure" ? Scope.close(scope, exit) : Effect.void)),
-      );
-    });
+  ) => inOwnScope(session(deps, start, host, fork));
   const driver: EngineDriver = {
     engine: "pi",
     generate: piGenerate(config, launcher),
@@ -245,17 +223,10 @@ export const piDriver = Effect.fn("Pi.make")(function* (config: PiDriverDeps) {
     // Every Pi Matter starts ignores the folder's own files (`launchPi`).
     untrustedFolders: true,
     identity: brief(deps, tmpdir(), BRIEF, (connection) =>
-      connection.request({ type: "get_available_models" }).pipe(
-        Effect.map((data) => {
-          const models = field(data, "models");
-          return { signedIn: Array.isArray(models) && models.length > 0 };
-        }),
-        Effect.mapError((failure) =>
-          failure instanceof PiCommandFailed
-            ? unreadable("get_available_models")(failure)
-            : failure,
-        ),
-      ),
+      Effect.map(asked(connection, "get_available_models"), (data) => {
+        const models = field(data, "models");
+        return { signedIn: Array.isArray(models) && models.length > 0 };
+      }),
     ),
     catalogue: ({ folder, mode }) =>
       isPiMode(mode)

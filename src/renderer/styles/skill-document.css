@@ -15,7 +15,6 @@
   text-overflow: ellipsis;
 }
 .settings-head-actions:has(.skill-document-actions) {
-  margin-inline-start: auto;
   gap: 4px;
 }
 .settings-head:has(.skill-document-actions) .settings-head-separator {
@@ -136,9 +135,6 @@
 }
 .skill-document .conversation-md h3 {
   font-size: 1.08em;
-}
-.skill-document .conversation-md > :first-child {
-  margin-top: 0;
 }
 .skill-document .conversation-md li::marker {
   color: var(--matter-text-secondary);
@@ -373,7 +369,6 @@
 }
 .skill-draft,
 .skill-output {
-  box-sizing: border-box;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -452,16 +447,10 @@
   }
 }
 @media (pointer: coarse) {
-  .skill-files .matter-button[data-icon-only],
   .skill-editor-bar .matter-button[data-size="sm"],
   .skill-document-actions .matter-button[data-size="sm"],
-  .settings-head-actions:has(.skill-document-actions) .matter-button[data-icon-only],
   .skill-help-sheet button {
     min-height: 40px;
     min-width: 40px;
-  }
-  .skill-draft,
-  .skill-description textarea {
-    font-size: 16px;
   }
 }

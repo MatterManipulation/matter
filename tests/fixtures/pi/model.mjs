@@ -2,7 +2,6 @@
 // own openai-completions client streams from it. The request's last message
 // decides the answer:
 //   "run <command>"  calls bash with the command, a new call ID each time
-//   "call <tool>"    calls the tool with no arguments
 //   "hang"           never answers
 //   a tool's result  answers "Done: " and the result's start
 //   words after one  (a steer Pi delivered) answers "Heard: " and the words
@@ -78,8 +77,6 @@ const server = http.createServer((request, response) => {
         });
     } else if (last.role === "user" && said.includes("run "))
       toolCall(response, "bash", { command: said.slice(said.indexOf("run ") + 4).trim() });
-    else if (last.role === "user" && said.includes("call "))
-      toolCall(response, said.slice(said.indexOf("call ") + 5).trim(), {});
     else if (last.role === "user" && messages.at(-2)?.role === "tool")
       answer(response, ["Heard: ", said]);
     else if (last.role === "tool") answer(response, ["Done: ", String(last.content).slice(0, 40)]);

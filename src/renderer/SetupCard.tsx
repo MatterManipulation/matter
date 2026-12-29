@@ -1,8 +1,7 @@
 import { Button, StatusDot } from "@matter/ui";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
+import { sentence } from "../sdk/errors.ts";
 import type { SaidNeed } from "../sdk/setup.ts";
-
-export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 export function SetupCard({
   quark,

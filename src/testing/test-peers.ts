@@ -180,16 +180,7 @@ export function testPeers(
           ),
         ),
       );
-      const element = route.element(drawn, windowOptions?.quark);
-      return {
-        element,
-        get location() {
-          return route.location();
-        },
-        navigationRequests: route.navigationRequests,
-        titleChanges: route.titleChanges,
-        navigate: route.navigate,
-      };
+      return route.window(drawn, windowOptions?.quark);
     },
   };
 }

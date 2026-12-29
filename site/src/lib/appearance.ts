@@ -65,7 +65,7 @@ export { DEFAULT_FONT };
 const FONT_PATH = "/assets/fonts";
 
 /** Every theme's roles under `[data-theme]`, the default's on `:root` too, so a
- * page with no saved choice, or no script, paints in Matter's own theme. */
+ * page with no saved choice, or no script, paints in the site's default. */
 export function themeCss(): string {
   const block = (theme: SiteTheme) => {
     const roles = Object.entries(themeVariables(theme.palette))

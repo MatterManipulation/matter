@@ -3,6 +3,7 @@ import * as Ref from "effect/Ref";
 import { type BrowserWindow, shell, type WebContents } from "electron";
 import type { Chord } from "../sdk/shortcuts.ts";
 import { WEB_LIMITS } from "../sdk/web.ts";
+import { withoutKey } from "../without-key.ts";
 import type { MainWindow } from "./main-window.ts";
 import type { WebDeskSaid } from "./web-desk.ts";
 import type { Asks } from "./web-requests.ts";
@@ -164,15 +165,7 @@ const popupOpened = (world: World, surface: Surface, popup: BrowserWindow) =>
         Ref.update(surface.state, (now) => ({
           ...now,
           windows: now.windows.filter((each) => each !== popup),
-        })).pipe(
-          Effect.andThen(
-            Ref.update(world.contents, (all) => {
-              const rest = new Map(all);
-              rest.delete(id);
-              return rest;
-            }),
-          ),
-        ),
+        })).pipe(Effect.andThen(Ref.update(world.contents, (all) => withoutKey(all, id)))),
       ),
     );
   });

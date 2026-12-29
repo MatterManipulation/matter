@@ -22,7 +22,6 @@ import { type ConversationAddress, targetKey } from "../sdk/conversations.ts";
 import { QUARK_LIMITS } from "../sdk/limits.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { codedFailureIn, failureContent, jsonContent } from "../sdk/mcp-results.ts";
-import { isThrown } from "../unmoved.ts";
 import { boundedResult } from "./answer-size.ts";
 import { type Caller, sameCaller } from "./callers.ts";
 import { makeDeadlineWheel } from "./deadline-wheel.ts";
@@ -57,7 +56,6 @@ export interface Task {
   /** What its agent may read while the person decides. */
   toRead?: ToRead;
 }
-/** What a call is, before it is a task. */
 /** A call as Tasks runs it: whose, its tool, its caller, and whether it
  * only reads, which says how a refusal of its answer reads; a write unless
  * it says so, as a tool is. */
@@ -219,12 +217,8 @@ const answerOf = (exit: Exit.Exit<CallToolResult, unknown>, began: boolean): Cal
           ? began
             ? new MatterQuit()
             : new MatterQuitting()
-          : said(Cause.squash(exit.cause)),
+          : Cause.squash(exit.cause),
       );
-
-/** What a call failed with, as its owner said it: what code not yet an
- * Effect threw, as it threw it. */
-const said = (failure: unknown) => (isThrown(failure) ? failure.error : failure);
 
 /**
  * Matter's tasks, in memory: agent tool calls that answer with a task ID and
@@ -584,15 +578,9 @@ function makeTasks(afterMs: number) {
           const found = yield* known(id, by);
           if (found.task.ended)
             return yield* Effect.fail(new TaskEnded({ task: id, status: found.task.ended }));
-          // Marked cancelled and its call interrupted as one, the interrupt
-          // delivered before this answers: nothing of its call runs past its
-          // cancel. Its agent doesn't wait for the call to finish ending.
-          yield* Effect.uninterruptible(
-            Effect.andThen(
-              stopped(id, "cancelled"),
-              Effect.forkIn(FiberMap.remove(running, id), scope, { startImmediately: true }),
-            ),
-          );
+          // Nothing of its call runs past its cancel, but its agent doesn't
+          // wait for the call to finish ending.
+          yield* cancelled(id);
           // Where it went on elsewhere: what its stop there left, as the task
           // recorded it, bounded by that stop.
           const left = yield* leftOf(found);

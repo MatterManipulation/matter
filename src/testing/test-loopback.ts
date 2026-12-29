@@ -28,12 +28,6 @@ export interface TestLoopbackOptions {
   ) => Promise<TestLoopbackForward>;
 }
 
-/**
- * Stand-in for Matter's loopback host in a window test: `wrap(children)`
- * decorates views using `<LoopbackView>` or `useLoopbackPort`. `show`, `check`
- * and `forward` reject unless explicitly configured; omit the wrapper to test
- * a device that carries no loopback (such as a phone).
- */
 export function testLoopback(options: TestLoopbackOptions = {}) {
   const host: LoopbackHost = {
     show:

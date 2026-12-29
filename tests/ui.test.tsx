@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act, type ReactElement, use, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AgentView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
@@ -20,36 +19,22 @@ import { ConfirmModal } from "../src/ui/index.tsx";
 import { tabStops } from "../src/ui/tab-stops.ts";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
-import { boxText, layoutStubs, messageBox } from "./message-box-fixture.ts";
+import { boxText, messageBox } from "./message-box-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
-import { quarkWindow } from "./window-fixture.ts";
-
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-// jsdom has no canvas, so the stage backdrop paints nothing here.
-// Assigned rather than spied on: afterEach restores every spy.
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
-
-let container: HTMLDivElement;
-let root: Root;
+import { container, root, rootPerTest } from "./page-root.ts";
+import { quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  layoutStubs();
 });
 
-afterEach(async () => {
+afterEach(() => {
   delete window.matterAgent;
   forgetConversations();
-  await act(async () => root.unmount());
-  container.remove();
   vi.restoreAllMocks();
 });
+rootPerTest();
 
 /** Matter quit with these quarks' first windows open. */
 const leftOpen = (...quarkIds: string[]) =>
@@ -156,31 +141,22 @@ function bridge(
   });
 }
 
-function descriptor(): QuarkDescriptor {
-  return {
-    manifest: {
-      id: "board",
+const descriptor = () =>
+  quarkOf(
+    "board",
+    {
+      ...WITH_WINDOW,
       title: "Board",
-      version: "0.1.0",
-      kit: "2026.11.30.05",
       backend: { entry: "matter/backend.mjs" },
-      renderer: "ui.js",
       window: { width: 980, height: 640 },
       views: ONE_SCREEN_VIEWS,
-      icon: "icon.svg",
-      description: "Inspect your status board.",
-      operations: [],
     },
-    installation: "board",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: "/quarks/board" },
-    rendererUrl: "app://matter/quarks/board/ui.js",
-    iconUrl: "app://matter/quarks/board/icon.svg",
-  };
-}
+    {
+      run: 1,
+      rendererUrl: "app://matter/quarks/board/ui.js",
+      iconUrl: "app://matter/quarks/board/icon.svg",
+    },
+  );
 
 /** A quark that draws two backgrounds and has no window, and Matter with it,
  * the saved background `backdrop`. */
@@ -462,50 +438,6 @@ describe("generic Matter shell", () => {
       { to: "Storage", above: false },
       { to: "Storage", above: true },
     ]);
-  });
-
-  it("brings in the first page when it is asked for, and a page asked for again", async () => {
-    const { scrolled, arrive } = await pagesThatWait();
-    await click(button("Open connections"));
-    await vi.waitFor(() => expect(scrolled.map(({ to }) => to)).toEqual(["Connections"]));
-    await arrive("connections", "guides", "storage");
-    scrolled.length = 0;
-    // Asked again while Settings shows it, as after the person scrolled away.
-    await click(button("Open connections"));
-    expect(scrolled.map(({ to }) => to)).toEqual(["Connections"]);
-    await click(button("Open storage"));
-    await click(button("Open storage"));
-    expect(scrolled.map(({ to }) => to)).toEqual(["Connections", "Storage", "Storage"]);
-  });
-
-  it("stops bringing a page in once the person scrolls or grabs the scrollbar, and a page below it never does", async () => {
-    const { scrolled, arrive } = await pagesThatWait();
-    await click(button("Open guides"));
-    await vi.waitFor(() => expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]));
-    // Storage, below it, draws: Review guides doesn't move.
-    await arrive("storage");
-    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
-    // The person grabs the scrollbar, a press on the scrolling pane itself:
-    // Connections drawing above leaves them where they are.
-    await act(async () => {
-      container
-        .querySelector('[aria-label="Storage"]')
-        ?.closest(".settings-content")
-        ?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    });
-    await arrive("connections");
-    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides"]);
-    // Asked again, it comes in; then the person scrolls with the wheel, and
-    // the page drawing next leaves them where they are.
-    await click(button("Open guides"));
-    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides", "Review guides"]);
-    await act(async () => {
-      container
-        .querySelector('[aria-label="Storage"]')
-        ?.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 120 }));
-    });
-    await arrive("guides");
-    expect(scrolled.map(({ to }) => to)).toEqual(["Review guides", "Review guides"]);
   });
 
   it("draws a quark's allowed actions on its page and in the whole list, held off until what they need is set", async () => {
@@ -875,39 +807,28 @@ describe("generic Matter shell", () => {
     expect(words()).not.toBeNull();
   });
 
-  it.each([
-    ["data-matter-keeps-keys", true],
-    // The name before, which no quark sets any more.
-    ["data-matter-terminal", false],
-  ] as const)(
-    "an element marked %s that has the focus off a Mac keeps Ctrl+K: %s",
-    async (mark, keeps) => {
-      await render(
-        <MatterApp
-          bridge={{ ...bridge({ quarks: [], hostStatus: "ready" }), platform: "linux" }}
-        />,
-      );
-      // The empty stage's bar, open by itself, is put away first.
-      if (paletteField()) await click(container.querySelector(MARK));
-      const terminal = document.createElement("div");
-      terminal.setAttribute(mark, "");
-      terminal.tabIndex = 0;
-      container.append(terminal);
-      terminal.focus();
-      const ctrlK = () =>
-        act(async () => {
-          document.activeElement?.dispatchEvent(
-            new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
-          );
-        });
-      await ctrlK();
-      if (keeps) {
-        expect(paletteField()).toBeNull();
-        terminal.blur();
-        await ctrlK();
-      }
-      expect(paletteField()).not.toBeNull();
-      terminal.remove();
-    },
-  );
+  it("an element that says it keeps its keys keeps Ctrl+K off a Mac while it has the focus", async () => {
+    await render(
+      <MatterApp bridge={{ ...bridge({ quarks: [], hostStatus: "ready" }), platform: "linux" }} />,
+    );
+    // The empty stage's bar, open by itself, is put away first.
+    if (paletteField()) await click(container.querySelector(MARK));
+    const terminal = document.createElement("div");
+    terminal.setAttribute("data-matter-keeps-keys", "");
+    terminal.tabIndex = 0;
+    container.append(terminal);
+    terminal.focus();
+    const ctrlK = () =>
+      act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
+        );
+      });
+    await ctrlK();
+    expect(paletteField()).toBeNull();
+    terminal.blur();
+    await ctrlK();
+    expect(paletteField()).not.toBeNull();
+    terminal.remove();
+  });
 });

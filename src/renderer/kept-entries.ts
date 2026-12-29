@@ -1,4 +1,5 @@
 import type { AgentEntry } from "../sdk/agent-entries.ts";
+import { inputKey } from "../sdk/input-key.ts";
 
 // The fields Matter's phone app keeps of each entry of a conversation, named
 // one by one: what the transcript draws of what was said, and nothing that
@@ -91,15 +92,7 @@ export function keptEntry(entry: AgentEntry): AgentEntry | undefined {
   }
 }
 
-/** `value` as text whatever the order of its fields: a record read back
- * holds them in its schema's order. */
-const canonical = (value: unknown): string =>
-  JSON.stringify(value, (_key, each: unknown) =>
-    each && typeof each === "object" && !Array.isArray(each)
-      ? Object.fromEntries(Object.entries(each).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      : each,
-  );
-
-/** Whether `entry` is exactly as the phone keeps it. */
+/** Whether `entry` is exactly as the phone keeps it, whatever the order of its
+ * fields: a record read back holds them in its schema's order. */
 export const isKeptEntry = (entry: AgentEntry): boolean =>
-  canonical(keptEntry(entry)) === canonical(entry);
+  inputKey(keptEntry(entry)) === inputKey(entry);
