@@ -58,6 +58,18 @@ class PhoneRulesTest {
         assertEquals(PageBack.IGNORE, pageBack("false", 2, 2, 2, navigationPending = true))
     }
 
+    @Test fun aBackGestureTellsThePageHowFarItIsAndWhenItIsCancelled() {
+        assertEquals("window.matterBackPreview?.(0.0)", backPreview(0f))
+        assertEquals("window.matterBackPreview?.(0.25)", backPreview(0.25f))
+        assertEquals("window.matterBackPreview?.(null)", backPreview(null))
+    }
+
+    @Test fun theSystemTakesBackOnlyWhereThePageInFrontSaysItLeaves() {
+        assertTrue(systemTakesBack(pageLeaves = true, pairing = false))
+        assertFalse(systemTakesBack(pageLeaves = false, pairing = false))
+        assertFalse(systemTakesBack(pageLeaves = true, pairing = true))
+    }
+
     @Test fun offlineOffersNoReplacementForTheShownPage() {
         assertNull(pageToShow<String>("shown", emptyMap()) { it })
         assertNull(pageToShow<String>(null, emptyMap()) { it })

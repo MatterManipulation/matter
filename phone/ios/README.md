@@ -23,7 +23,7 @@ The simulator target embeds its Keychain identity during linking. Xcode seals th
 
 Set `sim` to the ID of an iPhone simulator you own. Both test destinations run the same protocol and cache suite in a hostless bundle against Android’s fingerprint fixture. Set `MATTER_NODE` to Node’s absolute path if Xcode’s build environment cannot find it.
 
-The web view extends under the system bars. `viewport-fit=cover` exposes the safe-area insets, and the keyboard layout guide changes the web view’s height when the keyboard opens.
+The web view extends under the system bars. `viewport-fit=cover` exposes the safe-area insets, and the keyboard layout guide changes the web view’s height when the keyboard opens. The web view gives WebKit no bar to show over the keyboard (`PageView`).
 
 ## Distribution
 

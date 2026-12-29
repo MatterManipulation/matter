@@ -10,6 +10,8 @@ The launcher icon (`drawable-nodpi/matter_icon.png`) is the desktop icon's artwo
 
 Matter's page can open the same pairing screen from Computers. Closing it returns to the open page. System Back leaves the app if the current page answers that it handled nothing, or if the same page leaves two Back presses unanswered. Back has no effect while a navigation is pending.
 
+From Android 14 on, a swipe from the edge tells the page how far it is with `window.matterBackPreview?.(progress)`, 0 to 1, and `null` once it is cancelled. The Back that commits is `window.matterBack()`, once, as for a button. While the page says Back would leave the app (`window.matterDevice.backLeaves(true)`), the shell leaves Back to Android, which shows its own way home. The page says `false` as soon as Back has something to do again. A page that never says it is asked at each Back. `BackGesture.kt` holds this. Older Android versions tell an app nothing until Back commits, so `res/values*/back.xml` turns it on from 14.
+
 For forwarded resources of 2 GiB or more, WebView adds `Content-Length: 0` alongside any `Content-Length` from the computer.
 
 The shared screen and its style generator live in `phone/pairing/`. Run `node phone/pairing/prepare-pairing.mjs <assets>` from the repository root to generate the screen bundle.

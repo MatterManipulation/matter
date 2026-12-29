@@ -309,7 +309,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.userContentController.addScriptMessageHandler(Receiver(self), contentWorld: .page, name: "matterPhone")
-        let browser = WKWebView(frame: .zero, configuration: configuration)
+        let browser = PageView(frame: .zero, configuration: configuration)
         browser.navigationDelegate = self
         browser.isOpaque = false
         browser.scrollView.contentInsetAdjustmentBehavior = .never
@@ -1142,6 +1142,11 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
     }
+}
+
+/// WebKit asks the web view for the bar over the keyboard, its arrows and Done. Matter shows none.
+private final class PageView: WKWebView {
+    override var inputAccessoryView: UIView? { nil }
 }
 
 private final class SharedLink: NSObject, UIActivityItemSource {

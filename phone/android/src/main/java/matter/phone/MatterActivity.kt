@@ -117,6 +117,8 @@ internal class MatterActivity : Activity() {
     private var pageInsets: EdgeInsets? = null
     @Volatile private var pageNavigationPending = false
     private var lastMissingHandlerDocument: Int? = null
+    private var backGesture: BackGesture? = null
+    private var backLeaves = false
     private val bridgeSource by lazy { assetText("bridge.js") }
     private val haptics = HapticGate()
     private var lastDefaultPath: NetworkPath? = null
@@ -229,6 +231,12 @@ internal class MatterActivity : Activity() {
         })
         setContentView(frame)
         bars()
+        if (Build.VERSION.SDK_INT >= 34) {
+            backGesture = BackGesture(onBackInvokedDispatcher, moved = { progress ->
+                if (pairingView == null) browser.evaluateJavascript(backPreview(progress), null)
+            }, committed = ::goBack)
+            syncBack()
+        }
         preview = PreviewState.from(intent)
         paint(preview?.mode)
         if (!ready) showWelcome(failure = PhoneFailure(FailureCode.PHONE_WEBVIEW_UNSUPPORTED))
@@ -686,6 +694,12 @@ internal class MatterActivity : Activity() {
                 result(reply, id, null)
                 return
             }
+            "backLeaves" -> {
+                backLeaves = message.optBoolean("leaves")
+                syncBack()
+                result(reply, id, null)
+                return
+            }
             "share" -> {
                 share(message.optJSONObject("what"), reply, id)
                 return
@@ -835,6 +849,7 @@ internal class MatterActivity : Activity() {
         frame.removeView(view)
         view.destroy()
         browser.visibility = View.VISIBLE
+        syncBack()
         syncInsets()
         paint(null)
         pairingReplies.forEach { it() }
@@ -863,6 +878,7 @@ internal class MatterActivity : Activity() {
         else {
             val view = webView(pairingScreen = true)
             pairingView = view
+            syncBack()
             browser.visibility = View.INVISIBLE
             frame.addView(view, FrameLayout.LayoutParams(-1, -1))
             if (startupMark.showing) startupMarkView.bringToFront()
@@ -1157,9 +1173,11 @@ internal class MatterActivity : Activity() {
         }
     }
 
-    @Deprecated("Android delivers the back gesture here after the keyboard closes")
+    @Deprecated("Android delivers Back here after the keyboard closes; from Android 14 on, BackGesture does")
+    override fun onBackPressed() = goBack()
+
     @Suppress("DEPRECATION")
-    override fun onBackPressed() {
+    private fun goBack() {
         when {
             scanner != null -> leaveScanner()
             waiting != null -> cancelPair()
@@ -1186,6 +1204,12 @@ internal class MatterActivity : Activity() {
         }
     }
 
+    private fun syncBack() {
+        // Registered again while the keyboard is open, BackGesture would take the Back that closes it.
+        if ((lastInsets?.ime?.bottom ?: 0) > 0) return
+        backGesture?.take(!systemTakesBack(backLeaves, pairing = pairingView != null))
+    }
+
     private fun onScreen(action: () -> Unit) = runOnUiThread {
         if (!destroyed) action()
     }
@@ -1207,6 +1231,8 @@ internal class MatterActivity : Activity() {
         observer = null
         networkObserver = null
         insetsObserver = null
+        backLeaves = false
+        syncBack()
         filePicker.pageChanged()
     }
 
@@ -1490,6 +1516,7 @@ internal class MatterActivity : Activity() {
                 )
             }
             syncInsets()
+            syncBack()
             if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED
             else {
                 val consumed = insets.consumeSystemWindowInsets()
