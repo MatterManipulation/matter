@@ -245,7 +245,7 @@ From `templates/quark/src/service.ts` and `src/index.ts`:
 
 ```ts
 export class ItemGone extends CodedError<ItemGone>()("ITEM_GONE", {
-  message: "This item is no longer in the list.",
+  message: "Nothing changed: an item is no longer in the list.",
 }) {}
 // …
 export const List = defineService("list", {
@@ -266,8 +266,8 @@ export const List = defineService("list", {
       description: "Adds `title` to the top of the list, and answers with the item.",
     },
   },
-  toggle: { input: { id: Schema.String }, errors: [ItemGone] },
-  remove: { input: { id: Schema.String }, errors: [ItemGone] },
+  setDone: { input: { ids: Ids, done: Schema.Boolean }, errors: [ItemGone] },
+  remove: { input: { ids: Ids }, errors: [ItemGone] },
 });
 // …
 export default defineQuark({
@@ -1996,7 +1996,7 @@ it.effect("the window and agents change one list, which the quark keeps in its d
     });
     // The window adds one and ticks it off; an agent adds another.
     const added = yield* quark.call(List.add, { title: "From the window" });
-    yield* quark.call(List.toggle, { id: added.id });
+    yield* quark.call(List.setDone, { ids: [added.id], done: true });
     yield* quark.agent.call(List.add, { title: "From an agent" });
     expect(yield* quark.agent.call(List.items)).toMatchObject([
       { title: "From an agent", done: false },
@@ -2052,8 +2052,8 @@ test("clicking Remove calls List.remove and shows its failure", async () => {
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[aria-label="Remove One item"]')?.click(),
   );
-  expect(run.callsOf(List.remove)).toEqual([{ id: "one" }]);
-  expect(container.textContent).toContain("This item is no longer in the list.");
+  expect(run.callsOf(List.remove)).toEqual([{ ids: ["one"] }]);
+  expect(container.textContent).toContain("Nothing changed: an item is no longer in the list.");
   await act(async () => root.unmount());
 });
 ```

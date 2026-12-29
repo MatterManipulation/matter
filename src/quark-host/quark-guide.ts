@@ -117,7 +117,7 @@ src/index.ts default-exports defineQuark({ services, uses?, provide?, settings?,
 - A state with an input (in code the same thing is a follow: FollowRef, quark.follow, QUARK_LIMITS.follows), read only while a window reads it (a device's log, a pane's output): declare log: { input: { id: Schema.String }, state: Log, errors: [DeviceNotReady] }, and implement it with a function of the input that answers { state, work? }: state made in it (State.memory(Service.log, initial)), work an Effect that feeds it (Stream.runForEach(device.lines, (batch) => log.change(…))). Matter runs it once per input, in a scope of its own: its work runs from the first reader of an input until shortly after the last has gone; a view that leaves and comes back at once keeps it, and what it acquires ends then, so it has no start, stop or cleanup. It has ${call} s to answer; work has no deadline, and work that ends leaves its value shown.
 - It is no call: no Call (Person.confirm, Windows.open don't compile), no tool, no permission, and it can't be in a publicInterface. A failure of its opening or its work is one of its errors, which the window draws in place; a run holds ${QUARK_LIMITS.follows} open at most, and frames aren't paced, so group a fast source (one change per 250 ms) or let the window pull it with a call.
 - yield* Quark gives { id, dataDir }. In start the scope is the run's: Effect.forkScoped is the ordinary fork, ended with the run. Quark.background(work) is for work a handler starts that must outlive its call and not act as its caller (never Effect.forkDetach or forkChild); a failure it doesn't handle ends only it, into the quark's log. Use a service through its static helpers (Quark.background, Poller.every), never its members read off yield* Quark. A defect in any of the quark's fibers, however forked, is in its log once; a call's own services (Windows.open, Person.confirm/ask/pick, Call.attach) used once the call has answered die, into the log. Quark.allowed(permission) says whether an action is on now.
-- Calls run at once, so a handler that reads and then writes holds a lane: const lane = yield* Semaphore.make(1) in start, Effect.fn(function* (input) { … }, lane.withPermit), as the starter's toggle and remove do.
+- Calls run at once, so a handler that reads and then writes holds a lane: const lane = yield* Semaphore.make(1) in start, Effect.fn(function* (input) { … }, lane.withPermit), as the starter's setDone and remove do.
 - A service of your own (an upstream's client) is a Context.Service class with a layer, given to defineQuark's provide; a test replaces it (topic testing). yield* it in start.
 - Effect is imported by module, import * as Schema from "effect/Schema": the build refuses "effect" itself. A handler with steps is Effect.fn(function* (input) { … }), with no name: the quark's log names a handler that failed by its service and method.
 - Generate.run({ prompt, output: Wire, purpose }) answers one shape with the Quick answers model (Settings → Providers), without tools or a conversation. Per installation: one active, three waiting; 32,000 prompt code points, 200 purpose code points, 16 KB JSON Schema, 90 seconds from start, so a fourth caller can wait 4.5 minutes. Only an explicit fallback follows GENERATE_UNAVAILABLE or GENERATE_LIMITED.
@@ -394,8 +394,8 @@ test("clicking Remove calls List.remove and shows its failure", async () => {
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[aria-label="Remove One item"]')?.click(),
   );
-  expect(run.callsOf(List.remove)).toEqual([{ id: "one" }]);
-  expect(container.textContent).toContain("This item is no longer in the list.");
+  expect(run.callsOf(List.remove)).toEqual([{ ids: ["one"] }]);
+  expect(container.textContent).toContain("Nothing changed: an item is no longer in the list.");
   await act(async () => root.unmount());
 });
 \`\`\`

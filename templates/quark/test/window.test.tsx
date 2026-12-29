@@ -34,20 +34,21 @@ test("a removal's answer is drawn after its row has gone", async () => {
   await act(async () =>
     container.querySelector<HTMLButtonElement>('[aria-label="Remove One item"]')?.click(),
   );
-  expect(run.callsOf(List.remove)).toEqual([{ id: "one" }]);
+  expect(run.callsOf(List.remove)).toEqual([{ ids: ["one"] }]);
   await act(async () => run.set(List.state, { items: [] }));
   expect(container.querySelector('[aria-label="Remove One item"]')).toBeNull();
   await act(async () => release());
-  expect(container.textContent).toContain("This item is no longer in the list.");
+  expect(container.textContent).toContain("Nothing changed: an item is no longer in the list.");
   await done();
 });
 
-test("Check all checks what is left, one by one, and stops at the first that fails", async () => {
+test("Check all and Remove done each send the shown items in one call", async () => {
   const run = testWindowPort();
-  run.fail(List.toggle, new ItemGone());
+  run.fail(List.setDone, new ItemGone());
   run.set(List.state, { items: [{ ...item, done: true }] });
   const { container, done } = await drawn(run);
   const check = () => container.querySelector<HTMLButtonElement>('[aria-label="Check all"]');
+  const removeDone = () => container.querySelector<HTMLButtonElement>('[aria-label="Remove done"]');
   // Off while nothing is left, saying why.
   expect(check()?.getAttribute("aria-description")).toBe("Nothing is left to check");
   await act(async () => check()?.click());
@@ -62,7 +63,9 @@ test("Check all checks what is left, one by one, and stops at the first that fai
     }),
   );
   await act(async () => check()?.click());
-  expect(run.callsOf(List.toggle)).toEqual([{ id: "two" }]);
-  expect(container.textContent).toContain("This item is no longer in the list.");
+  expect(run.callsOf(List.setDone)).toEqual([{ ids: ["two", "three"], done: true }]);
+  expect(container.textContent).toContain("Nothing changed: an item is no longer in the list.");
+  await act(async () => removeDone()?.click());
+  expect(run.callsOf(List.remove)).toEqual([{ ids: ["one"] }]);
   await done();
 });
