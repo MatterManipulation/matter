@@ -9,7 +9,7 @@ import * as References from "effect/References";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
-import { type FeedNews, makeConversationFeed } from "../src/agent/conversation-feed.ts";
+import { type FeedNews, GROWN_FROM, makeConversationFeed } from "../src/agent/conversation-feed.ts";
 import type { SessionView } from "../src/agent/view.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
@@ -259,7 +259,7 @@ it.effect(
 );
 
 it.effect(
-  "a text that only grew says where it goes on, and is told whole after a rewrite, a snapshot or its turn",
+  "a long text that only grew says where it goes on, and is told whole while short and after a rewrite, a snapshot or its turn",
   () =>
     Effect.gen(function* () {
       const { feed, news } = yield* fixture();
@@ -279,14 +279,17 @@ it.effect(
         expect(change.entries).toEqual(entries);
         return change.grown;
       });
-      expect(yield* told(reply("One"))).toBeUndefined();
-      expect(yield* told(reply("One two \ud83d"))).toEqual({ reply: 3 });
+      const long = "x".repeat(GROWN_FROM);
+      expect(yield* told(reply(long.slice(2)))).toBeUndefined();
+      expect(yield* told(reply(long.slice(1)))).toBeUndefined();
+      expect(yield* told(reply(long))).toEqual({ reply: GROWN_FROM - 1 });
+      expect(yield* told(reply(`${long}\ud83d`))).toEqual({ reply: GROWN_FROM });
       // From before the half of the emoji, which a page couldn't be sent.
-      expect(yield* told(reply("One two \ud83d\ude00 three"))).toEqual({ reply: 8 });
-      expect(yield* told(reply("Another"))).toBeUndefined();
+      expect(yield* told(reply(`${long}\ud83d\ude00 on`))).toEqual({ reply: GROWN_FROM });
+      expect(yield* told(reply(`Anew ${long}`))).toBeUndefined();
       // The journal it is read from may be behind what was told.
       yield* feed.at([]);
-      expect(yield* told(reply("Another one"))).toBeUndefined();
+      expect(yield* told(reply(`Anew ${long}.`))).toBeUndefined();
       const turn: Entry = {
         kind: "turn",
         id: "turn",
@@ -294,7 +297,7 @@ it.effect(
         engine: "claude",
         outcome: "completed",
       };
-      expect(yield* told(reply("Another one."), turn)).toEqual({ reply: 11 });
-      expect(yield* told(reply("Another one. Late"))).toBeUndefined();
+      expect(yield* told(reply(`Anew ${long}..`), turn)).toEqual({ reply: GROWN_FROM + 6 });
+      expect(yield* told(reply(`Anew ${long}...`))).toBeUndefined();
     }),
 );

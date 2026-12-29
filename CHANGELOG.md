@@ -59,7 +59,7 @@ Matter's first public Alpha. Changes are recorded here from this release on.
 
 - Faster phone page downloads ("Getting Matter from …"): the desktop now serves missing page files in one compressed framed stream (`POST /computer/page/bundle`, with automatic fallback to per-file fetches against older desktops) and hashes cold page inventories in bounded parallel batches, while Android and iOS hardlink reused files instead of copying them and verify cold bundle downloads in a single pass without re-reading disk.
 
-- A long answer keeps up as it is written on a phone or another computer over a slow connection, and uses far less data: only its new words are sent, where the whole answer was sent again several times a second.
+- A long answer keeps up as it is written on a phone or another computer over a slow connection, and uses far less data: once it is long, only its new words are sent, where the whole answer was sent again several times a second.
 
 - Faster remote reconnects and thread switching across paired computers: peers running the same quark source reuse an already-loaded UI module and stylesheets (staying live without remounting if the lending peer later changes), cross-computer `GET` asset forwards negotiate `br`/`gzip` over Tailscale and decode before reaching Electron, reconnecting to a computer that just dropped caps visible retry waits at 2 s while `Devices` runs startup Tailscale checks in parallel, bounded window reads (`snapshot`, `earlier`, `entries`) are computed inside the agent process without copying full journals over IPC, and the page keeps the last 24 unshown conversations warm for instant switching.
 

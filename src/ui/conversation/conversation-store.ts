@@ -505,7 +505,7 @@ class ConversationStore {
       sameConversation(news.address, held.owner) &&
       news.change.feed === keeper.since?.feed;
     /** A change of the life kept: what its agent asks goes with its state.
-     * `missed` when it goes on from words not held, which a read brings. */
+     * `missed` when news before it was lost, which a read brings. */
     const heard = (news: HostConversationChange) => {
       const whole = keeper.joined(news.change);
       if (!whole) return "missed";

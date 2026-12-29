@@ -46,10 +46,15 @@ export interface FeedNews {
   feed: string;
   entries?: Entry[];
   places?: Record<string, number>;
-  /** Where the text of each reply and thought that only grew since it was last
-   * told goes on. */
+  /** Where the text of each long reply and thought that only grew since it was
+   * last told goes on. */
   grown?: Record<string, number>;
 }
+
+/** How long a text is before pages are sent only what it gained. Sent whole
+ * again it costs next to nothing while compression still sees the last time,
+ * 32 KB back: this is 24 KB at three bytes a letter, or three answers at once. */
+export const GROWN_FROM = 8_192;
 
 /** The person's message, as their box sends it. */
 export interface PersonMessage {
@@ -89,6 +94,7 @@ export const makeConversationFeed = Effect.fn("ConversationFeed.make")(function*
       if (entry.kind !== "agent" && entry.kind !== "thought") continue;
       const before = texts.get(entry.id);
       texts.set(entry.id, entry.text);
+      if (entry.text.length < GROWN_FROM) continue;
       if (before === undefined || !entry.text.startsWith(before)) continue;
       // Half an emoji doesn't cross the wire: it is told again with its other half.
       const cut = /[\uD800-\uDBFF]/.test(before.slice(-1));

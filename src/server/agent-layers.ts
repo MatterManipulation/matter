@@ -324,8 +324,7 @@ export const agentNewsLayer = Layer.effectDiscard(
     const toldStates = yield* ToldStates;
     const told = (change: ConversationNews) => everyone("matterAgent.conversation.news", change);
     /** A conversation's change, with what of its state changed, and only the
-     * rest of a text that grew: the whole, ten times a second, outgrows what
-     * compression hides at 32 KB. */
+     * rest of a long text that grew (`GROWN_FROM`). */
     const toldChange = (
       address: ConversationAddress,
       { state, ...change }: Omit<AgentChange, "key">,
