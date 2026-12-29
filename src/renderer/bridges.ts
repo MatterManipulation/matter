@@ -132,6 +132,9 @@ export type Device = DeviceParts &
     /** One short answer in the hand: nothing where the device has none, as
      * a computer's window. Only `handOf` calls it (`touch.ts`). */
     haptic(touch: Touch): void;
+    /** Hears whether Back would leave the app now, where the device's system
+     * has a Back of its own that shows it: an Android phone's. */
+    backLeaves?(leaves: boolean): void;
     /** The system's share sheet, where the device has one: a phone's; a
      * computer's window shares by nothing. */
     readonly sharing: Hand["sharing"];

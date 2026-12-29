@@ -50,6 +50,9 @@ export interface MatterDevice {
   haptic(kind: Touch): void;
   /** The system's share sheet: whether it opened. */
   share(what: Shared): Promise<boolean>;
+  /** Whether Back would leave the app now, told as it changes: Android then
+   * shows its own way home. An app older than that has none, nor an iPhone's. */
+  backLeaves?(leaves: boolean): void;
 }
 
 declare global {
@@ -183,6 +186,7 @@ export function phoneDevice(
     unkept: unkept && problemOf(unkept),
     network: bridge.network,
     haptic: (touch) => bridge.haptic(touch),
+    ...(bridge.backLeaves ? { backLeaves: (leaves) => bridge.backLeaves?.(leaves) } : {}),
     sharing: { kind: "sheet", share: (what) => bridge.share(what).catch(failed) },
     ...(kept ? { kept } : {}),
   };

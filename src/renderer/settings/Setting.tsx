@@ -209,7 +209,10 @@ export function SettingsPane({
   // Back goes through too: a sheet or menu over the page closes first, a busy
   // one holds. Under a drawer of the window (its list, a skill's Files) the
   // layer is off, so the page stays where it is under it.
-  const covered = frame?.sidebar.drawerOpen === true || frame?.endPanel.drawerOpen === true;
+  const covered =
+    frame?.sidebar.drawerOpen === true ||
+    frame?.endPanel.drawerOpen === true ||
+    (frame?.hand === true && frame.page?.at === "list");
   const goesBack = compact && parent !== undefined;
   useEscapeToClose(toParent, goesBack && !covered, windowOf);
   useHeadPlace(

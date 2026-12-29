@@ -10,6 +10,7 @@ import {
   useContext,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -18,7 +19,8 @@ import { DockSide } from "./dock-foot.tsx";
 import { useEscapeLayer } from "./escape-core.ts";
 import { useEscapeToClose } from "./escape-stack.ts";
 import { holdFocus } from "./focus-back.ts";
-import { WindowFrameContext } from "./frame.tsx";
+import { type LeadRow, type PageName, type WindowActs, WindowFrameContext } from "./frame.tsx";
+import { pageMotion } from "./page-motion.ts";
 import { QuarkScopeContext } from "./scope.tsx";
 import {
   END_PANEL_LEAST,
@@ -36,10 +38,11 @@ const KEY_STEP = 16;
 
 /** Where the focus goes on the page a drawer's pick shows: its heading, when
  * the page lets it take the focus, else its first control, else the page
- * itself. What is in a conversation's words is an answer's, not the page's. */
-const PAGE_HEADING = ":is(h1, h2, h3)[tabindex]:not([role='log'] *)";
+ * itself. What is in a conversation's words is an answer's, not the page's,
+ * and what is in its head is the window's. */
+const PAGE_HEADING = ":is(h1, h2, h3)[tabindex]:not([role='log'] *, .matter-page-head *)";
 const FOCUSABLE =
-  ":is(input, select, textarea, button, a[href], [tabindex]:not([tabindex='-1'])):not([role='log'] *)";
+  ":is(input, select, textarea, button, a[href], [tabindex]:not([tabindex='-1'])):not([role='log'] *, .matter-page-head *)";
 
 /** Gives the page the focus, scrolling nothing: what the person sees of it
  * stays. Under a finger a field isn't given it: that would raise the keyboard. */
@@ -72,6 +75,137 @@ function useElementWidth(ref: RefObject<HTMLElement | null>): number {
   return width;
 }
 
+/** What a press may leave the focus on, for when its page is back. */
+const PRESSED = ":is(button, a[href], [tabindex])";
+/** What a list marks as the thing shown, where it takes the focus: a tab's
+ * plain word, marked too, doesn't. */
+const MARKED = `${PRESSED}[aria-current]`;
+
+/** Whether `element` is drawn where the person can see it: not in a window
+ * put away, nor under home, which hides the windows. */
+const isSeen = (element: Element | null) =>
+  element?.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) ?? true;
+
+/** What a page of the hand reads as its window's frame: in sight only while
+ * the page is, and its acts said as its own. Elsewhere the frame as it is. */
+function PageFrame({
+  page,
+  shown,
+  children,
+}: {
+  page: PageName | undefined;
+  shown: boolean;
+  children: ReactNode;
+}) {
+  const frame = useContext(WindowFrameContext);
+  const showActions = frame?.showActions;
+  const showDockLead = frame?.showDockLead;
+  const said = useMemo(
+    () =>
+      page && {
+        showActions: (acts: WindowActs) => showActions?.(acts, page) ?? (() => {}),
+        showDockLead: (lead: LeadRow) => showDockLead?.(lead, page) ?? (() => {}),
+        // Its window has one list: a layout inside a page is drawn in it.
+        showPages: undefined,
+      },
+    [page, showActions, showDockLead],
+  );
+  const value = useMemo(
+    () => (frame && said ? { ...frame, ...said, inSight: frame.inSight && shown } : frame),
+    [frame, said, shown],
+  );
+  return <WindowFrameContext.Provider value={value}>{children}</WindowFrameContext.Provider>;
+}
+
+/**
+ * A layout's pages in the hand: its list (0), the item over it (1), the end
+ * panel over that (2), `at` as the window keeps it. Each stays mounted; as
+ * `at` changes the motion goes there and the focus with it: forward to the
+ * page, back to what was pressed on the page returned to, else its marked row.
+ */
+function useHandPages({
+  hand,
+  at,
+  layout,
+  list,
+  item,
+  end,
+  finger,
+  go,
+}: {
+  hand: boolean;
+  at: number;
+  layout: RefObject<HTMLDivElement | null>;
+  list: RefObject<HTMLDivElement | null>;
+  item: RefObject<HTMLDivElement | null>;
+  end: RefObject<HTMLElement | null>;
+  finger: boolean;
+  go(to: number): void;
+}) {
+  const shown = useRef<number | undefined>(undefined);
+  /** How fast a finger let go of the pages, for the motion its landing starts. */
+  const speed = useRef(0);
+  const landed = useRef((_to: number, _speed: number) => {});
+  const [motion] = useState(() => {
+    const boxed = (words: HTMLElement | null) =>
+      words?.parentElement ? { box: words.parentElement, words } : undefined;
+    return pageMotion(
+      () => layout.current,
+      () => [
+        boxed(list.current),
+        boxed(item.current),
+        end.current ? { box: end.current } : undefined,
+      ],
+      (to, fast) => landed.current(to, fast),
+    );
+  });
+  landed.current = (to, fast) => {
+    if (to === shown.current) return motion.settle(to, fast);
+    speed.current = fast;
+    go(to);
+  };
+  const pressed = useRef<HTMLElement | null>(null);
+  const left = useRef<(HTMLElement | null)[]>([]);
+  useLayoutEffect(() => {
+    const around = layout.current;
+    if (!hand || !around) return;
+    const press = ({ target }: Event) => {
+      pressed.current = target instanceof Element ? target.closest<HTMLElement>(PRESSED) : null;
+    };
+    around.addEventListener("click", press, true);
+    return () => around.removeEventListener("click", press, true);
+  }, [hand, layout]);
+  const focus = useEffectEvent((from: number) => {
+    const pages = [list.current, item.current, end.current];
+    const page = pages[at] ?? null;
+    const held = document.activeElement;
+    left.current[from] = pages[from]?.contains(pressed.current) ? pressed.current : null;
+    // Only a focus the pages had, or none: a dialog's stays its own.
+    const theirs =
+      !held ||
+      held === document.body ||
+      layout.current?.contains(held) ||
+      held.contains(layout.current);
+    if (!page || !theirs) return;
+    if (at > from) return focusPage(page, finger);
+    const was = left.current[at];
+    const back = was?.isConnected ? was : page.querySelector<HTMLElement>(MARKED);
+    if (back) back.focus({ preventScroll: true });
+    else holdFocus(page);
+  });
+  useLayoutEffect(() => {
+    const from = shown.current;
+    shown.current = hand ? at : undefined;
+    const fast = speed.current;
+    speed.current = 0;
+    if (!hand || from === undefined || !isSeen(layout.current)) return motion.put(at);
+    if (from === at) return;
+    motion.settle(at, fast);
+    focus(from);
+  }, [hand, at, motion, layout]);
+  return motion;
+}
+
 /** What a `SidebarLayout` says to what it draws (`useSidebar`). */
 export interface Sidebar {
   /** The sidebar isn't drawn whole: put away, a rail, or a drawer that is shut. */
@@ -82,8 +216,9 @@ export interface Sidebar {
    * without an end panel, it does nothing. The person puts it away. */
   readonly showEndPanel: () => void;
   /** Says the person picked a place in the sidebar's navigation: a drawer
-   * lying over the page is put away and the focus goes on to the page. Beside
-   * the page it does nothing. A pick that never says so leaves a drawer open. */
+   * lying over the page is put away and the focus goes on to the page; in the
+   * hand the item's page comes over the list. Beside the page it does nothing.
+   * A pick that never says so leaves a drawer open, and the list. */
   readonly picked: () => void;
 }
 
@@ -120,13 +255,15 @@ type SidebarLayoutProps = {
  * drawer, the person's choice coming back as the window widens; too narrow
  * for the main content and the end panel, the panel is a drawer too, shut
  * until opened, so the main content shows first: one at a time. On a compact
- * page (a phone's) the sidebar's drawer covers the whole of the layout, and the
- * system's Back goes to it from the page, and home from it. Either
+ * page the sidebar's drawer covers the whole of the layout. Either
  * drawer opened takes the focus, and Escape in it or a click beside it puts
  * it away. Covered, the content is out of reach, and cut where
  * a panel lies, so a web page there, which Matter draws above the window,
  * stays under the panel; the end panel's title-row button puts it away to
- * reach the content again. When the window shows the same quark on another
+ * reach the content again. In the hand there are no drawers, whatever the
+ * room: the sidebar, the content and the end panel are pages, each filling
+ * the window, one pushed over the other (`useHandPages`), and Back returns
+ * from each. When the window shows the same quark on another
  * computer, at the same source, the sidebar stays as it was (its scroll, what
  * it folded, what is typed in it) and the content and the end panel are drawn
  * anew for that computer. Each waits on what it reads by itself, so the
@@ -149,6 +286,9 @@ export function SidebarLayout({
    * it are drawn anew for another computer's, while the sidebar stays. */
   const run = useContext(QuarkScopeContext)?.installation;
   const compact = frame?.compact === true;
+  // Its pages, which the window keeps: a layout inside one of them has none.
+  const showPages = frame?.hand ? frame.showPages : undefined;
+  const hand = showPages !== undefined && frame?.page !== undefined;
   /** Where the focus is, in this window's own terms: in a web page, it is at
    * the place showing that page. */
   const focusAt = useEffectEvent(() => pages?.focused() ?? document.activeElement);
@@ -178,7 +318,8 @@ export function SidebarLayout({
   // Too narrow for the main area beside the end panel, the window draws the
   // panel as a drawer that starts shut, so the main area shows first, leaving
   // the person's own choice as it was.
-  const endNarrow = hasEndPanel && isEndNarrow(room);
+  // In the hand it is a page, shut until opened as that drawer is.
+  const endNarrow = hasEndPanel && (hand || isEndNarrow(room));
   const endNarrowed = frame?.endPanel.narrow;
   useLayoutEffect(() => (endNarrow ? endNarrowed?.() : undefined), [endNarrow, endNarrowed]);
   const endDrawer = endNarrow && endNarrowed !== undefined;
@@ -188,11 +329,12 @@ export function SidebarLayout({
   // Too narrow for the sidebar beside the main area and an end panel beside
   // it, the window draws the sidebar as a drawer that starts shut, leaving
   // the person's own choice as it was.
-  const narrow = isNarrow(room, hasEndPanel && !endCollapsed && !endDrawer);
+  const narrow = !hand && isNarrow(room, hasEndPanel && !endCollapsed && !endDrawer);
   const narrowed = frame?.sidebar.narrow;
   useLayoutEffect(() => (narrow ? narrowed?.() : undefined), [narrow, narrowed]);
   const collapsed =
-    narrow && narrowed ? !frame?.sidebar.drawerOpen : (frame?.sidebar.collapsed ?? false);
+    !hand &&
+    (narrow && narrowed ? !frame?.sidebar.drawerOpen : (frame?.sidebar.collapsed ?? false));
   const railed = collapsed && rail !== undefined;
   const sizes = sidebarGeometry({
     room,
@@ -210,10 +352,10 @@ export function SidebarLayout({
         }
       : undefined,
   });
-  const covering = hasEndPanel && !endCollapsed && sizes.overlay;
+  const covering = !hand && hasEndPanel && !endCollapsed && sizes.overlay;
   // An open sidebar too wide to sit beside the main area lies over it, as
   // the end panel does, until the person puts it away.
-  const startCovering = sizes.startOverlay && !railed;
+  const startCovering = !hand && sizes.startOverlay && !railed;
   // On a compact page it covers the whole layout, the end panel too.
   const whole = startCovering && compact;
   useLayoutEffect(() => {
@@ -222,7 +364,7 @@ export function SidebarLayout({
   // A drawer the person opens takes the focus; one shut as the window
   // narrowed while the focus was in it gives the focus to the page, which
   // shows in its place.
-  const endDrawerOpen = endDrawer && !endCollapsed;
+  const endDrawerOpen = !hand && endDrawer && !endCollapsed;
   const focusInPanel = useRef(false);
   const shutWithFocus = useEffectEvent(() => {
     const held = focusAt();
@@ -233,8 +375,8 @@ export function SidebarLayout({
   });
   useLayoutEffect(() => {
     if (endDrawerOpen) panel.current?.focus();
-    else if (endDrawer) shutWithFocus();
-  }, [endDrawer, endDrawerOpen]);
+    else if (endDrawer && !hand) shutWithFocus();
+  }, [endDrawer, endDrawerOpen, hand]);
   // Lying over the main area, it takes the focus when the person opens it,
   // and otherwise only a focus nothing in particular holds: the page's, which
   // it covers, or the window's own, which Matter gives a window it opens.
@@ -274,12 +416,55 @@ export function SidebarLayout({
     () => sidebarElement.current,
     { root: whole },
   );
+  const endShown = hasEndPanel && !endCollapsed;
+  const at = frame?.page?.at === "list" ? 0 : endShown ? 2 : 1;
+  const go = (to: number) => {
+    if (to === 0) frame?.page?.go("list");
+    else if (to === 2) frame?.endPanel.show?.();
+    else if (at === 2) frame?.endPanel.close?.();
+    else frame?.page?.go("item");
+  };
+  const motion = useHandPages({
+    hand,
+    at,
+    layout,
+    list: sidebarElement,
+    item: main,
+    end: panel,
+    finger,
+    go,
+  });
+  // The list is under the item alone: the next one picked shows itself first.
+  const closeOver = hand && at === 0 && endShown ? frame?.endPanel.close : undefined;
+  useLayoutEffect(() => closeOver?.(), [closeOver]);
+  const listHead = useRef<HTMLDivElement>(null);
+  const itemHead = useRef<HTMLDivElement>(null);
+  const endHead = useRef<HTMLDivElement>(null);
+  const endLabel = hasEndPanel ? (endPanelLabel ?? "") : undefined;
+  useLayoutEffect(() => {
+    if (!hand || !listHead.current || !itemHead.current) return;
+    return showPages?.({
+      list: listHead.current,
+      item: itemHead.current,
+      end:
+        endLabel !== undefined && endHead.current
+          ? { at: endHead.current, label: endLabel }
+          : undefined,
+    });
+  }, [hand, showPages, endLabel]);
   // Covering the page it is the window's root for Back, shown or put away.
   useWindowList(
     () => layout.current,
-    compact && narrow && narrowed !== undefined && !railed,
-    whole,
-    () => frame?.sidebar.show?.(),
+    hand || (compact && narrow && narrowed !== undefined && !railed),
+    () =>
+      hand
+        ? {
+            shown: at === 0,
+            show: () => go(0),
+            over: at === 2 ? () => go(1) : undefined,
+            pages: motion,
+          }
+        : { shown: whole, show: () => frame?.sidebar.show?.() },
   );
   // The end panel's drawer: Escape in it, or a click beside it, puts it away.
   const closeEnd = endDrawerOpen ? frame?.endPanel.close : undefined;
@@ -297,13 +482,17 @@ export function SidebarLayout({
     if (close && beside) putAway();
   };
   const said: Sidebar = {
-    collapsed: collapsed || railed,
+    collapsed: hand ? at !== 0 : collapsed || railed,
     endPanelCollapsed: !hasEndPanel || endCollapsed,
     showEndPanel: () => {
-      if (hasEndPanel) frame?.endPanel.show?.();
+      if (!hasEndPanel) return;
+      // Over the item, wherever it was asked for.
+      if (hand) frame?.page?.go("item");
+      frame?.endPanel.show?.();
     },
     picked: () => {
-      if (close) putAway();
+      if (hand) go(1);
+      else if (close) putAway();
     },
   };
   useLayoutEffect(() => {
@@ -318,10 +507,11 @@ export function SidebarLayout({
       <div
         ref={layout}
         className="matter-sidebar-layout"
+        data-pages={hand || undefined}
         onClick={close || closeEnd ? dismiss : undefined}
         data-collapsed={(collapsed && !railed) || undefined}
         data-railed={railed || undefined}
-        data-end-overlay={sizes.overlay || undefined}
+        data-end-overlay={(!hand && sizes.overlay) || undefined}
         data-start-overlay={startCovering || undefined}
         data-start-whole={whole || undefined}
         data-settling={!settled || undefined}
@@ -334,33 +524,43 @@ export function SidebarLayout({
           } as CSSProperties
         }
       >
-        <div
-          ref={sidebarElement}
-          className="matter-sidebar"
-          inert={collapsed && !railed}
-          tabIndex={startCovering ? -1 : undefined}
-        >
-          <DockSide compact={compact}>
-            <div className="matter-sidebar-inner">{railed ? rail : sidebar}</div>
-          </DockSide>
+        <div className="matter-page">
+          <div
+            ref={sidebarElement}
+            className="matter-sidebar"
+            inert={hand ? at !== 0 : collapsed && !railed}
+            tabIndex={startCovering ? -1 : undefined}
+          >
+            {hand && <div ref={listHead} className="matter-page-head" />}
+            <PageFrame page={hand ? "list" : undefined} shown={at === 0}>
+              <DockSide compact={compact}>
+                <div className="matter-sidebar-inner">{railed ? rail : sidebar}</div>
+              </DockSide>
+            </PageFrame>
+          </div>
         </div>
-        <div
-          ref={main}
-          className="matter-sidebar-main"
-          inert={covering || startCovering}
-          style={
-            covering || startCovering
-              ? {
-                  clipPath: `inset(0px ${covering ? sizes.endPanelWidth : 0}px 0px ${startCovering ? sizes.sidebarWidth : 0}px)`,
-                }
-              : undefined
-          }
-        >
-          <DockSide compact={compact}>
-            <Fragment key={run}>
-              <Suspense fallback={null}>{children}</Suspense>
-            </Fragment>
-          </DockSide>
+        <div className="matter-page">
+          <div
+            ref={main}
+            className="matter-sidebar-main"
+            inert={hand ? at !== 1 : covering || startCovering}
+            style={
+              covering || startCovering
+                ? {
+                    clipPath: `inset(0px ${covering ? sizes.endPanelWidth : 0}px 0px ${startCovering ? sizes.sidebarWidth : 0}px)`,
+                  }
+                : undefined
+            }
+          >
+            {hand && <div ref={itemHead} className="matter-page-head" />}
+            <PageFrame page={hand ? "item" : undefined} shown={at === 1}>
+              <DockSide compact={compact}>
+                <Fragment key={run}>
+                  <Suspense fallback={null}>{children}</Suspense>
+                </Fragment>
+              </DockSide>
+            </PageFrame>
+          </div>
         </div>
         {hasEndPanel && (
           <section
@@ -368,8 +568,8 @@ export function SidebarLayout({
             aria-label={endPanelLabel}
             tabIndex={-1}
             className="matter-end-panel"
-            hidden={endCollapsed}
-            inert={whole}
+            hidden={!hand && endCollapsed}
+            inert={hand ? at !== 2 : whole}
             // Cut as the main area is, so a web page in it stays under the sidebar.
             style={whole ? { clipPath: `inset(0px 0px 0px ${sizes.sidebarWidth}px)` } : undefined}
             // Where the focus was, for when the panel shuts under it: a blur to
@@ -385,17 +585,20 @@ export function SidebarLayout({
                 focusInPanel.current = false;
             }}
           >
-            <DockSide compact={compact}>
-              <div className="matter-end-panel-inner">
-                <Fragment key={run}>
-                  <Suspense fallback={null}>{endPanel}</Suspense>
-                </Fragment>
-              </div>
-            </DockSide>
+            {hand && <div ref={endHead} className="matter-page-head" />}
+            <PageFrame page={hand ? "end" : undefined} shown={at === 2}>
+              <DockSide compact={compact}>
+                <div className="matter-end-panel-inner">
+                  <Fragment key={run}>
+                    <Suspense fallback={null}>{endPanel}</Suspense>
+                  </Fragment>
+                </div>
+              </DockSide>
+            </PageFrame>
           </section>
         )}
         {/* Covering the whole layout, it has nothing to drag. */}
-        {!collapsed && !whole && (
+        {!hand && !collapsed && !whole && (
           <ResizeEdge
             side="start"
             least={SIDEBAR_LEAST}
@@ -405,7 +608,7 @@ export function SidebarLayout({
           />
         )}
         {/* Lying over the main area, the panel has all of it: nothing to drag. */}
-        {hasEndPanel && !endCollapsed && !sizes.overlay && (
+        {!hand && hasEndPanel && !endCollapsed && !sizes.overlay && (
           <ResizeEdge
             side="end"
             least={END_PANEL_LEAST}

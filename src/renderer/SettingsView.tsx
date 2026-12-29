@@ -409,7 +409,7 @@ export function SettingsView({
           What it finds shows with the list away and the keyboard let go. */}
       <WindowDock label="Search settings">
         {search(
-          () => frame?.sidebar.close?.(),
+          () => (frame?.hand ? frame.page?.go("item") : frame?.sidebar.close?.()),
           // The list's own, which the dock stands under.
           frame?.sidebar.drawerOpen ? frame.sidebar.close : undefined,
         )}
