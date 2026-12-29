@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 import * as Schema from "effect/Schema";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { saveArea, savedArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { EMPTY_AREA, started } from "../src/renderer/window-area.ts";
-import { type Appearance, DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
-import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
+import type { QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { ONBOARDED, type Onboarding } from "../src/sdk/onboarding.ts";
 import { defineUi, type PlaceProps } from "../src/sdk/ui.ts";
@@ -15,13 +13,10 @@ import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { useNavigate } from "../src/sdk/window/everywhere.tsx";
 import type { AgentWindow, ShellRequest, WindowReply } from "../src/sdk/windows.ts";
 import { windowAnswer } from "../src/sdk/windows-schema.ts";
-import { appearanceSnapshot } from "./appearance-fixture.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
-import { quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
+import { buttonIn, press } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
+import { quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 const views = defineViews({
   place: {
@@ -46,61 +41,34 @@ const placeUi: QuarkUiModule = {
   default: defineUi({ views, components: { place: PlaceView } }),
 };
 
-function quark(
+const quark = (
   id: string,
   title: string,
   own: ReturnType<typeof viewsManifest> = viewsManifest(views),
-): QuarkDescriptor {
-  return {
-    manifest: {
-      id,
-      title,
-      version: "1.0.0",
-      kit: "2026.11.30.05",
-      backend: { entry: "matter/backend.mjs" },
-      renderer: "ui.js",
-      window: { width: 600, height: 400 },
-      icon: "icon.svg",
-      views: own,
-      description: `${title} for tests.`,
-      operations: [],
-    },
-    installation: id,
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: `/quarks/${id}` },
-    rendererUrl: `app://matter/quarks/${id}/ui.js`,
-  };
-}
+) =>
+  quarkOf(
+    id,
+    { ...WITH_WINDOW, title, views: own },
+    { run: 1, rendererUrl: `app://matter/quarks/${id}/ui.js` },
+  );
 
 /** A desktop bridge whose window requests the test sends, as main would. */
-function desktop(
-  quarks: QuarkDescriptor[],
-  permissions: MatterState["permissions"] = { installations: {}, seeWindows: true },
-  appearance: Appearance = DEFAULT_APPEARANCE,
-  onboarding: Onboarding = ONBOARDED,
-) {
+function desktop(quarks: QuarkDescriptor[], onboarding: Onboarding = ONBOARDED) {
   let answer: ((request: ShellRequest) => Promise<WindowReply>) | undefined;
   const bridge = desktopBridge({
     platform: "darwin",
-    state: async () => ({ quarks, permissions, hostStatus: "ready" as const }),
-    appearance: {
-      snapshot: appearanceSnapshot({ appearance }),
-      save: async () => {},
-      onChange: () => () => {},
-    },
+    state: async () => ({
+      quarks,
+      permissions: { installations: {}, seeWindows: true },
+      hostStatus: "ready" as const,
+    }),
     answerWindows(next) {
       answer = next;
       return () => {
         if (answer === next) answer = undefined;
       };
     },
-    onboarding: {
-      snapshot: onboarding,
-      save: async () => {},
-    },
+    onboarding: { snapshot: onboarding },
   });
   /** Asks one request the way the server does and waits for the page's answer. */
   const ask = async (request: ShellRequest) => (await askTogether(request))[0] as WindowReply;
@@ -118,28 +86,17 @@ function desktop(
   return { bridge, ask, askTogether };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   vi.restoreAllMocks();
 });
+rootPerTest();
 
-const button = (label: string) =>
-  [...container.querySelectorAll("button")].find((item) => item.textContent === label) ?? null;
+const button = (name: string) => buttonIn(container, name);
 const labelled = (label: string) =>
   container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-const press = async (element: HTMLElement | null) => {
-  if (!element) throw new Error("Nothing to press");
-  await act(async () => element.click());
-};
 /** Opens the mark's bar, where Settings and the quarks are. */
 const menu = async () => {
   const mark = container.querySelector<HTMLElement>(
@@ -394,12 +351,10 @@ test("one place asked for twice together comes forward once, in one window", asy
 });
 
 test("while the first open has the screen, no window is on screen to agents, captures or notifications", async () => {
-  const { bridge, ask } = desktop(
-    [quark("atlas", "Atlas"), quark("beacon", "Beacon")],
-    undefined,
-    DEFAULT_APPEARANCE,
-    { ...ONBOARDED, step: "agent" },
-  );
+  const { bridge, ask } = desktop([quark("atlas", "Atlas"), quark("beacon", "Beacon")], {
+    ...ONBOARDED,
+    step: "agent",
+  });
   const fronts: (string | null)[] = [];
   bridge.notifications = {
     snapshot: async () => ({ unseen: [], allowed: { atlas: true } }),

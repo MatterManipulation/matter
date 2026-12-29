@@ -37,9 +37,9 @@ let quitting: Promise<void> | undefined;
 const cancellable = new Map<string, AbortController>();
 reportCrashes();
 
-function quit(agent: Agent, scope: Scope.Closeable) {
+function quit(agent: Agent, scope: Scope.Closeable, reason?: "quit" | "update") {
   quitting ??= runtime
-    .runPromise(agent.quit().pipe(Effect.ensuring(Scope.close(scope, Exit.void))))
+    .runPromise(agent.quit(reason).pipe(Effect.ensuring(Scope.close(scope, Exit.void))))
     .finally(() => runtime.dispose());
   return quitting;
 }
@@ -87,7 +87,7 @@ process.on("message", (message: ToAgent) => {
     ?.then(
       async ({ agent, scope }) => {
         if (message.type === "quit") {
-          await quit(agent, scope);
+          await quit(agent, scope, message.reason);
           send({ type: "quit-done" });
           return;
         }

@@ -232,7 +232,7 @@ function AgentMissing({ agent }: { agent: AgentState }) {
 /** Matter couldn't read the terminal's PATH: said once for the page, as it
  * is Matter's and not an engine's, with Check again for every engine it
  * didn't find, which may be installed where it didn't look. */
-export function PathUnread({ agent, view }: { agent: AgentState; view: AgentView }) {
+function PathUnread({ agent, view }: { agent: AgentState; view: AgentView }) {
   const [checking, setChecking] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const missed = ENGINE_CHOICES.filter(({ id }) => {
@@ -308,12 +308,9 @@ function CompactTargetRow({
     if (editing) {
       inputRef.current?.focus();
       inputRef.current?.select();
-    } else {
-      setError(undefined);
-      if (restoreFocus.current) {
-        restoreFocus.current = false;
-        rowRef.current?.querySelector<HTMLButtonElement>(".matter-menu-button")?.focus();
-      }
+    } else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      rowRef.current?.querySelector<HTMLButtonElement>(".matter-menu-button")?.focus();
     }
   }, [editing]);
 
@@ -325,7 +322,6 @@ function CompactTargetRow({
 
   const close = () => {
     restoreFocus.current = true;
-    setError(undefined);
     onStopEdit();
   };
 
@@ -378,10 +374,6 @@ function CompactTargetRow({
                 if (event.key === "Enter") {
                   event.preventDefault();
                   commit();
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  close();
                 }
               }}
             />
@@ -569,7 +561,7 @@ function ConnectAgents({ commands }: { commands: () => Promise<ConnectCommand[]>
 /** One engine: name, account, one changing status line, controls at its end.
  * `alone`, at the top of its own tab, it is one quiet line once nothing is
  * left to set up: the account, and the way to manage it. */
-export function AgentRow({
+function AgentRow({
   agent,
   view,
   choice,

@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 import type { GuideTopic, PersonalSkill } from "../contract/skills.ts";
 import type { Answers } from "../door/dispatch.ts";
 import { Home } from "../home/home.ts";
-import { quarkSkill } from "../quark-host/matter-tools/quarks.ts";
 import { publishedState } from "../quark-host/matter-tools/table.ts";
 import { quarkGuide } from "../quark-host/quark-guide.ts";
 import type { QuarkStates } from "../quark-host/quark-states.ts";
@@ -41,8 +40,7 @@ const changed = ({ only }: PersonalSkill) =>
   only ? Effect.void : SkillsSync.use((sync) => sync.onActivity);
 
 /** Settings → Skills: the person's own skills (browse, edit, manage),
- * a quark's skill read as `matter_skill` reads it, and the guide to building
- * quarks, read-only. */
+ * the quarks' skills' files, and the guide to building quarks, read-only. */
 export function registerSkillsIpc(
   answer: Answers<PersonSkills | SkillsSync | ChooserDesk | QuarkStates | Home>["answer"],
 ) {
@@ -56,12 +54,8 @@ export function registerSkillsIpc(
     Effect.map(publishedState, ({ quarks }) => quarkSkillListings(quarks)),
   );
   answer("matter.skills.guide", () => Effect.map(Home, ({ path }) => guideTopics(path)));
-  answer("matter.skills.read", (skill) =>
-    skill.kind === "guide"
-      ? Effect.flatMap(Home, ({ path }) => guideTopic(path, skill.topic))
-      : Effect.flatMap(publishedState, ({ quarks }) =>
-          Effect.map(quarkSkill(quarks, skill.quark, skill.skill), ({ body }) => body),
-        ),
+  answer("matter.skills.read", ({ topic }) =>
+    Effect.flatMap(Home, ({ path }) => guideTopic(path, topic)),
   );
   answer("matter.skills.remove", (skill, revision) =>
     Effect.gen(function* () {

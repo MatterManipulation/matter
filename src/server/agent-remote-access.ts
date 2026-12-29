@@ -131,14 +131,6 @@ const listedOf = ({ name, paired, used, connected }: PairedDevice): ListedDevice
 const pairedOf = (view: DevicesView): PairedList =>
   view.ok ? view.devices.map(listedOf) : { unreadable: view.problem.message };
 
-/** Whether `reach` is the forward turned `on` as asked; a step or Funnel
- * is neither way. */
-const turned = (reach: DevicesReach, on: boolean) =>
-  reach.kind !== "step" &&
-  reach.kind !== "funnel" &&
-  reach.kind !== "taken" &&
-  reach.kind !== "unknown" &&
-  (reach.kind === "address") === on;
 /** A reach no turn acts on: a step left, Funnel on for Matter's address, or
  * that address forwarded elsewhere on this computer. */
 const unturnable = (
@@ -148,6 +140,8 @@ const unturnable = (
   reach.kind === "funnel" ||
   reach.kind === "taken" ||
   reach.kind === "unknown";
+/** Whether a reach that isn't `unturnable` is the forward turned `on` as asked. */
+const turned = (reach: DevicesReach, on: boolean) => (reach.kind === "address") === on;
 
 /**
  * An agent's `matter_remote_access` and `matter_remote_access_set`, over the

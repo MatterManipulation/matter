@@ -9,10 +9,22 @@ interface Built {
   readonly shipped: ShippedFile[];
 }
 
+/** What of esbuild's metafile the preload links and the licence notices read. */
+interface VendorMetafile {
+  inputs: Record<string, { bytes: number; imports: [] }>;
+  outputs: Record<
+    string,
+    {
+      inputs: Record<string, { bytesInOutput: number }>;
+      imports: { path: string; kind: "import-statement" }[];
+    }
+  >;
+}
+
 export function buildVendor(
-  outdir?: string,
-  startupEntries?: readonly string[],
-): Promise<import("esbuild").BuildResult<{ metafile: true }>>;
+  outdir: string,
+  startupEntries: readonly string[],
+): Promise<{ metafile: VendorMetafile }>;
 export function buildRenderer(options?: { quiet?: boolean }): Promise<Built>;
 export function serverProgram(
   outfile: string,

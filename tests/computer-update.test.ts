@@ -1,18 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
-import {
-  createServer,
-  type IncomingMessage,
-  request,
-  type Server,
-  type ServerResponse,
-} from "node:http";
+import { request, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -29,11 +22,8 @@ import {
 } from "../src/contract/computer-paths.ts";
 import { UPDATING_MS } from "../src/contract/computers.ts";
 import { DeskUnavailable } from "../src/door/desk.ts";
-import { Devices } from "../src/door/devices.ts";
 import { sessionCookieName } from "../src/door/session.ts";
 import { ThisComputer } from "../src/home/computer.ts";
-import { Home } from "../src/home/home.ts";
-import { HomeFiles } from "../src/home/home-files.ts";
 import { InstallProgress } from "../src/installer/status.ts";
 import type { ConfirmationInput } from "../src/sdk/confirmations.ts";
 import { problemOf } from "../src/sdk/errors.ts";
@@ -46,9 +36,11 @@ import { UpdateDesk } from "../src/server/desks.ts";
 import { RemoteUpdate } from "../src/server/remote-update.ts";
 import { registerSettingsIpc } from "../src/server/settings-handlers.ts";
 import { UpdateChanged, UpdateNotReady, UpdateOtherHome, Updates } from "../src/updates/updates.ts";
+import { computersOver } from "./computers-fixture.ts";
 import { doorCalls } from "./door-calls.ts";
 import { listenerServices, listeningWith } from "./listener-fixture.ts";
-import { fakeTailscale } from "./tailscale-fixture.ts";
+import { loggedTo } from "./logged-to.ts";
+import { onLoopback } from "./loopback-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** This computer's release, and two either side of it. */
@@ -90,50 +82,33 @@ interface Plays {
 }
 
 /** Studio, played on loopback; `asked` hears each path and body asked of it. */
-const studio = (plays: Plays, asked: (path: string, body: string) => void = () => {}) =>
-  Effect.acquireRelease(
-    Effect.promise(
-      () =>
-        new Promise<Server>((listening) => {
-          const send = (response: ServerResponse, answer: Answer | undefined) => {
-            if (answer === "silent") return;
-            if (answer === "cut") return response.socket?.destroy();
-            if (answer === "notPaired")
-              return response.writeHead(404, { [NOT_PAIRED_HEADER]: "1" }).end();
-            if (answer === undefined) return response.writeHead(404).end();
-            if (typeof answer === "number") return response.writeHead(answer).end();
-            response.end(JSON.stringify(answer));
-          };
-          const server = createServer((request: IncomingMessage, response) => {
-            let body = "";
-            request.on("data", (part: Buffer) => {
-              body += part.toString();
-            });
-            request.on("end", () => {
-              const path = request.url ?? "";
-              asked(path, body);
-              if (path === COMPUTER_PATH) return send(response, plays.who);
-              if (path === COMPUTER_UPDATE_PATH && request.method === "GET")
-                return send(response, plays.update);
-              if (path === COMPUTER_UPDATE_PATH && request.method === "POST")
-                return send(response, plays.press?.(body));
-              if (path === COMPUTER_TICKET_PATH)
-                return send(response, plays.ticket ?? { ticket: "t" });
-              send(response, undefined);
-            });
-          });
-          server.listen(0, "127.0.0.1", () => listening(server));
-        }),
-    ),
-    (server) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((closed) => {
-            server.closeAllConnections();
-            server.close(() => closed());
-          }),
-      ),
-  );
+const studio = (plays: Plays, asked: (path: string, body: string) => void = () => {}) => {
+  const send = (response: ServerResponse, answer: Answer | undefined) => {
+    if (answer === "silent") return;
+    if (answer === "cut") return response.socket?.destroy();
+    if (answer === "notPaired") return response.writeHead(404, { [NOT_PAIRED_HEADER]: "1" }).end();
+    if (answer === undefined) return response.writeHead(404).end();
+    if (typeof answer === "number") return response.writeHead(answer).end();
+    response.end(JSON.stringify(answer));
+  };
+  return onLoopback((request, response) => {
+    let body = "";
+    request.on("data", (part: Buffer) => {
+      body += part.toString();
+    });
+    request.on("end", () => {
+      const path = request.url ?? "";
+      asked(path, body);
+      if (path === COMPUTER_PATH) return send(response, plays.who);
+      if (path === COMPUTER_UPDATE_PATH && request.method === "GET")
+        return send(response, plays.update);
+      if (path === COMPUTER_UPDATE_PATH && request.method === "POST")
+        return send(response, plays.press?.(body));
+      if (path === COMPUTER_TICKET_PATH) return send(response, plays.ticket ?? { ticket: "t" });
+      send(response, undefined);
+    });
+  });
+};
 
 /** Who studio says it is: a release (`version`), a development run's
  * (`release: false`), or as a Matter from before it said one. */
@@ -151,20 +126,14 @@ const view = (status: UpdateStatus, more: Partial<UpdatesView> = {}) => ({
 });
 
 /** Computers over a home that added studio, asking it on loopback, this
- * computer on `release`. */
-const computersWith = (port: number, release: string | undefined) =>
+ * computer's updates being `updates`. */
+const computersWith = (port: number, updates = updatesHere(HERE)) =>
   Effect.gen(function* () {
     const home = yield* Effect.promise(() => tempFolder("computer-update"));
     yield* Effect.promise(() =>
       writeFile(join(home, "computers.json"), JSON.stringify({ computers: [STUDIO] })),
     );
-    return Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-      Layer.provideMerge(updatesHere(release)),
-      Layer.provideMerge(ThisComputer.layer),
-      Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-      Layer.provideMerge(HomeFiles.layer),
-      Layer.provide(Home.layerTest(home)),
-    );
+    return { home, layer: computersOver(home, port, updates) };
   });
 
 /** `use`, with the computers of this computer on `release`, studio playing `plays`. */
@@ -174,14 +143,13 @@ const against = <A, E>(
   /** None: a development run here. */
   release: string | null = HERE,
   asked?: (path: string, body: string) => void,
+  updates = updatesHere(release ?? undefined),
 ) =>
   Effect.gen(function* () {
     const server = yield* studio(plays, asked);
     const { port } = server.address() as { port: number };
-    const layer = yield* computersWith(port, release ?? undefined);
-    return yield* Effect.gen(function* () {
-      return yield* use(yield* Computers);
-    }).pipe(Effect.provide(layer));
+    const { layer } = yield* computersWith(port, updates);
+    return yield* Computers.use(use).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped);
 
 const behind = (plays: Plays, release?: string | null) =>
@@ -358,7 +326,7 @@ it.effect("a press with no answer by its bound has an unknown outcome, never a r
       },
     });
     const { port } = server.address() as { port: number };
-    const layer = yield* computersWith(port, HERE);
+    const { layer } = yield* computersWith(port);
     yield* Effect.gen(function* () {
       const computers = yield* Computers;
       const update = yield* Effect.forkChild(computers.update(STUDIO.id, OLDER, HERE));
@@ -400,7 +368,7 @@ it.effect(
       const plays: { who: Answer; ticket: Answer } = { who: "silent", ticket: "silent" };
       const server = yield* studio(plays, (path) => void Queue.offerUnsafe(asked, path));
       const { port } = server.address() as { port: number };
-      const layer = yield* computersWith(port, HERE);
+      const { layer } = yield* computersWith(port);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
         /** Where the read says studio stands, still unsaid 1 ms before `ms`. */
@@ -447,11 +415,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const logged: string[] = [];
-      const capture = Logger.layer([
-        Logger.make(({ message }) => {
-          logged.push((Array.isArray(message) ? message : [message]).map(String).join(" "));
-        }),
-      ]);
+      const capture = loggedTo(logged);
       // What studio answers to who it is, changed as the test goes.
       const plays: { who: Answer } = { who: 502 };
       yield* against(plays, (computers) =>
@@ -918,17 +882,7 @@ it.live(
       const asked: string[] = [];
       const server = yield* studio({ who: who(HERE) }, (path) => void asked.push(path));
       const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => tempFolder("computer-off"));
-      yield* Effect.promise(() =>
-        writeFile(join(home, "computers.json"), JSON.stringify({ computers: [STUDIO] })),
-      );
-      const layer = Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-        Layer.provideMerge(updatesHere(HERE)),
-        Layer.provideMerge(ThisComputer.layer),
-        Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-        Layer.provideMerge(HomeFiles.layer),
-        Layer.provide(Home.layerTest(home)),
-      );
+      const { home, layer } = yield* computersWith(port);
       const code = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, E>) =>
         Effect.match(effect, { onFailure: (failure) => failure._tag, onSuccess: () => "asked" });
       // No field: on, and asked.
@@ -977,37 +931,21 @@ it.live(
       const OTHER = "00000000-0000-4000-8000-0000000000bb";
       const NEW_SESSION = "n".repeat(43);
       const cookie = `${sessionCookieName(4100)}=${NEW_SESSION}`;
-      const server = yield* Effect.acquireRelease(
-        Effect.promise(
-          () =>
-            new Promise<Server>((listening) => {
-              const answering = createServer((request, response) => {
-                request.resume();
-                request.on("end", () => {
-                  if (request.url === PAIR_PATH && request.method === "POST")
-                    return response.writeHead(204, { "set-cookie": `${cookie}; Path=/` }).end();
-                  // Another computer, whichever session asks: not studio.
-                  const other = { id: OTHER, name: "tower", build: __MATTER_BUILD__ };
-                  if (request.url === COMPUTER_PATH) return response.end(JSON.stringify(other));
-                  if (request.url === COMPUTER_TICKET_PATH && request.method === "POST")
-                    return response.end(JSON.stringify({ ticket: "t", computer: other }));
-                  response.writeHead(404).end();
-                });
-              });
-              answering.listen(0, "127.0.0.1", () => listening(answering));
-            }),
-        ),
-        (answering) =>
-          Effect.promise(
-            () =>
-              new Promise<void>((closed) => {
-                answering.closeAllConnections();
-                answering.close(() => closed());
-              }),
-          ),
-      );
+      const server = yield* onLoopback((request, response) => {
+        request.resume();
+        request.on("end", () => {
+          if (request.url === PAIR_PATH && request.method === "POST")
+            return response.writeHead(204, { "set-cookie": `${cookie}; Path=/` }).end();
+          // Another computer, whichever session asks: not studio.
+          const other = { id: OTHER, name: "tower", build: __MATTER_BUILD__ };
+          if (request.url === COMPUTER_PATH) return response.end(JSON.stringify(other));
+          if (request.url === COMPUTER_TICKET_PATH && request.method === "POST")
+            return response.end(JSON.stringify({ ticket: "t", computer: other }));
+          response.writeHead(404).end();
+        });
+      });
       const { port } = server.address() as { port: number };
-      const layer = yield* computersWith(port, HERE);
+      const { layer } = yield* computersWith(port);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
         expect(yield* Effect.flip(computers.ticket(STUDIO.id))).toMatchObject({
@@ -1027,17 +965,7 @@ it.live(
     Effect.gen(function* () {
       const server = yield* studio({ who: who(HERE) }, () => {});
       const { port } = server.address() as { port: number };
-      const home = yield* Effect.promise(() => tempFolder("computer-turn"));
-      yield* Effect.promise(() =>
-        writeFile(join(home, "computers.json"), JSON.stringify({ computers: [STUDIO] })),
-      );
-      const layer = Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-        Layer.provideMerge(updatesHere(HERE)),
-        Layer.provideMerge(ThisComputer.layer),
-        Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-        Layer.provideMerge(HomeFiles.layer),
-        Layer.provide(Home.layerTest(home)),
-      );
+      const { layer } = yield* computersWith(port);
       yield* Effect.gen(function* () {
         const computers = yield* Computers;
         // What its helpers there finish takes as long as it takes.
@@ -1083,25 +1011,7 @@ const withNewerReady = <A, E>(
   plays: Plays,
   use: (computers: Computers["Service"]) => Effect.Effect<A, E, ThisComputer>,
   asked?: (path: string, body: string) => void,
-) =>
-  Effect.gen(function* () {
-    const server = yield* studio(plays, asked);
-    const { port } = server.address() as { port: number };
-    const home = yield* Effect.promise(() => tempFolder("computer-update-all"));
-    yield* Effect.promise(() =>
-      writeFile(join(home, "computers.json"), JSON.stringify({ computers: [STUDIO] })),
-    );
-    const layer = Computers.layerWith(() => new URL(`http://127.0.0.1:${port}`)).pipe(
-      Layer.provideMerge(readyHere),
-      Layer.provideMerge(ThisComputer.layer),
-      Layer.provideMerge(Devices.layerWith(fakeTailscale())),
-      Layer.provideMerge(HomeFiles.layer),
-      Layer.provide(Home.layerTest(home)),
-    );
-    return yield* Effect.gen(function* () {
-      return yield* use(yield* Computers);
-    }).pipe(Effect.provide(layer));
-  }).pipe(Effect.scoped);
+) => against(plays, use, HERE, asked, readyHere);
 
 it.live(
   "what a press to the release ready here would meet at each computer: its release and press, already on it, or a development run",

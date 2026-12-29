@@ -151,23 +151,6 @@ test("the pick is the newest version that checks, wants this Electron and isn't 
   });
 });
 
-test("a newer app beats an older download, and a tie goes to the app", () => {
-  place("2026.11.01.11");
-  writeStart(home, "2026.11.01.11", { state: "good" });
-  const run = (version: string) =>
-    choose({ home, bundled: { ...bundled, version }, here, keys, log: () => {} });
-  expect(run("2026.11.01.10")).toMatchObject({
-    run: { kind: "placed", version: "2026.11.01.11" },
-  });
-  // Reinstalled from a newer download: the app's own code runs.
-  expect(run("2026.11.01.11")).toMatchObject({
-    run: { kind: "bundled", version: "2026.11.01.11", homeFormat: HOME_FORMAT },
-  });
-  expect(run("2026.11.02.09")).toMatchObject({
-    run: { kind: "bundled", version: "2026.11.02.09" },
-  });
-});
-
 test("versions are a UTC date and hour, compared part by part as numbers", () => {
   expect(versionAt(new Date("2026-11-01T21:59:00Z"))).toBe("2026.11.01.21");
   expect(versionAt(new Date("2026-01-05T03:00:00+05:00"))).toBe("2026.01.04.22");

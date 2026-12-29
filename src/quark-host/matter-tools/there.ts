@@ -20,7 +20,6 @@ import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { codedFailureIn, failureContent } from "../../sdk/mcp-results.ts";
 import { refusal } from "../../sdk/problems.ts";
 import { SEE_WINDOWS } from "../../sdk/windows.ts";
-import { isThrown } from "../../unmoved.ts";
 import type { Caller } from "../callers.ts";
 import type { PersonTurns } from "../person-turns.ts";
 import { MainRequests, type PortFailure } from "../ports.ts";
@@ -107,12 +106,7 @@ export const appearanceThere = (computer: Named, input: unknown) =>
  * other answer is as it came. */
 function namedThere(computer: Named, answer: ComputerToolAnswer): ComputerToolAnswer {
   const [first, ...rest] = answer.content;
-  if (
-    !answer.isError ||
-    first === undefined ||
-    first.type !== "text" ||
-    !codedFailureIn({ content: [first] })
-  )
+  if (first === undefined || first.type !== "text" || !codedFailureIn({ content: [first] }))
     return answer;
   const failed = JSON.parse(first.text) as Record<string, unknown>;
   const on = `This is ${computer.name}'s answer: keep on "${computer.name}" in your next call.`;
@@ -141,7 +135,6 @@ class TaskThereUnanswered extends matterFailure<TaskThereUnanswered>()("COMPUTER
  * so it is read again after a pause. Any other failure ends the call here. */
 const passing = (failure: PortFailure | TaskThereUnanswered) =>
   !(failure instanceof TaskThereUnanswered) &&
-  !isThrown(failure) &&
   (failure.code === "COMPUTER_UNREACHABLE" || failure.code === "COMPUTER_DIDNT_ANSWER");
 
 /** A stop there this computer can't confirm: what it left is unknown. */

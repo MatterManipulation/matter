@@ -11,7 +11,7 @@ import { MATTER_WINDOWS, type MatterWindow, WINDOW_ARRANGEMENTS } from "../sdk/w
 
 const positive = Schema.Finite.check(Schema.isGreaterThan(0));
 const ratio = Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThan(1));
-const strings = Schema.mutable(Schema.Array(Schema.String));
+const strings = Schema.Array(Schema.String);
 const widths = Schema.Record(Schema.String, positive);
 // Browser storage is scoped to this Matter home; its format has the same
 // owner as the files in the home, and accepts only the current shape.
@@ -76,25 +76,10 @@ function definedEntries<T>(table: Readonly<Record<string, T | undefined>>): Reco
 }
 
 const toFormat = (area: WindowArea): Format => ({
-  open: [...area.open],
-  active: area.active,
-  recent: [...area.recent],
-  minimized: [...area.minimized],
-  zoomed: area.zoomed,
-  order: [...area.order],
+  ...area,
   quarks: definedEntries(area.quarks),
   geometry: definedEntries(area.geometry),
-  places: area.places,
-  computers: area.computers,
-  arrangement: area.arrangement,
-  ratios: area.ratios,
-  collapsed: [...area.collapsed],
-  sidebarWidths: area.sidebarWidths,
   endPanelCollapsed: Object.fromEntries(area.endPanelCollapsed.map((id) => [id, true])),
-  endPanelWidths: area.endPanelWidths,
-  away: area.away && [...area.away],
-  mini: area.mini && { id: area.mini.id, ...(area.mini.rect ? { rect: area.mini.rect } : {}) },
-  home: area.home,
 });
 
 function fromFormat(value: Format): WindowArea {
@@ -121,29 +106,18 @@ function fromFormat(value: Format): WindowArea {
     return found;
   };
   return {
+    ...value,
     open,
     active: value.active === null ? null : readOpen(value.active),
     recent: value.recent.map(readOpen),
     minimized: value.minimized.map(readOpen),
     zoomed: value.zoomed === null ? null : readOpen(value.zoomed),
     order: value.order.map(readOpen),
-    quarks: value.quarks,
-    geometry: value.geometry,
-    places: value.places,
-    computers: value.computers,
-    arrangement: value.arrangement,
-    ratios: value.ratios,
-    collapsed: value.collapsed,
-    sidebarWidths: value.sidebarWidths,
     endPanelCollapsed: Object.entries(value.endPanelCollapsed)
       .filter(([, collapsed]) => collapsed)
       .map(([id]) => id),
-    endPanelWidths: value.endPanelWidths,
     away: value.away ? value.away.map(readOpen) : null,
-    mini: value.mini
-      ? { id: readOpen(value.mini.id), ...(value.mini.rect ? { rect: value.mini.rect } : {}) }
-      : null,
-    home: value.home,
+    mini: value.mini && { ...value.mini, id: readOpen(value.mini.id) },
   };
 }
 

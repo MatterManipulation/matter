@@ -20,9 +20,6 @@ export interface DependencyRefusal {
   agentGuidance: string;
 }
 
-// Matter's own processes refuse a call through a provider's handle with this:
-// no entry of the kit exports it, so a quark never imports it.
-
 /** A provider as its refusals name it: by its ID for agents (`detail.provider`),
  * and by its title, which the person knows it by and only an installed quark
  * has. */

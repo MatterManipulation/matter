@@ -5,10 +5,11 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import type { DownloadItem } from "electron";
 import type { QuarkIdentity } from "../contract/desk-web.ts";
-import { quarkDataDir } from "../quark-host/data-folder.ts";
+import { quarkDataDir } from "../home/home-path.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { removeTree } from "../sdk/files.ts";
 import { WEB_LIMITS, type WebDownload } from "../sdk/web.ts";
+import { withoutKey } from "../without-key.ts";
 import { type Surface, tell } from "./web-surface.ts";
 
 /** Where a surface's downloads are staged, in its quark's data folder. */
@@ -35,11 +36,7 @@ type All = Ref.Ref<ReadonlyMap<string, Going>>;
  * which nothing waits for. */
 const ending = (going: All, start: Start, id: string, discard: boolean) =>
   Effect.gen(function* () {
-    const found = yield* Ref.modify(going, (all) => {
-      const rest = new Map(all);
-      rest.delete(id);
-      return [all.get(id), rest];
-    });
+    const found = yield* Ref.modify(going, (all) => [all.get(id), withoutKey(all, id)]);
     if (!found) return;
     if (found.item.getState() === "progressing") found.item.cancel();
     if (discard) start(Effect.ignore(removeTree(found.staging)));

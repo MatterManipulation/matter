@@ -102,14 +102,13 @@ const readOffers = ({ status, host, repositories }: Reading) =>
     // read once, however many quarks come from it.
     const keyOf = (source: { readonly url: string; readonly ref?: string }) =>
       JSON.stringify([source.url, source.ref ?? null]);
-    const listKeyOf = (list: Marketplace) => JSON.stringify([list.url, list.ref ?? null]);
     const sources = new Map<string, { readonly url: string; readonly ref?: string }>();
     const lists = new Map<string, Marketplace>();
     for (const quark of installed) {
       const followed = followedBy(quark);
       if (!followed) continue;
       const target = sourceFollows(followed);
-      if (target.kind === "list") lists.set(listKeyOf(target.list), target.list);
+      if (target.kind === "list") lists.set(keyOf(target.list), target.list);
       else {
         const direct =
           target.kind === "ref" ? { url: followed.url, ref: target.ref } : { url: followed.url };
@@ -141,7 +140,7 @@ const readOffers = ({ status, host, repositories }: Reading) =>
     const resolved = (source: { readonly url: string; readonly ref?: string }) =>
       heads.get(keyOf(source)) ?? repositories.resolve(source);
     const listRead = (list: Marketplace) =>
-      listReads.get(listKeyOf(list)) ?? resolveListPins(repositories, list, { skipPinned: true });
+      listReads.get(keyOf(list)) ?? resolveListPins(repositories, list, { skipPinned: true });
     const found = yield* Effect.forEach(
       installed,
       (quark) =>
@@ -209,32 +208,13 @@ const offerFor = (
         { ref: pin.commit, commit: pin.commit, pinned: true },
       );
       const tree = yield* snapshot.tree(followed.path);
-      if (tree === undefined)
-        return yield* Effect.fail(
-          new FolderGone({
-            title: quark.manifest.title,
-            ...(followed.path === undefined ? {} : { path: followed.path }),
-            url: followed.url,
-          }),
-        );
+      if (tree === undefined) return yield* folderGone(quark, followed);
       if (tree !== pin.tree)
         return yield* Effect.fail(
           new EntryPinMismatch({ url: followed.url, commit: pin.commit, tree: pin.tree }),
         );
       const at = yield* standingAt(snapshot, followed.path);
-      if (at.newer) return { newer: { version: at.version ?? "" } } satisfies QuarkUpdate;
-      return (
-        quark.source.kind === "folder"
-          ? {
-              upstream: {
-                commit: pin.commit,
-                tree,
-                version: at.version ?? "",
-                title: at.title ?? quark.manifest.title,
-              },
-            }
-          : { commit: pin.commit, version: at.version ?? "" }
-      ) satisfies QuarkUpdate;
+      return offered(quark, { commit: pin.commit, tree }, at);
     }
     const direct =
       target.kind === "ref" ? { url: followed.url, ref: target.ref } : { url: followed.url };
@@ -248,14 +228,7 @@ const offerFor = (
     if (now.pinned || now.commit === followed.commit) return undefined;
     const snapshot = yield* repositories.at(direct, now);
     const tree = yield* snapshot.tree(followed.path);
-    if (tree === undefined)
-      return yield* Effect.fail(
-        new FolderGone({
-          title: quark.manifest.title,
-          ...(followed.path === undefined ? {} : { path: followed.path }),
-          url: followed.url,
-        }),
-      );
+    if (tree === undefined) return yield* folderGone(quark, followed);
     if (tree === followed.tree) return undefined;
     // The official marketplace's listing says it with no file read.
     const at: Standing = snapshot.listed
@@ -265,21 +238,7 @@ const offerFor = (
           title: snapshot.listed.title,
         }
       : yield* standingAt(snapshot, followed.path);
-    // One written for a newer kit than this Matter's is no update it can
-    // take: the quark keeps running as it is, and says so.
-    if (at.newer) return { newer: { version: at.version ?? "" } } satisfies QuarkUpdate;
-    return (
-      quark.source.kind === "folder"
-        ? {
-            upstream: {
-              commit: now.commit,
-              tree,
-              version: at.version ?? "",
-              title: at.title ?? quark.manifest.title,
-            },
-          }
-        : { commit: now.commit, version: at.version ?? "" }
-    ) satisfies QuarkUpdate;
+    return offered(quark, { commit: now.commit, tree }, at);
   });
 
 interface Standing {
@@ -287,6 +246,29 @@ interface Standing {
   version?: string;
   title?: string;
 }
+
+/** `quark`'s update to the version `at` stands for. */
+const offered = (
+  quark: InstalledQuark,
+  { commit, tree }: { readonly commit: string; readonly tree: string },
+  { newer, version = "", title = quark.manifest.title }: Standing,
+): QuarkUpdate => {
+  // One written for a newer kit than this Matter's is no update it can
+  // take: the quark keeps running as it is, and says so.
+  if (newer) return { newer: { version } };
+  return quark.source.kind === "folder"
+    ? { upstream: { commit, tree, version, title } }
+    : { commit, version };
+};
+
+/** The source `quark` follows no longer holds its folder. */
+const folderGone = (
+  quark: InstalledQuark,
+  { path, url }: { readonly path?: string | undefined; readonly url: string },
+) =>
+  Effect.fail(
+    new FolderGone({ title: quark.manifest.title, ...(path === undefined ? {} : { path }), url }),
+  );
 
 /** The quark in `path` of `snapshot` (the root when absent): its version,
  * and whether it is written for a newer kit than this Matter's. One whose

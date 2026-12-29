@@ -61,7 +61,7 @@ function eligibleForAutoCompact(
 interface Port
   extends Pick<
     SessionState,
-    "live" | "view" | "set" | "title" | "scope" | "gate" | "lane" | "updateSession" | "closed"
+    "live" | "view" | "set" | "title" | "gate" | "lane" | "spawn" | "updateSession" | "closed"
   > {
   readonly engine: EngineId;
   readonly transcript: Transcript;
@@ -224,10 +224,7 @@ export const makeSessionCompaction = Effect.fn("SessionCompaction.make")(functio
         Effect.gen(function* () {
           yield* Ref.set(activeAuto, undefined);
           yield* port.set({ compacting: undefined });
-          yield* port.drain().pipe(
-            Effect.catchCause((cause) => Effect.logWarning(cause)),
-            Effect.forkIn(port.scope),
-          );
+          yield* port.spawn(port.drain());
         }),
       ),
     );
@@ -340,10 +337,7 @@ export const makeSessionCompaction = Effect.fn("SessionCompaction.make")(functio
           yield* port.gate(live, () => ({ state: "ready" }));
         }),
       );
-      yield* port.drain().pipe(
-        Effect.catchCause((cause) => Effect.logWarning(cause)),
-        Effect.forkIn(port.scope),
-      );
+      yield* port.spawn(port.drain());
     }).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {

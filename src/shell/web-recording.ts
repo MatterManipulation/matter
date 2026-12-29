@@ -11,9 +11,10 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import type { WebContents } from "electron";
 import type { QuarkIdentity } from "../contract/desk-web.ts";
-import { quarkDataDir } from "../quark-host/data-folder.ts";
+import { quarkDataDir } from "../home/home-path.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { WEB_RECORDING_LIMITS, type WebRecording } from "../sdk/web.ts";
+import { withoutKey } from "../without-key.ts";
 import { Recorders, recorded, startRecorder, stopRecorder, writeRecording } from "./recorder.ts";
 import { WebNotShown, WebStaleRevision } from "./web-commands.ts";
 import type { World } from "./web-guard.ts";
@@ -156,11 +157,7 @@ const recording = Effect.fn("WebRecordings.record")(function* (
   yield* Scope.addFinalizer(
     scope,
     Effect.gen(function* () {
-      yield* Ref.update(recordings, (all) => {
-        const rest = new Map(all);
-        rest.delete(id);
-        return rest;
-      });
+      yield* Ref.update(recordings, (all) => withoutKey(all, id));
       if (!(yield* Ref.get(taken)))
         yield* Effect.ignore(Effect.tryPromise(() => rm(path, { force: true })));
       yield* over;

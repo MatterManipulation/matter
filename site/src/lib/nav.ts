@@ -98,7 +98,7 @@ export const NAV: readonly NavSection[] = [
       {
         repo: "architecture",
         title: "How Matter works",
-        summary: "Matter in one picture, with contributor architecture maps on GitHub.",
+        summary: "Matter in one picture, and where each part lives in the source.",
       },
       {
         repo: "quark-contract",

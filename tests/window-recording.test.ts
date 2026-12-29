@@ -5,21 +5,14 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
-import { WINDOW_REQUEST } from "../src/contract/start.ts";
 import { Connections } from "../src/door/connections.ts";
-import { DeskEvents } from "../src/door/desk-events.ts";
 import { ADD_SHEET, Devices } from "../src/door/devices.ts";
 import { Permissions } from "../src/home/permissions.ts";
 import type { ShellRequest, WindowRecording, WindowRect } from "../src/sdk/windows.ts";
-import { Confirmations } from "../src/server/confirmations.ts";
 import { WindowDesk } from "../src/server/desks.ts";
-import { Windows } from "../src/server/window-handlers.ts";
-import { MainWindow } from "../src/shell/main-window.ts";
-import { linkToEvents, openWindow } from "./desk-link-fake.ts";
-import { onHome } from "./home.ts";
-import { fakeWindow, SHOWN_APP, windowConnections } from "./main-window-fake.ts";
-import { fakeTailscale } from "./tailscale-fixture.ts";
+import type { Windows } from "../src/server/window-handlers.ts";
 import { tempFolder } from "./temp-folder.ts";
+import { windowLayer, windowWorld } from "./window-world.ts";
 
 const ID = "quark:pages";
 const AT: WindowRect = { x: 252, y: 12, width: 376, height: 720 };
@@ -80,25 +73,6 @@ const recordingDesk = (recorder: Recorder) =>
     }),
   );
 
-const windowLayer = (home: string, recorder: Recorder) =>
-  Windows.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(recordingDesk(recorder), Connections.layer, Confirmations.layer),
-    ),
-    Layer.provideMerge(
-      MainWindow.layer(
-        SHOWN_APP,
-        () => {},
-        () => false,
-      ),
-    ),
-    Layer.provideMerge(linkToEvents),
-    Layer.provideMerge(DeskEvents.layer),
-    Layer.provideMerge(onHome(home, Permissions.layer)),
-    Layer.provideMerge(onHome(home, Devices.layerWith(fakeTailscale()))),
-    Layer.orDie,
-  );
-
 interface World {
   recorder: Recorder;
   windows: Windows["Service"];
@@ -120,7 +94,6 @@ const within = <A, E>(
 ) =>
   Effect.gen(function* () {
     const home = yield* Effect.promise(() => tempFolder("window-recording"));
-    const sent = yield* Queue.unbounded<{ id: number; request: ShellRequest }>();
     const recorder: Recorder = {
       asked: [],
       made: yield* Deferred.make<WindowRecording | undefined>(),
@@ -129,25 +102,8 @@ const within = <A, E>(
       stopped: yield* Deferred.make<boolean>(),
       holdsEnd: false,
     };
-    const fake = fakeWindow({
-      ...options,
-      heard: (channel, [id, request]) => {
-        if (channel === WINDOW_REQUEST)
-          Queue.offerUnsafe(sent, { id: id as number, request: request as ShellRequest });
-      },
-    });
     return yield* Effect.gen(function* () {
-      yield* openWindow(() => fake.window);
-      const { reply } = yield* windowConnections(fake);
-      yield* Effect.orDie(
-        Permissions.use((switches) => switches.setSeeWindows(options.allowed ?? true)),
-      );
-      const windows = yield* Windows;
-      const answer = (value: unknown) =>
-        Effect.map(Queue.take(sent), ({ id, request }) => {
-          reply(id, value);
-          return request;
-        });
+      const { sent, windows, answer, reply } = yield* windowWorld({ allowed: true, ...options });
       const next = Effect.map(Queue.take(sent), ({ request }) => request);
       const taken = Effect.map(Queue.take(sent), ({ id, request }) => ({
         request,
@@ -163,7 +119,7 @@ const within = <A, E>(
         expect(yield* Fiber.join(start)).toEqual({ ok: true });
       }).pipe(Effect.orDie);
       return yield* body({ recorder, windows, answer, next, taken, unmarked, started });
-    }).pipe(Effect.scoped, Effect.provide(windowLayer(home, recorder)));
+    }).pipe(Effect.scoped, Effect.provide(windowLayer(home, recordingDesk(recorder))));
   });
 
 const stop = (windows: Windows["Service"]) => windows.handle({ action: "stopRecording", id: ID });

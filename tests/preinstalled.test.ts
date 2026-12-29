@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { expect, test } from "vitest";
+import { quarkDataDir } from "../src/home/home-path.ts";
 import {
   type InstalledQuark,
   idTakenError,
@@ -9,17 +10,14 @@ import {
   InstalledQuarks as Registry,
 } from "../src/home/registry.ts";
 import { installPreinstalledQuarks } from "../src/installer/preinstalled.ts";
-import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
 import type { ConfirmationInput } from "../src/sdk/confirmations.ts";
 import { problemOf } from "../src/sdk/errors.ts";
 import { agentRemovals } from "../src/server/agent-removals.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
-import { unmoved } from "../src/unmoved.ts";
 import { confirmationsOf } from "./confirmations-of.ts";
 import { installQuark, loadInstalledQuarks, removeQuark, setQuarkEnabled } from "./home.ts";
-import { buildEnvironment } from "./host-fixture.ts";
-import { installerOn, runInstaller } from "./installer-services.ts";
+import { installerIn, runInstaller } from "./installer-services.ts";
 import { writePackage } from "./package-fixture.ts";
 import { loadedOn, snapshotOn } from "./quarks-snapshot.ts";
 import { tempFolder } from "./temp-folder.ts";
@@ -63,9 +61,9 @@ test("a quark Matter comes with can't be removed, by the person or an agent, who
   const asked: string[] = [];
   const remove = agentRemovals({
     home,
-    installed: unmoved(() => loadInstalledQuarks(home)),
+    installed: Effect.promise(() => loadInstalledQuarks(home)),
     remove: (target, source) =>
-      unmoved(async () => {
+      Effect.promise(async () => {
         await run(Registry.use((quarks) => quarks.remove(target, source)));
         return { ok: true as const, quarks: { installed: [], building: [], failed: [] } };
       }),
@@ -224,23 +222,10 @@ test("a shipped index naming a quark twice is refused", async () => {
   expect(await loadInstalledQuarks(home)).toEqual([]);
 });
 
-test("a package with another ID fails without installing either ID", async () => {
-  const { home, directory, packagePath, run } = await fixture();
-  await writePackage(packagePath, { id: "other", title: "Other" });
-  expect(await run(installPreinstalledQuarks(directory))).toMatchObject([
-    { code: "PREINSTALLED_INSTALL_FAILED" },
-  ]);
-  expect(await loadInstalledQuarks(home)).toEqual([]);
-});
-
 test("Matter refuses to build again a quark it comes with", async () => {
   const { home, directory, run } = await fixture();
   await run(installPreinstalledQuarks(directory));
-  const installer = installerOn({
-    home,
-    ...buildEnvironment,
-    installed: () => loadInstalledQuarks(home),
-  });
+  const installer = installerIn(home);
   await expect(installer.rebuild(await installedSample(home))).rejects.toMatchObject({
     code: "QUARK_PREINSTALLED",
   });

@@ -1,20 +1,14 @@
-import { execFileSync } from "node:child_process";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { carriedContracts } from "../src/installer/build.ts";
-import { commandLine } from "../src/sdk/commands.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
 import { callNow } from "./page-call.ts";
+import { lockPackages } from "./shared-quarks-world.ts";
 import { tempFolder } from "./temp-folder.ts";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 const PROVIDER = "@matter/example-provider";
 
@@ -43,14 +37,7 @@ async function naming(folder: string, name: string, spec: string) {
     join(folder, "package.json"),
     JSON.stringify({ type: "module", dependencies: { [name]: spec } }),
   );
-  const [npm, args, options] = commandLine("npm", [
-    "install",
-    "--package-lock-only",
-    "--ignore-scripts",
-    "--no-audit",
-    "--no-fund",
-  ]);
-  execFileSync(npm, args, { ...options, cwd: folder, stdio: "pipe" });
+  lockPackages(folder);
 }
 
 /** An installer over a home of the test's own. */
@@ -60,14 +47,14 @@ function installerAt(home: string) {
     home,
     installed: () => loadInstalledQuarks(home),
   });
-  cleanups.push(() => installer.leave());
+  onTestFinished(() => installer.leave());
   return installer;
 }
 
 /** The host over what `home` has installed, started. */
 async function hostOf(home: string) {
   const host = testHost(await loadInstalledQuarks(home), home);
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   return host;
 }

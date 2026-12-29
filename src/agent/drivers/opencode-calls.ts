@@ -1,4 +1,5 @@
 import * as Data from "effect/Data";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -10,6 +11,7 @@ import {
   type EngineOption,
   EngineRefused,
   EngineSessionGone,
+  EngineStartFailed,
   EngineUnreadable,
   effortName,
   type InputPart,
@@ -46,6 +48,40 @@ export const unreadable = (what: string) =>
     message: "OpenCode answered what Matter can't read",
     detail: { report: what },
   });
+
+/** Gives `take` every event the server sends, for the scope, and returns once
+ * the stream is open. A stream that closes before that fails the start; after,
+ * its end is the caller's, which `closed` tells it either way. */
+export const eventsOpened = Effect.fn("OpenCode.eventsOpened")(function* (
+  connection: Connection,
+  take: (event: unknown) => Effect.Effect<unknown>,
+  closed: Effect.Effect<unknown>,
+) {
+  const connected = yield* Deferred.make<void, EngineStartFailed>();
+  const failure = (report: string) =>
+    new EngineStartFailed({ message: "OpenCode didn't start", detail: { report } });
+  const notConnected = (report: string) => Deferred.fail(connected, failure(report));
+  yield* connection.events.pipe(
+    Stream.runForEach((event) =>
+      Schema.is(Wire.Envelope)(event) && event.type === "server.connected"
+        ? Deferred.succeed(connected, undefined)
+        : take(event),
+    ),
+    Effect.ensuring(Effect.andThen(notConnected("its event stream closed"), closed)),
+    Effect.forkScoped,
+  );
+  yield* Effect.raceFirst(
+    Deferred.await(connected),
+    connection.exited.pipe(
+      Effect.flatMap((how) => notConnected(how).pipe(Effect.andThen(Deferred.await(connected)))),
+    ),
+  ).pipe(
+    Effect.timeoutOrElse({
+      duration: "60 seconds",
+      orElse: () => Effect.fail(failure("its event stream didn't open within a minute")),
+    }),
+  );
+});
 
 /** One request, its answer decoded by `schema` when OpenCode took it. */
 export function call<A>(
@@ -195,6 +231,3 @@ export function promptBody(
   );
   return { id: inbox, text, ...(files.length ? { files } : {}), delivery };
 }
-
-/** How many times Stop looks again for subagents that started while it
- * stopped others: each round is one level deeper of subagents' subagents. */

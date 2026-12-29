@@ -104,26 +104,11 @@ export function useAskShown(ask: ShownAsk, card: HTMLElement | null) {
   const show = useContext(WindowFrameContext)?.showAsk;
   const seen = useSeen(card);
   useArrives(card, seen);
-  const { kind, id } = ask;
-  // The owner by its value: a new object of the same address shows nothing anew.
-  const owner = ask.kind === "confirmation" ? undefined : JSON.stringify(ask.owner);
+  // The ask by its value: a new object of the same one shows nothing anew.
+  const said = JSON.stringify(ask);
   useLayoutEffect(
-    () =>
-      seen
-        ? show?.(
-            kind === "confirmation"
-              ? { kind, id }
-              : {
-                  owner:
-                    owner === undefined
-                      ? { kind: "matter" }
-                      : (JSON.parse(owner) as ConversationAddress),
-                  kind,
-                  id,
-                },
-          )
-        : undefined,
-    [seen, show, owner, kind, id],
+    () => (seen ? show?.(JSON.parse(said) as ShownAsk) : undefined),
+    [seen, show, said],
   );
 }
 

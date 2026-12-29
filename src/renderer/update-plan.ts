@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { AgentRequest } from "../agent/bridge.ts";
@@ -31,7 +32,7 @@ export const waitingUpdates = (quarks: QuarksSnapshot): InstalledQuarkSummary[] 
       !quarks.building.some((build) => build.quark === quark.id),
   );
 
-/** How many wait, as the mark's menu and Settings → Quarks say it. */
+/** How many wait, as Settings → Quarks says it. */
 export const updatesLine = (count: number) =>
   count === 1 ? "1 quark update" : `${count} quark updates`;
 
@@ -156,6 +157,10 @@ export const updateCountAtom = Atom.readable((get) => {
 
 export const updatesLabel = (count: number) => (count === 1 ? "1 update" : `${count} updates`);
 
+/** How many reviews one computer prepares at once. A few: they share its
+ * connection, and each download must end within the installer's deadline. */
+const REVIEWS_AT_ONCE = 4;
+
 async function reviewQuarks(
   group: Group,
   bridge: DesktopBridge,
@@ -175,8 +180,25 @@ async function reviewQuarks(
       });
     else if (q.updateProblem) problems.push(`${q.title} · ${q.updateProblem.message}`);
   }
-  for (const q of waitingUpdates(snapshot)) {
-    if (signal.aborted) break;
+  const waiting = waitingUpdates(snapshot);
+  const kitReady = !snapshot.kit || snapshot.kit.status === "ready";
+  // Every review prepared reaches `items` or is discarded below, one that
+  // comes after the sheet closed too: closing only starts no more.
+  const results = await Effect.runPromise(
+    Effect.forEach(
+      waiting,
+      (q) =>
+        Effect.promise(async () =>
+          signal.aborted || q.upstreamUpdate || !kitReady
+            ? undefined
+            : bridge.quarks
+                .prepareUpdate(q.id)
+                .catch((cause: unknown) => ({ ok: false as const, problem: problemOf(cause) })),
+        ),
+      { concurrency: REVIEWS_AT_ONCE },
+    ),
+  );
+  for (const [index, q] of waiting.entries()) {
     const key = `quark/${q.id}`;
     if (q.upstreamUpdate) {
       items.push({
@@ -199,9 +221,8 @@ async function reviewQuarks(
       );
       continue;
     }
-    const result = await bridge.quarks
-      .prepareUpdate(q.id)
-      .catch((cause: unknown) => ({ ok: false as const, problem: problemOf(cause) }));
+    const result = results[index];
+    if (!result) continue;
     if (!result.ok) {
       problems.push(`${q.title} · ${result.problem.message}`);
       continue;
@@ -211,7 +232,9 @@ async function reviewQuarks(
       problems.push(
         `${q.title} · ${review.taken?.message ?? "Review the replacement in Settings → Quarks."}`,
       );
-      await bridge.quarks.discard(review.id);
+      await bridge.quarks.discard(review.id).catch((cause: unknown) => {
+        problems.push(problemOf(cause).message);
+      });
       continue;
     }
     items.push({

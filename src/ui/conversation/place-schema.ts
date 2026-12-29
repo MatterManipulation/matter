@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
-import { FOLDS_KEPT } from "./place-limits.ts";
+
+/** The most folds kept for one conversation: past it, the first the person touched goes. */
+export const FOLDS_KEPT = 500;
 
 const id = Schema.String.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(1024));
 export const keptSchema = Schema.Struct({

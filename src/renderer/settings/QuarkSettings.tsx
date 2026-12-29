@@ -14,6 +14,7 @@ import { type ChangeEvent, createContext, useEffect, useEffectEvent, useState } 
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import type { DesktopBridge } from "../../sdk/desktop.ts";
 import { Setting } from "../../sdk/settings.ts";
+import { numberOf } from "../quark-peers.ts";
 import type { Runtime } from "../quark-runtime.tsx";
 import type { RunPort } from "../window-port.ts";
 
@@ -27,17 +28,6 @@ export interface ResetEntry {
   reset(): Promise<void>;
 }
 export const ExtraDefaults = createContext<readonly ResetEntry[]>([]);
-
-/** Each port's own number, so the rows follow a new one: a restart or a Reload. */
-const portNumbers = new WeakMap<RunPort, number>();
-let portsSeen = 0;
-const numberOf = (port: RunPort) => {
-  const known = portNumbers.get(port);
-  if (known !== undefined) return known;
-  portsSeen += 1;
-  portNumbers.set(port, portsSeen);
-  return portsSeen;
-};
 
 /** Values belong to the running settings service, read and written through
  * its run's one port, the one its windows use (`QuarkLoader`): a restart or

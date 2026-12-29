@@ -15,7 +15,6 @@ import {
   limit,
   listening,
   opened,
-  ownWork,
   type Said,
   START,
   startedIn,
@@ -66,16 +65,7 @@ test("when the engine ends, the turn it ran fails, a steer no turn took is unkno
 test("a turn an API failure ends names the cause Claude Code gives it, and keeps its words for the log", () => {
   const said =
     'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_011"}';
-  const failure = (error: string, parent: string | null = null) =>
-    ({
-      type: "assistant",
-      uuid: randomUUID(),
-      session_id: "s",
-      parent_tool_use_id: parent,
-      error,
-      message: { id: `m-${randomUUID()}`, content: [{ type: "text", text: said }] },
-    }) as unknown as SDKMessage;
-  const failed = { ...(frame.result(["p1"]) as SDKResultMessage), is_error: true, result: said };
+  const failed = failedResult(undefined, said);
   const causes = new Map<string, string | undefined>([
     ["overloaded", "overloaded"],
     ["rate_limit", "rateLimited"],
@@ -89,10 +79,9 @@ test("a turn an API failure ends names the cause Claude Code gives it, and keeps
     const { said: heard, stream } = listening();
     stream.prompted("p1", "turn-1");
     stream.read(frame.echo("p1"));
-    stream.read(failure(error));
+    stream.read(apiFailure(error));
     stream.read(failed);
-    const end = heard.flatMap((entry) => ("turnEnded" in entry ? [entry.end] : []));
-    expect(end).toEqual([
+    expect(ends(heard)).toEqual([
       {
         outcome: "failed",
         ...(cause ? { cause } : {}),
@@ -105,12 +94,12 @@ test("a turn an API failure ends names the cause Claude Code gives it, and keeps
   const { said: heard, stream } = listening();
   stream.prompted("p1", "turn-1");
   stream.read(frame.echo("p1"));
-  stream.read(failure("overloaded"));
+  stream.read(apiFailure("overloaded"));
   stream.read(failed);
   stream.prompted("p2", "turn-2");
   stream.read(frame.echo("p2"));
-  stream.read({ ...failed, user_message_uuids: ["p2"] });
-  expect(heard.flatMap((entry) => ("turnEnded" in entry ? [entry.end] : []))).toEqual([
+  stream.read({ ...(failed as SDKResultMessage), user_message_uuids: ["p2"] });
+  expect(ends(heard)).toEqual([
     { outcome: "failed", cause: "overloaded", report: said },
     { outcome: "failed", report: said },
   ]);
@@ -249,7 +238,6 @@ test("a result alone with HTTP 529 or 429 ends its turn with what that status is
   }
 });
 
-/** Claude Code's own work, as it answers a background task that finished. */
 test("a message's frames that trail its turn's result begin no turn", () => {
   const { said, stream } = listening();
   stream.prompted("p1", "turn-1");
@@ -263,20 +251,14 @@ test("a message's frames that trail its turn's result begin no turn", () => {
       parent_tool_use_id: null,
       event,
     } as unknown as SDKMessage);
-  stream.read({
-    type: "system",
-    subtype: "session_state_changed",
-    state: "idle",
-    uuid: randomUUID(),
-    session_id: "s",
-  } as unknown as SDKMessage);
+  stream.read(session("idle"));
   expect(startedIn(said)).toEqual(["turn-1"]);
   expect(said.filter((entry) => "turnEnded" in entry)).toHaveLength(1);
 });
 
 test("a turn the engine began itself takes a steer, and Stop stops it", () => {
   const { said, stream } = listening();
-  stream.read(ownWork("Checking"));
+  stream.read(frame.said("Checking"));
   const [own] = startedIn(said);
   expect(stream.busy).toBe(true);
   expect(stream.steered("s1", "steer-1")).toBe(true);
@@ -332,7 +314,7 @@ test("a run's end is background work until the turn it wakes begins, while a sto
   ])
     running.stream.read(each);
   expect(worked(running.said)).toEqual(["works"]);
-  running.stream.read(ownWork("It passed"));
+  running.stream.read(frame.said("It passed"));
   expect(worked(running.said)).toEqual(["works", "turn", "rests"]);
   running.stream.read(frame.result([]));
   running.stream.read(session("idle"));
@@ -354,13 +336,7 @@ test("a task Claude marks ambient isn't background work, alone or beside one tha
   });
   const watcher = task("w1", true);
   const heard = (tasks: ReturnType<typeof task>[]) => {
-    stream.read({
-      type: "system",
-      subtype: "background_tasks_changed",
-      tasks,
-      uuid: randomUUID(),
-      session_id: "s",
-    } as unknown as SDKMessage);
+    stream.read(system({ subtype: "background_tasks_changed", tasks }));
     return events(said, "background").length;
   };
   expect(heard([watcher])).toBe(0);
@@ -443,25 +419,15 @@ effectTest(
   },
 );
 
-/** Claude Code's reading, with the windows its public type doesn't declare yet. */
 test("a rate limit is the plan's usage limit only while the plan's reading says it is reached, and too many requests for now otherwise", () => {
-  const rateLimited = {
-    type: "assistant",
-    uuid: randomUUID(),
-    session_id: "s",
-    parent_tool_use_id: null,
-    error: "rate_limit",
-    message: { id: "m-limit", content: [{ type: "text", text: "API Error: 429" }] },
-  } as unknown as SDKMessage;
-  const failed = { ...(frame.result(["p1"]) as SDKResultMessage), is_error: true, result: "429" };
   const causeAfter = (reading?: SDKMessage) => {
     const { said, stream } = listening();
     if (reading) stream.read(reading);
     stream.prompted("p1", "turn-1");
     stream.read(frame.echo("p1"));
-    stream.read(rateLimited);
-    stream.read(failed);
-    const [end] = said.flatMap((entry) => ("turnEnded" in entry ? [entry.end] : []));
+    stream.read(apiFailure("rate_limit"));
+    stream.read(failedResult(undefined, "429"));
+    const [end] = ends(said);
     return end?.outcome === "failed" ? end.cause : undefined;
   };
   expect(causeAfter()).toBe("rateLimited");
@@ -490,36 +456,19 @@ test("a usage limit's turn resets when the limit that refused it does, whatever 
   );
   stream.prompted("p1", "turn-1");
   stream.read(frame.echo("p1"));
-  stream.read({
-    type: "assistant",
-    uuid: randomUUID(),
-    session_id: "s",
-    parent_tool_use_id: null,
-    error: "rate_limit",
-    message: { id: "m-limit", content: [{ type: "text", text: "API Error: 429" }] },
-  } as unknown as SDKMessage);
-  const failed = { ...(frame.result(["p1"]) as SDKResultMessage), is_error: true, result: "429" };
-  stream.read(failed);
-  const [end] = said.flatMap((entry) => ("turnEnded" in entry ? [entry.end] : []));
+  stream.read(apiFailure("rate_limit"));
+  stream.read(failedResult(undefined, "429"));
+  const [end] = ends(said);
   expect(end).toMatchObject({ outcome: "failed", cause: "usageLimit", resetsAt: 1800000000000 });
 });
 
-/** A stand-in for `query()`: it hands the test what Matter wrote and the
- * callbacks Matter gave, and says what the test tells it to. */
 effectTest(
   "in plan mode the plan is a proposal: Implement naming it carries the turn on, a reply refines it, a mode change alone does neither",
   async () => {
     const { engine, session, events: seen } = await opened("plan");
     void session.prompt([{ kind: "text", text: "Plan hello.txt" }], "turn-1", "person");
     await flushSdk();
-    await engine.say({
-      type: "user",
-      uuid: engine.written[0]?.uuid,
-      session_id: "s",
-      parent_tool_use_id: null,
-      isReplay: true,
-      message: { role: "user", content: "Plan hello.txt" },
-    });
+    await engine.say(frame.echo(engine.written[0]?.uuid ?? ""));
     await flushSdk();
     const first = engine.canUseTool(
       "ExitPlanMode",
@@ -932,21 +881,7 @@ effectTest("an older context reading never replaces a newer one", async () => {
   const readings: ((value: { totalTokens: number; maxTokens: number }) => void)[] = [];
   const engine = fakeEngine({ usage: () => new Promise((resolve) => readings.push(resolve)) });
   const { events: seen } = await opened("default", undefined, engine);
-  await engine.say({
-    type: "result",
-    subtype: "success",
-    uuid: randomUUID(),
-    session_id: "s",
-    is_error: false,
-    stop_reason: "end_turn",
-    result: "",
-    usage: {
-      input_tokens: 1,
-      output_tokens: 1,
-      cache_read_input_tokens: 0,
-      cache_creation_input_tokens: 0,
-    },
-  });
+  await engine.say(frame.result([]));
   await flushSdk();
   expect(readings).toHaveLength(2);
   readings[1]?.({ totalTokens: 2000, maxTokens: 200000 });

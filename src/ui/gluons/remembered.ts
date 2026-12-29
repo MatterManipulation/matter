@@ -1,27 +1,20 @@
 import { useCallback, useState } from "react";
 
-/** What a list's person left: its open boxes, on this machine. */
-interface Left {
-  open: string[];
-}
 const storeKey = (list: string) => `matter.gluons.${list}`;
 
-function read(list: string): Left {
+/** The open boxes the person left in a list, on this machine. */
+function read(list: string): string[] {
   try {
-    const value = JSON.parse(
-      localStorage.getItem(storeKey(list)) ?? "null",
-    ) as Partial<Left> | null;
-    const strings = (items: unknown) =>
-      Array.isArray(items) ? items.filter((item): item is string => typeof item === "string") : [];
-    return { open: strings(value?.open) };
+    const open: unknown = JSON.parse(localStorage.getItem(storeKey(list)) ?? "null")?.open;
+    return Array.isArray(open) ? open.filter((item) => typeof item === "string") : [];
   } catch {
     // Nothing kept, or storage refused: everything starts closed.
-    return { open: [] };
+    return [];
   }
 }
-function write(list: string, left: Left) {
+function write(list: string, open: readonly string[]) {
   try {
-    localStorage.setItem(storeKey(list), JSON.stringify(left));
+    localStorage.setItem(storeKey(list), JSON.stringify({ open }));
   } catch {
     // A convenience only: losing it costs the person a click.
   }
@@ -34,12 +27,12 @@ export function useRemembered(list: string) {
   const setOpen = useCallback(
     (gluon: string, on: boolean) =>
       setLeft((before) => {
-        const others = before.open.filter((item) => item !== gluon);
-        const next = { open: on ? [...others, gluon] : others };
+        const others = before.filter((item) => item !== gluon);
+        const next = on ? [...others, gluon] : others;
         write(list, next);
         return next;
       }),
     [list],
   );
-  return { open: (gluon: string) => left.open.includes(gluon), setOpen };
+  return { open: (gluon: string) => left.includes(gluon), setOpen };
 }

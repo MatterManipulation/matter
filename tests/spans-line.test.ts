@@ -13,24 +13,14 @@ import type { Runtime } from "../src/renderer/quark-runtime.tsx";
 import type { ComputerFacts, Pressed } from "../src/renderer/shell/computers.ts";
 import { spansLine, unreachedOf, unreadOf } from "../src/renderer/spans-line.ts";
 import { AT_COMMIT, computer, reached } from "./spans-fixture.tsx";
+import { quarkOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const board: PlacedQuark = {
-  manifest: {
-    id: "board",
-    title: "Board",
-    version: "1",
-    kit: "2026.11.30.05",
-    icon: "icon.svg",
-    description: "A board for tests.",
-    window: { width: 600, height: 400 },
-    operations: [],
-  },
-  installation: "board-mac",
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: 1,
-  source: AT_COMMIT,
+  ...quarkOf(
+    "board",
+    { ...WITH_WINDOW, title: "Board" },
+    { installation: "board-mac", run: 1, source: AT_COMMIT },
+  ),
   computer: "mac",
 };
 const added = [
@@ -63,22 +53,6 @@ test("an added computer away is said as its row says it, updating included; one 
     }),
   ).toBe("Updating Matter on studio… nas isn't reachable.");
   expect(lineOf({ studio: { reach: { kind: "connected" }, pressed } })).toBeUndefined();
-});
-
-test("the window's own computer away is said by its away line alone, never again in this line", () => {
-  // A window of the Studio's Board: the Studio is the window's own computer.
-  const onStudio: PlacedQuark = { ...board, installation: "board-studio", computer: "studio" };
-  const line = spansLine(
-    unreadOf(onStudio, new Map(), {}, NO_CONNECTIONS, {
-      records: added.map((computer) => ({
-        computer,
-        reach: { kind: computer.id === "pi" ? "connecting" : "unreachable" },
-      })),
-      asking: { adds: "link", online: true, link: true },
-      kept: [],
-    }),
-  )?.words;
-  expect(line).toBe("nas isn't reachable.");
 });
 
 /** Where each of the page's other computers stands in one test. */

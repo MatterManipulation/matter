@@ -5,13 +5,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import { type CallTarget, identityOf, idOf } from "../contract/quark-identity.ts";
 import { QUARK_PACKAGE } from "../sdk/build/package-manifest.ts";
 import type { WireCallPart } from "../sdk/call-parts.ts";
 import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { QuarkDescriptor, QuarkManifest } from "../sdk/contracts.ts";
-import { invalidInput } from "../sdk/errors.ts";
 import { GLUONS_META } from "../sdk/gluons.ts";
-import { isJsonObject, isJsonValue, type JsonValue } from "../sdk/json.ts";
+import { isJsonObject, type JsonValue } from "../sdk/json.ts";
 import { QUARK_LIMITS } from "../sdk/limits.ts";
 import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { jsonContent, textContent } from "../sdk/mcp-results.ts";
@@ -29,9 +29,8 @@ import {
   type ToolViewer,
   toolCallerFor,
 } from "./callers.ts";
-import { type CallTarget, identityOf, idOf } from "./identity.ts";
 import type { PersonTurns } from "./person-turns.ts";
-import { OwnAgents, unthrown } from "./ports.ts";
+import { OwnAgents } from "./ports.ts";
 import { QuarkStates } from "./quark-states.ts";
 import { cardVisibleTo, operationVisibleTo } from "./quark-tools.ts";
 import { Router } from "./router.ts";
@@ -181,14 +180,9 @@ export class AgentTools extends Context.Service<
           const caller = yield* toolCallerFor(agent, chosen.installation, agents.describe);
           const callAgent = yield* callAgents.of(agent, chosen.id);
           // Named only when a request needs it.
-          const asker: Asker = requestCallerFor(agent, agents.describe).pipe(
-            Effect.catch((error) => {
-              const cause = unthrown(error);
-              return cause instanceof Error ? Effect.fail(cause) : Effect.die(cause);
-            }),
-          );
+          const asker: Asker = requestCallerFor(agent, agents.describe);
           return { caller, callAgent, asker };
-        }).pipe(Effect.mapError((failure) => asError(unthrown(failure))));
+        });
       const runTool = (
         target: CallTarget,
         name: string,
@@ -210,12 +204,6 @@ export class AgentTools extends Context.Service<
           // called may wait on Matter's records, and the call goes to no other.
           const chosen = typeof target === "string" ? identityOf(quark) : target;
           const behind = agent ? yield* behindCall(agent, chosen) : undefined;
-          if (!isJsonValue(input))
-            return yield* Effect.fail(
-              invalidInput(operation.name, "input must be JSON", {
-                detail: { inputSchema: operation.inputSchema },
-              }),
-            );
           // Only an agent's direct call may ask the person to turn its tool's
           // action on: standing again at their yes as the same life of that
           // agent, in the same mode as when its card was raised.
@@ -235,7 +223,7 @@ export class AgentTools extends Context.Service<
           let parts: readonly WireCallPart[] = [];
           const result = yield* router.into(
             chosen,
-            { service: operation.service, member: operation.member, input },
+            { service: operation.service, member: operation.member, input: input as JsonValue },
             false,
             {
               ...(turns ? { turns } : {}),

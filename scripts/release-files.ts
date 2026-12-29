@@ -5,11 +5,16 @@
 // the download page.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import * as Schema from "effect/Schema";
 import type { Platform } from "../src/platforms.ts";
 import { compareVersions, isVersion } from "../src/sdk/date-version.ts";
-import { type ReleaseKeys, releaseFileSchema, verifyManifest } from "../src/updates/manifest.ts";
+import {
+  type ReleaseFile,
+  type ReleaseKeys,
+  releaseFileSchema,
+  verifyManifest,
+} from "../src/updates/manifest.ts";
 import {
   archiveName,
   INSTALLER_EXTENSIONS,
@@ -59,6 +64,35 @@ const NO_SUCH_KEY = "The specified key does not exist.";
 /** Whether what `wrangler r2 object get` said, failing, means the key is free. */
 export const keyIsFree = (said: string) => said.includes(NO_SUCH_KEY);
 
+/** What `platform`'s latest.json, as `text`, releases: its version, and its
+ * archive and installer, each with its name. Refused unless it checks with
+ * `keys` and names each at that version's own address on Matter's site. */
+export function readLatest(
+  text: string,
+  platform: Platform,
+  keys: ReleaseKeys,
+): { version: string; files: (ReleaseFile & { name: string })[] } {
+  const manifest = verifyManifest(text, keys);
+  if (manifest.platform !== platform)
+    throw new Error(`${platform}'s latest.json names platform ${manifest.platform}`);
+  const { version } = manifest;
+  const named = (file: ReleaseFile, name: string | undefined) => {
+    if (name === undefined || file.url !== releaseUrl(MATTER_SITE, platform, name))
+      throw new Error(
+        `${platform}'s latest.json names ${file.url}, not a file of its own ${version} on Matter's site: it was signed for another server, or names another version`,
+      );
+    return { ...file, name };
+  };
+  // `app` is signed with the rest, outside the schema every app keeps (manifest.ts).
+  const { app } = JSON.parse(text) as { app?: unknown };
+  const files = [named(manifest.archive, archiveName(version))];
+  if (app !== undefined)
+    files.push(
+      named(Schema.decodeUnknownSync(releaseFileSchema)(app), installerName(version, platform)),
+    );
+  return { version, files };
+}
+
 /** A platform's update as `pnpm release --out` signed it into `folder`, for
  * `--upload` to send up with no key at hand: its version and the files its
  * latest.json names, which go up before it; undefined when `folder` holds none
@@ -73,29 +107,13 @@ export function signedUpdate(
   const here = join(folder, updatesPath(platform));
   if (!existsSync(join(here, "latest.json"))) return undefined;
   const text = readFileSync(join(here, "latest.json"), "utf8");
-  const manifest = verifyManifest(text, keys);
-  if (manifest.platform !== platform)
-    throw new Error(`${platform}'s latest.json names platform ${manifest.platform}`);
-  // `app` is signed with the rest, outside the schema every app keeps (manifest.ts).
-  const { app } = JSON.parse(text) as { app?: unknown };
-  const expectedArchive = archiveName(manifest.version);
-  const expectedInstaller = installerName(manifest.version, platform);
-  const named = [manifest.archive];
-  if (app !== undefined) named.push(Schema.decodeUnknownSync(releaseFileSchema)(app));
-  const files = named.map(({ url, size, sha256 }, index) => {
-    const name = url.slice(url.lastIndexOf("/") + 1);
-    if (url !== releaseUrl(MATTER_SITE, platform, name))
-      throw new Error(`${platform}'s latest.json names ${url}: it was signed for another server`);
-    if (index === 0 && name !== expectedArchive)
-      throw new Error(`${platform}'s latest.json names ${name}, not ${expectedArchive}`);
-    if (index === 1 && (!expectedInstaller || name !== expectedInstaller))
-      throw new Error(`${platform}'s latest.json names unexpected installer ${name}`);
+  const { version, files } = readLatest(text, platform, keys);
+  for (const { name, size, sha256 } of files) {
     const bytes = readFileSync(join(here, name));
     if (bytes.length !== size || createHash("sha256").update(bytes).digest("hex") !== sha256)
       throw new Error(`${join(here, name)} isn't the file ${platform}'s latest.json names`);
-    return name;
-  });
-  return { version: manifest.version, files };
+  }
+  return { version, files: files.map(({ name }) => name) };
 }
 
 /** Where the trusted release keys are, from the checkout's root. */
@@ -179,7 +197,7 @@ export function outsideRepository(root: string, out: string): boolean {
     throw new Error(`${dirname(out)} doesn't exist: make the folder for the private key first`);
   }
   const inside = relative(realpathSync(root), join(folder, basename(out)));
-  return inside.startsWith("..") || isAbsolute(inside);
+  return inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
 }
 
 /** A test build's throwaway keys, given as MATTER_TEST_RELEASE_KEYS (a JSON
@@ -222,12 +240,15 @@ export function packagingKeys(env: Record<string, string | undefined>, keys: Rel
 }
 
 /** Stops a release for Matter's site that isn't whole: every release key
- * made, and a marketplace key set (`marketplaceKeysRefusal`). A test build
- * signed for its own server is no such release, and never goes up. */
+ * made, and a marketplace key set. A test build signed for its own server is
+ * no such release, and never goes up. */
 export function refuseProduction(keys: ReleaseKeys, listing: ReadonlyMap<string, string>): void {
   refuseUnmade(keys, "release");
-  const unkeyed = marketplaceKeysRefusal(listing);
-  if (unkeyed) throw new Error(unkeyed);
+  // Built with neither, a Matter reads nothing of its own marketplace, for as long as it runs.
+  if (!listing.size)
+    throw new Error(
+      "src/installer/official-listing.ts sets no marketplace key: a Matter released without one can never read Matter's own marketplace. Set marketplace-1's and backup-1's public keys first",
+    );
 }
 
 /** The keys a signing checks against: test builds, all of them, each
@@ -321,11 +342,3 @@ export function notNewerThanLive(
   }
   return undefined;
 }
-
-/** Why a Matter can't be released with these marketplace keys: one built
- * with neither set reads nothing of its own marketplace, for as long as it
- * runs. None when one is set. */
-export const marketplaceKeysRefusal = (keys: ReadonlyMap<string, string>) =>
-  keys.size
-    ? undefined
-    : "src/installer/official-listing.ts sets no marketplace key: a Matter released without one can never read Matter's own marketplace. Set marketplace-1's and backup-1's public keys first";

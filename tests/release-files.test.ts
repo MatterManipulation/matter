@@ -19,7 +19,6 @@ import {
   keySet,
   keysFile,
   keysWith,
-  marketplaceKeysRefusal,
   notNewerThanLive,
   outsideRepository,
   packagingKeys,
@@ -186,6 +185,7 @@ test("a private key goes only outside the repository, by where its folder really
   expect(outsideRepository(root, join(outside, "release-1.pem"))).toBe(true);
   expect(outsideRepository(root, join(root, "release-1.pem"))).toBe(false);
   expect(outsideRepository(root, join(root, "scripts", "release-1.pem"))).toBe(false);
+  expect(outsideRepository(root, join(root, "..release-1.pem"))).toBe(false);
   if (process.platform !== "win32") {
     // A path outside by its text that leads into the repository.
     symlinkSync(join(root, "scripts"), join(outside, "into-repository"));
@@ -342,11 +342,6 @@ test("cleaning the bucket keeps the release each latest.json names and the one b
       "updates/linux-x64/Matter-2026.11.20.01.tar.gz",
     ].sort(),
   );
-});
-
-test("a Matter with no marketplace key set isn't released", () => {
-  expect(marketplaceKeysRefusal(new Map())).toContain("sets no marketplace key");
-  expect(marketplaceKeysRefusal(new Map([["marketplace-1", "k"]]))).toBeUndefined();
 });
 
 test("a release goes out only over older ones: the same version or a newer one live stops it", () => {

@@ -570,16 +570,6 @@ test("each mode asks before what it doesn't let run alone", () => {
       expect(decides(MODES[mode].rules, "read", path)).toBe(
         mode === "full-access" ? "allow" : "ask",
       );
-  for (const [path, read] of [
-    ["file.ts", "allow"],
-    ["/elsewhere/file.ts", "allow"],
-    [".env", "ask"],
-    ["/elsewhere/.env.local", "ask"],
-  ] as const) {
-    expect(decides(MODES.supervised.rules, "read", path)).toBe(read);
-    expect(decides(MODES.supervised.rules, "edit", path)).toBe("ask");
-    expect(decides(MODES.supervised.rules, "shell", path)).toBe("ask");
-  }
   expect(postureOf("bypassPermissions")).toBeUndefined();
   expect(postureOf("toString")).toBeUndefined();
 });

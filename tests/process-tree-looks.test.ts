@@ -62,6 +62,33 @@ function groupsWaited() {
   const waited: number[] = [];
   return { waited, gone: async (pid: number) => void waited.push(pid) };
 }
+/** Ends group A, whose ID each look sees as given, beside process B, which is
+ * ours and is asked, so there is a grace and a second pass. B alone is signalled;
+ * answers A's ID, how the end failed if it did, and the groups waited for. */
+async function endBeside(looksAtA: Seen[]) {
+  const signals = recorded();
+  const { waited, gone } = groupsWaited();
+  const a = ownId();
+  const b = ownId();
+  looks.set(a, looksAtA);
+  looks.set(b, [ours, ours, absent]);
+  const failure = await endRecorded(
+    [
+      { pid: a, started: START, group: true },
+      { pid: b, started: START, group: false },
+    ],
+    0,
+    gone,
+  ).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  expect(signals).toEqual([
+    [b, "SIGTERM"],
+    [b, "SIGKILL"],
+  ]);
+  return { a, failure, waited };
+}
 
 // Windows has no signals to send: a recorded process is ended outright there.
 const unix = test.skipIf(process.platform === "win32");
@@ -69,54 +96,19 @@ const unix = test.skipIf(process.platform === "win32");
 unix(
   "an ID that couldn't be looked at first is never signalled in that end, though it reads as gone later, and the end isn't verified",
   async () => {
-    const signals = recorded();
-    const groups = groupsWaited();
-    const a = ownId();
-    const b = ownId();
-    // A stranger has A's ID, unreadable; it exits in the grace, leaving its
-    // group. B, ours, is asked, so there is a grace and a second pass.
-    looks.set(a, [unknown, absent]);
-    looks.set(b, [ours, ours, absent]);
-    await expect(
-      endRecorded(
-        [
-          { pid: a, started: START, group: true },
-          { pid: b, started: START, group: false },
-        ],
-        0,
-        groups.gone,
-      ),
-    ).rejects.toMatchObject({ code: "PROCESS_STOP_FAILED" });
-    expect(signals).toEqual([
-      [b, "SIGTERM"],
-      [b, "SIGKILL"],
-    ]);
-    expect(groups.waited).toEqual([]);
+    // A stranger has A's ID, unreadable; it exits in the grace, leaving its group.
+    const { failure, waited } = await endBeside([unknown, absent]);
+    expect(failure).toMatchObject({ code: "PROCESS_STOP_FAILED" });
+    expect(waited).toEqual([]);
   },
 );
 
 unix(
   "an ID another process had at the first look is ours no more: never signalled in that end, though it reads as gone later, and forgotten",
   async () => {
-    const signals = recorded();
-    const groups = groupsWaited();
-    const a = ownId();
-    const b = ownId();
-    looks.set(a, [another, absent]);
-    looks.set(b, [ours, ours, absent]);
-    await endRecorded(
-      [
-        { pid: a, started: START, group: true },
-        { pid: b, started: START, group: false },
-      ],
-      0,
-      groups.gone,
-    );
-    expect(signals).toEqual([
-      [b, "SIGTERM"],
-      [b, "SIGKILL"],
-    ]);
-    expect(groups.waited).toEqual([]);
+    const { failure, waited } = await endBeside([another, absent]);
+    expect(failure).toBeUndefined();
+    expect(waited).toEqual([]);
   },
 );
 
@@ -165,26 +157,9 @@ unix(
 unix(
   "a group whose leader no process is at the first look is never signalled in that end: only waited for",
   async () => {
-    const signals = recorded();
-    const groups = groupsWaited();
-    const a = ownId();
-    const b = ownId();
-    // B, ours, is asked, so there is a grace and a second pass.
-    looks.set(a, [absent]);
-    looks.set(b, [ours, ours, absent]);
-    await endRecorded(
-      [
-        { pid: a, started: START, group: true },
-        { pid: b, started: START, group: false },
-      ],
-      0,
-      groups.gone,
-    );
-    expect(signals).toEqual([
-      [b, "SIGTERM"],
-      [b, "SIGKILL"],
-    ]);
-    expect(groups.waited).toEqual([a]);
+    const { a, failure, waited } = await endBeside([absent]);
+    expect(failure).toBeUndefined();
+    expect(waited).toEqual([a]);
   },
 );
 

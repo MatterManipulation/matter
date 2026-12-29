@@ -5,8 +5,15 @@ import { type ConversationFiles, openJournal, saveEngine } from "../home/convers
 import { makeFolder } from "../home/file.ts";
 import { inHomeFiles } from "../home/home-files.ts";
 import { copyToolImage } from "../home/tool-images.ts";
-import type { Entry } from "../home/transcript.ts";
+import {
+  type Entry,
+  invalidEntry,
+  TranscriptRecordInvalid,
+  TranscriptWriteFailed,
+  transcriptFile,
+} from "../home/transcript.ts";
 import type { ParentConversation } from "../sdk/conversations.ts";
+import { problemText } from "../sdk/errors.ts";
 import { ForkUnavailable } from "./conversation-failures.ts";
 import { engineSpec } from "./engines.ts";
 import type { TurnCheckpoint } from "./turns.ts";
@@ -99,19 +106,39 @@ export const makeFork = Effect.fn("Fork.make")(function* ({
   yield* makeFolder(child.folder);
   const journal = yield* inHome(openJournal(child));
   if (journal.list().length > 0) throw new Error(`${child.folder} holds a conversation already`);
-  yield* journal.put({
-    kind: "fork",
-    id: randomUUID(),
-    at: Date.now(),
-    from: { conversation: parent.conversation, turn, title: parent.title },
-    ...(summary ? { summary: true as const } : {}),
-  });
-  for (const entry of prefix) {
+  const records: Entry[] = [
+    {
+      kind: "fork",
+      id: randomUUID(),
+      at: Date.now(),
+      from: { conversation: parent.conversation, turn, title: parent.title },
+      ...(summary ? { summary: true as const } : {}),
+    },
+    ...prefix,
+  ];
+  // Each checked as `put` checks it, before anything is written, letting the
+  // other conversations of this process in along the way.
+  for (const [at, entry] of records.entries()) {
+    if (at % 256 === 0) yield* Effect.yieldNow;
+    const problem = invalidEntry(entry);
+    if (problem !== undefined) return yield* new TranscriptRecordInvalid({ report: problem });
+  }
+  for (const entry of prefix)
     if (entry.kind === "tool" && entry.images)
       for (const image of entry.images)
         yield* inHome(copyToolImage(parent.files.folder, child.folder, image));
-    yield* journal.put(entry);
-  }
+  // Written whole, as `put` would have written it line by line, with one
+  // flush of the file and its folder: the journal is there all at once or
+  // not at all, after the pictures it names and before the session file.
+  // The journal opened above is only asked whether it is empty, and dropped.
+  const lines = function* () {
+    for (const entry of records) yield `${JSON.stringify(entry)}\n`;
+  };
+  yield* transcriptFile(child.journal)
+    .replace(lines())
+    .pipe(
+      Effect.mapError(({ cause }) => new TranscriptWriteFailed({ report: problemText(cause) })),
+    );
   const { choices, mode, beforePlan, told, advertised } = yield* inHome(
     loadSession(parent.files.session(engine)),
   );

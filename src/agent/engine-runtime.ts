@@ -226,7 +226,6 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
     return engine === "claude"
       ? yield* claudeDriver({
           executable: binary,
-          version,
           env,
           identifying,
           sdk: options.claudeSdk,
@@ -236,7 +235,7 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
           ),
         })
       : engine === "codex"
-        ? yield* codexDriver({ binary, version, env })
+        ? yield* codexDriver({ binary, env })
         : engine === "opencode"
           ? yield* makeOpenCodeDriver({ binary, version, env })
           : engine === "pi"

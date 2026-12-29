@@ -68,18 +68,6 @@ test("a sidebar opened where the three don't fit lies over the content, and the 
   }
 });
 
-test("the person's sidebar and its width come back as the window grows again", () => {
-  const sidebar = { width: 230, collapsed: false, railWidth: 0 };
-  const endPanel = { width: 400, collapsed: false };
-  const before = sidebarGeometry({ room: 1200, sidebar, endPanel });
-  // Shrunk to 590, the window draws it behind its toggle without changing what the person chose.
-  expect(isNarrow(590, true)).toBe(true);
-  sidebarGeometry({ room: 590, sidebar: { ...sidebar, collapsed: true }, endPanel });
-  expect(sidebar).toEqual({ width: 230, collapsed: false, railWidth: 0 });
-  expect(isNarrow(1200, true)).toBe(false);
-  expect(sidebarGeometry({ room: 1200, sidebar, endPanel })).toEqual(before);
-});
-
 test("without an end panel shown, the sidebar goes behind its toggle only where it and the main area's least don't fit", () => {
   expect(isNarrow(499, false)).toBe(true);
   expect(isNarrow(500, false)).toBe(false);

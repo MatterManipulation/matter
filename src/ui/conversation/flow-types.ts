@@ -9,10 +9,6 @@ import type {
   ConversationTool as ToolEntry,
 } from "./types.ts";
 
-type UserEntry = JournalMessage;
-
-type MatterEntry = JournalMessage;
-
 type ProposalEntry = Extract<Entry, { kind: "proposal" }>;
 
 type CompactionEntry = Extract<Entry, { kind: "compaction" }>;
@@ -69,9 +65,9 @@ export interface Fold {
 
 /** One row of the conversation as it reads. */
 export type Row =
-  | { kind: "user"; key: string; entry: UserEntry }
+  | { kind: "user"; key: string; entry: JournalMessage }
   /** Matter's own message to its agent, which goes as the person's do. */
-  | { kind: "matter"; key: string; entry: MatterEntry }
+  | { kind: "matter"; key: string; entry: JournalMessage }
   /** What the agent said and did in one turn, and its checklist, which reads
    * last, near where the answer grows. Each turn is a row of its own, one it
    * started by itself too, as when a subagent's return wakes it; a message

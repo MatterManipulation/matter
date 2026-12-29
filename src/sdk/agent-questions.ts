@@ -101,7 +101,6 @@ export function repliedOf(
 
 /** An MCP server's form: its own words, and the fields to answer. */
 export interface Question {
-  sessionId: string;
   message: string;
   fields: QuestionField[];
 }

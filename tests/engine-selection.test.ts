@@ -4,7 +4,6 @@ import * as Fiber from "effect/Fiber";
 import { expect, test } from "vitest";
 import { engineSelection } from "../src/agent/engine-selection.ts";
 import type { EngineId } from "../src/agent/engines.ts";
-import { runtime } from "./engine-runtime.ts";
 import { gate } from "./session-scenarios.ts";
 
 function selection() {
@@ -53,9 +52,9 @@ function selection() {
     get choice() {
       return service.choice;
     },
-    choose: (engine: EngineId) => runtime.runPromise(service.choose(engine)),
-    beforeTurn: (engine: EngineId) => runtime.runPromise(service.beforeTurn(engine)),
-    close: () => runtime.runPromise(service.close()),
+    choose: (engine: EngineId) => Effect.runPromise(service.choose(engine)),
+    beforeTurn: (engine: EngineId) => Effect.runPromise(service.beforeTurn(engine)),
+    close: () => Effect.runPromise(service.close()),
   };
   return { state, choices };
 }
