@@ -127,6 +127,31 @@ export class AgentJournalKeeper {
     return entries.toSorted((a, b) => place(a) - place(b));
   }
 
+  /** `change` with each text that only grew (`grown`) joined to what is held of
+   * it. None when news before it was lost, as a number skipped says: the
+   * journal is to be read again. */
+  joined<
+    C extends Pick<AgentChange, "seq" | "entries"> & {
+      places?: Readonly<Record<string, number>>;
+      grown?: Readonly<Record<string, number>>;
+    },
+  >(change: C): C | undefined {
+    const { grown, places } = change;
+    if (change.seq > this.seq + 1) return undefined;
+    if (!grown || change.seq <= this.seq) return change;
+    const entries: AgentEntry[] = [];
+    for (const entry of change.entries ?? []) {
+      const from = grown[entry.id];
+      const held = this.journal?.entries.find(({ id }) => id === entry.id);
+      // Before what is held whole, it comes with its page: `changed` leaves it out.
+      const before = !held && (places?.[entry.id] ?? Infinity) < (this.start ?? 0);
+      if (from === undefined || before) entries.push(entry);
+      else if (!held || !("text" in held) || !("text" in entry)) return undefined;
+      else entries.push({ ...entry, text: held.text.slice(0, from) + entry.text });
+    }
+    return { ...change, entries };
+  }
+
   changed(
     change: Omit<AgentChange, "key"> & { places?: Readonly<Record<string, number>> },
   ): AgentNews | undefined {

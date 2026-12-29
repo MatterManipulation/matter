@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext } from "react";
-import type { AgentControlsBridge } from "../../sdk/agent-controls.ts";
+import type { AgentControlsBridge, ConversationNews } from "../../sdk/agent-controls.ts";
 import type { AgentEntry, AgentJournal } from "../../sdk/agent-entries.ts";
 import type { AgentEngineOptions, AgentState } from "../../sdk/agent-state.ts";
 import type { AgentEngine, ToolCalls } from "../../sdk/agents.ts";
@@ -47,6 +47,13 @@ export type HostAgentBridge = AgentControlsBridge & {
   conversation: AgentControlsBridge["conversation"] & {
     entries?(of: ConversationAddress, ids: readonly string[]): Promise<ConversationEntriesRead>;
   };
+};
+
+/** A change of a conversation as Matter tells its pages, with what the kit
+ * leaves out: the entries told with only the rest of their text, and where in
+ * it that goes (`AgentJournalKeeper.joined`). */
+export type HostConversationChange = Extract<ConversationNews, { type: "change" }> & {
+  change: { grown?: Readonly<Record<string, number>> };
 };
 
 /** The computer a conversation is on, as Matter's page reaches it: every

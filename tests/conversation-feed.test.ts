@@ -9,7 +9,7 @@ import * as References from "effect/References";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
-import { makeConversationFeed } from "../src/agent/conversation-feed.ts";
+import { type FeedNews, GROWN_FROM, makeConversationFeed } from "../src/agent/conversation-feed.ts";
 import type { SessionView } from "../src/agent/view.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { matterFailureOf } from "../src/sdk/coded-error.ts";
@@ -36,7 +36,7 @@ const message = (id: string): Entry => ({
 const fixture = Effect.fn(function* (open = Effect.void) {
   const written = yield* Ref.make<Entry[]>([]);
   const puts = yield* Queue.unbounded<string>();
-  const news = yield* Queue.unbounded<{ seq: number; entries?: Entry[] }>();
+  const news = yield* Queue.unbounded<FeedNews>();
   const feed = yield* makeConversationFeed({
     emitMs: 100,
     session: () => ({
@@ -237,5 +237,49 @@ it.effect(
       feed.entries([message("a")]);
       expect((yield* feed.at(yield* Ref.get(written))).told).toEqual({ a: 1, b: 2 });
       expect((yield* other.feed.at([])).feed).not.toBe(at.feed);
+    }),
+);
+
+it.effect(
+  "a long text that only grew says where it goes on, and is told whole while short and after a rewrite, a snapshot or its turn",
+  () =>
+    Effect.gen(function* () {
+      const { feed, news } = yield* fixture();
+      const reply = (text: string): Entry => ({
+        kind: "agent",
+        id: "reply",
+        turn: "turn",
+        engine: "claude",
+        text,
+        at: 0,
+      });
+      const told = Effect.fn(function* (...entries: Entry[]) {
+        feed.entries(entries);
+        yield* feed.flush();
+        const change = yield* Queue.take(news);
+        // Quarks read these: whole, whatever the pages are sent.
+        expect(change.entries).toEqual(entries);
+        return change.grown;
+      });
+      const long = "x".repeat(GROWN_FROM);
+      expect(yield* told(reply(long.slice(2)))).toBeUndefined();
+      expect(yield* told(reply(long.slice(1)))).toBeUndefined();
+      expect(yield* told(reply(long))).toEqual({ reply: GROWN_FROM - 1 });
+      expect(yield* told(reply(`${long}\ud83d`))).toEqual({ reply: GROWN_FROM });
+      // From before the half of the emoji, which a page couldn't be sent.
+      expect(yield* told(reply(`${long}\ud83d\ude00 on`))).toEqual({ reply: GROWN_FROM });
+      expect(yield* told(reply(`Anew ${long}`))).toBeUndefined();
+      // The journal it is read from may be behind what was told.
+      yield* feed.at([]);
+      expect(yield* told(reply(`Anew ${long}.`))).toBeUndefined();
+      const turn: Entry = {
+        kind: "turn",
+        id: "turn",
+        at: 1,
+        engine: "claude",
+        outcome: "completed",
+      };
+      expect(yield* told(reply(`Anew ${long}..`), turn)).toEqual({ reply: GROWN_FROM + 6 });
+      expect(yield* told(reply(`Anew ${long}...`))).toBeUndefined();
     }),
 );

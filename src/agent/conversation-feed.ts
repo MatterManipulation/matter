@@ -36,7 +36,15 @@ export interface FeedNews {
   feed: string;
   entries?: Entry[];
   places?: Record<string, number>;
+  /** Where the text of each long reply and thought that only grew since it was
+   * last told goes on. */
+  grown?: Record<string, number>;
 }
+
+/** How long a text is before pages are sent only what it gained. Sent whole
+ * again it costs next to nothing while compression still sees the last time,
+ * 32 KB back: this is 24 KB at three bytes a letter, or three answers at once. */
+export const GROWN_FROM = 8_192;
 
 /** The person's message, as their box sends it. */
 export interface PersonMessage {
@@ -68,6 +76,23 @@ export const makeConversationFeed = Effect.fn("ConversationFeed.make")(function*
   const feed = randomUUID();
   /** The news each record was last told with. */
   const told = new Map<string, number>();
+  /** The text each of the turn's replies and thoughts was last told with. */
+  const texts = new Map<string, string>();
+  const grownOf = (entries: readonly Entry[]) => {
+    const grown: Record<string, number> = {};
+    for (const entry of entries) {
+      if (entry.kind !== "agent" && entry.kind !== "thought") continue;
+      const before = texts.get(entry.id);
+      texts.set(entry.id, entry.text);
+      if (entry.text.length < GROWN_FROM) continue;
+      if (before === undefined || !entry.text.startsWith(before)) continue;
+      // Half an emoji doesn't cross the wire: it is told again with its other half.
+      const cut = /[\uD800-\uDBFF]/.test(before.slice(-1));
+      grown[entry.id] = cut ? before.length - 1 : before.length;
+    }
+    if (entries.some(({ kind }) => kind === "turn")) texts.clear();
+    return grown;
+  };
   const entriesDue = yield* Ref.make(new Map<string, Entry>());
   const due = yield* Ref.make(false);
   const keeping = yield* Ref.make(new Map<string, Deferred.Deferred<void, ConversationError>>());
@@ -107,7 +132,13 @@ export const makeConversationFeed = Effect.fn("ConversationFeed.make")(function*
       for (const { id } of entries) told.set(id, next);
       yield* Ref.set(entriesDue, new Map());
       yield* Ref.set(due, false);
-      yield* deps.emit({ seq: next, feed, ...(entries.length ? { entries, places } : {}) });
+      const grown = grownOf(entries);
+      yield* deps.emit({
+        seq: next,
+        feed,
+        ...(entries.length ? { entries, places } : {}),
+        ...(Object.keys(grown).length ? { grown } : {}),
+      });
     },
     Effect.provideService(References.PreventSchedulerYield, true),
   );
@@ -246,12 +277,17 @@ export const makeConversationFeed = Effect.fn("ConversationFeed.make")(function*
   /** Where a snapshot of the whole journal stands: its number in this feed's
    * news, the place of each of its records, and the news that last told it. */
   const at = (journal: readonly Entry[]) =>
-    Effect.map(Ref.get(seq), (seq) => ({
-      seq,
-      feed,
-      places: Object.fromEntries(placed(journal)),
-      told: Object.fromEntries(told),
-    }));
+    Effect.map(Ref.get(seq), (seq) => {
+      // The journal has text being written only as of its last checkpoint, so
+      // whoever reads it needs the next news whole.
+      texts.clear();
+      return {
+        seq,
+        feed,
+        places: Object.fromEntries(placed(journal)),
+        told: Object.fromEntries(told),
+      };
+    });
   return { seq: Ref.get(seq), at, entries, changed, settle, resume, flush, keep, person, close };
 });
 export type ConversationFeed = Effect.Success<ReturnType<typeof makeConversationFeed>>;
