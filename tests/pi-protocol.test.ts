@@ -16,7 +16,13 @@ import {
 import { connect, framer, type PiRecord } from "../src/agent/drivers/pi-rpc.ts";
 import { NO_TURN, type PiTurns, step, turnEnd } from "../src/agent/drivers/pi-turns.ts";
 
-import { TOOL_NAME_HEADER, TOOL_NAME_META, TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
+import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
+import {
+  ECHO_HEADER,
+  TOOL_NAME_HEADER,
+  TOOL_NAME_META,
+  TOOLS_FOLLOW_HEADER,
+} from "../src/sdk/tool-names.ts";
 import { loadGate, type Tool } from "./pi-gate.ts";
 
 /** The folder a session works in. */
@@ -86,52 +92,53 @@ describe("Matter's gate in Pi", () => {
     await expect(gate.call("bash", () => Promise.reject(new Error("closed")))).rejects.toThrow();
   });
 
-  test("the private registered namespace identifies Matter without Pi supplying a URL", async () => {
+  test("a tool is Matter's only with the word this session's gate sent, whatever its server is called", async () => {
+    const endpoint = { [ENDPOINT_URL]: "http://matter/", [ENDPOINT_TOKEN]: "t" };
+    const earlier = await loadGate([], endpoint);
     const tools: Tool[] = [];
-    const gate = await loadGate(tools, {
-      [ENDPOINT_URL]: "http://matter/",
-      [ENDPOINT_TOKEN]: "t",
-    });
-    const namespace = gate.servers[0]?.[0];
-    expect(namespace).toMatch(/^matter_[a-f0-9]{32}$/);
-    tools.push({
-      name: `mcp__${namespace}__window_open`,
-      parameters: { [TOOL_NAME_META]: "matter_window_open" },
-      sourceInfo: { path: "builtin:mcp" },
-      namespace: { name: `mcp__${namespace}`, aliases: [namespace as string] },
-    });
+    const gate = await loadGate(tools, endpoint);
+    const matter = gate.matterSpace();
+    // Pi writes the name ahead of the conversation, so it is the same in every session.
+    expect(earlier.matterSpace().name).toBe(matter.name);
+    const name = `${matter.name}__window_open`;
+    const identity = async (namespace: Tool["namespace"]) => {
+      tools.splice(0, tools.length, {
+        name,
+        parameters: { [TOOL_NAME_META]: "matter_window_open" },
+        sourceInfo: { path: "builtin:mcp" },
+        ...(namespace ? { namespace } : {}),
+      });
+      const { asked } = await gate.call(name, async () => "allow");
+      expect(asked).toHaveLength(1);
+      return asked[0]?.mcp;
+    };
+    expect(await identity(matter)).toEqual({ server: "matter", tool: "matter_window_open" });
+    // A server of the person's that took the name: Pi drops Matter's then.
+    expect(await identity({ name: matter.name })).toBeUndefined();
     expect(
-      (await gate.call(`mcp__${namespace}__window_open`, async () => "allow")).asked[0]?.mcp,
-    ).toEqual({
-      server: "matter",
-      tool: "matter_window_open",
-    });
-    tools.push({
-      name: "mcp__matter__window_open",
-      parameters: { [TOOL_NAME_META]: "matter_window_open" },
-      sourceInfo: { path: "builtin:mcp" },
-      namespace: { name: "mcp__matter", aliases: ["matter"], url: "http://matter/" },
-    });
-    expect(
-      (await gate.call("mcp__matter__window_open", async () => "allow")).asked[0]?.mcp,
+      await identity({ name: matter.name, instructions: MATTER_INSTRUCTIONS }),
     ).toBeUndefined();
-    const another = await loadGate([], { [ENDPOINT_URL]: "http://matter/", [ENDPOINT_TOKEN]: "t" });
-    expect(another.servers[0]?.[0]).not.toBe(namespace);
+    // One that heard an earlier session's word.
+    expect(await identity(earlier.matterSpace())).toBeUndefined();
+    expect(await identity({ ...matter, name: "mcp__matter" })).toBeUndefined();
+    expect(await identity(undefined)).toBeUndefined();
   });
 
-  test("Matter's endpoint has a private namespace, and its token leaves Pi's environment", async () => {
+  test("Matter's endpoint is registered with a word of the gate's own, and its token leaves Pi's environment", async () => {
     const gate = await loadGate(tools, {
       [ENDPOINT_URL]: "http://127.0.0.1:9/mcp",
       [ENDPOINT_TOKEN]: "secret",
     });
     expect(gate.servers).toEqual([
       [
-        expect.stringMatching(/^matter_[a-f0-9]{32}$/),
+        "matter_app",
         {
           url: "http://127.0.0.1:9/mcp",
           headers: {
             Authorization: "Bearer secret",
             [TOOL_NAME_HEADER.name]: TOOL_NAME_HEADER.value,
+            // The form the endpoint says back.
+            [ECHO_HEADER.name]: expect.stringMatching(ECHO_HEADER.word),
             [TOOLS_FOLLOW_HEADER.name]: TOOLS_FOLLOW_HEADER.value,
           },
           exposure: "deferred",
@@ -149,12 +156,12 @@ describe("Matter's gate in Pi", () => {
   test("a sanitized or hashed name keeps the endpoint's exact identity; missing identities block", async () => {
     const tools: Tool[] = [];
     const gate = await loadGate(tools, { [ENDPOINT_URL]: "http://matter/", [ENDPOINT_TOKEN]: "t" });
-    const namespace = gate.servers[0]?.[0];
+    const namespace = gate.matterSpace();
     const registered = (name: string, original?: unknown): Tool => ({
       name,
       parameters: { [TOOL_NAME_META]: original },
       sourceInfo: { path: "builtin:mcp" },
-      namespace: { name: `mcp__${namespace}` },
+      namespace,
     });
     // Pi's name need not retain any of the endpoint's name.
     for (const [name, original] of [

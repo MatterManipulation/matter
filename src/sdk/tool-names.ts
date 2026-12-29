@@ -34,6 +34,13 @@ export const TOOL_NAME_META = "x-matter-tool";
 /** Requests exact-name annotations in MCP listings, without changing access. */
 export const TOOL_NAME_HEADER = { name: "x-matter-tool-identity", value: "1" } as const;
 
+/** A random word of the client's own, which the endpoint says back as the last
+ * line of its instructions; anything of another form is ignored. Pi keeps the
+ * instructions with each tool and puts only their first line in its prompt, so
+ * Pi's gate knows Matter's tools by a word no other server has heard. A word
+ * about the client, never a grant. */
+export const ECHO_HEADER = { name: "x-matter-echo", word: /^[a-f0-9]{32}$/ } as const;
+
 /** Says the engine behind the requests lists Matter's tools again once they
  * move, as every engine Matter ships does: an install's answer then says a
  * new quark's tools are listed from the next turn. A word about the client,

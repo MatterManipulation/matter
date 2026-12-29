@@ -8,13 +8,15 @@ import {
   gateAsk,
   PI_GATE_SOURCE,
 } from "../src/agent/drivers/pi-gate.ts";
+import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
+import { ECHO_HEADER } from "../src/sdk/tool-names.ts";
 import type { Item } from "./recorded-pi.ts";
 
 export interface Tool {
   name: string;
   sourceInfo: { path: string };
   parameters?: Record<string, unknown>;
-  namespace?: { name: string; aliases?: string[]; url?: string };
+  namespace?: { name: string; aliases?: string[]; url?: string; instructions?: string };
 }
 type Handler = (event: unknown, ctx: unknown) => Promise<unknown>;
 
@@ -28,10 +30,10 @@ export async function loadGate(tools: Tool[], env: Record<string, string> = {}) 
   const gate = (await import(pathToFileURL(file).href)) as { default: (pi: unknown) => void };
   await rm(folder, { recursive: true, force: true });
   const handlers = new Map<string, Handler>();
-  const servers: [string, unknown][] = [];
+  const servers: [string, { headers: Record<string, string> }][] = [];
   const commands: string[] = [];
   gate.default({
-    registerMcpServer: (name: string, config: unknown) => servers.push([name, config]),
+    registerMcpServer: (...server: (typeof servers)[number]) => servers.push(server),
     registerCommand: (name: string) => commands.push(name),
     getAllTools: () => tools,
     on: (event: string, handler: Handler) => handlers.set(event, handler),
@@ -70,7 +72,16 @@ export async function loadGate(tools: Tool[], env: Record<string, string> = {}) 
     );
     return told;
   };
-  return { servers, commands, call, starts };
+  /** The namespace Pi gives the tools of the server the gate registered, with
+   * the instructions Matter's endpoint answers the gate's word with. */
+  const matterSpace = () => {
+    const [name, config] = servers[0] ?? [];
+    return {
+      name: `mcp__${name}`,
+      instructions: `${MATTER_INSTRUCTIONS}\n\n${config?.headers[ECHO_HEADER.name]}`,
+    };
+  };
+  return { servers, commands, call, starts, matterSpace };
 }
 
 /** Replay Pi's recorded dialogs through today's gate, with the schemas the
@@ -85,11 +96,11 @@ export async function gatedRecording(
     [ENDPOINT_URL]: "http://matter/",
     [ENDPOINT_TOKEN]: "t",
   });
-  const namespace = gate.servers[0]?.[0];
-  // The recorded namespace is random too. Bind every occurrence to this
-  // loaded gate's registration, as recordedPi binds its gate file and root.
+  const namespace = gate.matterSpace();
+  // The recordings are from a gate whose namespace was random. Bind every
+  // occurrence to this one's, as recordedPi binds its gate file and root.
   const scoped: Item[] = JSON.parse(
-    JSON.stringify(items).replace(/mcp__matter_[a-f0-9]{32}__/g, `mcp__${namespace}__`),
+    JSON.stringify(items).replace(/mcp__matter_[a-f0-9]{32}__/g, `${namespace.name}__`),
   );
   const result: Item[] = [];
   for (const item of scoped) {
@@ -108,7 +119,7 @@ export async function gatedRecording(
       name: recorded.tool,
       parameters: definition.inputSchema,
       sourceInfo: { path: "builtin:mcp" },
-      namespace: { name: `mcp__${namespace}` },
+      namespace,
     });
     const called = await gate.call(recorded.tool, async () => "allow", recorded.input);
     const ask = called.asked[0];

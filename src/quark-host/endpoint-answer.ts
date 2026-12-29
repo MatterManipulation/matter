@@ -26,7 +26,12 @@ import { QUARK_LIMITS } from "../sdk/limits.ts";
 import { MATTER_INSTRUCTIONS } from "../sdk/matter-instructions.ts";
 import { cardOfResource, cardResource, MCP_APPS } from "../sdk/mcp-apps.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
-import { OWN_TOOLS_HEADER, TOOL_NAME_HEADER, TOOLS_FOLLOW_HEADER } from "../sdk/tool-names.ts";
+import {
+  ECHO_HEADER,
+  OWN_TOOLS_HEADER,
+  TOOL_NAME_HEADER,
+  TOOLS_FOLLOW_HEADER,
+} from "../sdk/tool-names.ts";
 import type { AgentTools } from "./agent-tools.ts";
 import {
   type Caller,
@@ -173,10 +178,10 @@ export const mcpAnswer = ({
       // Matter's own instructions go with Matter's own tools. An outside
       // agent's add who the person is, which Matter's own agents get in their
       // sessions, once; a quark's skill is read on demand (matter_skill).
-      const instructions =
-        bearer === "outside"
-          ? [MATTER_INSTRUCTIONS, yield* main.outsideTold].filter(Boolean).join("\n\n")
-          : MATTER_INSTRUCTIONS;
+      const told = bearer === "outside" ? yield* main.outsideTold : "";
+      const sent = request.headers[ECHO_HEADER.name];
+      const echo = typeof sent === "string" && ECHO_HEADER.word.test(sent) ? sent : "";
+      const instructions = [MATTER_INSTRUCTIONS, told, echo].filter(Boolean).join("\n\n");
       const mcp = new Server(
         { name: "matter", version: main.version },
         {
