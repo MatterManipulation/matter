@@ -92,6 +92,8 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
   const modesFor = (engine: EngineId) => [...fixed[engine]];
   const parentEngine = options.parent ?? "claude";
   const made = new Map<string, Made>();
+  /** Each journal read without opening its helper, by the helper's ID. */
+  const journalsRead: string[] = [];
   const run = Effect.runForkWith(yield* Effect.context<never>());
   /** Each helper as it is opened, by its ID. */
   const openings = yield* Effect.acquireRelease(Queue.unbounded<string>(), Queue.shutdown);
@@ -206,6 +208,7 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
       }),
     journal: (address) =>
       Effect.gen(function* () {
+        journalsRead.push(address.helper);
         const one = made.get(address.helper);
         if (one?.harness) return yield* one.harness.session.transcript();
         // Each record as it was last written, as the journal keeps it.
@@ -308,6 +311,7 @@ export const helperHarness = Effect.fn("HelperHarness.make")(function* (
     whenOpen,
     closeChild,
     made,
+    journalsRead,
     index,
   };
 });

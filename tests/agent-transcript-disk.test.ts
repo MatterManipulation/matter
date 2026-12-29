@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { conversationFiles, openJournal } from "../src/home/conversation-files.ts";
 import {
   type Entry,
+  readEntries,
   Transcript,
   type TranscriptFile,
   TranscriptFileFailure,
@@ -289,4 +290,30 @@ test("a journal whose folder can't be made fails coded, naming the folder in its
     code: "HOME_FILE_WRITE_FAILED",
     detail: { report: expect.stringContaining(join(home, "agent", "side")) },
   });
+});
+
+test("read for a key, a journal whose words only quote it is passed over, and one with a record of it is read whole", async () => {
+  const path = join(await tempFolder("journal-key"), "transcript.jsonl");
+  const said: Entry = {
+    kind: "note",
+    id: "n1",
+    at: 1,
+    text: `A helper row is {"subagent":{"helper":"${"a".repeat(32)}"}}`,
+    tone: "info",
+  };
+  const started: Entry = {
+    kind: "tool",
+    id: "t1",
+    at: 2,
+    turn: null,
+    engine: "codex",
+    title: "Tests",
+    status: "completed",
+    subagent: { helper: "a".repeat(32), description: "Tests", state: "done" },
+  };
+  await writeFile(path, line(said));
+  expect(await Effect.runPromise(readEntries(path))).toEqual([said]);
+  expect(await Effect.runPromise(readEntries(path, "helper"))).toEqual([]);
+  await appendFile(path, line(started));
+  expect(await Effect.runPromise(readEntries(path, "helper"))).toEqual([said, started]);
 });
