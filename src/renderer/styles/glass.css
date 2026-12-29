@@ -107,8 +107,9 @@
   background: var(--matter-raised);
 }
 /* Solid glass: nothing in a conversation shows the words behind it. What
-   lies over the transcript or a page in it is raised and whole. */
-:root:not([data-glass])
+   lies over the transcript or a page in it is raised and whole. So it is
+   where nothing blurs (data-software). */
+:root:is(:not([data-glass]), [data-software])
   :is(
     .conversation-latest,
     .conversation-find,
@@ -191,4 +192,20 @@
     var(--matter-window) max(var(--matter-glass-density), 80%),
     transparent
   );
+}
+/* Drawn without a GPU (data-software, src/shell/software-drawing.ts), a blur
+   takes a whole core: glass is its tint alone. Containment holds the fixed
+   children, as in solid glass. A window over others is whole: unblurred, the
+   words behind would read through it. */
+:root[data-software] :is(.matter-glass, .floating-window, .matter-modal-backdrop) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  contain: layout;
+}
+:root[data-software] .conversation-page-frame::backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-software] .floating-window:not([data-tiled]) {
+  background: var(--matter-window);
 }

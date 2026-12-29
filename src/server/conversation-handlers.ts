@@ -2,6 +2,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 import { type Answers, declared } from "../door/dispatch.ts";
 import { matterConversation, workshopOf } from "../home/conversation-files.ts";
@@ -26,7 +27,7 @@ import { problemOf } from "../sdk/errors.ts";
 import { Agent } from "./agent.ts";
 import { readAnswerImage, readImageFile } from "./answer-images.ts";
 import { OpenDesk } from "./desks.ts";
-import { folderMatches } from "./folder-entries.ts";
+import { type FolderListing, matchListing, readFolder } from "./folder-entries.ts";
 import { insideFolder } from "./inside-folder.ts";
 
 class ConversationGone extends matterFailure<ConversationGone>()("AGENT_GONE", {
@@ -111,6 +112,31 @@ const opened = (path: string) =>
     (problem) => (problem ? Effect.fail(new FileNotOpened({ report: problem })) : Effect.void),
   );
 
+/** Kept folder listings for `@` searches, one per folder path, dropped after
+ * 10 s of disuse. One that failed or was too large or slow to read isn't kept:
+ * the next key reads again, as a slow disk's second read may finish in time. */
+export const makeFolderListings = (workshop: string) =>
+  Effect.gen(function* () {
+    const listings: RcMap.RcMap<
+      string,
+      FolderListing,
+      Effect.Error<ReturnType<typeof readFolder>>
+    > = yield* RcMap.make({
+      lookup: (folder: string) =>
+        readFolder(folder, {
+          leaveOut: folder === workshop ? Object.values(WORKSHOP_OWN) : [],
+        }).pipe(
+          Effect.onExit((exit) =>
+            Exit.isFailure(exit) || exit.value.tooLarge
+              ? RcMap.invalidate(listings, folder)
+              : Effect.void,
+          ),
+        ),
+      idleTimeToLive: "10 seconds",
+    });
+    return listings;
+  });
+
 /**
  * What a window reaches by a conversation's address alone: its pictures, the
  * files of the folder its agent works in, and Run in that folder. Main reads
@@ -119,6 +145,7 @@ const opened = (path: string) =>
  */
 export function registerConversationIpc(
   answer: Answers<Home | HomeFiles | Agent | Router | ProcessLedger | OpenDesk>["answer"],
+  listings: Effect.Success<ReturnType<typeof makeFolderListings>>,
 ) {
   answer("matter.readImage", (request) =>
     Effect.gen(function* () {
@@ -160,8 +187,11 @@ export function registerConversationIpc(
   );
   // What `@` finds in a conversation's box: under its agent's own folder
   // alone, and in Matter's workshop the person's own things, not Matter's.
-  // One search at a time for each conversation: a newer one ends the older,
-  // its Git with it, before it starts.
+  // One search fiber per conversation, sharing a kept listing per folder:
+  // an empty query (`@` just typed) invalidates and reads fresh; later
+  // keystrokes reuse the in-flight or kept listing. A superseded or dropped
+  // search ends its wait without cancelling an in-flight read, which stays
+  // bounded by `SEARCH_BOUND` (2 s) and the 10 s idle time.
   const searching = new Map<string, Fiber.Fiber<FolderFound, unknown>>();
   answer("matterAgent.files.find", (owner, query) =>
     Effect.scoped(
@@ -169,19 +199,26 @@ export function registerConversationIpc(
         const key = targetKey(owner);
         const before = searching.get(key);
         if (before) yield* Fiber.interrupt(before);
-        const { path: home } = yield* Home;
         const search = yield* Effect.forkScoped(
-          folderOf(owner).pipe(
-            Effect.flatMap((folder) =>
-              folderMatches(folder, query, {
-                leaveOut: folder === workshopOf(home) ? Object.values(WORKSHOP_OWN) : [],
-              }),
+          Effect.scoped(
+            folderOf(owner).pipe(
+              Effect.flatMap((folder) =>
+                (query === "" ? RcMap.invalidate(listings, folder) : Effect.void).pipe(
+                  Effect.andThen(RcMap.get(listings, folder)),
+                  Effect.map((listing) => matchListing(listing, query)),
+                ),
+              ),
             ),
           ),
         );
         searching.set(key, search);
-        const exit = yield* Fiber.await(search);
-        if (searching.get(key) === search) searching.delete(key);
+        const exit = yield* Fiber.await(search).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (searching.get(key) === search) searching.delete(key);
+            }),
+          ),
+        );
         if (Exit.isSuccess(exit)) return exit.value;
         if (Exit.hasInterrupts(exit))
           return { ok: false as const, problem: { message: "A newer search took its place." } };
