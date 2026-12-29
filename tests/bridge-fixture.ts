@@ -451,6 +451,9 @@ export function agentBridge(overrides: Partial<AgentBridge> = {}): AgentBridge {
       open: async () => {
         throw new Error("No apps here");
       },
+      show: async () => {
+        throw new Error("No pages here");
+      },
       call: async () => {
         throw new Error("No apps here");
       },

@@ -21,6 +21,7 @@ import { Icon } from "../icons.tsx";
 import { useSeen } from "../on-screen.ts";
 import { Button } from "../primitives.tsx";
 import { Tooltip } from "../Tooltip.tsx";
+import { useComputerAway } from "./away.ts";
 import { ConversationHostContext } from "./host.ts";
 import { Working } from "./marks.tsx";
 import { fitFrom, fitPage, frameHeight, type PageFit } from "./page-fit.ts";
@@ -41,6 +42,11 @@ const ASKS = "[data-matter-overlay], .matter-modal-backdrop";
 /** How long an opened page takes to fade before it is put back in the reply:
  * conversation.css's `.conversation-page-frame[data-closing]`. */
 const CLOSE_MS = 120;
+
+/** How long a page's `<iframe>` has to say its height once it has loaded: one
+ * that says nothing loaded something else, such as the answer that the page
+ * is gone, which a frame's `load` doesn't tell apart. */
+export const FRAME_SILENT_MS = 1_000;
 
 /** A page starts within one more view of the conversation's own, so it has its
  * height before a fast scroll brings it in. */
@@ -83,7 +89,8 @@ type Zoomable = HTMLElement & { setZoomFactor(factor: number): void };
 type Opened = "open" | "closing" | "closed";
 
 /**
- * The page in a `<webview>` of the pages' session, in the theme Matter paints
+ * The page in a `<webview>` of the pages' session, or in a sandboxed
+ * `<iframe>` on a paired device (`framed`), in the theme Matter paints
  * with now: as tall as it was when shown, then as it lays out here
  * (`fitPage`, `frameHeight`). A new theme serves it anew, and the frame loads
  * it again.
@@ -103,7 +110,12 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
   // Main serves the page in the person's type and corners: a change of either
   // serves it anew, as a theme's does.
   const look = host?.pages?.look ?? "";
+  const framed = host?.pages?.framed === true;
   const [frame, setFrame] = useState<Frame>({ kind: "serving" });
+  const url = "url" in frame ? frame.url : undefined;
+  // Its computer serves it: away, it waits, and shows once that is back. One
+  // that has loaded stays.
+  const waits = useComputerAway() && framed && frame.kind !== "loaded";
   const [fit, setFit] = useState<PageFit>(() => fitFrom(height));
   const [opened, setOpened] = useState<Opened>("closed");
   const [zoom, setZoom] = useState(1);
@@ -135,7 +147,7 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
   const large = opened !== "closed" && frame.kind !== "failed";
 
   useEffect(() => {
-    if (!near) return;
+    if (!near || waits) return;
     const serving = pages();
     if (!serving) return;
     let url: string | undefined;
@@ -163,9 +175,8 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
       gone = true;
       if (url) serving.drop(url);
     };
-  }, [near, html, theme, look, attempt]);
+  }, [near, waits, html, theme, look, attempt]);
 
-  const url = "url" in frame ? frame.url : undefined;
   const loaded = frame.kind === "loaded";
   // Its height in the conversation; opened, the screen sets it.
   const inline = useEffectEvent(() => !large);
@@ -180,12 +191,15 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
       url
         ? pages()?.heights((at, reported) => {
             if (at !== url) return;
+            // An `<iframe>` says no more of its load than this.
+            if (framed)
+              setFrame((now) => (now.kind === "loading" ? { kind: "loaded", url: at } : now));
             if (inline()) setFit((now) => fitPage(now, reported, performance.now()));
             // Opened, a report of the opened frame's own height is that frame talking.
             else if (!fillsOpened(reported)) laidOut.current = reported;
           })
         : undefined,
-    [url],
+    [url, framed],
   );
 
   useEffect(
@@ -222,6 +236,18 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
       element.removeEventListener("render-process-gone", stopped);
     };
   }, []);
+
+  /** The `<iframe>` loaded something: the page, if it says its height soon. */
+  const frameLoaded = (own: string) =>
+    setTimeout(
+      () =>
+        setFrame((now) =>
+          now.kind === "loading" && now.url === own
+            ? { kind: "failed", problem: "This page didn't load." }
+            : now,
+        ),
+      FRAME_SILENT_MS,
+    );
 
   const open = () => {
     setZoom(1);
@@ -331,13 +357,17 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
 
   // The frame's own zoom: text stays sharp. In the reply, always 100%.
   useEffect(() => {
-    if (loaded) webview.current?.setZoomFactor(large ? zoom : 1);
-  }, [loaded, large, zoom]);
+    if (loaded && !framed) webview.current?.setZoomFactor(large ? zoom : 1);
+  }, [loaded, framed, large, zoom]);
 
   const percent = Math.round(zoom * 100);
   return (
     <div ref={setPlace} className="conversation-page-place" style={{ height: frameHeight(fit) }}>
-      {frame.kind === "failed" ? (
+      {waits ? (
+        <p className="conversation-page-problem" role="status">
+          This page shows once {host?.connection.name ?? "its computer"} is back.
+        </p>
+      ) : frame.kind === "failed" ? (
         <p className="conversation-page-problem" role="status">
           {frame.problem}{" "}
           <Button
@@ -366,7 +396,23 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
             }}
           >
             <div className="conversation-page-sheet">
-              {url && (
+              {url && framed && (
+                <iframe
+                  key={url}
+                  ref={(element) => {
+                    webview.current = element as Zoomable | null;
+                  }}
+                  className="conversation-page-webview"
+                  src={url}
+                  title={name}
+                  sandbox="allow-scripts"
+                  referrerPolicy="no-referrer"
+                  // The page's own ground is clear only under its own scheme.
+                  style={{ colorScheme: variables["color-scheme"] }}
+                  onLoad={() => frameLoaded(url)}
+                />
+              )}
+              {url && !framed && (
                 <webview
                   key={url}
                   ref={watch}
@@ -388,7 +434,8 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
                 </div>
                 <div className="conversation-page-caption">
                   <span className="conversation-page-title">{name}</span>
-                  <span className="conversation-page-zoom">
+                  {/* An `<iframe>` has no zoom of its own. */}
+                  <span className="conversation-page-zoom" hidden={framed}>
                     <Tooltip label="Zoom out">
                       <Button
                         size="sm"

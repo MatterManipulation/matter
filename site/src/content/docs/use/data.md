@@ -44,7 +44,7 @@ Matter configures no crash uploads, auto-updater feed, or metrics uploads in Ele
 
 ### What you open
 
-- Web pages in **Browser** or another quark's web view (with their own cookies and site data), apps an agent shows, and web images in answers (on both desktop and phone) each contact their own site, as any browser does. External links open in your system's browser. Matter runs no favicon or link-preview service, and its fonts are bundled.
+- Web pages in **Browser** or another quark's web view (with their own cookies and site data), apps an agent shows, and web images in answers (on both desktop and phone) each contact their own site, as any browser does. A page an agent shows, such as a chart, loads nothing from outside itself. On a phone or in a paired browser, one made to do it could still reach a server, such as over WebRTC, which only Matter's window can block. External links open in your system's browser. Matter runs no favicon or link-preview service, and its fonts are bundled.
 
 ### Your agents
 

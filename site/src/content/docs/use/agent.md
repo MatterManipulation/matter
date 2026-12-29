@@ -79,7 +79,7 @@ When a quark needs a password or a token, the card asks you for it. What you typ
 | Subagents | Helpers the agent starts for part of a task. Open one from the line over the message box for its task, work and report. |
 | Items from tools | Items its steps brought, such as a coding thread. Each shows once per reply, under the last call that brought it. |
 | A code block | Its buttons, named as you point at them: **Copy** copies it, and **Wrap** breaks its long lines. **Settings → Chat → Wrap code** sets how blocks start. On a block of shell commands in the agent's answer, **Run** [runs it in Terminal](/docs/use/terminal#run-a-code-block-from-a-chat). |
-| A page | A chart, a table to sort or a small calculator. **Open full size** shows it larger. It reaches nothing outside itself. |
+| A page | A chart, a table to sort or a small calculator. **Open full size** shows it larger. It loads nothing from outside itself. On a phone or in a paired browser it works too, in the device's own font. |
 
 The agent can carry on by itself after its answer, such as when a background command finishes. **Stop** ends it, and Matter [tells you when it's done](/docs/use/notifications#when-matter-isnt-in-front).
 

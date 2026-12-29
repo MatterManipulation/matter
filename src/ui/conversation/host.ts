@@ -284,6 +284,9 @@ export interface ConversationHost {
    * page under, with the theme, until `drop`; `heights` hears each served
    * page's height as it lays out. Without it, a page shows as its name. */
   pages?: {
+    /** Served for a sandboxed `<iframe>`, as on a paired device, which has no
+     * `<webview>`: its computer serves it, so it waits while that is away. */
+    framed?: true;
     show(html: string, theme: PageTheme): Promise<string>;
     drop(url: string): void;
     heights(listener: (url: string, height: number) => void): () => void;

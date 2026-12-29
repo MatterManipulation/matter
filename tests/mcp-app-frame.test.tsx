@@ -41,6 +41,7 @@ function bridge() {
       ok: true,
       value: { document: DOCUMENT, prefersBorder: false },
     }),
+    show: async () => ({ ok: true, value: DOCUMENT }),
     call: async () => ({ ok: true, value: { content: [{ type: "text", text: "tick" }] } }),
     close: async (...asked) => void closes.push(asked),
     allowed: async () => [],
