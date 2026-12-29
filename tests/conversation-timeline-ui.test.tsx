@@ -444,6 +444,45 @@ test("saved folds and a scroll anchor reopen after Matter starts again", async (
   expect(button(/Worked for/).getAttribute("aria-expanded")).toBe("true");
 });
 
+test("End goes to the latest from up the conversation, and stays with a pane clicked beside it", async () => {
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1200);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(180);
+  const beside = document.createElement("p");
+  beside.textContent = "A pane beside the conversation";
+  document.body.append(beside);
+  try {
+    await render(
+      <ConversationTranscript
+        entries={entries}
+        name="Alice"
+        onOpenLink={() => {}}
+        onOpenAttachment={() => {}}
+      />,
+    );
+    const log = container.querySelector<HTMLElement>('[role="log"]');
+    if (!log) throw new Error("No conversation");
+    const readUp = () =>
+      act(async () => {
+        log.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true }));
+        log.scrollTop = 66;
+        log.dispatchEvent(new Event("scroll"));
+      });
+    const end = async () => {
+      const key = new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true });
+      await act(async () => document.body.dispatchEvent(key));
+      return key.defaultPrevented;
+    };
+    await readUp();
+    document.getSelection()?.collapse(beside.firstChild, 2);
+    expect(await end()).toBe(false);
+    document.getSelection()?.collapse(log, 0);
+    expect(await end()).toBe(true);
+  } finally {
+    document.getSelection()?.removeAllRanges();
+    beside.remove();
+  }
+});
+
 const textNode = (words: string) => {
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode())

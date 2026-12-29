@@ -24,6 +24,7 @@ import { OpenAttachment } from "./attachments.tsx";
 import { useComputerAway } from "./away.ts";
 import { ConversationRail } from "./ConversationRail.tsx";
 import { useControls } from "./controls.ts";
+import { earlierRow, ROWS_SHOWN } from "./drawing.ts";
 import { EarlierContext, rowsHeld } from "./earlier.ts";
 import { entryFacts, maybeUnread } from "./entry-facts.ts";
 import { FindBar } from "./FindBar.tsx";
@@ -359,7 +360,7 @@ function TranscriptBody({
   const latestTask = rows.findLast(
     (row) => row.kind === "matter" && row.entry.task?.status === "done",
   );
-  const { first, setFirst, from, calm } = useVisibleRows({ rows, spot });
+  const { first, setFirst, from, to, calm } = useVisibleRows({ rows, spot });
   // What waits is answered over the box; the steps it is for say they wait.
   const under = useMemo(() => waitingCalls(requests), [requests]);
   const waitingSteps = useMemo(() => new Set(Object.keys(under)), [under]);
@@ -455,6 +456,7 @@ function TranscriptBody({
     rows,
     entries,
     from,
+    to,
     calm,
     setFirst,
     setFollowing,
@@ -479,6 +481,7 @@ function TranscriptBody({
     rows,
     earlier,
     from,
+    to,
     calm,
     setFirst,
     scroller,
@@ -586,7 +589,9 @@ function TranscriptBody({
                         {rows
                           .filter(
                             (row, index) =>
-                              index >= from || (finding > 0 && row.key === findMatch?.row),
+                              (index >= from &&
+                                (index < to || index >= rows.length - ROWS_SHOWN)) ||
+                              (finding > 0 && row.key === findMatch?.row),
                           )
                           .map((row) => {
                             if (row.kind === "user")
@@ -931,7 +936,21 @@ function TranscriptBody({
           onSelect={selectMatch}
           within={content}
           onReveal={showMatch}
-          onClose={closeFind}
+          onClose={() => {
+            // A match drawn alone in an unfilled gap stays where the person is when Find closes.
+            if (findMatch && to < rows.length) {
+              const at = rows.findIndex((row) => row.key === findMatch.row);
+              if (at >= to && at < rows.length - ROWS_SHOWN) {
+                const holder = scroller.current?.querySelector<HTMLElement>(
+                  `[data-row="${CSS.escape(findMatch.row)}"]`,
+                );
+                if (scroller.current && holder) keep(scroller.current, holder);
+                calm.current = true;
+                setFirst(earlierRow(rows, at, ROWS_SHOWN / 4) ?? findMatch.row);
+              }
+            }
+            closeFind();
+          }}
         />
       )}
       <ConversationRail

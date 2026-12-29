@@ -1,17 +1,23 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/TimelineWorkGroupRows.tsx
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { earlierRow, ROWS_SHOWN, rowRange } from "./drawing.ts";
 
 import type { Row } from "./flow-types.ts";
 import type { ConversationPlace } from "./Transcript.tsx";
 import { holds } from "./transcript-context.tsx";
+
+/** Only slice when a jump or old open would mount more than this many rows. */
+const FILL_OVER = 60;
+/** Rows painted at once on a jump or old open; the gap to the latest fills in slices. */
+const FILL_FIRST = 24;
+const FILL_SLICE = 16;
+
 export function useVisibleRows({ rows, spot }: { rows: readonly Row[]; spot: ConversationPlace }) {
   // While the person follows the latest, only the latest rows are drawn, so a
   // streamed word costs the same however long the conversation has grown.
   // Once they scroll up or ask for earlier ones, the row drawn first stays
-  // first as new ones come: they may be reading it. A conversation sent again
-  // without it lets the hold go, draws the latest, and holds again as before.
-  // One opened where the person left it draws from a little above that row.
+  // first as new ones come: they may be reading it. A jump or old open paints
+  // the first part at once, keeps the latest rows drawn, and fills the gap in slices.
   const aboveLeft = () => {
     const left = spot.scroll ? rows.findIndex((row) => row.key === spot.scroll?.row) : -1;
     return left < 0 ? undefined : earlierRow(rows, left, ROWS_SHOWN / 4);
@@ -31,6 +37,50 @@ export function useVisibleRows({ rows, spot }: { rows: readonly Row[]; spot: Con
   const range = rowRange(rows, whole);
   if (first !== range.first) setFirst(range.first);
   const from = range.from;
+  const tail = Math.max(0, rows.length - ROWS_SHOWN);
+  const [drawn, setDrawn] = useState(() =>
+    range.first !== undefined && rows.length - from > FILL_OVER
+      ? { forFirst: range.first, count: FILL_FIRST }
+      : undefined,
+  );
+  const prev = useRef({ key: rows[from]?.key, from, to: rows.length });
+  // A jump far earlier (or into the unfilled gap) starts fresh from `FILL_FIRST`;
+  // normal scroll-up (`<= ROWS_SHOWN` earlier) keeps what was already filled.
+  let active = drawn;
+  if (range.first === undefined) active = undefined;
+  else if (drawn?.forFirst !== range.first) {
+    const moved = prev.current.key ? rows.findIndex((row) => row.key === prev.current.key) : -1;
+    const prevFrom = moved < 0 ? prev.current.from : moved;
+    const prevTo = prevFrom + (prev.current.to - prev.current.from);
+    const jumped = prevFrom - from > ROWS_SHOWN || from >= prevTo;
+    active =
+      jumped && rows.length - from > FILL_OVER
+        ? { forFirst: range.first, count: FILL_FIRST }
+        : drawn
+          ? { forFirst: range.first, count: drawn.count + Math.max(0, prevFrom - from) }
+          : undefined;
+  }
+  if (active && from + active.count >= tail) active = undefined;
+  if (active !== drawn) setDrawn(active);
+  const to = active ? Math.min(tail, from + active.count) : rows.length;
+  useLayoutEffect(() => {
+    prev.current = { key: rows[from]?.key, from, to };
+  });
+  const filling = to < rows.length;
+  useEffect(() => {
+    if (!filling) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Yield past paint and pending input before filling the next slice.
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        setDrawn((now) => (now ? { ...now, count: now.count + FILL_SLICE } : now));
+      }, 0);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [filling, drawn]);
 
-  return { first, setFirst, from, calm };
+  return { first, setFirst, from, to, calm };
 }
