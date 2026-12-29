@@ -7,7 +7,7 @@ import type { ConversationAddress } from "../sdk/conversations.ts";
 import { type Problem, problemOf } from "../sdk/errors.ts";
 import { hostVariables } from "../sdk/mcp-apps.ts";
 import { useMatterVariables } from "../sdk/use-matter-variables.ts";
-import { useOnScreen } from "../ui/on-screen.ts";
+import { useSeen } from "../ui/on-screen.ts";
 import { type AppCall, appHost } from "./mcp-app-host.ts";
 
 type ToolEntry = Extract<AgentEntry, { kind: "tool" }>;
@@ -45,15 +45,6 @@ function appCallOf(call: ToolEntry): AppCall {
       ? { cancelled: true }
       : {}),
   };
-}
-
-/** Whether `element` has come on screen, and stays so once it has: an app
- * opens only where the person can see it. Without a way to tell, it has. */
-function useSeen(element: HTMLElement | null): boolean {
-  const [seen, setSeen] = useState(false);
-  const onScreen = useOnScreen(seen ? null : element);
-  if (onScreen && !seen) setSeen(true);
-  return seen || onScreen;
 }
 
 /** Matter's theme, and the rest of the host context the standard names. */
