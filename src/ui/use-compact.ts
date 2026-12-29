@@ -12,3 +12,7 @@ export const useCompact = (): boolean => useContext(WindowFrameContext)?.compact
  * window on a computer is compact and not in the hand. False outside Matter's
  * window. */
 export const useInHand = (): boolean => useContext(WindowFrameContext)?.hand === true;
+
+/** The same of the page itself, as Matter marks it (`useFrame`), for a part
+ * that may stand in no window. */
+export const pageInHand = (): boolean => document.documentElement.hasAttribute("data-hand");

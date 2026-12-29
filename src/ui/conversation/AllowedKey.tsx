@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useContext, useEffect, useEffectEvent, useRef } from "react";
 import { Icon } from "../icons.tsx";
 import { usePopoverMenu } from "../menu.tsx";
+import { Risen } from "../sheet.tsx";
 import { Tooltip } from "../Tooltip.tsx";
 import { ConversationHostContext } from "./host.ts";
 
@@ -76,27 +77,29 @@ export function AllowedKey({ onGone }: { onGone?(): void }) {
         </button>
       </Tooltip>
       {open && (
-        <div
-          ref={list}
-          className="matter-menu conversation-menu conversation-allowed-menu"
-          role="dialog"
-          aria-label="Allowed actions"
-          onKeyDown={onKeyDown}
-        >
-          <div className="conversation-allowed-list">{host.allowedActions(close)}</div>
-          <hr className="conversation-menu-rule" />
-          <button
-            type="button"
-            className="matter-menu-item conversation-menu-action"
-            onClick={() => {
-              close();
-              host.openAllowed();
-            }}
+        <Risen className="matter-conversation" opener={wrap} name="Allowed actions" onClose={close}>
+          <div
+            ref={list}
+            className="matter-menu conversation-menu conversation-allowed-menu"
+            role="dialog"
+            aria-label="Allowed actions"
+            onKeyDown={onKeyDown}
           >
-            <span className="matter-menu-check" aria-hidden="true" />
-            <span className="matter-menu-name">Open in Settings</span>
-          </button>
-        </div>
+            <div className="conversation-allowed-list">{host.allowedActions(close)}</div>
+            <hr className="conversation-menu-rule" />
+            <button
+              type="button"
+              className="matter-menu-item conversation-menu-action"
+              onClick={() => {
+                close();
+                host.openAllowed();
+              }}
+            >
+              <span className="matter-menu-check" aria-hidden="true" />
+              <span className="matter-menu-name">Open in Settings</span>
+            </button>
+          </div>
+        </Risen>
       )}
     </span>
   );

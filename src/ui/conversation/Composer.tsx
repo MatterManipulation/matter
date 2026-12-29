@@ -23,6 +23,7 @@ import { GluonPicker } from "../gluons/GluonPicker.tsx";
 import { byFinger } from "../hand.ts";
 import { Icon } from "../icons.tsx";
 import { Button } from "../primitives.tsx";
+import { Risen } from "../sheet.tsx";
 import { Tooltip } from "../Tooltip.tsx";
 import { useComputerAway } from "./away.ts";
 import { ComposerActions } from "./ComposerActions.tsx";
@@ -302,22 +303,31 @@ function Composer(props: ConversationComposerProps) {
             />
           )}
           {adding === "menu" && (
-            <AddMenu
-              anchor={adder}
-              {...(attachments ? { onFiles: () => files.current?.click() } : {})}
-              {...(gluing ? { onGluons: () => setAdding("gluons") } : {})}
-              {...(props.onSchedule ? { onSchedule: props.onSchedule } : {})}
-              onClose={closeAdding}
-            />
-          )}
-          {adding === "gluons" && (
-            <div className="conversation-gluon-picker">
-              <GluonPicker
-                held={held}
-                onToggle={(gluon, on) => (on ? addGluon(gluon) : removeGluon(gluonKey(gluon)))}
+            <Risen className="matter-conversation" opener={adder} onClose={closeAdding}>
+              <AddMenu
+                anchor={adder}
+                {...(attachments ? { onFiles: () => files.current?.click() } : {})}
+                {...(gluing ? { onGluons: () => setAdding("gluons") } : {})}
+                {...(props.onSchedule ? { onSchedule: props.onSchedule } : {})}
                 onClose={closeAdding}
               />
-            </div>
+            </Risen>
+          )}
+          {adding === "gluons" && (
+            <Risen
+              className="matter-conversation"
+              opener={adder}
+              name="Add from a quark"
+              onClose={closeAdding}
+            >
+              <div className="conversation-gluon-picker">
+                <GluonPicker
+                  held={held}
+                  onToggle={(gluon, on) => (on ? addGluon(gluon) : removeGluon(gluonKey(gluon)))}
+                  onClose={closeAdding}
+                />
+              </div>
+            </Risen>
           )}
           {attachments && (
             <input

@@ -179,7 +179,13 @@ export function ScheduleRow({
             <Icon name="more" />
           </button>
         </Tooltip>
-        <ActionMenu menu={menu} label={`More for ${name}`} groups={groups} />
+        <ActionMenu
+          menu={menu}
+          label={`More for ${name}`}
+          name={name}
+          detail={rule}
+          groups={groups}
+        />
       </div>
     </li>
   );

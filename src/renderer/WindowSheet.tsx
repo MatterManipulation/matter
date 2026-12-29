@@ -2,6 +2,7 @@ import {
   type WindowFrame as Frame,
   MenuLevel,
   type MenuRow,
+  Sheet,
   useEscapeLayer,
   useFinger,
 } from "@matter/ui/host";
@@ -10,7 +11,7 @@ import { createPortal } from "react-dom";
 import { focusBack } from "../ui/focus-back.ts";
 
 /** A window's own dialog, drawn in its layer as the sheet is. */
-export const DIALOG = ".matter-modal-backdrop";
+export const DIALOG = ".matter-modal-backdrop:not([data-leaving])";
 
 /**
  * A compact window's sheet, opened from its pill over the window's body and
@@ -23,7 +24,8 @@ export const DIALOG = ".matter-modal-backdrop";
  * as does the focus leaving the window, or going into a dialog of its own.
  * Notices under the row aren't drawn while it is open. A page that scrolls or
  * changes size under it leaves it open: opening it puts a phone's keyboard
- * away, and an answer goes on being written.
+ * away, and an answer goes on being written. In the hand it is the one sheet,
+ * which rises from the page's foot over the head and the bar too.
  */
 export function WindowSheet({
   label,
@@ -60,8 +62,12 @@ export function WindowSheet({
     body?.setAttribute("aria-hidden", "true");
     return () => body?.removeAttribute("aria-hidden");
   }, [body]);
-  const own = (target: Node) =>
-    [document.getElementById(id), scrim.current, pill].some((each) => each?.contains(target));
+  const own = (target: Node) => {
+    const rows = document.getElementById(id);
+    return [rows?.closest(".matter-sheets") ?? rows, scrim.current, pill].some((each) =>
+      each?.contains(target),
+    );
+  };
   const pressed = useEffectEvent(({ target }: Event) => {
     if (target instanceof Node && !own(target)) onClose();
   });
@@ -81,6 +87,27 @@ export function WindowSheet({
     };
   }, []);
   if (!frame.dialogs) return null;
+  if (frame.hand)
+    return (
+      <Sheet
+        layer={frame.dialogs.layer}
+        className="matter-sheet--window"
+        head={head}
+        onClose={close}
+      >
+        <MenuLevel
+          id={id}
+          groups={groups}
+          label={label}
+          byKeys={byKeys}
+          keysOf={undefined}
+          at={{ kind: "risen", within }}
+          onChosen={close}
+          onTab={close}
+          onBack={undefined}
+        />
+      </Sheet>
+    );
   return createPortal(
     <>
       <MenuLevel

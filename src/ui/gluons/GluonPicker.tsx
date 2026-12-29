@@ -4,6 +4,7 @@ import type { Problem } from "../../sdk/problems.ts";
 import { usePopover } from "../popover.ts";
 import { Button, SearchField } from "../primitives.tsx";
 import { QuarkIcon } from "../QuarkIcon.tsx";
+import { pageInHand } from "../use-compact.ts";
 import {
   type GluonFound,
   GluonHostContext,
@@ -99,7 +100,13 @@ export function GluonPicker({
     };
   }, [host, asking, leaveOut]);
 
-  usePopover([panel], true, onClose);
+  // In the hand its part is the sheet it is in, handle and all.
+  const part = {
+    get current() {
+      return panel.current?.closest(".matter-sheets") ?? panel.current;
+    },
+  };
+  usePopover([part], true, onClose);
 
   // The owner's default may omit an item already picked.
   // Keep it available to remove, once, until a search of words answers.
@@ -130,8 +137,9 @@ export function GluonPicker({
     <div className="matter-gluon-picker" ref={panel}>
       <SearchField
         label="Search"
-        // The picker opens to be typed into, and Escape gives the focus back.
-        autoFocus
+        // The picker opens to be typed into, and Escape gives the focus back; in
+        // the hand the keyboard would cover the list before anyone types.
+        autoFocus={!pageInHand()}
         role="combobox"
         aria-expanded
         aria-controls={listId}

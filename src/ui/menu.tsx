@@ -13,8 +13,9 @@ import {
 import { byFinger, useHand } from "./hand.ts";
 import { Icon } from "./icons.tsx";
 import { MENU_MARGIN, placeMenu, screenBounds } from "./menu-placement.ts";
-import { usePopover } from "./popover.ts";
-import type { Button } from "./primitives.tsx";
+import { sheetOf, usePopover } from "./popover.ts";
+import { type Button, SearchField } from "./primitives.tsx";
+import { Risen, useSheets } from "./sheet.tsx";
 
 /** How long after a letter the next one still adds to the same search. */
 export const TYPE_AHEAD_PAUSE = 500;
@@ -102,7 +103,7 @@ export function usePopoverMenu(disabled = false, drawn = true) {
   }, [open, drawn]);
   useEffect(() => {
     if (!open || !drawn) return;
-    const menu = wrap.current;
+    const menu = wrap.current && (sheetOf(wrap.current) ?? wrap.current);
     const picked = menu?.querySelector<HTMLElement>(CHOSEN);
     const chosen =
       picked && enabled(picked)
@@ -262,6 +263,56 @@ function grouped<Option extends { group?: string | undefined }>(options: readonl
   return runs;
 }
 
+/** A list longer than this has a search over it in the hand. */
+const SEARCH_OVER = 12;
+
+/** `MenuOptions` in the hand: a long list's search stands over it. */
+function RisenOptions<const Value extends string>(
+  props: ComponentProps<typeof MenuOptions<Value>>,
+) {
+  const [query, setQuery] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const typed = query.trim().toLowerCase();
+  const { options, label, onPick } = props;
+  if (options.length <= SEARCH_OVER) return <MenuOptions {...props} />;
+  const found = options.filter((option) =>
+    [option.label, option.description, option.group].some((words) =>
+      words?.toLowerCase().includes(typed),
+    ),
+  );
+  return (
+    <>
+      <div className="matter-sheet-search">
+        <SearchField
+          label={`Search ${label}`}
+          placeholder="Search"
+          value={query}
+          onValue={setQuery}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              list.current?.querySelector<HTMLElement>(ITEMS)?.focus();
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              const first = found.find((option) => !option.disabled);
+              if (typed && first) onPick(first.value);
+            }
+          }}
+        />
+      </div>
+      <div ref={list} className="matter-sheet-found">
+        {found.length > 0 ? (
+          <MenuOptions {...props} options={found} />
+        ) : (
+          <p className="matter-sheet-none" role="status">
+            Nothing matches
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
 /** A menu's options in Matter's popover, as a list to pick one from: the
  * chosen one checked, a long name cut short with the whole on hover, each
  * group under its heading. `onPreview` hears the option under the pointer
@@ -364,6 +415,7 @@ export function MenuField<const Value extends string>({
   onPreview?(value: Value | undefined): void;
 }) {
   const { open, setOpen, wrap, trigger, close, onKeyDown } = usePopoverMenu(disabled);
+  const Options = useSheets() ? RisenOptions : MenuOptions;
   const current = options.find((option) => option.value === value);
   const unpreview = useEffectEvent(() => onPreview?.(undefined));
   // Closed by any way, or gone while open, the menu previews nothing.
@@ -393,17 +445,19 @@ export function MenuField<const Value extends string>({
         <Icon name="chevronDown" className="matter-menu-chevron" />
       </button>
       {open && (
-        <MenuOptions
-          label={label}
-          value={value}
-          options={options}
-          onKeyDown={onKeyDown}
-          onPreview={onPreview}
-          onPick={(next) => {
-            close();
-            if (next !== value) onChange(next);
-          }}
-        />
+        <Risen opener={wrap} name={label} onClose={close}>
+          <Options
+            label={label}
+            value={value}
+            options={options}
+            onKeyDown={onKeyDown}
+            onPreview={onPreview}
+            onPick={(next) => {
+              close();
+              if (next !== value) onChange(next);
+            }}
+          />
+        </Risen>
       )}
     </span>
   );
