@@ -8,10 +8,13 @@ import { holds } from "./transcript-context.tsx";
 
 /** Only slice when a jump or old open would mount more than this many rows, and
  * only where the browser holds the view still as rows come in above it: without
- * that, as on an iPhone, each slice would move what the person reads. */
+ * that, each slice would move what the person reads. Apple's WebKit, which its
+ * system fonts tell, says it does (iOS 27.2) but then drops a second jump. */
 const FILL_OVER = 60;
 const holdsView = () =>
-  typeof CSS === "undefined" || !CSS.supports || CSS.supports("overflow-anchor", "auto");
+  typeof CSS === "undefined" ||
+  !CSS.supports ||
+  (CSS.supports("overflow-anchor", "auto") && !CSS.supports("font", "-apple-system-body"));
 /** Rows painted at once on a jump or old open; the gap to the latest fills in slices. */
 const FILL_FIRST = 24;
 const FILL_SLICE = 16;
