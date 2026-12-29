@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Writable } from "node:stream";
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -275,5 +276,61 @@ test.skipIf(process.platform === "win32")(
     });
     expect(signalled).toEqual([]);
     expect(alive(pid)).toBe(true);
+  },
+);
+
+test.runIf(process.platform === "linux")(
+  "a look for a session lists every process in it, and none that left it or exited",
+  async () => {
+    const folder = await tempFolder("session-members");
+    // `stat` prints a name as it is: this one reads as fields of another session.
+    const odd = join(folder, "a) S 1 1 1 (b");
+    await symlink("/bin/sh", odd);
+    // The leader starts, in its session: one of an odd name, a job in a group of
+    // its own, and one nothing reaps once it exits; and one that leaves it.
+    const leader = spawn(
+      "/bin/bash",
+      [
+        "-c",
+        `exec 3<&0
+         "$1" -c 'echo odd $$; read -r _' <&3 &
+         set -m; sleep 1000 & echo job $!; set +m
+         (sleep 0 & echo zombie $!; echo keeper $BASHPID; exec sleep 1000) &
+         setsid /bin/sh -c 'echo gone $$; exec sleep 1000' &
+         wait`,
+        "bash",
+        odd,
+      ],
+      { ...groupLeader, stdio: ["pipe", "pipe", "ignore"] },
+    );
+    const id = pidOf(leader);
+    onTestFinished(() => end(id));
+    const pids = new Map<string, number>();
+    let printed = "";
+    for await (const data of leader.stdout) {
+      printed += data;
+      for (const [, name, pid] of printed.matchAll(/^(\w+) (\d+)$/gm))
+        pids.set(name as string, pidIn(pid as string));
+      if (pids.size === 5) break;
+    }
+    for (const pid of pids.values()) onTestFinished(() => end(pid));
+    const pid = (name: string) => pidOf({ pid: pids.get(name) });
+    const stat = (name: string) => readFile(`/proc/${pid(name)}/stat`, "utf8");
+    await vi.waitFor(async () => {
+      expect(await stat("zombie")).toContain(") Z ");
+      expect(await stat("odd")).toContain("(a) S 1 1 1 (b)");
+    });
+
+    const members = await systemSessions.members(id, new AbortController().signal);
+    expect(members).toEqual(expect.arrayContaining([id, pid("odd"), pid("job")]));
+    expect(members).not.toContain(pid("zombie"));
+    expect(members).not.toContain(pid("gone"));
+
+    const exited = once(leader, "exit");
+    await endSession(id);
+    await exited;
+    // Ended, each still has its ID until the system reaps it.
+    await vi.waitFor(() => expect([pid("odd"), pid("job")].filter(alive)).toEqual([]));
+    expect(alive(pid("gone"))).toBe(true);
   },
 );

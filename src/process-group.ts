@@ -4,10 +4,10 @@
 // Matter lets go of it unreleased, so a Matter that dies takes its groups with it.
 import { type ChildProcess, execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { setTimeout as delay, setImmediate as nextTurn } from "node:timers/promises";
 import { promisify } from "node:util";
 import * as Schema from "effect/Schema";
 import type * as Koffi from "koffi";
@@ -162,16 +162,20 @@ export function macGroupLive(listing: string, pid: number): boolean {
     });
 }
 
+/** How many `stat` files `linuxProcesses` reads before other work has its turn. */
+const STATS_A_TURN = 16;
+
 /** The processes `/proc` lists that haven't exited. A zombie has; a
- * disappearing stat belongs to a process that exited mid-scan. */
+ * disappearing stat belongs to a process that exited mid-scan. Each is read
+ * synchronously: awaiting each takes over ten times as long, and closing a
+ * terminal waits for them all. */
 async function* linuxProcesses(signal: AbortSignal, proc = "/proc") {
-  for (const entry of await readdir(proc)) {
+  for (const [index, entry] of (await readdir(proc)).entries()) {
+    if (index % STATS_A_TURN === 0) await nextTurn(undefined, { signal });
     if (!Number.isInteger(Number(entry))) continue;
     let fields: ReturnType<typeof procStatFields>;
     try {
-      fields = procStatFields(
-        await readFile(join(proc, entry, "stat"), { encoding: "utf8", signal }),
-      );
+      fields = procStatFields(readFileSync(join(proc, entry, "stat"), "utf8"));
     } catch (error) {
       if (!["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
       continue;
