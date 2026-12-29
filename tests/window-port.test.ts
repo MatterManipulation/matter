@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { didntAnswer } from "../src/renderer/reach.ts";
+import { didntAnswer, notSent } from "../src/renderer/reach.ts";
 import { windowPort } from "../src/renderer/window-port.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import type { LiveUpdate } from "../src/sdk/live-frame.ts";
@@ -576,5 +576,76 @@ test("a quark's call cut off with its computer's socket answers that computer's 
       detail: { mayHaveRun: true },
     },
   });
+  port.dispose();
+});
+
+/** A bridge whose calls end only as the test says, each by the `n` it was sent with. */
+function heldMain() {
+  const sent: number[] = [];
+  const calls = new Map<number, { answer(): void; fails(error: unknown): void }>();
+  return {
+    sent,
+    ends: (n: number) => calls.get(n) as { answer(): void; fails(error: unknown): void },
+    bridge: {
+      ...main().bridge,
+      call: (_quark: string, call: { input?: unknown }) =>
+        new Promise<{ ok: true; value: number }>((resolve, reject) => {
+          const { n } = call.input as { n: number };
+          sent.push(n);
+          calls.set(n, { answer: () => resolve({ ok: true, value: n }), fails: reject });
+        }),
+    },
+  };
+}
+const NEVER_SENT = { ok: false, error: { code: "ABORTED", detail: { notNow: true } } };
+const upTo = (n: number) => Array.from({ length: n }, (_, at) => at);
+
+test("past 48 calls with main a port's calls wait on the page, go in the order made as others end, and are never sent once their caller or the port leaves", async () => {
+  const { bridge, sent, ends } = heldMain();
+  const port = windowPort(bridge, "list", 1, () => {});
+  const leaves = new AbortController();
+  const stays = new AbortController().signal;
+  const call = (n: number, signal = stays) => port.call("list", "row", { n }, signal);
+  const calls = upTo(53).map((n) => call(n, n === 49 ? leaves.signal : stays));
+  expect(sent).toEqual(upTo(48));
+  // One waiting whose caller leaves says it never ran, and takes no turn.
+  leaves.abort();
+  expect(await calls[49]).toMatchObject(NEVER_SENT);
+  expect(await call(99, leaves.signal)).toMatchObject(NEVER_SENT);
+  // An answer and a failure each let one more go, the oldest first.
+  ends(3).answer();
+  expect(await calls[3]).toEqual({ ok: true, value: 3 });
+  ends(4).fails(new Error("broke"));
+  expect(await calls[4]).toMatchObject({ ok: false, error: { message: "broke" } });
+  await answered();
+  expect(sent).toEqual([...upTo(48), 48, 50]);
+  port.dispose();
+  for (const n of [51, 52]) expect(await calls[n]).toMatchObject(NEVER_SENT);
+  for (const n of sent) ends(n).answer();
+  await answered();
+  expect(sent).toEqual([...upTo(48), 48, 50]);
+});
+
+test("its computer's socket gone, each call waiting on a port is refused as one made while it is away, and none goes once it is back", async () => {
+  const { bridge, sent, ends } = heldMain();
+  const studio = { id: "studio", name: "studio" };
+  let retired = false;
+  const call: typeof bridge.call = (...args) =>
+    retired ? Promise.reject(notSent(studio)) : bridge.call(...args);
+  const port = windowPort({ ...bridge, call }, "list", 1, () => {});
+  const calls = upTo(1_200).map((n) =>
+    port.call("list", "row", { n }, new AbortController().signal),
+  );
+  // Under way as it went, it may have run; asked of it after, it surely didn't.
+  retired = true;
+  for (const n of sent) ends(n).fails(didntAnswer(studio));
+  await answered();
+  const back = heldMain();
+  port.rebind(back.bridge);
+  for (const call of calls.slice(48))
+    expect(await call).toMatchObject({
+      error: { code: "COMPUTER_AWAY", detail: { notNow: true } },
+    });
+  expect(back.sent).toEqual([]);
   port.dispose();
 });

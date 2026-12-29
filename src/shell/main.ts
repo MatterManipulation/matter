@@ -40,6 +40,7 @@ import {
   stoppedWorking,
 } from "./server-child.ts";
 import { shellLayer } from "./shell-root.ts";
+import { softwareDrawing } from "./software-drawing.ts";
 import { disableSpellcheck } from "./spellcheck.ts";
 import { RESTORING_NOTICE, Starting } from "./starting.ts";
 
@@ -112,6 +113,7 @@ process.on("unhandledRejection", (reason) =>
 );
 
 const zoom = matterZoom();
+const markSoftwareDrawing = softwareDrawing(app, logShell);
 /** The size Matter's window first opens at. */
 const WINDOW_SIZE = { width: 1440, height: 960 };
 // Off a Mac, Electron draws the window's buttons over the title row's end, in
@@ -169,7 +171,7 @@ const shellOf = (
       nativeTheme.themeSource = look.palette.mode;
       const factor = zoomFactorOf(look.density, look.zoom);
       // Where the person left it, kept in Electron's folder for this home.
-      return placedWindow(
+      const window = placedWindow(
         join(userData, WINDOW_PLACE_FILE),
         WINDOW_SIZE,
         logShell,
@@ -206,6 +208,8 @@ const shellOf = (
             },
           }),
       );
+      markSoftwareDrawing(window);
+      return window;
     },
   });
 
