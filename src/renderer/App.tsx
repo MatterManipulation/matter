@@ -322,6 +322,10 @@ export function MatterWorkspace({
       if (mark?.shown()) mark.close();
       else mark?.show();
     },
+    closeBar: () => {
+      const mark = backNav.nucleusControl.current;
+      if (mark?.shown()) mark.close();
+    },
     // What a palette row does is made as the page draws (below).
     perform: (target, title) => perform(target, title),
   });

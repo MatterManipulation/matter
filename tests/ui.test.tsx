@@ -807,6 +807,90 @@ describe("generic Matter shell", () => {
     expect(words()).not.toBeNull();
   });
 
+  it("⇧⌘D puts the windows away and brings them back, over the bar the empty stage opens and over one opened by hand", async () => {
+    leftOpen("board");
+    await render(
+      <MatterApp
+        bridge={bridge({ quarks: [descriptor()], hostStatus: "ready" })}
+        loadQuark={async () => ({ default: oneScreen({ View: () => <p>Board view</p> }) })}
+      />,
+    );
+    const shown = () => container.querySelector(".floating-window:not([hidden])") !== null;
+    const press = () =>
+      act(async () => {
+        (document.activeElement ?? document.body).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "d", metaKey: true, shiftKey: true, bubbles: true }),
+        );
+      });
+    await vi.waitFor(() => expect(shown()).toBe(true));
+    await press();
+    expect(shown()).toBe(false);
+    expect(paletteField()).not.toBeNull();
+    await press();
+    expect(shown()).toBe(true);
+    expect(paletteField()).toBeNull();
+    // Nothing in it had the focus: the window in front takes it.
+    const inWindow = () =>
+      vi.waitFor(() => expect(document.activeElement?.closest("[data-window-id]")).not.toBeNull());
+    await inWindow();
+    // Away again, the bar put away and opened by hand: it goes as they come back.
+    await press();
+    await click(container.querySelector(MARK));
+    container.querySelector<HTMLElement>(MARK)?.focus();
+    await click(container.querySelector(MARK));
+    expect(paletteField()).not.toBeNull();
+    await press();
+    expect(shown()).toBe(true);
+    expect(paletteField()).toBeNull();
+    // The mark had the focus before the bar: the window takes it all the same.
+    await inWindow();
+    // A field outside the windows, as a card's note, keeps it.
+    const note = document.createElement("input");
+    container.append(note);
+    note.focus();
+    await press();
+    await press();
+    expect(shown()).toBe(true);
+    await act(async () => new Promise((drawn) => requestAnimationFrame(() => drawn())));
+    expect(document.activeElement).toBe(note);
+    note.remove();
+  });
+
+  it("⇧⌘D with no window to bring back leaves the empty stage's bar open", async () => {
+    await render(<MatterApp bridge={bridge({ quarks: [], hostStatus: "ready" })} />);
+    expect(paletteField()).not.toBeNull();
+    await act(async () => {
+      paletteField()?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "d", metaKey: true, shiftKey: true, bubbles: true }),
+      );
+    });
+    expect(paletteField()).not.toBeNull();
+  });
+
+  it("⌘, opens Settings over the bar, the empty stage's and one opened by hand, and Settings has the focus", async () => {
+    await render(<MatterApp bridge={bridge({ quarks: [], hostStatus: "ready" })} />);
+    const settings = () =>
+      container.querySelector('[data-window-id="settings"] .floating-window:not([hidden])');
+    const press = () =>
+      act(async () => {
+        (document.activeElement ?? document.body).dispatchEvent(
+          new KeyboardEvent("keydown", { key: ",", code: "Comma", metaKey: true, bubbles: true }),
+        );
+      });
+    const opened = () =>
+      vi.waitFor(() => {
+        expect(settings()?.contains(document.activeElement)).toBe(true);
+        expect(paletteField()).toBeNull();
+      });
+    expect(paletteField()).not.toBeNull();
+    await press();
+    await opened();
+    await click(container.querySelector(MARK));
+    expect(paletteField()).not.toBeNull();
+    await press();
+    await opened();
+  });
+
   it("an element that says it keeps its keys keeps Ctrl+K off a Mac while it has the focus", async () => {
     await render(
       <MatterApp bridge={{ ...bridge({ quarks: [], hostStatus: "ready" }), platform: "linux" }} />,

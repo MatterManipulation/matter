@@ -1,5 +1,5 @@
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { useCallback, useEffect, useEffectEvent, useMemo } from "react";
+import { useEffect, useEffectEvent, useMemo } from "react";
 import { toast } from "sonner";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { PAGES_PARTITION } from "../sdk/pages.ts";
@@ -34,6 +34,11 @@ import { planReusing } from "./window-requests.ts";
 
 type WindowArea = ReturnType<typeof useWindowArea>;
 
+/** Whether the focus is where the person isn't working: nowhere, on the mark
+ * or on a tray chip. */
+const focusIsFree = () =>
+  document.activeElement?.matches("body, .nucleus-mark, [data-window-chip]") ?? true;
+
 /**
  * Matter's commands as the person gives them: its shortcuts (`useShortcuts`),
  * those pressed in a web page an agent showed, Away, the palette and what
@@ -50,8 +55,9 @@ export function useCommands({
   windows: { area, change: changeArea, windowed },
   workspaceShows,
   compact,
-  opens: { openSettings },
+  opens: { openSettings, focusFront },
   onBar,
+  closeBar,
   perform,
 }: {
   registry: AtomRegistry.AtomRegistry;
@@ -69,6 +75,8 @@ export function useCommands({
   opens: ReturnType<typeof usePersonOpens>;
   /** The palette command: opens the mark's bar, and closes it again. */
   onBar(): void;
+  /** Puts the mark's bar away, if it is open. */
+  closeBar(): void;
   /** What a palette row does (`paletteActs`). */
   perform(target: PaletteTarget, title: string): void;
 }) {
@@ -76,11 +84,25 @@ export function useCommands({
   const pickRuns = useRequest(searchPickAtom(ownId));
   // Away sends every window shown to the tray; with none shown, the ones it
   // sent come back as they were, and those the person minimized stay. It acts
-  // on the area as it is when pressed, never on one drawn before.
-  const toggleAway = useCallback(
-    () => changeArea((current) => awayToggled(current, shownIn(current, windowed))),
-    [changeArea, windowed],
-  );
+  // on the area as it is when pressed, never on one drawn before. With none
+  // to send or bring back it does nothing, and the bar stays as it is.
+  const toggleAway = () => {
+    let changed = false;
+    changeArea((current) => {
+      const next = awayToggled(current, shownIn(current, windowed));
+      changed = next !== current;
+      return next;
+    });
+    if (!changed) return;
+    // The bar never stays over the windows that come back; with none shown,
+    // the empty stage opens it again.
+    closeBar();
+    // The bar gives the focus back to what had it; where that is no place to
+    // work in, the window in front takes it.
+    requestAnimationFrame(() => {
+      if (focusIsFree()) focusFront();
+    });
+  };
   // The platform modifier also opens the mark's menu when tapped twice.
   const command = useMemo(() => commandKey(device.platform), [device.platform]);
   const paletteUses = usePaletteUses();
@@ -104,7 +126,10 @@ export function useCommands({
     compact,
     matter: {
       palette: onBar,
-      settings: openSettings,
+      settings: () => {
+        closeBar();
+        openSettings();
+      },
       away: toggleAway,
     },
     perform,
