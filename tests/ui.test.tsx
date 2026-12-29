@@ -844,6 +844,16 @@ describe("generic Matter shell", () => {
     expect(paletteField()).toBeNull();
     // The mark had the focus before the bar: the window takes it all the same.
     await inWindow();
+    // A field outside the windows, as a card's note, keeps it.
+    const note = document.createElement("input");
+    container.append(note);
+    note.focus();
+    await press();
+    await press();
+    expect(shown()).toBe(true);
+    await act(async () => new Promise((drawn) => requestAnimationFrame(() => drawn())));
+    expect(document.activeElement).toBe(note);
+    note.remove();
   });
 
   it("⇧⌘D with no window to bring back leaves the empty stage's bar open", async () => {

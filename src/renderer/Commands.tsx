@@ -34,8 +34,10 @@ import { planReusing } from "./window-requests.ts";
 
 type WindowArea = ReturnType<typeof useWindowArea>;
 
-/** Whether the focus is in a window, or in a web page, drawn outside them. */
-const focusInWindow = () => document.activeElement?.closest("[data-window-id], webview") != null;
+/** Whether the focus is where the person isn't working: nowhere, on the mark
+ * or on a tray chip. */
+const focusIsFree = () =>
+  document.activeElement?.matches("body, .nucleus-mark, [data-window-chip]") ?? true;
 
 /**
  * Matter's commands as the person gives them: its shortcuts (`useShortcuts`),
@@ -95,10 +97,10 @@ export function useCommands({
     // The bar never stays over the windows that come back; with none shown,
     // the empty stage opens it again.
     closeBar();
-    // The bar gives the focus back to what had it in them; else, as when that
-    // was the mark, the window in front takes it.
+    // The bar gives the focus back to what had it; where that is no place to
+    // work in, the window in front takes it.
     requestAnimationFrame(() => {
-      if (!focusInWindow()) focusFront();
+      if (focusIsFree()) focusFront();
     });
   };
   // The platform modifier also opens the mark's menu when tapped twice.
