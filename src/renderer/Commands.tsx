@@ -34,6 +34,13 @@ import { planReusing } from "./window-requests.ts";
 
 type WindowArea = ReturnType<typeof useWindowArea>;
 
+/** Once what changed is drawn, the window in front takes the focus
+ * (`focusFront`) if nothing has it, as when what had it is out of sight. */
+const focusFrontIfNone = (focusFront: () => void) =>
+  requestAnimationFrame(() => {
+    if (document.activeElement === document.body) focusFront();
+  });
+
 /**
  * Matter's commands as the person gives them: its shortcuts (`useShortcuts`),
  * those pressed in a web page an agent showed, Away, the palette and what
@@ -50,7 +57,7 @@ export function useCommands({
   windows: { area, change: changeArea, windowed },
   workspaceShows,
   compact,
-  opens: { openSettings },
+  opens: { openSettings, focusFront },
   onBar,
   closeBar,
   perform,
@@ -116,6 +123,7 @@ export function useCommands({
       away: () => {
         closeBar();
         toggleAway();
+        focusFrontIfNone(focusFront);
       },
     },
     perform,
@@ -227,9 +235,7 @@ export function paletteActs({
         if (!fromBar) return focusFront();
         // From the bar the focus goes back where it was, unless the window
         // that had it is out of sight now: then the one in front takes it.
-        requestAnimationFrame(() => {
-          if (document.activeElement === document.body) focusFront();
-        });
+        focusFrontIfNone(focusFront);
         return;
       case "conversation":
         return openConversation(SHOWN_NOW);

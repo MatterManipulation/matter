@@ -829,6 +829,10 @@ describe("generic Matter shell", () => {
     await press();
     expect(shown()).toBe(true);
     expect(paletteField()).toBeNull();
+    // Nothing in it had the focus: the window in front takes it.
+    await vi.waitFor(() =>
+      expect(document.activeElement?.closest("[data-window-id]")).not.toBeNull(),
+    );
     // Away again, the bar put away and opened by hand: it goes as they come back.
     await press();
     await click(container.querySelector(MARK));
