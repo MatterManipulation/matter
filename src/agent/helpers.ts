@@ -1407,13 +1407,13 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
    * misroutes it. Held from here, it alone, when `ours` says it is the
    * caller's to reach; refused coded otherwise, saying who is there. */
   const reached = Effect.fn("Helpers.reached")(function* (
+    known: readonly Known[],
     starter: Starter,
     name: string,
     ours: (one: Held) => boolean,
     whose: "here" | "of yours",
   ) {
     const tree = treeOf(starter);
-    const known = yield* knownIn(tree);
     const byId = known.filter((each) => each.row.helper === name);
     const found = byId.length > 0 ? byId : known.filter((each) => each.row.description === name);
     if (found.length > 1)
@@ -1443,11 +1443,18 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
         : `Start one with ${MATTER_TOOLS.subagentStart}.`,
     });
   });
-  /** `starter`'s own helper `name`: its waits are its alone. */
-  const mine = (starter: Starter, name: string) =>
-    reached(starter, name, (one) => startedBy(one, starter), "of yours");
+  /** `starter`'s own helpers `names`: its waits are its alone. */
+  const mine = Effect.fn("Helpers.mine")(function* (starter: Starter, names: readonly string[]) {
+    const known = yield* knownIn(treeOf(starter));
+    return yield* Effect.forEach(names, (name) =>
+      reached(known, starter, name, (one) => startedBy(one, starter), "of yours"),
+    );
+  });
   /** Any helper `name` of `starter`'s tree: every agent of it reads and sends. */
-  const inTree = (starter: Starter, name: string) => reached(starter, name, () => true, "here");
+  const inTree = (starter: Starter, name: string) =>
+    Effect.flatMap(knownIn(treeOf(starter)), (known) =>
+      reached(known, starter, name, () => true, "here"),
+    );
 
   /** How `one` stands now, read from its own conversation. */
   const liveOf = Effect.fn("Helpers.liveOf")(function* (one: Held) {
@@ -1563,7 +1570,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
       });
     const { subagents, seconds = SUBAGENT_WAIT_MAX_S } = parsed.success;
     const from = yield* reach(starter);
-    const named = subagents && (yield* Effect.forEach(subagents, (id) => mine(starter, id)));
+    const named = subagents && (yield* mine(starter, subagents));
     const ids =
       named && new Set(named.map((one) => (isFar(one) ? one.far.helper : one.address.helper)));
     const done = yield* Deferred.make<{ words: string; stopped?: true; carried?: string }>();

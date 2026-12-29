@@ -375,12 +375,18 @@ export const Transcript = {
 
 /** A journal's records as they last were, for a reader beside its one
  * writer (another helper's rows, read to name it): nothing is repaired or
- * written, a line it can't read is passed over, and none there reads as none. */
-export const readEntries = Effect.fn("Transcript.readEntries")(function* (path: string) {
+ * written, a line it can't read is passed over, and none there reads as none.
+ * With `key`, one no record of which has that key reads as none, undecoded. */
+export const readEntries = Effect.fn("Transcript.readEntries")(function* (
+  path: string,
+  key?: string,
+) {
   const text = yield* Effect.tryPromise({
     try: () => readFile(path, "utf8"),
     catch: (cause) => new TranscriptFileFailure({ cause }),
   }).pipe(ifMissing(""));
+  // As `JSON.stringify` writes a key: a quote within a text is escaped.
+  if (key !== undefined && !text.includes(`"${key}":`)) return [];
   const entries = new Map<string, Entry>();
   for (const line of text.split("\n")) {
     const entry = readEntry(line);

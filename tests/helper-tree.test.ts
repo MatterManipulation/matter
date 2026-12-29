@@ -964,3 +964,29 @@ it.effect(
       if (inner) expect((yield* Fiber.join(inner)).text).toMatch(SAYS);
     }),
 );
+
+it.effect("a wait reads each finished subagent's journal once, however many it names", () =>
+  Effect.gen(function* () {
+    const h = yield* helperHarness();
+    const names = ["One", "Two", "Three", "Four"];
+    const ids: string[] = [];
+    for (const [at, description] of names.entries()) {
+      const { id, child, c, work } = yield* atWork(h, { ...review, description }, `sa${at}`);
+      yield* child.finish(c, work.turn);
+      yield* h.parent.whenEntry(
+        (entry) =>
+          entry.id === row(`sa${at}`) && entry.kind === "tool" && entry.subagent?.state === "done",
+      );
+      yield* settle;
+      yield* h.closeChild(id, false);
+      ids.push(id);
+    }
+    h.journalsRead.length = 0;
+    const answer = yield* h.parent.session.subagent({
+      tool: "wait",
+      input: { subagents: names.slice(0, 3) },
+    });
+    expect(answer.text).toMatch(/^None of them is at work/);
+    expect(h.journalsRead.toSorted()).toEqual(ids.toSorted());
+  }),
+);
