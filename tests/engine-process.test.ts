@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -8,14 +8,15 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { afterEach, expect, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { Launched } from "../src/agent/drivers/engine.ts";
 import { EngineLauncher } from "../src/agent/drivers/engine.ts";
 import { engineLauncherLayer } from "../src/agent/engine-process.ts";
 import * as tree from "../src/agent/process-tree.ts";
 import * as processes from "../src/home/processes.ts";
 import { waitForExit } from "../src/process-exit.ts";
-import { isSignallable } from "./pids.ts";
+import { groupLeader } from "../src/process-group.ts";
+import { isSignallable, pidOf } from "./pids.ts";
 
 const started: number[] = [];
 afterEach(() => {
@@ -234,4 +235,41 @@ it.live.skipIf(process.platform === "win32")(
       yield* Scope.close(scope, Exit.void);
       yield* engine.write("closed");
     }),
+);
+
+test.runIf(process.platform === "linux")(
+  "Linux children walk finds the same child, grandchild and setsid escapee as the full scan",
+  async () => {
+    const leader = spawn(
+      process.execPath,
+      [
+        "-e",
+        `const { spawn } = require("node:child_process");
+         const child = spawn(process.execPath, ["-e",
+           'const grand = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); process.stdout.write(String(grand.pid)); setInterval(() => {}, 1000);'
+         ], { stdio: ["ignore", "pipe", "ignore"] });
+         const escapee = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });
+         child.stdout.once("data", (data) => {
+           process.stdout.write([child.pid, data.toString().trim(), escapee.pid].join(" ") + "\\n");
+         });
+         setInterval(() => {}, 1000);`,
+      ],
+      { ...groupLeader, stdio: ["ignore", "pipe", "ignore"] },
+    );
+    const pid = pidOf(leader);
+    started.push(pid);
+    const below = await new Promise<number[]>((resolve) =>
+      leader.stdout.once("data", (data: Buffer) =>
+        resolve(data.toString().trim().split(" ").map(Number)),
+      ),
+    );
+    started.push(...below);
+    const identity = { pid, started: (await processes.startTime(pid)) ?? "" };
+    const sorted = (list: tree.ProcessIdentity[]) =>
+      list.map((each) => `${each.pid}:${each.started}`).sort();
+    const fast = await tree.descendantsOf(identity);
+    expect(sorted(fast)).toEqual(sorted(await (await tree.linuxWalk())(pid)));
+    expect(below).toHaveLength(3);
+    expect(fast.map((each) => each.pid)).toEqual(expect.arrayContaining(below));
+  },
 );

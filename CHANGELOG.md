@@ -54,6 +54,7 @@ Matter's first public Alpha. Changes are recorded here from this release on.
 - A held item in a conversation opens large in a sheet over the conversation, from its peek, its open card or the pane beside, with its chip as the head, ways to open beside or in its quark, and Escape or Back to return.
 - Items opened beside a conversation stay as chip tabs in one scrolling row across the pane's head, keeping back tabs' waiting and status marks live while mounting only the front item's view; Close closes the front tab, and compact pages omit Beside in favour of Large and Open in.
 - A quark's window with a panel of its own beside its conversation takes Beside there (`AgentConversation`'s `beside`): Beside on an item opens it in that panel, with no second pane under the message box, and the item shown there is drawn pressed. Code's threads open it as a tab of their side panel.
+- On Linux, tracking an agent's child processes during a turn walks only the agent's own process tree instead of scanning every process on the machine, cutting agent CPU and tool-card lag on busy computers.
 - **Settings → Skills** opens the files in a skill. Create your own skills, add files to them and edit Markdown with a live preview and a quick reference. Changes save automatically. Scripts and skills from Matter and your quarks open for reading.
 
 - **Settings → Skills** shows the skills only one agent has, such as **Only in Claude**. Read and edit them there, or choose **Use with all agents** to move them into your skills.
