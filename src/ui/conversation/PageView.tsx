@@ -18,6 +18,7 @@ import DialogBackdrop from "../DialogBackdrop.tsx";
 import { useEscapeToClose } from "../escape-stack.ts";
 import { focusInto } from "../focus-into.ts";
 import { Icon } from "../icons.tsx";
+import { useSeen } from "../on-screen.ts";
 import { Button } from "../primitives.tsx";
 import { Tooltip } from "../Tooltip.tsx";
 import { ConversationHostContext } from "./host.ts";
@@ -40,6 +41,10 @@ const ASKS = "[data-matter-overlay], .matter-modal-backdrop";
 /** How long an opened page takes to fade before it is put back in the reply:
  * conversation.css's `.conversation-page-frame[data-closing]`. */
 const CLOSE_MS = 120;
+
+/** A page starts within one more view of the conversation's own, so it has its
+ * height before a fast scroll brings it in. */
+const NEAR_MARGIN = "100% 0px";
 
 /** A page the agent showed, standing alone in the reply. Opened full size,
  * the same frame is lifted over all of Matter's page, so what the person did
@@ -105,7 +110,9 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
   /** Each Try again serves the page anew, at the height it last fitted to. */
   const [attempt, setAttempt] = useState(0);
   const wheeled = useContext(FrameWheel);
-  const place = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<HTMLDivElement | null>(null);
+  // Started once its box comes near the view, and kept, with what the person did in it.
+  const near = useSeen(place, ".conversation-transcript", NEAR_MARGIN);
   const dialog = useRef<HTMLDialogElement>(null);
   const webview = useRef<Zoomable | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -128,6 +135,7 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
   const large = opened !== "closed" && frame.kind !== "failed";
 
   useEffect(() => {
+    if (!near) return;
     const serving = pages();
     if (!serving) return;
     let url: string | undefined;
@@ -155,7 +163,7 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
       gone = true;
       if (url) serving.drop(url);
     };
-  }, [html, theme, look, attempt]);
+  }, [near, html, theme, look, attempt]);
 
   const url = "url" in frame ? frame.url : undefined;
   const loaded = frame.kind === "loaded";
@@ -313,14 +321,13 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
   // A window put away while its page is opened would leave Matter's page dimmed
   // and out of reach with nothing over it: the page goes back to the reply.
   useEffect(() => {
-    const at = place.current;
-    if (!large || !at || typeof ResizeObserver === "undefined") return;
+    if (!large || !place || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      if (!at.checkVisibility()) putBack();
+      if (!place.checkVisibility()) putBack();
     });
-    observer.observe(at);
+    observer.observe(place);
     return () => observer.disconnect();
-  }, [large, putBack]);
+  }, [large, place, putBack]);
 
   // The frame's own zoom: text stays sharp. In the reply, always 100%.
   useEffect(() => {
@@ -329,7 +336,7 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
 
   const percent = Math.round(zoom * 100);
   return (
-    <div ref={place} className="conversation-page-place" style={{ height: frameHeight(fit) }}>
+    <div ref={setPlace} className="conversation-page-place" style={{ height: frameHeight(fit) }}>
       {frame.kind === "failed" ? (
         <p className="conversation-page-problem" role="status">
           {frame.problem}{" "}
@@ -413,7 +420,7 @@ function PageFrame({ html, height, name }: { html: string; height: number; name:
               </>
             )}
           </dialog>
-          {!loaded && <Working label="Loading the page" />}
+          {near && !loaded && <Working label="Loading the page" />}
           {loaded && (
             <Tooltip label="Open full size">
               <Button
