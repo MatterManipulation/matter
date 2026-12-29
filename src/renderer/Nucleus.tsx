@@ -10,6 +10,7 @@ import {
   useEffectEvent,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -100,6 +101,8 @@ function usePaintedMark(
     resting = false,
     pausing = false,
     voice,
+    lost,
+    onLost,
   }: {
     palette: ThemePalette;
     width: number;
@@ -113,13 +116,16 @@ function usePaintedMark(
     pausing?: boolean;
     /** How loud the person speaks now (0–1), which a star's flares follow. */
     voice?: () => number;
+    /** How many canvases GPU resets have ended; `onLost` counts one, and the next is `canvas`. */
+    lost: number;
+    onLost: () => void;
   },
 ) {
   const still = useStill() || resting;
   const ratio = usePixelRatio();
   const streams = useRef(createStreams(markNow()));
   const inks = useThemeInks(palette);
-  // One painter for the canvas's life: a canvas keeps the context it first gave.
+  // One painter for each canvas's life: a canvas keeps the context it first gave.
   const painter = useRef<MarkPainter | null>(null);
   const repaint = useRef(() => {});
   // The mark's own time: `behind` the window's by as long as it has stood
@@ -128,13 +134,14 @@ function usePaintedMark(
   useEffect(() => {
     const target = canvas.current;
     if (!target) return;
-    const made = markPainter(target, () => repaint.current());
+    const made = markPainter(target, onLost);
     painter.current = made;
+    repaint.current();
     return () => {
       made.dispose();
       painter.current = null;
     };
-  }, [canvas]);
+  }, [canvas, lost, onLost]);
   // What it shows follows what Matter is doing, flowing from where it is;
   // still, it paints each change once. Turning to what it already shows changes nothing.
   useEffect(() => {
@@ -433,6 +440,7 @@ export function Nucleus({
   if (barred && open && !inBar) setInBar(true);
   if (!barred && inBar) setInBar(false);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [lost, onLost] = useReducer((count: number) => count + 1, 0);
   const nucleus = useRef<HTMLDivElement>(null);
   const art = useRef<HTMLSpanElement>(null);
   const { width } = place;
@@ -468,6 +476,8 @@ export function Nucleus({
     resting: finger && atRest,
     pausing: !here && atRest,
     voice,
+    lost,
+    onLost,
   });
 
   // Put away, home gives the focus to the mark; the bar gives it back where
@@ -659,6 +669,7 @@ export function Nucleus({
           }
         >
           <canvas
+            key={lost}
             ref={canvas}
             style={inBar ? bar.canvas : { width: box.width, height: box.height }}
           />
