@@ -254,7 +254,6 @@ export function sourceMcpTools() {
             openWorldHint: tool.outside === true,
             destructiveHint: tool.destructive === true,
           },
-          execution: { taskSupport: "forbidden" as const },
         },
       ];
     }),
@@ -274,7 +273,6 @@ export function sourceMcpTools() {
         false,
       ) as import("@modelcontextprotocol/sdk/types.js").Tool["outputSchema"],
       annotations: { readOnlyHint: true, openWorldHint: true },
-      execution: { taskSupport: "forbidden" as const },
       _meta: { "matter/permission": tool.permission, "matter/card": tool.card.view },
     })),
   ]

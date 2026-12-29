@@ -29,8 +29,6 @@ export const AGENT_ENGINES = ["claude", "codex", "opencode", "pi", "antigravity"
 export const AgentEngine = Schema.Literals(AGENT_ENGINES);
 export type AgentEngine = typeof AgentEngine.Type;
 
-export const agentEngineSchema = Schema.make<typeof AgentEngine>(AgentEngine.ast);
-
 /** Picker data, including limits where the person meets an engine. */
 export const AgentEngineChoice = Schema.Struct({
   id: AgentEngine,
@@ -127,7 +125,7 @@ export type AgentKey = typeof agentKeySchema.Type;
 export const agentDescriptorSchema = Schema.Struct({
   name: Schema.Trim.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(NAME_MAX)),
   /** Where a new agent starts, saved on creation only: `switchEngine` moves it. */
-  engine: agentEngineSchema,
+  engine: AgentEngine,
   /** Initial option values, saved on creation only; without them a new agent
    * starts on the person's last pick for its engine. Reopening an existing agent
    * with different choices never overrides its saved choices. Mode is person-only. */

@@ -369,7 +369,7 @@ export function testWindowPort(): TestWindowPort {
   const fixture: TestWindowPort = {
     window(children: ReactNode, windowOptions?: TestWindowOptions): TestWindow {
       const route = routeDriver<TestWindowRequest>(windowOptions?.at, (request) => request);
-      const element = route.element(
+      return route.window(
         createElement(
           QuarkWindowContext.Provider,
           { value: port },
@@ -377,15 +377,6 @@ export function testWindowPort(): TestWindowPort {
         ),
         windowOptions?.quark,
       );
-      return {
-        element,
-        get location() {
-          return route.location();
-        },
-        navigationRequests: route.navigationRequests,
-        titleChanges: route.titleChanges,
-        navigate: route.navigate,
-      };
     },
     set(ref: AnyStateRef | AnyFollowRef | AnySettingRef, value: unknown, input?: unknown) {
       tell(ref, { kind: "value", value }, input);

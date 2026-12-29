@@ -492,14 +492,6 @@ export class Devices extends Context.Service<
     /** Unpairs the device `id`, if it is paired: out of memory at once, then
      * saved. A save that fails leaves it out for this run. */
     readonly unpair: (id: string) => Effect.Effect<void, UnpairUnsaved>;
-    /** Unpairs the devices `ids` names that are still paired, never `keep`
-     * (the one asking, none from Matter's window), as Unpair does each, in
-     * one save: how many went. A device paired since the person saw the
-     * names stays. */
-    readonly unpairOthers: (
-      keep: string | undefined,
-      ids: readonly string[],
-    ) => Effect.Effect<number, UnpairUnsaved>;
     /** Gives the device `id`, if it is paired, the name the person chose,
      * trimmed and kept. */
     readonly rename: (
@@ -815,7 +807,7 @@ export class Devices extends Context.Service<
           );
 
         /** Unpairs each device `leaves` picks, from leaving memory to their
-         * one write, finished once begun: how many went. */
+         * one write, finished once begun. */
         const unpairing = (leaves: (record: DeviceRecord) => boolean) =>
           Effect.gen(function* () {
             // Out at once, whatever is being written: only their own write waits.
@@ -823,7 +815,7 @@ export class Devices extends Context.Service<
               before.filter(leaves).map(({ id }) => id),
               before.filter((each) => !leaves(each)),
             ]);
-            if (out.length === 0) return 0;
+            if (out.length === 0) return;
             // The one link there may be goes too: a device unpaired may have
             // made it, and it would let that device straight back in.
             yield* gone(yield* Ref.getAndSet(link, undefined), "replaced");
@@ -833,7 +825,6 @@ export class Devices extends Context.Service<
             yield* changes(Effect.flatMap(Ref.get(held), write)).pipe(
               Effect.mapError((unsaved) => new UnpairUnsaved({ report: unsaved.report })),
             );
-            return out.length;
           }).pipe(Effect.withSpan("Devices.unpair"), Effect.uninterruptible);
 
         /** Keeps the person's switch as `on`, here and in the home. */
@@ -1273,11 +1264,6 @@ export class Devices extends Context.Service<
           unpair: (id: string) =>
             Effect.forkIn(
               unpairing((each) => each.id === id),
-              own,
-            ).pipe(Effect.flatMap(Fiber.join), Effect.asVoid),
-          unpairOthers: (keep, ids) =>
-            Effect.forkIn(
-              unpairing((each) => each.id !== keep && ids.includes(each.id)),
               own,
             ).pipe(Effect.flatMap(Fiber.join)),
           rename: Effect.fn("Devices.rename")(function* (id: string, name: string) {

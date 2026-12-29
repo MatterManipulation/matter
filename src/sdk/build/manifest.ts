@@ -45,41 +45,25 @@ const jsonObject = Schema.declare(
   (value): value is typeof objectSchema.Type => Schema.is(objectSchema)(value),
   { expected: 'a JSON Schema of an object: { "type": "object", … }' },
 );
-const toolFields = {
-  name: Schema.String,
-  title: Schema.optional(Schema.String),
-  icons: Schema.optional(
-    Schema.mutable(
-      Schema.Array(
-        stripObject(
-          Schema.Struct({
-            src: Schema.String,
-            mimeType: Schema.optional(Schema.String),
-            sizes: Schema.optional(Schema.mutable(Schema.Array(Schema.String))),
-            theme: Schema.optional(Schema.Literals(["light", "dark"])),
-          }).mapFields(Struct.map(Schema.mutableKey)),
-        ),
-      ),
-    ),
+/** A window's first size. A source refuses any other key in it; a built
+ * package's is dropped (`stripObject`). */
+export const windowSize = Schema.Struct({
+  width: Schema.Int.check(Schema.isGreaterThanOrEqualTo(300)).check(
+    Schema.isLessThanOrEqualTo(2400),
   ),
-  description: Schema.optional(Schema.String),
+  height: Schema.Int.check(Schema.isGreaterThanOrEqualTo(200)).check(
+    Schema.isLessThanOrEqualTo(1600),
+  ),
+}).mapFields(Struct.map(Schema.mutableKey));
+const toolFields = {
   inputSchema: jsonObject,
   outputSchema: Schema.optional(jsonObject),
   annotations: Schema.optional(
     stripObject(
       Schema.Struct({
-        title: Schema.optional(Schema.String),
         readOnlyHint: Schema.optional(Schema.Boolean),
         destructiveHint: Schema.optional(Schema.Boolean),
-        idempotentHint: Schema.optional(Schema.Boolean),
         openWorldHint: Schema.optional(Schema.Boolean),
-      }).mapFields(Struct.map(Schema.mutableKey)),
-    ),
-  ),
-  execution: Schema.optional(
-    stripObject(
-      Schema.Struct({
-        taskSupport: Schema.optional(Schema.Literals(["required", "optional", "forbidden"])),
       }).mapFields(Struct.map(Schema.mutableKey)),
     ),
   ),
@@ -352,18 +336,7 @@ export const manifestObject = Schema.Struct({
   renderer: Schema.optional(relativeFile),
   styles: Schema.optional(Schema.mutable(Schema.Array(relativeFile))),
   /** How its windows open: their first size. A `title` it held before is dropped. */
-  window: Schema.optional(
-    stripObject(
-      Schema.Struct({
-        width: Schema.Int.check(Schema.isGreaterThanOrEqualTo(300)).check(
-          Schema.isLessThanOrEqualTo(2400),
-        ),
-        height: Schema.Int.check(Schema.isGreaterThanOrEqualTo(200)).check(
-          Schema.isLessThanOrEqualTo(1600),
-        ),
-      }).mapFields(Struct.map(Schema.mutableKey)),
-    ),
-  ),
+  window: Schema.optional(stripObject(windowSize)),
   /** Its glyph, an SVG file in the package; every package has one. The
    * shell masks it with the text color. */
   icon: relativeFile.check(
@@ -567,7 +540,6 @@ export const manifestObject = Schema.Struct({
     Schema.Array(
       stripObject(
         Schema.Struct({
-          ...toolFields,
           name: Schema.String.check(
             Schema.isPattern(/^[a-zA-Z][\w-]*$/, { message: `A tool name is ${TOOL_NAME_RULE}` }),
           ).check(
@@ -575,6 +547,9 @@ export const manifestObject = Schema.Struct({
           ),
           /** A plain name for people, such as "Query Postgres". */
           title: Schema.String.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(60)),
+          /** What it does, as an agent reads it to choose it: never nothing. */
+          description: Schema.String.check(Schema.isMinCodePoints(1)),
+          ...toolFields,
           /** Declared intent, not a permission grant. Quark-owned workflows enforce
            * any confirmation and credential requirements before executing writes. */
           effect: Schema.Literals(["read", "write"]),
@@ -592,8 +567,6 @@ export const manifestObject = Schema.Struct({
           /** The pictures its calls attach are for the agent: a conversation
            * draws none of them under the call (`tool.picturesFor`). */
           picturesFor: Schema.optional(Schema.Literal("agent")),
-          /** What it does, as an agent reads it to choose it: never nothing. */
-          description: Schema.String.check(Schema.isMinCodePoints(1)),
           service: Schema.String.check(Schema.isMinCodePoints(1)),
           member: Schema.String.check(Schema.isMinCodePoints(1)),
         }).mapFields(Struct.map(Schema.mutableKey)),

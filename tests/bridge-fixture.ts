@@ -304,7 +304,6 @@ export function desktopBridge({
       linkLeft: async () => null,
       onLink: () => () => {},
       unpair: async () => {},
-      unpairOthers: async () => 0,
       rename: async () => {},
     },
     computer: { id: HERE, name: "computer", icon: "desktop" },
@@ -348,7 +347,6 @@ export function desktopBridge({
     updates: {
       snapshot: async () => ({ version: "2026.11.01.10", status: { kind: "off" } }),
       subscribe: nothing,
-      apply: async () => {},
       applyReviewed: async () => true,
       download: async () => {},
       restart: async () => true,

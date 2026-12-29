@@ -10,6 +10,7 @@ import type * as Scope from "effect/Scope";
 import type { ComputerToolCall, SubagentCall, UnderCall } from "../agent/protocol.ts";
 import type { SubagentResult } from "../agent/subagents.ts";
 import type { ComputerToolAnswer } from "../contract/computer-agents.ts";
+import type { DrawnPage } from "../contract/desk-web.ts";
 import type {
   AgentConversation,
   IntegrationRequest,
@@ -36,7 +37,6 @@ import type { JsonValue } from "../sdk/json.ts";
 import { KIT } from "../sdk/kit-version.ts";
 import type { MarketplaceReply, MarketplaceRequest } from "../sdk/marketplace-requests.ts";
 import type { NotificationOutcome, QuarkNotification } from "../sdk/notifications.ts";
-import type { DrawnPage } from "../sdk/pages.ts";
 import type { PaletteEntry, PaletteSearch } from "../sdk/palette.ts";
 import type {
   QuarkInstallReply,
