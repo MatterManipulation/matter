@@ -830,17 +830,31 @@ describe("generic Matter shell", () => {
     expect(shown()).toBe(true);
     expect(paletteField()).toBeNull();
     // Nothing in it had the focus: the window in front takes it.
-    await vi.waitFor(() =>
-      expect(document.activeElement?.closest("[data-window-id]")).not.toBeNull(),
-    );
+    const inWindow = () =>
+      vi.waitFor(() => expect(document.activeElement?.closest("[data-window-id]")).not.toBeNull());
+    await inWindow();
     // Away again, the bar put away and opened by hand: it goes as they come back.
     await press();
     await click(container.querySelector(MARK));
+    container.querySelector<HTMLElement>(MARK)?.focus();
     await click(container.querySelector(MARK));
     expect(paletteField()).not.toBeNull();
     await press();
     expect(shown()).toBe(true);
     expect(paletteField()).toBeNull();
+    // The mark had the focus before the bar: the window takes it all the same.
+    await inWindow();
+  });
+
+  it("⇧⌘D with no window to bring back leaves the empty stage's bar open", async () => {
+    await render(<MatterApp bridge={bridge({ quarks: [], hostStatus: "ready" })} />);
+    expect(paletteField()).not.toBeNull();
+    await act(async () => {
+      paletteField()?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "d", metaKey: true, shiftKey: true, bubbles: true }),
+      );
+    });
+    expect(paletteField()).not.toBeNull();
   });
 
   it("⌘, opens Settings over the bar, the empty stage's and one opened by hand, and Settings has the focus", async () => {
