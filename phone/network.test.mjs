@@ -76,6 +76,7 @@ function bridge(platform, initiallyOnline, startup = false) {
   return {
     network: window.matterDevice.network,
     computers: window.matterDevice.computers,
+    device: window.matterDevice,
     requests,
     failEntry() {
       entry.dispatchEvent(new Event("error"));
@@ -207,6 +208,16 @@ for (const platform of ["android", "ios"]) {
     assert.equal(starting.requests.at(-1).op, "network");
   });
 }
+
+test("android passes on whether Back would leave the app, each time the page says it", () => {
+  const { device, requests } = bridge("android", true);
+  device.backLeaves(true);
+  device.backLeaves(false);
+  assert.deepEqual(
+    requests.filter(({ op }) => op === "backLeaves").map(({ leaves }) => leaves),
+    [true, false],
+  );
+});
 
 test("the pairing screen preserves failure state across paste -> Back and falls back on unknown codes", async () => {
   const nodes = new Map();

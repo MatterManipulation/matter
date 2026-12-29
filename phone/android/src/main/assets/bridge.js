@@ -148,6 +148,8 @@
     value: Object.freeze({
       kind: "phone", platform: "android", served: Object.freeze(served), computers, network,
       haptic: (kind) => { call("haptic", { kind }).catch(() => {}); },
+      // Whether Back would leave the app now: the system then plays its own way home.
+      backLeaves: (leaves) => { call("backLeaves", { leaves }).catch(() => {}); },
       share: (what) => call("share", { what }).catch(() => false),
       openExternal: (url) => call("openExternal", { url }).catch(() => false),
     }),

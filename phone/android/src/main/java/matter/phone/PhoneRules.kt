@@ -48,6 +48,12 @@ internal fun pageBack(
     else -> PageBack.MISSING_HANDLER
 }
 
+/** Tells the page how far a back gesture is, 0 to 1, or null once it is cancelled. An older page has no such function. */
+internal fun backPreview(progress: Float?): String = "window.matterBackPreview?.($progress)"
+
+/** The pairing screen over a page answers Back itself. */
+internal fun systemTakesBack(pageLeaves: Boolean, pairing: Boolean): Boolean = pageLeaves && !pairing
+
 internal val FailureCode.sessionRefused: Boolean
     get() = this == FailureCode.COMPUTER_UNPAIRED || this == FailureCode.COMPUTER_NOT_THE_SAME
 
