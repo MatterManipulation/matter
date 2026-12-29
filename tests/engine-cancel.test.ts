@@ -11,6 +11,11 @@ import { CHECK_GAP_MS, type InstallProgress, makeEngine } from "../src/agent/eng
 
 /** An engine not on this computer yet, whose install gives version 1. */
 const absent = {
+  shown: { by: "person", version: "1", path: "/usr/local/bin/agent" } as const,
+  get: {
+    by: "installer",
+    command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash",
+  } as const,
   install: () => Effect.succeed("1"),
   identity: Effect.succeed({ signedIn: false }),
   changed: () => {},
@@ -28,11 +33,6 @@ it.effect(
         const stopping = yield* Deferred.make<void>();
         const stopped = yield* Deferred.make<void>();
         const engine = yield* makeEngine({
-          shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-          get: {
-            by: "installer",
-            command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash",
-          },
           ...installed,
           engine: "claude",
           signIn: {
@@ -74,8 +74,6 @@ it.effect(
       const released = yield* Deferred.make<void>();
       const finish = yield* Deferred.make<void>();
       const engine = yield* makeEngine({
-        shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-        get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
         ...absent,
         engine: "claude",
         install: (progress: (update: InstallProgress) => void) =>
@@ -111,8 +109,6 @@ it.effect(
       let cutOff = false;
       let reads = 0;
       const engine = yield* makeEngine({
-        shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-        get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
         ...installed,
         engine: "claude",
         identity: Effect.suspend(() =>
@@ -155,8 +151,6 @@ it.effect("concurrent checks learn an outside sign-in once and reconnect once", 
     const finish = yield* Deferred.make<void>();
     const reconnected = yield* Queue.unbounded<void>();
     const engine = yield* makeEngine({
-      shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-      get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
       ...installed,
       engine: "pi",
       identity: Effect.suspend(
@@ -192,8 +186,6 @@ it.effect(
       const reconnected = yield* Queue.unbounded<void>();
       let reads = 0;
       const engine = yield* makeEngine({
-        shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-        get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
         ...installed,
         engine: "claude",
         identity: Effect.suspend(() =>
@@ -228,8 +220,6 @@ it.effect(
 const counted = Effect.fn(function* () {
   const state = { reads: 0, failing: false };
   const engine = yield* makeEngine({
-    shown: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-    get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
     ...installed,
     engine: "claude",
     identity: Effect.suspend(() => {

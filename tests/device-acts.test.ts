@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { UpdatesBridge } from "../src/renderer/bridges.ts";
 import { onThisDevice } from "../src/renderer/device-acts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
-import { agentBridge, desktopBridge, quietDictation } from "./bridge-fixture.ts";
+import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 
 /** The tabs this browser opened. */
 let tabs: string[];
@@ -53,17 +53,11 @@ function paired() {
     updates: {
       snapshot: async () => ({ version: "1", status: { kind: "upToDate" } }),
       subscribe: () => () => {},
-      apply: ask("apply"),
       applyReviewed: ask("applyReviewed"),
       download: ask("download"),
       check: ask("check"),
       restart: ask("restart"),
     } satisfies UpdatesBridge as UpdatesBridge,
-    dictation: {
-      ...quietDictation,
-      toggle: ask("toggle"),
-      openMicrophoneSettings: ask("openMicrophoneSettings"),
-    },
   });
   const agent = agentBridge({
     keepDrafts: ask("keepDrafts"),

@@ -3,8 +3,11 @@ import { mkdir, readFile, symlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { ServerStart } from "../src/contract/server.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
+import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import type { Reach } from "../src/server/computers.ts";
 import { ownersLayer, serverLayer } from "../src/server/server-graph.ts";
 import { ownSkillsIn } from "./own-skills.ts";
@@ -141,28 +144,40 @@ export async function testRoot(options: TestRootOptions = {}) {
   return root;
 }
 
-/** Answers once `file` holds `line`, as the file is written: no polling. */
-export const written = (file: string, line: string) =>
+/** Answers once the text of `file` passes `holds`, as the file is written: no polling. */
+const onceFile = (file: string, holds: (text: string) => boolean) =>
   new Promise<void>((resolve) => {
-    const holds = () =>
-      readFile(file, "utf8").then(
-        (text) => text.split("\n").includes(line),
-        () => false,
+    const look = () =>
+      void readFile(file, "utf8").then(
+        (text) => {
+          if (!holds(text)) return;
+          watcher.close();
+          resolve();
+        },
+        () => {},
       );
-    const watcher = watch(
-      dirname(file),
-      () =>
-        void holds().then((yes) => {
-          if (yes) {
-            watcher.close();
-            resolve();
-          }
-        }),
-    );
-    void holds().then((yes) => {
-      if (yes) {
-        watcher.close();
-        resolve();
-      }
-    });
+    const watcher = watch(dirname(file), look);
+    look();
   });
+/** Answers once `file` holds `line`. */
+export const written = (file: string, line: string) =>
+  onceFile(file, (text) => text.split("\n").includes(line));
+/** Answers once `file` holds `times` lines with `fragment` in them. */
+export const holding = (file: string, fragment: string, times = 1) =>
+  onceFile(
+    file,
+    (text) => text.split("\n").filter((line) => line.includes(fragment)).length >= times,
+  );
+
+/** Done once the host and every quark it has are ready. */
+export const quarksReady = QuarkStates.use((states) =>
+  SubscriptionRef.changes(states.state).pipe(
+    Stream.filter(
+      (state) =>
+        state.hostStatus === "ready" &&
+        state.quarks.length > 0 &&
+        state.quarks.every((quark) => quark.status === "ready"),
+    ),
+    Stream.runHead,
+  ),
+);

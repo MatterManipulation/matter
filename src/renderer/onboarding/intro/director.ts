@@ -57,7 +57,7 @@ const FLIGHT = 1;
 const HOMING = 400;
 
 /** A theme colour, from sRGB 0–255 to linear light. */
-const linear = (color: readonly number[] | undefined): Lin => {
+export const linear = (color: readonly number[] | undefined): Lin => {
   const [r = 255, g = 255, b = 255] = color ?? [];
   return [(r / 255) ** 2.2, (g / 255) ** 2.2, (b / 255) ** 2.2];
 };
@@ -77,7 +77,7 @@ export interface IntroFrame {
 
 /** Directs the intro: what Matter's particles write, and when; the renderer lights the picture.
  * Every moment after the name is a function of the time since, the particles stepped there at a
- * fixed step, and `node scripts/intro-frames.mjs` draws any one on its own, to check by eye. */
+ * fixed step. */
 export class IntroDirector {
   /** When the word first showed, and when the person gave their name: before then, it asks. */
   shown: number | null = null;
@@ -105,8 +105,6 @@ export class IntroDirector {
   private shimmeredAt = 0;
   /** How far the particles should show past their last step. */
   private ahead = 0;
-  /** For the frame harness: how far it has stepped. */
-  private heldAt = 0;
   private random = pixelArt.seeded(0x71756172);
   /** The word as written, and who holds each of its letters. */
   private wordText = "";
@@ -332,10 +330,9 @@ export class IntroDirector {
 
   /** Whether it only waits for the person to begin, with nothing but its drift to show, which
    * is as smooth at 60 frames a second as at 120: from the name on, every frame counts, the
-   * cards' included. `everyFrame` false is the rule as it was, for comparing (`firstOpenTrial`). */
-  waiting(everyFrame = true) {
-    if (this.shown === null) return false;
-    return this.started === null || (!everyFrame && (this.cards || this.elapsed() >= BEATS.next));
+   * cards' included. */
+  waiting() {
+    return this.shown !== null && this.started === null;
   }
 
   /** Writes `word` in the place of "Matter": each letter it shares with what is there keeps its
@@ -355,7 +352,7 @@ export class IntroDirector {
     const full = box?.height ?? 96;
     const wide = widthOf(word, this.font, full);
     const size = wide > room ? (full * room) / wide : full;
-    const { letters } = inkOf(word, this.font, size, size / 34, cx, cy, this.random);
+    const letters = inkOf(word, this.font, size, size / 34, cx, cy, this.random);
     const kept = keptLetters(lettersOf(this.wordText), lettersOf(word));
     const staying = new Set(kept);
     this.letterOwners.forEach((owner, i) => {
@@ -399,7 +396,7 @@ export class IntroDirector {
           this.width / 2,
           y + (k - (lines.length - 1) / 2) * size * 1.3,
           this.random,
-        ).letters.flat() as Spot[],
+        ).flat() as Spot[],
     );
     const xs = spots.map((spot) => spot.x);
     const left = Math.min(...xs);
@@ -436,7 +433,7 @@ export class IntroDirector {
    * (a hidden window) doesn't catch up: what they were told still happens, as they move on. */
   private stepTo(until: number) {
     let steps = Math.max(0, Math.floor((until - this.steppedTo) / GRAIN_STEP));
-    if (!this.scrubbing && steps > 16) {
+    if (steps > 16) {
       this.steppedTo = until - 16 * GRAIN_STEP;
       steps = 16;
     }
@@ -463,22 +460,6 @@ export class IntroDirector {
     this.ahead = clamp(until - this.steppedTo, 0, GRAIN_STEP);
   }
 
-  /** The frame harness jumps to a moment: every step up to it is taken at once. */
-  scrubbing = false;
-
-  /** For the frame harness: `at` seconds from the name, from wherever it has got to, and held. */
-  hold(at: number) {
-    const clock = markNow();
-    this.started = clock - at;
-    this.scrubbing = true;
-    this.steppedTo = this.started + this.heldAt;
-    this.stepTo(clock);
-    this.scrubbing = false;
-    this.heldAt = at;
-    this.steppedTo = clock;
-    this.ahead = 0;
-  }
-
   /** Seconds since the person gave their name; before then, less than zero. */
   elapsed() {
     return this.started === null ? -1 : now() - this.started;
@@ -502,10 +483,9 @@ export class IntroDirector {
    * Once the shaders are ready, a step a frame: has the page multiply the sky by the blank canvas
    * for a few frames, which it otherwise first does on a light theme's card, and composite the
    * mark beside it (onboarding.css), so neither is first met while something moves. Answers what
-   * the page shows while the canvas is blank, or null once the word may show. `trial` leaves it
-   * out.
+   * the page shows while the canvas is blank, or null once the word may show.
    */
-  prepare(trial: { page: boolean }): { darkening: boolean } | null {
+  prepare(): { darkening: boolean } | null {
     if (this.lostFor !== null) {
       this.lostFor += 1;
       return { darkening: false };
@@ -515,9 +495,9 @@ export class IntroDirector {
     // back from a lost context, it shows again once its programs are ready to draw
     if (this.canvas) this.canvas.hidden = false;
     renderer.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio);
-    if (trial.page && this.darkeningLeft > 0) {
+    if (this.darkeningLeft > 0) {
       this.darkeningLeft -= 1;
-      renderer.blank(true);
+      renderer.blank();
       return { darkening: true };
     }
     return null;

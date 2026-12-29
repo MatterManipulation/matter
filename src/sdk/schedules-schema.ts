@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema";
-// Not in `schedules.ts`: the window loads that, and holds no Effect Schema until Effect is a module it shares.
 import { AGENT_MESSAGE_MAX } from "./agents.ts";
 import { clockParts, WEEKDAYS } from "./schedules.ts";
 /** How a schedule runs: once, at a day and time; on chosen days at a time

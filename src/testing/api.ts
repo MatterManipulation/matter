@@ -293,13 +293,6 @@ export interface RunQuarkOptions extends PersonOptions {
   )[];
 }
 
-/**
- * Runs the quark's real processes in a temporary Matter home, on the live clock.
- *
- * Builds the project's quark and starts it as Matter does until the test's
- * scope ends, which stops it and removes the home. Use `startQuark` to run
- * in-process on the test's clock instead.
- */
 export type RunQuark = (
   options?: RunQuarkOptions,
 ) => Effect.Effect<HostedQuarkUnderTest, never, Scope.Scope>;
@@ -390,7 +383,7 @@ export declare const testLoopback: typeof import("./test-loopback.ts").testLoopb
  * records what reaches the person: `provide` stands in for the quark's own
  * layer and for the contract versions it uses, `gluons` for the items of their
  * providers it holds. Use `runQuark` to run the quark's real processes
- * (commands, web pages, full host checks).
+ * (web pages, calls of providers, full host checks).
  */
 export declare function startQuark<D extends QuarkSpec>(
   definition: QuarkDefinition<D>,

@@ -69,6 +69,13 @@ export class DownloadFailed extends matterFailure<DownloadFailed>()("DICTATION_D
   guidance: "Check the connection and try again.",
 }) {}
 
+/** The disk refused the model as it arrived: full, or for another reason. */
+export class ModelUnsaved extends matterFailure<ModelUnsaved>()("DICTATION_MODEL_UNSAVED", {
+  fields: { report: Schema.String },
+  message: "The speech model couldn't be saved",
+  guidance: "Check there is enough free disk space, then try again.",
+}) {}
+
 /** The engine that may hold the model open couldn't be verified gone: the
  * model stays, as removing a file in use could leave half of it. */
 export class EngineNotStopped extends matterFailure<EngineNotStopped>()(

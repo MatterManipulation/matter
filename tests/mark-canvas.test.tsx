@@ -6,12 +6,10 @@ import { commandKey } from "../src/renderer/command-key.ts";
 import { stageMark } from "../src/renderer/mark-place.ts";
 import { Nucleus } from "../src/renderer/Nucleus.tsx";
 import { appearanceSnapshot } from "./appearance-fixture.ts";
-import { layoutStubs } from "./message-box-fixture.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 test("a GPU reset gives the mark a new canvas, and a second one a canvas drawn in 2D", async () => {
-  layoutStubs();
   // A window that always grants WebGL2: what was asked of each canvas's context, its kind first.
   const asked = new Map<HTMLCanvasElement, string[]>();
   const answers: Record<string, unknown> = {

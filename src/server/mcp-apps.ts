@@ -16,6 +16,7 @@ import { type Listeners, listeners } from "../listeners.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import type { ConversationAddress } from "../sdk/conversations.ts";
 import { APP_DOCUMENT_BYTES, AppDocumentOverLimit, MCP_APPS } from "../sdk/mcp-apps.ts";
+import { withoutKey } from "../without-key.ts";
 import { WindowDesk } from "./desks.ts";
 
 class AppNotHtml extends matterFailure<AppNotHtml>()("APP_NOT_HTML", {
@@ -101,12 +102,11 @@ interface Page {
   frames: readonly string[];
 }
 
-/** An open app document: what its calls are bound to, the origins frames
- * under it may load, its page until its frame no longer needs it, and the
- * scope it is open for, inside the connection that opened it. */
+/** An open app document: what its calls are bound to, its page until its
+ * frame no longer needs it, and the scope it is open for, inside the
+ * connection that opened it. */
 interface Open {
   readonly bound: Bound;
-  readonly frames: readonly string[];
   /** Its page, until its frame loaded it and later documents needed the room. */
   readonly page?: {
     readonly html: string;
@@ -123,11 +123,6 @@ interface Bound {
   readonly app: AppBinding;
 }
 
-const TOO_LARGE = new AppDocumentOverLimit();
-class AppDocumentTooLarge extends matterFailure<AppDocumentTooLarge>()("APP_DOCUMENT_TOO_LARGE", {
-  message: TOO_LARGE.message,
-  ...(TOO_LARGE.guidance ? { guidance: TOO_LARGE.guidance } : {}),
-}) {}
 class AppDocumentsBusy extends matterFailure<AppDocumentsBusy>()("APP_DOCUMENTS_BUSY", {
   message: "Too many apps are opening at once.",
   guidance: "Try again once the others have opened.",
@@ -158,7 +153,7 @@ export class AppDocuments extends Context.Service<
     readonly add: (
       bound: Bound,
       page: Page,
-    ) => Effect.Effect<string, AppDocumentTooLarge | AppDocumentsBusy | DeskGone, Connection>;
+    ) => Effect.Effect<string, AppDocumentOverLimit | AppDocumentsBusy | DeskGone, Connection>;
     /** What document `token` is bound to, for a call of its app. */
     readonly get: (token: string) => Effect.Effect<Bound, AppDocumentClosed>;
     /** Its frame closed it. */
@@ -199,12 +194,6 @@ export class AppDocuments extends Context.Service<
 type Documents = Ref.Ref<ReadonlyMap<string, Open>>;
 type Closed = { readonly token: string; readonly owner: ConversationAddress };
 
-const without = (token: string) => (all: ReadonlyMap<string, Open>) => {
-  const rest = new Map(all);
-  rest.delete(token);
-  return rest;
-};
-
 /** Opens a document for the asking connection, in a scope of its own that
  * tells its conversation as it closes. The oldest pages their frames have
  * loaded make room; one none has loaded yet always stays. What its frames may
@@ -215,7 +204,7 @@ const without = (token: string) => (all: ReadonlyMap<string, Open>) => {
 const adding = (open: Documents, told: Listeners<Closed>, desk: WindowDesk["Service"]) =>
   Effect.fn("AppDocuments.add")(function* (bound: Bound, { html, policy, frames }: Page) {
     const bytes = Buffer.byteLength(html);
-    if (bytes > APP_DOCUMENT_BYTES) return yield* new AppDocumentTooLarge();
+    if (bytes > APP_DOCUMENT_BYTES) return yield* new AppDocumentOverLimit();
     const roomy = yield* Ref.modify(open, (all) => {
       const kept = new Map(all);
       for (const [token, oldest] of kept) {
@@ -231,7 +220,7 @@ const adding = (open: Documents, told: Listeners<Closed>, desk: WindowDesk["Serv
     const scope = yield* Scope.fork(connection.scope);
     yield* Scope.addFinalizer(
       scope,
-      Ref.update(open, without(token)).pipe(
+      Ref.update(open, (all) => withoutKey(all, token)).pipe(
         Effect.andThen(told.tell({ token, owner: bound.owner })),
         Effect.andThen(guarded ? Effect.ignore(desk.forgetFrames(token)) : Effect.void),
       ),
@@ -239,7 +228,6 @@ const adding = (open: Documents, told: Listeners<Closed>, desk: WindowDesk["Serv
     yield* Ref.update(open, (all) =>
       new Map(all).set(token, {
         bound,
-        frames,
         page: { html, policy, bytes, loaded: false },
         scope,
       }),

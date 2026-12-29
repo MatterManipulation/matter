@@ -7,9 +7,8 @@ import { carriedGluonsSchema } from "../../sdk/gluons-schema.ts";
 import type { Attached } from "./kept-drafts.ts";
 import { stagedAttachmentsSchema } from "./staged-attachments.ts";
 /** What of a draft comes back after a restart: its words, and the chips
- * that hold their item themselves (quotes and paths). A file attached is a
- * copy Matter clears as it starts, and a gluon is held apart from the draft:
- * neither comes back. */
+ * that hold their item themselves (quotes and paths). Its files and gluons
+ * are kept by `attachedSchema`. */
 export const keptSchema = Schema.Struct({
   text: Schema.String.check(Schema.isMaxCodePoints(AGENT_MESSAGE_MAX)),
   chips: Schema.mutable(

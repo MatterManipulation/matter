@@ -60,7 +60,6 @@ export function AddMenu({
       )}
       {onGluons && (
         <button type="button" role="menuitem" className="conversation-command" onClick={onGluons}>
-          {/* A gluon as a Feynman diagram draws one: a coiled line. */}
           <Icon name="gluon" className="conversation-add-icon" />
           <span className="conversation-command-name">Add from a quark</span>
         </button>
@@ -110,27 +109,26 @@ export function OfferMenu({
   }, [id, active]);
   const name =
     trigger.kind === "command" ? "Commands" : trigger.kind === "skill" ? "Skills" : "Files";
+  const tooLarge = listing?.status === "read" && listing.listing.tooLarge;
+  // Said beside what it found too: a folder too large still offers some.
   const said =
-    trigger.kind !== "path" || offers.length > 0
+    trigger.kind !== "path"
       ? undefined
-      : listing?.status === "failed"
-        ? problemLine(listing.problem)
-        : listing?.status === "read"
-          ? listing.listing.tooLarge
-            ? undefined
-            : "No file or folder here fits that"
-          : "Finding files…";
+      : tooLarge
+        ? "This folder is too large to search through."
+        : offers.length > 0
+          ? undefined
+          : listing?.status === "failed"
+            ? problemLine(listing.problem)
+            : listing?.status === "read"
+              ? "No file or folder here fits that"
+              : "Finding files…";
   const visible = offers.length > OFFER_MENU_MAX ? offers.slice(0, OFFER_MENU_MAX) : offers;
   return (
     <div ref={list} id={id} role="listbox" aria-label={name} className="conversation-commands">
       {said && (
         <p className="conversation-commands-note" role="status">
           {said}
-        </p>
-      )}
-      {trigger.kind === "path" && listing?.status === "read" && listing.listing.tooLarge && (
-        <p className="conversation-commands-note" role="status">
-          This folder is too large to search through.
         </p>
       )}
       {visible.map((offer, index) => (

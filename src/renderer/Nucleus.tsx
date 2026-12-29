@@ -13,6 +13,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { type ThemePalette, themeVariables } from "../sdk/appearance.ts";
 import { tabStops } from "../ui/tab-stops.ts";
@@ -33,6 +34,7 @@ import {
   markLayout,
   type Shape,
   type StreamInks,
+  settled,
   shapeFor,
   streamInks,
   turnTo,
@@ -68,10 +70,25 @@ export function usePixelRatio(): number {
   return ratio;
 }
 
+/** Whether the person is in this window. A web page in it that holds the focus
+ * takes it from Matter's own page, and still counts. Left from such a page, the
+ * window counts until Matter's page has had the focus again: nothing tells it. */
+const inWindow = () => document.hasFocus() || document.activeElement?.localName === "webview";
+function hearFocus(heard: () => void): () => void {
+  // On its way down: a web page's own focus doesn't bubble.
+  window.addEventListener("focus", heard, true);
+  window.addEventListener("blur", heard, true);
+  return () => {
+    window.removeEventListener("focus", heard, true);
+    window.removeEventListener("blur", heard, true);
+  };
+}
+
 /** Paints the mark on `canvas`, `width` wide at rest: its shape, ink and
  * growth flowing from what it shows now, up to MARK_FPS frames a second, and
- * only while it isn't `hidden` and the window shows; under
- * reduced motion, or `resting`, it paints each change once. */
+ * only while it isn't `hidden` and the window shows; `pausing`, only until
+ * each change has flowed; under reduced motion, or `resting`, it paints each
+ * change once. */
 function usePaintedMark(
   canvas: RefObject<HTMLCanvasElement | null>,
   {
@@ -82,6 +99,7 @@ function usePaintedMark(
     growth,
     hidden = false,
     resting = false,
+    pausing = false,
     voice,
     lost,
     onLost,
@@ -94,6 +112,8 @@ function usePaintedMark(
     hidden?: boolean;
     /** Drawn still, as under reduced motion: nothing moves it now. */
     resting?: boolean;
+    /** Once what changes has flowed, it stops as it is, and goes on from there after. */
+    pausing?: boolean;
     /** How loud the person speaks now (0–1), which a star's flares follow. */
     voice?: () => number;
     /** How many canvases GPU resets have ended; `onLost` counts one, and the next is `canvas`. */
@@ -108,6 +128,9 @@ function usePaintedMark(
   // One painter for each canvas's life: a canvas keeps the context it first gave.
   const painter = useRef<MarkPainter | null>(null);
   const repaint = useRef(() => {});
+  // The mark's own time: `behind` the window's by as long as it has stood
+  // paused, and standing still since `paused`.
+  const time = useRef<{ behind: number; paused?: number }>({ behind: 0 });
   useEffect(() => {
     const target = canvas.current;
     if (!target) return;
@@ -122,7 +145,13 @@ function usePaintedMark(
   // What it shows follows what Matter is doing, flowing from where it is;
   // still, it paints each change once. Turning to what it already shows changes nothing.
   useEffect(() => {
-    turnTo(streams.current, { shape, ink, growth }, markNow());
+    const { behind, paused } = time.current;
+    // Out of sight it is back on the window's time, which the intro hands it over on.
+    time.current = {
+      behind: hidden ? 0 : paused === undefined ? behind : behind + markNow() - paused,
+    };
+    const now = () => (time.current.paused ?? markNow()) - time.current.behind;
+    turnTo(streams.current, { shape, ink, growth }, now());
     const draw = (t: number, unseen = false) =>
       painter.current?.paint(
         advance(streams.current, t, still, voice?.() ?? 0),
@@ -135,16 +164,26 @@ function usePaintedMark(
     // the page composite it before its word shows (onboarding.css), so the hand-over to it isn't
     // the first time the GPU meets it.
     if (hidden) {
-      draw(markNow(), true);
+      draw(now(), true);
       return;
     }
     // Held still, every shape is drawn at one moment, so a redraw (a hover,
     // another size or theme) changes only what changed.
-    repaint.current = () => draw(still ? 0 : markNow());
+    repaint.current = () => draw(still ? 0 : now());
     repaint.current();
     if (still) return;
-    return onFrames(MARK_FPS, () => draw(markNow()));
-  }, [inks, width, ratio, still, shape, ink, growth, hidden, voice]);
+    const pause = () => {
+      if (!pausing || !settled(streams.current, now())) return false;
+      time.current = { ...time.current, paused: markNow() };
+      return true;
+    };
+    if (pause()) return;
+    const stop = onFrames(MARK_FPS, () => {
+      draw(now());
+      if (pause()) stop();
+    });
+    return stop;
+  }, [inks, width, ratio, still, shape, ink, growth, hidden, pausing, voice]);
 }
 
 /** What the page's Back and card actions ask of the mark: whether home shows,
@@ -291,7 +330,8 @@ function useBarHolds(open: boolean, mark: RefObject<HTMLButtonElement | null>) {
  * hangs from it stay in the row; filling a compact page, home. With no window
  * or card up, it opens by itself, the bar without its scrim, and can be
  * closed as usual. It moves up to MARK_FPS frames a second, only while it is
- * shown; under reduced motion it holds each shape still.
+ * shown, and stops where it is while nothing happens and the person is in
+ * another window; under reduced motion it holds each shape still.
  */
 export function Nucleus({
   palette,
@@ -365,12 +405,11 @@ export function Nucleus({
   // card came), so what came finds no field holding the focus; the person's
   // stays.
   const open = menu && opened && (fills || empty || !automatic.current);
-  const shown = open;
   // Not filling the page, its menu is the bar: centred over the windows, the
   // art over it while it is open and until it is home again.
   const barred = !fills;
   const button = useRef<HTMLButtonElement>(null);
-  const { noteFocus, focusBack, releaseWorkspace } = useBarHolds(barred && shown, button);
+  const { noteFocus, focusBack, releaseWorkspace } = useBarHolds(barred && open, button);
   // As the page starts, home kept showing shows whatever is open behind it.
   const starting = useRef(kept?.shown ?? false);
   const filled = useRef(fills);
@@ -398,7 +437,7 @@ export function Nucleus({
   const [hovering, setHovering] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const [inBar, setInBar] = useState(false);
-  if (barred && shown && !inBar) setInBar(true);
+  if (barred && open && !inBar) setInBar(true);
   if (!barred && inBar) setInBar(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [lost, onLost] = useReducer((count: number) => count + 1, 0);
@@ -412,17 +451,21 @@ export function Nucleus({
     waiting,
     notified,
     trouble,
-    pointing: hovering || shown,
+    pointing: hovering || open,
     dictation,
   };
   const growth = growthFor(state);
   const box = markLayout(width, 1).canvas;
   const hit = place.hit(growth);
   const bar = barMark();
-  useGlideToBar(nucleus, art, { inBar, open: shown, lift: hit.top }, () => setInBar(false));
+  useGlideToBar(nucleus, art, { inBar, open, lift: hit.top }, () => setInBar(false));
   // Under a finger it rests at rest, a phone's battery and its scrolling's
   // frames kept: it moves while an agent works, something waits for the
-  // person, or dictation listens. With a mouse it moves as ever.
+  // person, or dictation listens. With a mouse it moves as ever while the
+  // person is in the window, and pauses at rest while they are in another:
+  // each frame of it costs Chromium a whole frame of the page.
+  const atRest = !working && !waiting && dictation === undefined;
+  const here = useSyncExternalStore(hearFocus, inWindow);
   usePaintedMark(canvas, {
     palette,
     width: inBar ? bar.width : width,
@@ -430,7 +473,8 @@ export function Nucleus({
     ink: inkFor(state),
     growth,
     hidden,
-    resting: finger && !working && !waiting && dictation === undefined,
+    resting: finger && atRest,
+    pausing: !here && atRest,
     voice,
     lost,
     onLost,
@@ -451,7 +495,7 @@ export function Nucleus({
   }, [barred, close, releaseWorkspace, focusBack]);
   const putAway = useEffectEvent(close);
   // The page's Back reads it as it is when Back comes, and opens it as the mark does.
-  const isShown = useEffectEvent(() => shown);
+  const isShown = useEffectEvent(() => open);
   useEffect(() => {
     if (!control) return;
     control.current = {
@@ -510,17 +554,19 @@ export function Nucleus({
   // a focus nothing holds, so one a card gave back to the mark stays there.
   useEffect(() => {
     // The bar's field takes it as it opens.
-    if (!shown || barred) return;
+    if (!open || barred) return;
     const held = document.activeElement;
     if (!automatic.current || !held || held === document.body)
       panel.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, [shown, barred]);
+  }, [open, barred]);
   // Every arrow moves: the menu is rows, an item alone or the items a
   // `data-menu-row` holds side by side.
   const onMenuKey = (event: KeyboardEvent<HTMLElement>) => {
-    // Tab goes round inside the bar, which holds the keys while it is open;
-    // what the field took itself (Tab asking Matter) is the field's.
-    if (barred && event.key === "Tab" && !event.isDefaultPrevented()) {
+    // Taken already: by the field (Tab asking Matter), or by a menu open over
+    // the bar, whose letters move in it.
+    if (event.isDefaultPrevented()) return;
+    // Tab goes round inside the bar, which holds the keys while it is open.
+    if (barred && event.key === "Tab") {
       const stops = tabStops(event.currentTarget);
       if (document.activeElement === (event.shiftKey ? stops[0] : stops.at(-1))) {
         event.preventDefault();
@@ -641,7 +687,7 @@ export function Nucleus({
             className="nucleus-mark"
             aria-label={label}
             aria-haspopup={menu ? (barred ? "dialog" : "menu") : undefined}
-            aria-expanded={menu ? shown : undefined}
+            aria-expanded={menu ? open : undefined}
             // Out of sight, the keyboard doesn't reach it either.
             tabIndex={hidden ? -1 : undefined}
             style={{ top: 0, width: hit.width, height: hit.height }}
@@ -669,7 +715,7 @@ export function Nucleus({
           />
         )}
       </div>
-      {shown && barred && (
+      {open && barred && (
         <>
           {/* What is open dims behind it; an empty stage has nothing to dim. */}
           {!empty && <div className="bar-scrim" aria-hidden="true" />}
@@ -690,7 +736,7 @@ export function Nucleus({
           </div>
         </>
       )}
-      {shown && !barred && (
+      {open && !barred && (
         // The menu itself is inside, beside what a menu can't hold, such as a search field.
         <fieldset
           ref={panel as RefObject<HTMLFieldSetElement | null>}

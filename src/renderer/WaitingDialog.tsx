@@ -279,6 +279,17 @@ export function WaitingDialog({
     );
     const body =
       item.kind === "approval" && item.approval.toolKind === "execute" ? <code>{ask}</code> : ask;
+    const laterButton = (
+      <Tooltip label="Later">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="waiting-line-later"
+          icon={<Icon name="close" />}
+          onClick={later}
+        />
+      </Tooltip>
+    );
     const words = (
       <span className="waiting-line-text">
         <span className="waiting-line-who">{title}</span>
@@ -323,29 +334,11 @@ export function WaitingDialog({
               >
                 Open
               </Button>
-              <Tooltip label="Later">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="waiting-line-later"
-                  icon={<Icon name="close" />}
-                  onClick={later}
-                />
-              </Tooltip>
+              {laterButton}
             </MarkCardRow>
           )}
           {beside && steps}
-          {beside && (
-            <Tooltip label="Later">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="waiting-line-later"
-                icon={<Icon name="close" />}
-                onClick={later}
-              />
-            </Tooltip>
-          )}
+          {beside && laterButton}
         </section>,
         beside ?? document.body,
       ),

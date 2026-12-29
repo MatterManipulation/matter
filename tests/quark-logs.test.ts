@@ -5,7 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
-import { afterEach, expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { Home } from "../src/home/home.ts";
 import { matterLogFile } from "../src/home/matter-log-line.ts";
 import {
@@ -22,16 +22,11 @@ import { testHost } from "./host-fixture.ts";
 import { callNow } from "./page-call.ts";
 import { tempFolder } from "./temp-folder.ts";
 
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
 async function running() {
   const root = await tempFolder("quark-logs");
   const installed = await fixture(root);
   const host: QuarkHost = testHost(installed.installed, installed.home);
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   const call = (member: string, input: JsonValue) =>
     callNow(host, "fixture", { service: "fixture.workspace", member, input });

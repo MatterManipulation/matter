@@ -1,7 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
 import * as Option from "effect/Option";
@@ -37,14 +36,14 @@ import {
   EngineUnreadable,
   EngineUntilUsed,
   type ForkStart,
+  inOwnScope,
   ModeRefused,
+  noHost,
   type SessionStart,
 } from "./engine.ts";
 
 export interface ClaudeDriverDeps {
   executable: string;
-  /** The version of the program it runs, as that program said it. */
-  version: string;
   env: Readonly<Record<string, string>>;
   /** Its one permit is held by each read of who is signed in, from its launch
    * until its process has exited or the wait for that is over. Every Claude
@@ -120,12 +119,6 @@ function installedConnectors(
 /** The longest Matter waits, once a read of who is signed in is over, for
  * the Claude Code it started to exit by itself. */
 const IDENTITY_EXIT_MS = 15_000;
-
-const noHost: DriverHost = {
-  approve: () => Effect.succeed({ cancelled: true }),
-  ask: () => Effect.succeed({ action: "cancel" }),
-  askAsync: () => Effect.void,
-};
 
 /** The one `SignedIn` there is, made only here, from Claude's own answer
  * (`identity`). A provider other than Anthropic's own that the person
@@ -324,23 +317,6 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
       approve: (ask) => request(ask.id, ask.call, host.approve(ask)),
       ask: (ask) => request(ask.id, ask.call, host.ask(ask)),
     };
-    const legacy: SdkStart = {
-      ...start,
-      ...(catalogue ? { catalogue } : {}),
-      from: undefined,
-      ...("from" in start
-        ? {
-            from: {
-              kind: "fork" as const,
-              session: start.from.session,
-              at: start.from.at,
-              ...(start.ephemeral ? { ephemeral: true as const } : {}),
-            },
-          }
-        : start.resume
-          ? { from: { kind: "resume" as const, session: start.resume } }
-          : {}),
-    };
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
         closing = true;
@@ -384,7 +360,7 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
             Deferred.succeed(processReady, undefined).pipe(Effect.asVoid),
           ),
       },
-      legacy,
+      { ...start, ...(catalogue ? { catalogue } : {}) },
       sink,
     ).pipe(
       Effect.mapError(({ cause }) =>
@@ -402,9 +378,8 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
           : unreadable(cause),
       ),
     );
-    const session = yield* opening.pipe(Effect.raceFirst(Deferred.await(processFailed)));
+    const current = yield* opening.pipe(Effect.raceFirst(Deferred.await(processFailed)));
     yield* Deferred.await(processReady).pipe(Effect.raceFirst(Deferred.await(processFailed)));
-    const current = session;
     yield* Deferred.await(processFailed).pipe(
       Effect.catchTag("ENGINE_ENDED", (error) => current.unexpected(String(error.detail?.report))),
       Effect.catchTag("ENGINE_START_FAILED", (error) => current.unexpected(error.message)),
@@ -488,11 +463,7 @@ export const claudeDriver = Effect.fn("claudeDriver.make")(function* (config: Cl
     host: DriverHost,
   ) {
     const sdk = yield* atHand(config.sdk);
-    const scope = yield* Scope.fork(yield* Effect.scope);
-    return yield* acquire(sdk, start, host).pipe(
-      Scope.provide(scope),
-      Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(scope, exit) : Effect.void)),
-    );
+    return yield* inOwnScope(acquire(sdk, start, host));
   });
   /** Claude Code's own list, for a computer whose SDK the first chat has yet
    * to bring. Only claude.ai's connectors have this type: Claude Code refuses

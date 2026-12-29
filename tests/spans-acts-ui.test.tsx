@@ -3,8 +3,7 @@
 // own chooser answered by that computer, a dropped file's path or transfer,
 // and overwrite/drift checks when saving a file.
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started } from "../src/renderer/window-area.ts";
@@ -17,11 +16,10 @@ import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
 import { defineUi } from "../src/sdk/ui.ts";
 import { On, useEverywhere, useNavigate } from "../src/sdk/window/everywhere.tsx";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
+import { buttonIn, press as pressed, typeInto } from "./page-controls.ts";
+import { container, newRoot, root, rootPerTest } from "./page-root.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
 import { HERE, quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 
 /** Board's code with a place that acts: it reads everywhere, goes to each
  * computer's place, and asks its client. */
@@ -100,19 +98,11 @@ const STUDIO_FOLDERS: Record<string, FolderListing> = {
   },
 };
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
   forgetConversations();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 /** The Mac's own window with the Studio reached, Board's window on the Mac. */
 async function both(
@@ -190,17 +180,15 @@ const workListing: FolderListing = {
   ],
 };
 
-const press = (label: string, scope: ParentNode = document) =>
-  act(async () =>
-    [...scope.querySelectorAll<HTMLButtonElement>("button")]
-      .find((button) => button.getAttribute("aria-label") === label || button.textContent === label)
-      ?.click(),
-  );
+/** Presses `label`'s button and lets what it asks answer. */
+const press = async (label: string, scope: ParentNode = document) => {
+  await pressed(buttonIn(scope, label));
+  await act(async () => {});
+};
 const said = () => container.querySelector(".said")?.textContent;
 /** Takes the window to `name`'s place, as a list's row of that computer does. */
 async function showOn(name: string) {
   await press(`Go to ${name}`);
-  await act(async () => {});
   await act(async () => {});
 }
 
@@ -211,15 +199,12 @@ test("at its own computer a quark gets the system's chooser; on another computer
   expect(nativeAsked).toEqual(["Choose a repository folder"]);
   await showOn("studio");
   await press("Choose a folder");
-  await act(async () => {});
   const sheet = document.querySelector<HTMLElement>(".chooser-sheet");
   expect(sheet?.querySelector("h2")?.textContent).toBe("Choose a repository folder on studio");
   expect(asked).toEqual([undefined]);
   await press("repos", sheet ?? document);
-  await act(async () => {});
   expect(asked).toEqual([undefined, "/home/studio/repos"]);
   await press("Choose", sheet ?? document);
-  await act(async () => {});
   expect(said()).toBe("/home/studio/repos");
   expect(nativeAsked).toHaveLength(1);
 });
@@ -235,10 +220,7 @@ const rowsOf = () =>
 /** Types `path` into the sheet's path and presses Go. */
 async function goTo(path: string) {
   const field = sheet()?.querySelector<HTMLInputElement>('input[aria-label="Path"]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, path);
-    field?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(field, path);
   await press("Go", sheet() ?? document);
 }
 
@@ -252,7 +234,6 @@ test("Choose answers only the folder on screen while it is the last one asked an
   });
   await showOn("studio");
   await press("Choose a folder");
-  await act(async () => {});
   expect(choose()?.disabled).toBe(false);
   // While another folder is read, what shows is no longer the one asked.
   await goTo("/slow");
@@ -260,7 +241,6 @@ test("Choose answers only the folder on screen while it is the last one asked an
   expect(choose()?.disabled).toBe(true);
   // A folder that fails leaves the one before on screen, and nothing to choose.
   await goTo("/gone");
-  await act(async () => {});
   expect(choose()?.disabled).toBe(true);
   // An answer to an ask since passed by is dropped.
   await act(async () =>
@@ -274,11 +254,9 @@ test("a dropped file is placed by its own path at the quark's computer, sending 
   dropped = new File(["a plan"], "plan.txt");
   const { macAsked, studioAsked } = await both();
   await press("Place a file");
-  await act(async () => {});
   expect(said()).toBe("/dropped/on/mac");
   await showOn("studio");
   await press("Place a file");
-  await act(async () => {});
   expect(said()).toBe("/home/studio/.matter/received/1/plan.txt");
   expect(studioAsked).toEqual(["receive plan.txt a plan"]);
   expect(macAsked).toEqual([]);
@@ -288,16 +266,13 @@ test("a file placed on another computer that is away, over 32 MB, or a folder, i
   const away = await both({ away: true });
   dropped = new File(["a plan"], "plan.txt");
   await press("Place a file");
-  await act(async () => {});
   expect(said()).toBe("COMPUTER_UNREACHABLE: studio isn't reachable.");
-  await act(async () => root.unmount());
-  root = createRoot(container);
+  await newRoot();
 
   const { studioAsked } = await both();
   await showOn("studio");
   dropped = new File([new Uint8Array(ATTACHMENT_MAX_BYTES + 1)], "film.mov");
   await press("Place a file");
-  await act(async () => {});
   expect(said()).toBe("FILE_TOO_LARGE: That file is over 32 MB, too large to send to studio.");
   // A folder dropped is a file the browser can't read.
   dropped = new File([], "photos");
@@ -305,7 +280,6 @@ test("a file placed on another computer that is away, over 32 MB, or a folder, i
     value: () => Promise.reject(new DOMException("A folder", "NotReadableError")),
   });
   await press("Place a file");
-  await act(async () => {});
   expect(said()).toBe(
     "NOT_A_FILE: photos couldn't be read here to send to studio. A folder can't be sent, only a file.",
   );
@@ -329,18 +303,14 @@ test("saving over a file of the same name asks once: Cancel goes back to the cho
   });
   await showOn("studio");
   await press("Save notes");
-  await act(async () => {});
   await goTo("/work");
-  await act(async () => {});
   await press("Save", sheet() ?? document);
-  await act(async () => {});
   expect(replacing()?.textContent).toContain("Replace notes.txt?");
   await press("Cancel", replacing() ?? document);
   expect(replacing()).toBeUndefined();
   expect(sheet()).not.toBeNull();
   expect(said()).toBe("");
   await press("Save", sheet() ?? document);
-  await act(async () => {});
   await press("Replace", replacing() ?? document);
   expect(said()).toBe("/work/notes.txt");
   expect(sheet()).toBeNull();
@@ -363,19 +333,10 @@ test("a Name changed while Save's check waits drops that check: no question name
   });
   await showOn("studio");
   await press("Save notes");
-  await act(async () => {});
   await goTo("/work");
-  await act(async () => {});
   // Save for notes.txt, which is there; the check waits.
   await press("Save", sheet() ?? document);
-  await act(async () => {
-    const field = nameField();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-      field,
-      "plan.txt",
-    );
-    field?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(nameField(), "plan.txt");
   await act(async () => answer(workListing));
   expect(replacing()).toBeUndefined();
   expect(said()).toBe("");

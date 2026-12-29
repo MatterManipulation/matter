@@ -22,13 +22,14 @@ async function folderWith(
   return folder;
 }
 
+const installed = async (...folder: Parameters<typeof folderWith>) =>
+  Effect.runPromise(packagesInstalled(await folderWith(...folder)));
+
 test("a folder's packages are installed once each one it needs is there, dev tooling included", async () => {
   const asks = { dependencies: { word: "1.0.0" }, devDependencies: { "@scope/tool": "1.0.0" } };
-  expect(
-    await Effect.runPromise(packagesInstalled(await folderWith(asks, ["word", "@scope/tool"]))),
-  ).toBe(true);
-  expect(await Effect.runPromise(packagesInstalled(await folderWith(asks, ["word"])))).toBe(false);
-  expect(await Effect.runPromise(packagesInstalled(await folderWith(asks, [])))).toBe(false);
+  expect(await installed(asks, ["word", "@scope/tool"])).toBe(true);
+  expect(await installed(asks, ["word"])).toBe(false);
+  expect(await installed(asks, [])).toBe(false);
   // With no package.json there is nothing to install.
   expect(await Effect.runPromise(packagesInstalled(await tempFolder("packages-installed")))).toBe(
     true,
@@ -38,29 +39,19 @@ test("a folder's packages are installed once each one it needs is there, dev too
 test("an optional package that is missing is installed, unless npm installed there and left it out", async () => {
   const asks = { optionalDependencies: { extra: "1.0.0" } };
   // A fresh checkout: nothing was installed, so npm installs what this system takes.
-  expect(await Effect.runPromise(packagesInstalled(await folderWith(asks, [])))).toBe(false);
-  expect(await Effect.runPromise(packagesInstalled(await folderWith(asks, ["extra"])))).toBe(true);
+  expect(await installed(asks, [])).toBe(false);
+  expect(await installed(asks, ["extra"])).toBe(true);
   // npm's own record of an install: it left the package out, as one for another system.
-  expect(
-    await Effect.runPromise(packagesInstalled(await folderWith(asks, [], { npmRecord: true }))),
-  ).toBe(true);
+  expect(await installed(asks, [], { npmRecord: true })).toBe(true);
   // With no lockfile nothing can install it, and its absence is the quark's to handle.
-  expect(
-    await Effect.runPromise(packagesInstalled(await folderWith(asks, [], { lockfile: false }))),
-  ).toBe(true);
+  expect(await installed(asks, [], { lockfile: false })).toBe(true);
   // One the folder needs is never left out, whatever npm recorded.
   const both = { dependencies: { word: "1.0.0" }, ...asks };
-  expect(
-    await Effect.runPromise(packagesInstalled(await folderWith(both, [], { npmRecord: true }))),
-  ).toBe(false);
+  expect(await installed(both, [], { npmRecord: true })).toBe(false);
   // Named as a dependency too, it is optional, as npm reads it; named as dev
   // tooling too, the build needs it, as npm installs it.
   const twice = { dependencies: { extra: "1.0.0" }, ...asks };
-  expect(
-    await Effect.runPromise(packagesInstalled(await folderWith(twice, [], { npmRecord: true }))),
-  ).toBe(true);
+  expect(await installed(twice, [], { npmRecord: true })).toBe(true);
   const tooling = { devDependencies: { extra: "1.0.0" }, ...asks };
-  expect(
-    await Effect.runPromise(packagesInstalled(await folderWith(tooling, [], { npmRecord: true }))),
-  ).toBe(false);
+  expect(await installed(tooling, [], { npmRecord: true })).toBe(false);
 });

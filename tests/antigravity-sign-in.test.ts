@@ -1,16 +1,12 @@
 import { readFileSync } from "node:fs";
 import { it } from "@effect/vitest";
-import type * as Cause from "effect/Cause";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Queue from "effect/Queue";
-import * as Stream from "effect/Stream";
 import { describe, expect, test } from "vitest";
 import { agyEnv } from "../src/agent/drivers/antigravity-launch.ts";
 import { agyLoginCode, agyLoginLink } from "../src/agent/drivers/antigravity-sign-in.ts";
-import { type EngineCommand, signInUrl } from "../src/agent/engine-command.ts";
-import { sessionHarness } from "./session-harness.ts";
+import { signInUrl } from "../src/agent/engine-command.ts";
+import { sessionHarness, signInProcess } from "./session-harness.ts";
 
 // What `agy acp --login` 1.5.15 printed with no display, its link's secrets
 // cut (`tests/fixtures/antigravity/README.md`).
@@ -52,26 +48,6 @@ describe("agy's sign-in link and code (recorded)", () => {
     ])
       expect(agyLoginCode(pasted, link)).toBeUndefined();
   });
-});
-
-/** A sign-in command the test scripts, as `session-signin.test.ts`'s. */
-const signInProcess = Effect.gen(function* () {
-  const said = yield* Queue.unbounded<string, Cause.Done>();
-  const started = yield* Deferred.make<void>();
-  const exit = yield* Deferred.make<number | null>();
-  const written: string[] = [];
-  const process: EngineCommand = {
-    output: Stream.fromQueue(said),
-    write: (text) => Effect.sync(() => void written.push(text)),
-    exited: Deferred.await(exit),
-  };
-  return {
-    start: Deferred.succeed(started, undefined).pipe(Effect.as(process)),
-    written,
-    listening: Deferred.await(started),
-    output: (text: string) => Queue.offer(said, text),
-    finish: (code: number) => Queue.end(said).pipe(Effect.andThen(Deferred.succeed(exit, code))),
-  };
 });
 
 const checks = { link: agyLoginLink, code: agyLoginCode };

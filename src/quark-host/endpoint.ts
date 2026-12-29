@@ -12,6 +12,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
 import { sessionQuarks } from "../sdk/session-quarks.ts";
+import { withoutKey } from "../without-key.ts";
 import { AgentTools } from "./agent-tools.ts";
 import { CallAgents } from "./call-agents.ts";
 import { MATTER_AGENT, outsideCaller } from "./callers.ts";
@@ -28,7 +29,6 @@ import { MatterTools } from "./matter-tools.ts";
 import { MainRequests, OwnAgents } from "./ports.ts";
 import type { QuarkLogs } from "./quark-log.ts";
 import { QuarkStates } from "./quark-states.ts";
-
 import { quarksRunning } from "./quark-tools-of.ts";
 import { Tasks } from "./tasks.ts";
 
@@ -163,13 +163,7 @@ export const endpointLayer: Layer.Layer<
         Effect.acquireUseRelease(
           Ref.update(calls, (now) => new Map(now).set(key, fiber)),
           () => effect,
-          () =>
-            Ref.update(calls, (now) => {
-              if (now.get(key) !== fiber) return now;
-              const left = new Map(now);
-              left.delete(key);
-              return left;
-            }),
+          () => Ref.update(calls, (now) => (now.get(key) === fiber ? withoutKey(now, key) : now)),
         ),
       );
 

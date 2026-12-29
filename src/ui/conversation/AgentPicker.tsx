@@ -1,7 +1,6 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/ModelPickerContent.tsx
 
 import {
-  createContext,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
@@ -40,19 +39,13 @@ import type { ConversationOption } from "./types.ts";
 import { useFinger } from "./use-finger.ts";
 
 /** A shield, for Permissions. */
-const SHIELD = <Icon name="access" className="conversation-switch-icon" />;
+const SHIELD = <Icon name="access" />;
 
 /** A star, outlined, or filled once starred (by CSS, from `aria-pressed`). */
 const STAR = <Icon name="star" />;
 
-/** The picker's foot while it is open: its parts that outlive it draw their controls there. */
 export interface AgentPickerHandle {
   open(): void;
-}
-const Foot = createContext<HTMLElement | null>(null);
-function InFoot({ children }: { children: ReactNode }) {
-  const into = useContext(Foot);
-  return into ? createPortal(children, into) : null;
 }
 
 /** An agent the rail offers, as far as the picker knows it. */
@@ -224,9 +217,14 @@ export function AgentPicker({
   const busy = (choice: ReturnType<typeof useChoice>, remote?: AgentChoice) =>
     choice.sending || remote?.state === "applying";
   const favourites = host?.favourites;
-  const currentEngine = engine.value;
-  const isStarred = (engine: AgentEngine, value: string) =>
-    favourites?.list.some((each) => each.engine === engine && each.model === value) === true;
+  /** The stars of an agent's models, where the host keeps them. */
+  const starsFor = (engine: AgentEngine) =>
+    favourites && {
+      on: (value: string) =>
+        favourites.list.some((each) => each.engine === engine && each.model === value),
+      toggle: ({ value, name }: { value: string; name: string }) =>
+        favourites.toggle({ engine, model: value, name }),
+    };
   // Opening, the search takes the keys; with no models, the chosen agent
   // does. Under a finger nothing moves: a focused search raises the keyboard
   // before anyone types, and a focused agent shows its ring and its name.
@@ -265,9 +263,7 @@ export function AgentPicker({
   /** A starred model: on its own agent a pick, else a move that takes it. */
   const pickFavourite = (favourite: Favourite) => {
     if (favourite.engine === engine.value && !moving) return pickModel(favourite.model);
-    close();
-    carried.current = favourite.model;
-    void engineChoice.pick(favourite.engine);
+    moveTo(favourite.engine, favourite.model);
   };
   const listed = other ? otherModel : model;
   const models = listed
@@ -458,28 +454,18 @@ export function AgentPicker({
                           shown={undefined}
                           needed={false}
                           busy={busy(engineChoice, engine.choice)}
-                          {...(favourites
-                            ? {
-                                stars: {
-                                  on: (value: string) => isStarred(other, value),
-                                  toggle: (entry: { value: string; name: string }) =>
-                                    favourites.toggle({
-                                      engine: other,
-                                      model: entry.value,
-                                      name: entry.name,
-                                    }),
-                                },
-                              }
-                            : {})}
+                          stars={starsFor(other)}
                           onPick={(value) => moveTo(other, value)}
                           empty={query ? "No model fits that" : undefined}
                         />
                       </div>
                     </>
-                  ) : paneRead?.state === "failed" && paneRead.problem.code === UNTIL_STARTED ? (
-                    // Its choices are read once a conversation on it starts: choosing it does.
+                  ) : paneRead?.state === "ready" ||
+                    (paneRead?.state === "failed" && paneRead.problem.code === UNTIL_STARTED) ? (
+                    // An agent with no models to list is taken by its one row, and so is one
+                    // whose choices are read once a conversation on it starts.
                     <div className="conversation-picker-other">
-                      <p role="note">{paneRead.problem.message}</p>
+                      {paneRead.state === "failed" && <p role="note">{paneRead.problem.message}</p>}
                       <button
                         type="button"
                         className="matter-menu-item"
@@ -494,21 +480,6 @@ export function AgentPicker({
                     </div>
                   ) : paneRead?.state === "failed" ? (
                     problemPane(paneRead.problem)
-                  ) : paneRead?.state === "ready" ? (
-                    // An agent with no models to list is taken by its one row.
-                    <div className="conversation-picker-other">
-                      <button
-                        type="button"
-                        className="matter-menu-item"
-                        aria-disabled={busy(engineChoice, engine.choice) || undefined}
-                        onClick={() => {
-                          if (!busy(engineChoice, engine.choice)) moveTo(other);
-                        }}
-                      >
-                        <span className="matter-menu-check" aria-hidden="true" />
-                        <span className="matter-menu-name">Use {viewed?.name}</span>
-                      </button>
-                    </div>
                   ) : null
                 ) : (
                   <>
@@ -553,19 +524,7 @@ export function AgentPicker({
                           shown={modelRuns}
                           needed={needed === model.id}
                           busy={busy(modelChoice, model.choice)}
-                          {...(favourites && currentEngine
-                            ? {
-                                stars: {
-                                  on: (value: string) => isStarred(currentEngine, value),
-                                  toggle: (entry: { value: string; name: string }) =>
-                                    favourites.toggle({
-                                      engine: currentEngine,
-                                      model: entry.value,
-                                      name: entry.name,
-                                    }),
-                                },
-                              }
-                            : {})}
+                          stars={engine.value && starsFor(engine.value)}
                           onPick={pickModel}
                           empty={query ? "No model fits that" : undefined}
                         />
@@ -605,7 +564,7 @@ export function AgentPicker({
                       onRestart();
                     }}
                   >
-                    <Icon name="restart" className="conversation-switch-icon" />
+                    <Icon name="restart" />
                     <span className="conversation-switch-value">Restart {current?.name}</span>
                   </button>
                 )}
@@ -625,42 +584,39 @@ export function AgentPicker({
           choice={effortChoice.choice}
         />
       )}
-      <Foot.Provider value={into}>
-        {permissions && (
-          <Choice
-            label="Permissions"
-            icon={SHIELD}
-            value={permissions.value}
-            values={permissions.values}
-            {...(permissions.choice ? { choice: permissions.choice } : {})}
-            needed={needed === "mode"}
-            disabled={false}
+      {permissions && (
+        <Choice
+          label="Permissions"
+          icon={SHIELD}
+          value={permissions.value}
+          values={permissions.values}
+          {...(permissions.choice ? { choice: permissions.choice } : {})}
+          needed={needed === "mode"}
+          into={into}
+          onPick={permissions.onPick}
+        />
+      )}
+      {rest.map((option) =>
+        isToggle(option) ? (
+          <FootSwitch
+            key={option.id}
+            option={option}
             into={into}
-            onPick={permissions.onPick}
+            onPick={(value) => onOption(option.id, value)}
           />
-        )}
-        {rest.map((option) =>
-          isToggle(option) ? (
-            <FootSwitch
-              key={option.id}
-              option={option}
-              onPick={(value) => onOption(option.id, value)}
-            />
-          ) : (
-            <Choice
-              key={option.id}
-              label={option.name}
-              value={runs(option, option.value) ?? option.value}
-              values={option.values}
-              {...(option.choice ? { choice: option.choice } : {})}
-              needed={needed === option.id}
-              disabled={false}
-              into={into}
-              onPick={(value) => onOption(option.id, value)}
-            />
-          ),
-        )}
-      </Foot.Provider>
+        ) : (
+          <Choice
+            key={option.id}
+            label={option.name}
+            value={runs(option, option.value) ?? option.value}
+            values={option.values}
+            {...(option.choice ? { choice: option.choice } : {})}
+            needed={needed === option.id}
+            into={into}
+            onPick={(value) => onOption(option.id, value)}
+          />
+        ),
+      )}
     </>
   );
 }
@@ -701,10 +657,12 @@ function Values({
   needed: boolean;
   busy: boolean;
   effort?: boolean;
-  stars?: {
-    on(value: string): boolean;
-    toggle(entry: { value: string; name: string }): void;
-  };
+  stars?:
+    | {
+        on(value: string): boolean;
+        toggle(entry: { value: string; name: string }): void;
+      }
+    | undefined;
   /** What it says when nothing fits the search. */
   empty?: string | undefined;
   onPick(value: string): void;
@@ -808,9 +766,12 @@ function Row({
  * means, such as what it costs, under its name, to weigh before pressing it. */
 function FootSwitch({
   option,
+  into,
   onPick,
 }: {
   option: ConversationOption;
+  /** The picker's foot, or nowhere while it is shut: how its change goes is said all the same. */
+  into: HTMLElement | null;
   onPick(value: string): Promise<void>;
 }) {
   const local = useChoice(option.value, option.choice, onPick);
@@ -819,22 +780,24 @@ function FootSwitch({
   const busy = local.sending || option.choice?.state === "applying";
   return (
     <>
-      <InFoot>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-disabled={busy || undefined}
-          className="conversation-switch conversation-foot-switch"
-          data-meaning={meaning ? "" : undefined}
-          onClick={() => {
-            if (!busy) void local.pick(on ? "off" : "on");
-          }}
-        >
-          <span className="conversation-switch-value">{option.name}</span>
-          {meaning && <span className="conversation-foot-switch-line">{meaning}</span>}
-        </button>
-      </InFoot>
+      {into &&
+        createPortal(
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            aria-disabled={busy || undefined}
+            className="conversation-switch conversation-foot-switch"
+            data-meaning={meaning ? "" : undefined}
+            onClick={() => {
+              if (!busy) void local.pick(on ? "off" : "on");
+            }}
+          >
+            <span className="conversation-switch-value">{option.name}</span>
+            {meaning && <span className="conversation-foot-switch-line">{meaning}</span>}
+          </button>,
+          into,
+        )}
       <Feedback
         label={option.name}
         value={`${option.name} ${on ? "on" : "off"}`}

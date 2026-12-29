@@ -14,6 +14,7 @@ import {
   type Child,
   codexState,
   type Item,
+  type SubagentState,
   type ThreadSettings,
   type Turn,
 } from "./codex-state.ts";
@@ -44,12 +45,6 @@ export interface Owner {
   turn: string | null;
   parent?: string;
 }
-type SubagentState = Extract<
-  EngineEvent,
-  {
-    kind: "subagent";
-  }
->["state"];
 /** What one of the engine's notifications means to Matter: its events, which
  * say when a turn starts and ends, and what they don't. */
 export interface Taken {
@@ -211,6 +206,10 @@ export class CodexEvents {
    * Codex begins of its own runs it. */
   compacting(asked: boolean): void {
     this.state.asked = asked ? { done: false } : undefined;
+  }
+  /** Codex's ID for the turn that runs the compaction Matter asked for. */
+  compactionTurn(): string | undefined {
+    return this.state.asked?.turn;
   }
   /** Codex's ID for Matter's turn while it runs. */
   codexTurnOf(turn: string): string | undefined {
@@ -619,24 +618,20 @@ export class CodexEvents {
       return known.held.some((words) => words.startsWith(spoken(known.said)))
         ? []
         : this.released(owner, message, known);
-    return [
-      { ...owner, kind: "text", message, delta, ...(known.final ? { final: true } : {}) },
-    ] satisfies EngineEvent[];
+    return this.said(owner, message, known, delta);
+  }
+  private said(
+    owner: Owner,
+    message: string,
+    known: Item & { kind: "text" },
+    delta: string,
+  ): EngineEvent[] {
+    return [{ ...owner, kind: "text", message, delta, ...(known.final ? { final: true } : {}) }];
   }
   /** A held message's words so far, all at once, after which it streams. */
   private released(owner: Owner, message: string, known: Item & { kind: "text" }) {
     known.held = undefined;
-    return known.said
-      ? ([
-          {
-            ...owner,
-            kind: "text",
-            message,
-            delta: known.said,
-            ...(known.final ? { final: true } : {}),
-          },
-        ] satisfies EngineEvent[])
-      : [];
+    return known.said ? this.said(owner, message, known, known.said) : [];
   }
   private thought(owner: Owner, id: string, full: string, completed: boolean): EngineEvent[] {
     let known = this.state.items.get(id);
@@ -901,7 +896,7 @@ export class CodexEvents {
       : [];
   }
   private quotaNow(): EngineEvent[] {
-    const reading = codexQuota({ rateLimits: [...this.state.limits.values()] });
+    const reading = codexQuota([...this.state.limits.values()]);
     const said = JSON.stringify(reading);
     if (!reading || said === this.state.quota) return [];
     this.state.quota = said;

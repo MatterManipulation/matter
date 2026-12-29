@@ -3,7 +3,7 @@
 // touching `@matter/ui/host`. Defaults never fabricate success: an unspecified
 // watch reports `{ state: "removed" }`, an unspecified search settles with no
 // quarks, and unconfigured `turnOn` / `retry` reject explicitly.
-import { GluonHostContext } from "@matter/ui/host";
+import { GluonHostContext, type GluonShowing } from "@matter/ui/host";
 import {
   type ComponentType,
   type ContextType,
@@ -18,16 +18,7 @@ import { testFailure } from "./window-port.ts";
 type GluonHost = NonNullable<ContextType<typeof GluonHostContext>>;
 
 /** Where a held gluon stands, as its row draws it. */
-export type TestGluonShowing =
-  | { state: "opening" }
-  | { state: "live"; title: string; status?: string; needsYou: boolean }
-  | { state: "gone" }
-  | { state: "failed"; message: string; guidance?: string }
-  | { state: "unwatched"; message: string; guidance?: string }
-  | { state: "off" }
-  | { state: "removed" }
-  | { state: "waiting"; text: string }
-  | { state: "down"; text: string };
+export type TestGluonShowing = GluonShowing;
 
 /** A quark that offers gluons, as the picker names it. */
 export interface TestGluonQuark {
@@ -73,13 +64,6 @@ export interface TestGluonsOptions {
   readonly retry?: (gluon: GluonRef) => Promise<void>;
 }
 
-/**
- * Stand-in for Matter's gluon host in a window test: `wrap(children)` provides
- * the host around a view that draws `GluonBox` or `GluonList`; `opened`
- * records every gluon opened. Unspecified watches report `{ state: "removed" }`,
- * unspecified searches settle with no quarks, and unconfigured `turnOn` and
- * `retry` reject rather than silently succeeding.
- */
 export function testGluons(options: TestGluonsOptions = {}) {
   const opened: GluonRef[] = [];
   const iconOf = options.iconOf ?? (() => "");

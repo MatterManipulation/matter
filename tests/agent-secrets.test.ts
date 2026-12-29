@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import type { InstalledQuark } from "../src/home/registry.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
 import { type Caller, outsideCaller, requestCallerFor } from "../src/quark-host/callers.ts";
@@ -20,11 +20,6 @@ import { tempFolder } from "./temp-folder.ts";
 
 /** What the person types into the card. */
 const VALUE = "ghp_what-the-person-typed";
-
-const cleanups: (() => Promise<unknown>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 /** Matter's secret card without Electron, wired as main wires it: the fixture
  * quark running, main's store and waiting queue, and Matter's tools answering
@@ -52,7 +47,7 @@ async function secretBench(
       return undefined;
     },
   });
-  cleanups.push(() => host.dispose());
+  onTestFinished(() => host.dispose());
   await host.start();
   const queue = confirmationQueue();
   const secrets = await Effect.runPromise(
@@ -82,7 +77,7 @@ async function secretBench(
         ),
     },
   });
-  cleanups.push(() => tools.dispose());
+  onTestFinished(() => tools.dispose());
   const { tasks } = tools;
   const request = { ...agentRequest(), asker: Effect.succeed({ kind: "outside" as const }) };
   const text = (result: CallToolResult) => (result.content[0] as { text: string }).text;

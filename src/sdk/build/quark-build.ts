@@ -48,6 +48,7 @@ import {
   probe,
   reading,
   recover,
+  writeJson,
   writing,
 } from "./effects.ts";
 import { SCRATCH } from "./generated.ts";
@@ -77,12 +78,25 @@ const bundling = <const Options extends BuildOptions>(
     }),
   );
 
-// esbuild names inputs relative to its working directory, the current one.
-const inputsOf = (
-  result: { metafile?: { inputs: Record<string, unknown> } },
-  directory = process.cwd(),
-) => Object.keys(result.metafile?.inputs ?? {}).map((input) => resolve(directory, input));
 const exists = (path: string) => present(() => access(path));
+/** The names of the quark's own dependencies, as its package.json has them. */
+const ownDependencies = (directory: string) =>
+  probe(() => readFile(join(directory, "package.json"), "utf8"), "{}").pipe(
+    Effect.map((text) => {
+      const manifest: { dependencies?: object; optionalDependencies?: object } = parseJson(text);
+      return Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies });
+    }),
+  );
+/** npm's own record of what it installed in the quark's folder; none without an install. */
+const npmRecord = (directory: string) =>
+  probe(
+    () => readFile(join(directory, "node_modules", ".package-lock.json"), "utf8"),
+    undefined,
+  ).pipe(
+    Effect.map((text): InstalledPackages | undefined =>
+      text === undefined ? undefined : parseJson(text),
+    ),
+  );
 /** A backend imports only the Effect modules its quark shares with Matter
  * (`HOST_EFFECT_MODULES`), each by its subpath; any other would be a second
  * copy, a stranger to the one its process runs on. */
@@ -132,9 +146,7 @@ const viewsExports: Plugin = {
     }));
     builder.onLoad({ filter: /.*/, namespace: "matter-views" }, () => ({
       // What of @matter/sdk/window runs in Node, where the build reads the views.
-      contents: [
-        `export { defineViews } from ${jsonText(fileURLToPath(new URL("../views.ts", import.meta.url)))};`,
-      ].join("\n"),
+      contents: `export { defineViews } from ${jsonText(fileURLToPath(new URL("../views.ts", import.meta.url)))};`,
       loader: "ts",
       resolveDir: process.cwd(),
     }));
@@ -163,15 +175,8 @@ const viewsOnly: Plugin = {
  * dependency isn't one of them: it may be installed on this platform alone,
  * and its parent runs without it. */
 const loadsAddon = Effect.fn("loadsAddon")(function* (folder: string) {
-  const manifest = yield* probe(
-    () => readFile(join(folder, "package.json"), "utf8"),
-    undefined,
-  ).pipe(
-    Effect.map((text) =>
-      text === undefined
-        ? ({} as { gypfile?: unknown; dependencies?: Record<string, string> })
-        : (parseJson(text) as { gypfile?: unknown; dependencies?: Record<string, string> }),
-    ),
+  const manifest: { gypfile?: unknown; dependencies?: Record<string, string> } = parseJson(
+    yield* probe(() => readFile(join(folder, "package.json"), "utf8"), "{}"),
   );
   if (manifest.gypfile === true) return true;
   const loaders = manifest.dependencies ?? {};
@@ -198,29 +203,10 @@ const loadsAddon = Effect.fn("loadsAddon")(function* (folder: string) {
  * addon, and travel in the package (`carryPackages`). A bundle that reaches an
  * addon anyway fails `QUARK_ADDON_BUNDLED`. */
 export const nativeDependencies = Effect.fn("nativeDependencies")(function* (directory: string) {
-  const manifest = yield* probe(
-    () => readFile(join(directory, "package.json"), "utf8"),
-    undefined,
-  ).pipe(
-    Effect.map((text) =>
-      text === undefined
-        ? ({} as {
-            dependencies?: Record<string, string>;
-            optionalDependencies?: Record<string, string>;
-          })
-        : (parseJson(text) as {
-            dependencies?: Record<string, string>;
-            optionalDependencies?: Record<string, string>;
-          }),
-    ),
-  );
-  const own = Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies });
+  const own = yield* ownDependencies(directory);
   if (own.length === 0) return [];
 
-  const installed: InstalledPackages | undefined = yield* probe(
-    () => readFile(join(directory, "node_modules", ".package-lock.json"), "utf8"),
-    undefined,
-  ).pipe(Effect.map((text) => (text === undefined ? undefined : parseJson(text))));
+  const installed = yield* npmRecord(directory);
   if (!installed) return [];
   const entries = installed.packages;
   /** Each package's own markers, by its record: they don't depend on who reached it. */
@@ -251,23 +237,7 @@ const carriedPackages = Effect.fn("carriedPackages")(function* (
   directory: string,
   listed: readonly string[],
 ) {
-  const manifest = yield* probe(
-    () => readFile(join(directory, "package.json"), "utf8"),
-    undefined,
-  ).pipe(
-    Effect.map((text) =>
-      text === undefined
-        ? ({} as {
-            dependencies?: Record<string, string>;
-            optionalDependencies?: Record<string, string>;
-          })
-        : (parseJson(text) as {
-            dependencies?: Record<string, string>;
-            optionalDependencies?: Record<string, string>;
-          }),
-    ),
-  );
-  const own = Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies });
+  const own = yield* ownDependencies(directory);
   const unknown = listed.filter((name) => !own.includes(name));
   if (unknown.length)
     throw new Error(
@@ -291,10 +261,7 @@ const versionConflict = Effect.fn("versionConflict")(function* (
   bundled: readonly string[],
   carried: readonly string[],
 ) {
-  const installed: InstalledPackages | undefined = yield* probe(
-    () => readFile(join(directory, "node_modules", ".package-lock.json"), "utf8"),
-    undefined,
-  ).pipe(Effect.map((text) => (text === undefined ? undefined : parseJson(text))));
+  const installed = yield* npmRecord(directory);
   if (!installed || carried.length === 0) return undefined;
   return carriedVersionConflict(installed.packages, bundled, carried);
 });
@@ -348,10 +315,7 @@ const carryPackages = Effect.fn("carryPackages")(function* (
 ) {
   if (externals.length === 0) return;
 
-  const installed: InstalledPackages | undefined = yield* probe(
-    () => readFile(join(directory, "node_modules", ".package-lock.json"), "utf8"),
-    undefined,
-  ).pipe(Effect.map((text) => (text === undefined ? undefined : parseJson(text))));
+  const installed = yield* npmRecord(directory);
   if (!installed)
     throw new Error(
       "The packages the quark keeps out of its bundle must be installed with npm, which records them in node_modules/.package-lock.json",
@@ -471,7 +435,8 @@ export const checkSkills = Effect.fn("checkSkills")(function* (directory: string
     if (qualified.length > QUALIFIED_SKILL_MAX)
       return yield* new SkillNameTooLong({ skill: entry.name, qualified });
     const description = field("description");
-    if (!description)
+    // A block's marker (`>-`): its text is on the lines below, which nothing here reads.
+    if (!description || /^[>|][-+0-9]*$/.test(description))
       throw new Error(`${id}: skills/${entry.name}/SKILL.md needs a one-line description`);
     skills.push({ name: entry.name, description });
   }
@@ -589,7 +554,6 @@ const pathWithin = (root: string, target: string) => {
  * and a link inside a package escaping that package is refused too. */
 const carriedFileRoot = Effect.fn("carriedFileRoot")(function* (
   directory: string,
-  inside: string,
   stagedFrom: string | undefined,
   file: string,
 ) {
@@ -603,17 +567,17 @@ const carriedFileRoot = Effect.fn("carriedFileRoot")(function* (
         ? join(directory, "node_modules", parts[1] ?? "")
         : join(directory, "node_modules");
       const parentReal = yield* Effect.promise(() => realpath(parent));
-      if (pathWithin(inside, parentReal)) {
+      if (pathWithin(directory, parentReal)) {
         const pkgReal = yield* Effect.promise(() => realpath(join(parent, pkgName)));
         if (
-          pathWithin(inside, pkgReal) ||
+          pathWithin(directory, pkgReal) ||
           (stagedFrom !== undefined && pathWithin(stagedFrom, pkgReal))
         )
           return pkgReal;
       }
     }
   }
-  return inside;
+  return directory;
 });
 
 /** `matter-quark check`: whatever the build refuses of the quark in
@@ -736,18 +700,18 @@ export const buildQuarkPackage = Effect.fn("buildQuarkPackage")(function* ({
       },
     };
     const read = yield* bundling(readOptions);
-    inputs.push(...inputsOf(read));
+    inputs.push(...metafileInputs(read.metafile));
     yield* Effect.gen(function* () {
       // The first bundle tells us which contract modules were actually imported.
       // Rebundle their namespaces with the entry to retain the same version objects.
-      const owned = yield* contractEntry(entry, inputsOf(read));
+      const owned = yield* contractEntry(entry, metafileInputs(read.metafile));
       if (owned) {
         const checked = yield* bundling({
           ...readOptions,
           entryPoints: undefined,
           stdin: { contents: owned, resolveDir: directory, loader: "js" },
         });
-        inputs.push(...inputsOf(checked));
+        inputs.push(...metafileInputs(checked.metafile));
       }
       ({ declarations, operations } = yield* reading(() =>
         readDeclarationBundle(temporary, entry, source.id, {
@@ -798,8 +762,7 @@ export default source.views === undefined ? undefined : { views: viewsManifest(s
         );
       }),
     );
-    // The entry is the build's own, which no watch can follow.
-    inputs.push(...inputsOf(read).filter((path) => !path.endsWith("<stdin>")));
+    inputs.push(...metafileInputs(read.metafile));
     // The module cannot be unloaded in this process. Race its native import
     // against the same deadline and release the temporary bundle either way.
     views = (yield* Effect.promise(() => import(pathToFileURL(temporary).href)).pipe(
@@ -919,9 +882,7 @@ export default source.views === undefined ? undefined : { views: viewsManifest(s
     const plugin = join(output, QUARK_PACKAGE.claudePlugin);
     yield* writing(() => mkdir(dirname(plugin), { recursive: true }));
 
-    yield* writing(() =>
-      writeFile(plugin, `${jsonText({ name: pluginName(source.id) }, null, 2)}\n`),
-    );
+    yield* writeJson(plugin, { name: pluginName(source.id) });
   }
   for (const name of themes)
     yield* writing(() =>
@@ -934,7 +895,6 @@ export default source.views === undefined ? undefined : { views: viewsManifest(s
   // (or, for a file under `node_modules/<pkg>/...`, out of that package),
   // and two names a disk may read as one can't overwrite each other.
   const names = new Set<string>();
-  const inside = yield* Effect.promise(() => realpath(directory));
   const stagedFrom = sourceRoot ? yield* Effect.promise(() => realpath(sourceRoot)) : undefined;
   for (const file of source.files ?? []) {
     const name = basename(file);
@@ -942,7 +902,7 @@ export default source.views === undefined ? undefined : { views: viewsManifest(s
     if (names.has(key)) throw new Error(`${source.id}: files names two files called ${name}`);
     names.add(key);
     yield* Effect.gen(function* () {
-      const root = yield* carriedFileRoot(directory, inside, stagedFrom, file);
+      const root = yield* carriedFileRoot(directory, stagedFrom, file);
       const real = yield* Effect.promise(() => realpath(join(directory, file)));
       if (!pathWithin(root, real)) throw new Error("it is outside the quark's folder");
       yield* writing(() => mkdir(join(output, QUARK_PACKAGE.files), { recursive: true }));
@@ -973,13 +933,7 @@ export default source.views === undefined ? undefined : { views: viewsManifest(s
     const file = join(output, QUARK_PACKAGE.contract, "package.json");
 
     const fields = parseJson(yield* Effect.promise(() => readFile(file, "utf8")));
-    yield* writing(() =>
-      writeFile(
-        file,
-
-        `${jsonText({ ...fields, [CONTRACT_OWNER]: source.id }, null, 2)}\n`,
-      ),
-    );
+    yield* writeJson(file, { ...fields, [CONTRACT_OWNER]: source.id });
   }
   const manifest = yield* completeManifest(
     source,
@@ -990,15 +944,13 @@ export default source.views === undefined ? undefined : { views: viewsManifest(s
     declarations,
   );
 
-  yield* writing(() => writeFile(join(output, QUARK_FILE), `${jsonText(manifest, null, 2)}\n`));
+  yield* writeJson(join(output, QUARK_FILE), manifest);
   // Each map names its sources from the quark's folder (`src/index.ts`),
   // not from where this build ran, so a crash's stack reads the same wherever
   // the package is installed, and the package carries no path of this machine.
-  const maps = [
-    ...(yield* Effect.promise(() => readdir(own)))
-      .filter((file) => file.endsWith(".map"))
-      .map((file) => join(own, file)),
-  ];
+  const maps = (yield* Effect.promise(() => readdir(own)))
+    .filter((file) => file.endsWith(".map"))
+    .map((file) => join(own, file));
   for (const path of maps) {
     const map = parseJson(yield* Effect.promise(() => readFile(path, "utf8")));
     const sources = (map.sources as string[]).map((source) => resolve(dirname(path), source));

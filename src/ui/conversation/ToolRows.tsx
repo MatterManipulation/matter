@@ -8,6 +8,7 @@ import { GluonRows } from "../gluons/GluonRows.tsx";
 import { Icon, type IconName } from "../icons.tsx";
 import { AgentFlow } from "./AgentFlow.tsx";
 import { Diff, keyed } from "./Diff.tsx";
+import { sizeWords } from "./find.ts";
 import type { CardRowEntry, WorkPart } from "./flow-types.ts";
 import { stepsSummary, thoughtsTogether } from "./folding.ts";
 import { AnswerOwner, type ConversationHost, ConversationHostContext } from "./host.ts";
@@ -80,16 +81,9 @@ function where(location: { path: string; line?: number }): string {
   return location.line === undefined ? location.path : `${location.path}:${location.line}`;
 }
 
-/** What a payload costs the context, as an estimate (characters / 4): named
- * approximate, for a call whose result filled the context. */
 function Size({ chars }: { chars: number | undefined }) {
-  if (chars === undefined) return null;
-  const tokens = Math.round(chars / 4);
-  return (
-    <span className="conversation-tool-size">
-      ~{tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}K` : tokens} tokens
-    </span>
-  );
+  const words = sizeWords(chars);
+  return words && <span className="conversation-tool-size">{words}</span>;
 }
 
 /** The line a waiting approval of the call carries, its quark's words for it. */
@@ -105,8 +99,7 @@ const describedOf = (waiting: readonly ConversationRequest[]) =>
  * over it, and the live row (`live`) says it as running; a finished one marks
  * only what went wrong. */
 function ToolCard({ call }: { call: ToolEntry }) {
-  const onStep = useContext(LiveStep);
-  const live = onStep?.id === call.id;
+  const live = useContext(LiveStep) === call.id;
   const host = useContext(ConversationHostContext);
   const owner = useContext(AnswerOwner);
   const [open, setOpen] = useOpen(`step:${call.id}`, (calls) => calls.has(call.id));
@@ -516,7 +509,6 @@ export function WorkRun({
         <AgentFlow
           key={first.key}
           parts={thoughts}
-          opened
           thinking={active ? thoughts.at(-1)?.key : undefined}
         />,
       );
@@ -629,7 +621,6 @@ function WorkRunRow({
       <FindFold foldKey={foldKey} open={open} className="conversation-tool-fold">
         <AgentFlow
           parts={inside}
-          opened
           thinking={working && thought?.kind === "thought" ? thought.key : undefined}
         />
       </FindFold>

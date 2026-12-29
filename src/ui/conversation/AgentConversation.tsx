@@ -55,18 +55,16 @@ import {
   lifeGone,
   type Outgoing,
   useOutbox,
+  waits,
   wentOn,
 } from "./outbox.ts";
 import { conversationPlace } from "./place.ts";
 import { SideQuestion } from "./SideQuestion.tsx";
-import { stagedAttachmentStore } from "./staged-attachments.ts";
+import { dropStagedBytes, stagedAttachmentStore } from "./staged-attachments.ts";
 import { EntryDetailsContext } from "./transcript-context.tsx";
 import { COMPUTER_AWAY, COMPUTER_DIDNT_ANSWER } from "./unknown-outcome.ts";
 import { useConversationActions } from "./use-conversation-actions.ts";
 import { usePageInFront, type WaitingFor, WaitingMessages } from "./WaitingMessages.tsx";
-
-/** One of this quark's agents, its journal the conversation: the person's
- * messages go straight to it. */
 
 /** An act on the turn shown before the conversation is read again. */
 const NOT_READ_AGAIN = {
@@ -110,6 +108,10 @@ export type AgentConversationProps = {
   beside?: Beside;
 };
 
+const noChanges = () => () => {};
+
+const none = () => undefined;
+
 /**
  * A conversation the person has with one of this quark's agents in its window,
  * as Matter draws its own: what was said, the person's messages with what they
@@ -117,10 +119,6 @@ export type AgentConversationProps = {
  * problems and switches. The quark's backend opens the agent; this draws it.
  * Draws inside a quark's window.
  */
-const noChanges = () => () => {};
-
-const none = () => undefined;
-
 export function AgentConversation({ agent, onOpenFile, ...rest }: AgentConversationProps) {
   const scope = useContext(QuarkScopeContext);
   const { key, name, color, mark } = agent;
@@ -291,16 +289,15 @@ export function ConversationAt({
     (messages: string[]) => turnRequest({ op: "send-now", messages }),
     [turnRequest],
   );
-  /** Sends the person's message, as every message goes: into the running
+  const hand = useHand();
+  const agent = host?.connection.agent;
+  const away = useComputerAway();
+  /** Sends a message the outbox holds, as every message goes: into the running
    * turn when the engine takes it, else for a turn of its own; always under
    * its own ID, which the conversation never takes twice. Any files staged on
    * this device while its computer was away are uploaded via the attach route
-   * first and deleted here once accepted. */
-  const hand = useHand();
-  const agent = host?.connection.agent;
-  /** Sends a message the outbox holds; one a finger's press sent answers in
+   * first and deleted here once accepted. One a finger's press sent answers in
    * the hand once it is taken, never one refused. */
-  const away = useComputerAway();
   const deliver = useCallback(
     (id: string, finger = false, auto = false) =>
       void outbox.deliver(
@@ -320,28 +317,21 @@ export function ConversationAt({
                 },
               };
             }
-            const uploaded = [...(message.attachments ?? [])];
             let remaining = [...staged];
-            const updateGoing = (
-              nextMessage: Outgoing["message"],
-              nextRemaining: typeof remaining,
-            ) =>
+            const updateGoing = () =>
               outbox.set(id, (each) => {
                 const { stagedAttachments: _drop, ...rest } = each;
                 return {
                   ...rest,
-                  message: nextMessage,
-                  ...(nextRemaining.length ? { stagedAttachments: nextRemaining } : {}),
+                  message,
+                  ...(remaining.length ? { stagedAttachments: remaining } : {}),
                 };
               });
             for (const ref of staged) {
               const record = await stagedAttachmentStore().get(ref.id);
               if (!record) {
                 remaining = remaining.filter((each) => each.id !== ref.id);
-                updateGoing(
-                  { ...message, ...(uploaded.length ? { attachments: [...uploaded] } : {}) },
-                  remaining,
-                );
+                updateGoing();
                 return {
                   ok: false,
                   problem: {
@@ -367,14 +357,9 @@ export function ConversationAt({
                 };
               }
               remaining = remaining.filter((each) => each.id !== ref.id);
-              void stagedAttachmentStore()
-                .remove(ref.id)
-                .catch(() => {});
+              dropStagedBytes([ref.id]);
               if (!attached.ok) {
-                updateGoing(
-                  { ...message, ...(uploaded.length ? { attachments: [...uploaded] } : {}) },
-                  remaining,
-                );
+                updateGoing();
                 return {
                   ok: false,
                   problem: {
@@ -383,9 +368,11 @@ export function ConversationAt({
                   },
                 };
               }
-              uploaded.push(attached.attachment);
-              message = { ...message, attachments: [...uploaded] };
-              updateGoing(message, remaining);
+              message = {
+                ...message,
+                attachments: [...(message.attachments ?? []), attached.attachment],
+              };
+              updateGoing();
             }
           }
           let result: AgentControlResult;
@@ -765,13 +752,7 @@ export function ConversationAt({
   // went on meanwhile (`WaitingMessages`).
   const front = usePageInFront();
   const shownEntries = view.status === "ready" ? view.journal.entries : NO_ENTRIES;
-  const waiting = useMemo(
-    () =>
-      held.outgoing.filter(
-        (going) => going.standing.state === "waiting" || going.standing.state === "resending",
-      ),
-    [held.outgoing],
-  );
+  const waiting = useMemo(() => held.outgoing.filter(waits), [held.outgoing]);
   const shownOwner = view.status === "ready" ? view.owner : undefined;
   const waitingOn = (going: Outgoing): WaitingFor =>
     away || !read
@@ -1067,14 +1048,8 @@ export function ConversationAt({
                         retry={() => turnRequest({ op: "retry" })}
                         reconnect={() => turnRequest({ op: "reconnect" })}
                         {...(engine && host?.tooOld?.(engine) ? { retryable: false } : {})}
-                        {...(host?.signInAction && engine
-                          ? (() => {
-                              const signIn = host.signInAction(engine);
-                              return signIn
-                                ? { signIn, ...(runsOn ? { engineName: runsOn } : {}) }
-                                : {};
-                            })()
-                          : {})}
+                        signIn={engine ? host?.signInAction?.(engine) : undefined}
+                        engineName={runsOn}
                       />
                     </>
                   }

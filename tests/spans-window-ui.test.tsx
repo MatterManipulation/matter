@@ -6,8 +6,7 @@
 // modules; their IDs collide, as each computer mints its own.
 import { SidebarLayout } from "@matter/ui";
 import { act, type ReactNode, useContext, useEffect, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { QuarkWindowView } from "../src/renderer/QuarkWindowView.tsx";
@@ -28,11 +27,10 @@ import { ConversationHostContext } from "../src/ui/conversation/host.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { desktopBridge } from "./bridge-fixture.ts";
 import { oneScreen } from "./one-screen.ts";
+import { buttonIn, typeInto } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { AT_COMMIT, computer, items, reached, STUDIO, views } from "./spans-fixture.tsx";
-import { HERE, quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
+import { HERE, quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 /** Each sidebar and page a copy of the code mounted, once committed. */
 let mounted: { side: Set<symbol>; page: Set<symbol> };
@@ -162,20 +160,12 @@ function boardCode(): QuarkUiModule {
   };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
   forgetConversations();
   mounted = { side: new Set(), page: new Set() };
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 /** The Mac's own window with the Studio reached, Board's window on the Mac
  * (and `area`'s others, when given). */
@@ -216,19 +206,9 @@ async function boardOnTheMac(
 
 const side = () => container.querySelector<HTMLElement>(".board-side");
 const page = () => container.querySelector("output")?.textContent;
-const buttonIn = (scope: ParentNode | null | undefined, label: string) =>
-  [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (button) => button.getAttribute("aria-label") === label || button.textContent === label,
-  ) ?? null;
 
 /** What the person did in the sidebar: typed a search. */
-async function useTheSidebar() {
-  const search = side()?.querySelector<HTMLInputElement>('input[aria-label="Search"]');
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(search, "plan");
-    search?.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
+const useTheSidebar = () => typeInto(side()?.querySelector('input[aria-label="Search"]'), "plan");
 
 /** Opens the Studio's item by its row in the window's sidebar. */
 async function openStudios(title: string) {
@@ -374,25 +354,16 @@ test("a window that reads everywhere draws its installation's new code as it is 
         />,
       ),
     );
-  const mac: QuarkDescriptor = {
-    manifest: {
-      id: "board",
-      title: "Board",
-      version: "1",
-      kit: "2026.11.30.05",
-      icon: "icon.svg",
-      description: "A board for tests.",
-      window: { width: 600, height: 400 },
-      operations: [],
+  const mac = quarkOf(
+    "board",
+    { ...WITH_WINDOW, title: "Board" },
+    {
+      installation: "board-mac",
+      run: 1,
+      source: AT_COMMIT,
+      rendererUrl: "/quarks/board/board-mac/ui.js",
     },
-    installation: "board-mac",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: AT_COMMIT,
-    rendererUrl: "/quarks/board/board-mac/ui.js",
-  };
+  );
   const rebuilt = { ...mac, revision: "r2", rendererUrl: `${mac.rendererUrl}?revision=r2` };
   await draw(mac, ready(mac, code("first")));
   expect(page()).toBe("first");

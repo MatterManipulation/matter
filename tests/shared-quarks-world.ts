@@ -5,8 +5,10 @@ import { execFileSync } from "node:child_process";
 import { cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as Effect from "effect/Effect";
+import { onTestFinished } from "vitest";
 import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { commandLine } from "../src/sdk/commands.ts";
+import { gitIn } from "./git-in.ts";
 import { loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment } from "./host-fixture.ts";
 import { installerOn, runInstaller, type TestInstaller } from "./installer-services.ts";
@@ -14,7 +16,6 @@ import { sourceOnly, tempFolder } from "./temp-folder.ts";
 
 export const FIXTURE = resolve("tests/fixtures/greeter");
 /** What each test leaves to close, in the order made; its file closes them after it. */
-export const cleanups: (() => Promise<unknown>)[] = [];
 
 /** Git collects no garbage and runs no maintenance in `repository`, as Matter's
  * own commands don't (`src/installer/git.ts`): a commit or a push otherwise
@@ -26,15 +27,23 @@ function quiet(repository: string) {
   execFileSync("git", ["-C", repository, "config", "maintenance.auto", "false"]);
 }
 
+/** The installer of `home`, which leaves as the test ends. */
+export function installerAt(home: string): TestInstaller {
+  const installer = installerOn({
+    home,
+    ...buildEnvironment,
+    installed: () => loadInstalledQuarks(home),
+  });
+  onTestFinished(() => installer.leave());
+  return installer;
+}
+
 /** A bare repository holding the Greeter quark at `greeter/`, and a clone to change it from. */
 export async function world(name = "shared", { keptBuilds }: { keptBuilds?: true } = {}) {
   const root = await tempFolder(name);
   const work = join(root, "work");
   const url = join(root, "quarks.git");
-  const run = (...args: string[]) =>
-    execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      encoding: "utf8",
-    }).trim();
+  const run = (...args: string[]) => gitIn(work, ...args);
   execFileSync("git", ["init", "-q", "-b", "main", work]);
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", url]);
   for (const repository of [work, url]) quiet(repository);
@@ -65,7 +74,7 @@ export async function world(name = "shared", { keptBuilds }: { keptBuilds?: true
       builds.now = building;
     },
   });
-  cleanups.push(() => installer.leave());
+  onTestFinished(() => installer.leave());
   const edit = async (file: string, change: (text: string) => string) => {
     const path = join(work, "greeter", file);
     await writeFile(path, change(await readFile(path, "utf8")));

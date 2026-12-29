@@ -32,22 +32,18 @@ export function keptDraft(
   storage: Kept | undefined = globalThis.localStorage,
 ): MessageDraft {
   if (conversation.kind === "side") return EMPTY_DRAFT;
-  try {
-    const data = drafts.read(placeKey(computer, conversation), storage);
-    if (!data) return EMPTY_DRAFT;
-    return {
-      text: data.text,
-      chips: data.chips.flatMap((chip): Chip[] =>
-        chip.kind === "quote" && chip.quote.kind === "text"
-          ? [{ kind: "quote", id: chip.id, quote: chip.quote }]
-          : chip.kind === "path" && chip.item.kind === "file"
-            ? [{ kind: "path", id: chip.id, item: chip.item }]
-            : [],
-      ),
-    };
-  } catch {
-    return EMPTY_DRAFT;
-  }
+  const data = drafts.read(placeKey(computer, conversation), storage);
+  if (!data) return EMPTY_DRAFT;
+  return {
+    text: data.text,
+    chips: data.chips.flatMap((chip): Chip[] =>
+      chip.kind === "quote" && chip.quote.kind === "text"
+        ? [{ kind: "quote", id: chip.id, quote: chip.quote }]
+        : chip.kind === "path" && chip.item.kind === "file"
+          ? [{ kind: "path", id: chip.id, item: chip.item }]
+          : [],
+    ),
+  };
 }
 
 /** Keeps `draft` for when Matter starts again; an empty one leaves nothing.

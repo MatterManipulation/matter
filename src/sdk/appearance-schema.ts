@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import { GLASS_DENSITY_MIN, MARK_SIZE } from "./appearance.ts";
 
-// Not in `appearance.ts`: the window loads that, and holds no Effect Schema until Effect is a module it shares.
 /** How windows, menus and the bottom bar are glass over the backdrop: the blur
  * of what is behind (CSS px), its brightness and saturation, and the density of
  * the window colour over it. Glass knows nothing of the backdrop it covers, so
@@ -37,8 +36,6 @@ export const appearanceSchema = Schema.Struct({
   font: Schema.String.check(Schema.isMinCodePoints(1)),
   shape: Schema.Literals(["rounded", "square"]),
   density: Schema.Literals(["comfortable", "compact"]),
-  /** The person's zoom in Chromium's levels (`1.2 ^ level`), absent at actual
-   * size (0); kept beside density in `appearance.json`. */
   zoom: Schema.optional(zoomLevelSchema),
   glass: glassSchema,
   /** The background behind the windows: the quark that draws it and its name

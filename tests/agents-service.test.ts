@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -14,7 +15,7 @@ import { openChannel, type Port } from "../src/quark-host/channel.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { makeWorld } from "../src/quark-host/quark-natives.ts";
 import { NativeRpcs, QuarkRpcs } from "../src/quark-host/rpc.ts";
-import type { AgentStatus } from "../src/sdk/agent-state.ts";
+import { type AgentStatus, agentStatusOf } from "../src/sdk/agent-state.ts";
 import { Call } from "../src/sdk/backend/services.ts";
 import { AgentForkRefused } from "../src/sdk/failures.ts";
 import { QUARK_LIMITS } from "../src/sdk/limits.ts";
@@ -49,19 +50,7 @@ for (const operation of ["open", "tell"] as const)
           handlers: agents.toHandlers({
             Agents: ({ request }) =>
               operation === "tell" && (request as { op: string }).op === "open"
-                ? Effect.succeed({
-                    value: {
-                      seq: 0,
-                      state: {
-                        engine: "claude",
-                        connection: "ready",
-                        running: false,
-                        settled: true,
-                        options: [],
-                        waiting: [],
-                      },
-                    },
-                  })
+                ? Effect.succeed({ value: { seq: 0, state: resting } })
                 : Deferred.succeed(received, undefined).pipe(Effect.andThen(Effect.never)),
           }),
           onEvent: () => {},
@@ -414,6 +403,28 @@ it.effect(
       expect(Object.keys(yield* now((all) => !all.has("one")))).toEqual(["two"]);
       expect(requests.map(({ op }) => op)).toEqual(["open", "open", "delete"]);
     }),
+);
+
+it.effect("an agent writing on, its state sent whole with each batch, is told of once", () =>
+  Effect.gen(function* () {
+    const world = yield* makeWorld({ grants: {}, seen: true, connections: {} });
+    const agents = yield* agentsOf(main().native, world);
+    yield* agents.open({ key: "worker", name: "Worker", folder: "/work" });
+    const told = yield* Queue.unbounded<AgentStatus | undefined>();
+    yield* agents.statuses.pipe(
+      Stream.runForEach((all) => Queue.offer(told, all.get("worker"))),
+      Effect.forkScoped,
+    );
+    expect(yield* Queue.take(told)).toEqual(agentStatusOf(resting));
+    const working = { ...resting, running: true, settled: false };
+    for (const [batch, state] of [working, working, working, resting].entries())
+      yield* PubSub.publish(world.agentNews, {
+        type: "change",
+        key: "worker",
+        change: { seq: batch + 1, state: structuredClone(state) },
+      });
+    expect(yield* Queue.takeN(told, 2)).toEqual([agentStatusOf(working), agentStatusOf(resting)]);
+  }),
 );
 
 it.effect(

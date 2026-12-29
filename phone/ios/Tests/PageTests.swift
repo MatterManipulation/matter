@@ -6,8 +6,7 @@ final class PageTests: XCTestCase {
     private let paths = ["/", "/assets/Studio%20sample.bin", "/vendor/effect/Hash"]
 
     func testStagingPublishesOnlyTheServerFingerprint() async throws {
-        let (root, cache, list, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, list, origin) = try setup()
         let page = try await cache.prepare(
             list, from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         XCTAssertEqual(page.inventory.page, fingerprint)
@@ -23,7 +22,6 @@ final class PageTests: XCTestCase {
 
     func testOneChangedByteDiscardsAnOtherwiseCompleteTransfer() async throws {
         let (root, cache, list, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
         do {
             _ = try await cache.prepare(
                 list, from: origin, fetch: { path, _ in try self.fixture(path, changed: true) }, validate: {})
@@ -37,8 +35,7 @@ final class PageTests: XCTestCase {
     }
 
     func testTerminatedDocumentLoadsTheSameVerifiedPage() async throws {
-        let (root, cache, list, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, list, origin) = try setup()
         let kept = try await cache.prepare(
             list, from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         var document = PageDocument()
@@ -62,8 +59,7 @@ final class PageTests: XCTestCase {
     }
 
     func testRetryFetchesTheSameFingerprintAfterSavedPageFailsVerification() async throws {
-        let (root, cache, list, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, list, origin) = try setup()
         let original = try await cache.prepare(
             list, from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         try await cache.markShown(original)
@@ -106,8 +102,7 @@ final class PageTests: XCTestCase {
     }
 
     func testASecondPageFetchesOnlyTheNewBytes() async throws {
-        let (root, cache, list, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, list, origin) = try setup()
         let older = try await cache.prepare(
             list, from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         let fetched = Transfer()
@@ -129,7 +124,6 @@ final class PageTests: XCTestCase {
 
     func testASecondPageGetsNewPolicyForAnUnchangedDocument() async throws {
         let (root, cache, _, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
         _ = try await cache.prepare(
             hashedServerList(), from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         let next = try PageList(
@@ -152,7 +146,6 @@ final class PageTests: XCTestCase {
 
     func testAnInterruptedStageCannotSupplyKeptFiles() async throws {
         let (root, cache, _, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
         let older = try await cache.prepare(
             hashedServerList(), from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         let folder = try XCTUnwrap(older.file(paths[1])).url.deletingLastPathComponent()
@@ -169,8 +162,7 @@ final class PageTests: XCTestCase {
     }
 
     func testADamagedCandidateIsFetchedAgain() async throws {
-        let (root, cache, _, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, _, origin) = try setup()
         let older = try await cache.prepare(
             hashedServerList(), from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         try fixture(paths[1], changed: true).body.write(to: XCTUnwrap(older.file(paths[1])).url)
@@ -188,8 +180,7 @@ final class PageTests: XCTestCase {
     }
 
     func testAWrongFileHashRefusesTheWholePageEvenWhenItsFingerprintMatches() async throws {
-        let (root, cache, list, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, list, origin) = try setup()
         let older = try await cache.prepare(
             list, from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         try await cache.markShown(older)
@@ -207,8 +198,7 @@ final class PageTests: XCTestCase {
     }
 
     func testAnInventoryWithoutHashesFetchesEveryFile() async throws {
-        let (root, cache, _, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, _, origin) = try setup()
         _ = try await cache.prepare(
             hashedServerList(), from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         let fetched = Transfer()
@@ -224,8 +214,7 @@ final class PageTests: XCTestCase {
     }
 
     func testProgressStartsWithReusedBytesBeforeFetchingAnything() async throws {
-        let (root, cache, list, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, list, origin) = try setup()
         _ = try await cache.prepare(list, from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         let transfer = Transfer()
         _ = try await cache.prepare(
@@ -241,8 +230,7 @@ final class PageTests: XCTestCase {
     }
 
     func testBundleDownloadsWholePageInOneRequestAndVerifiesInline() async throws {
-        let (root, cache, _, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, _, origin) = try setup()
         let list = try hashedServerList()
         let transfer = Transfer()
         let kept = try await cache.prepare(
@@ -266,8 +254,7 @@ final class PageTests: XCTestCase {
     }
 
     func testBundleRequestsOnlyMissingFilesOnAnUpdate() async throws {
-        let (root, cache, _, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, _, origin) = try setup()
         _ = try await cache.prepare(
             try hashedServerList(), from: origin, fetch: { path, _ in try self.fixture(path) }, validate: {})
         let bundled = Transfer()
@@ -292,8 +279,7 @@ final class PageTests: XCTestCase {
     }
 
     func testBundleFallsBackWhenOlderDesktopReturns404() async throws {
-        let (root, cache, _, _) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, _, _) = try setup()
         let origin = try PairLink("https://100.64.2.3/pair#example").origin
         let list = try hashedServerList()
         let paired = try Paired(
@@ -313,8 +299,7 @@ final class PageTests: XCTestCase {
     }
 
     func testBundleRejectsCorruptOrTruncatedStreamsWithoutPublishing() async throws {
-        let (root, cache, _, origin) = try setup()
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, cache, _, origin) = try setup()
         let list = try hashedServerList()
         let full = try framedBundle(list.files) { try fixture($0) }
         let corrupt = try framedBundle(list.files) { try fixture($0, changed: true) }
@@ -421,6 +406,7 @@ final class PageTests: XCTestCase {
 
     private func setup() throws -> (URL, PageCache, PageList, Origin) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("page-test-\(UUID())", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         return (root, PageCache(root: root), try PageList(build: "build", page: fingerprint, files: paths),
                 try PairLink("https://computer.test/pair#example").origin)
     }

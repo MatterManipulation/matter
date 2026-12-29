@@ -3,8 +3,11 @@ import { cp, mkdir, readdir, rename, rmdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { FileError, missingFile, removeTree } from "../sdk/files.ts";
-import { changedFiles, gitPart, unlinked, upstreamCall, writeOriginal } from "./changed-quarks.ts";
+import { fileStep, ifMissing } from "../file-step.ts";
+import { gitFormat } from "../home/registry.ts";
+import { optional } from "../sdk/build/effects.ts";
+import { removeTree } from "../sdk/files.ts";
+import { changedFiles, unlinked, upstreamCall, writeOriginal } from "./changed-quarks.ts";
 import { FolderNotEmpty, NotFromGit, NotInstalled, NoUpstreamUpdate } from "./failures.ts";
 import { type Installing, installedAs } from "./installs.ts";
 
@@ -17,16 +20,7 @@ const installedQuark = (ctx: Installing, quarkId: string) =>
  * source alone. */
 const emptyFolder = (folder: string) =>
   Effect.gen(function* () {
-    const held = yield* Effect.tryPromise({
-      try: () => readdir(folder),
-      catch: (cause) => new FileError({ cause }),
-    }).pipe(
-      Effect.catchIf(
-        ({ cause }) => missingFile(cause),
-        () => Effect.succeed([] as string[]),
-      ),
-      Effect.catch(({ cause }) => Effect.die(cause)),
-    );
+    const held = (yield* optional(() => readdir(folder))) ?? [];
     if (held.length) return yield* Effect.fail(new FolderNotEmpty({ folder }));
     yield* Effect.promise(() => mkdir(dirname(folder), { recursive: true }));
   });
@@ -46,38 +40,26 @@ export const writeSource = (ctx: Installing, quarkId: string, into: string) =>
     const fetched = yield* ctx.repositories.installed(source);
     const writing = `${into}.writing-${randomUUID().slice(0, 8)}`;
     // Moved into place whole; anything written there meanwhile refuses it.
-    // Capture the copy result so a failed cleanup wins, as the former finally did.
-    const moved = yield* Effect.acquireUseRelease(
-      Effect.succeed(writing),
-      () =>
-        Effect.gen(function* () {
-          yield* Effect.promise(() =>
-            cp(fetched.folder, writing, { recursive: true, errorOnExist: true, force: false }),
-          );
-          const cleared = yield* Effect.tryPromise({
-            try: () => rmdir(into),
-            catch: (cause) => new FileError({ cause }),
-          }).pipe(
-            Effect.as(true),
-            Effect.catchIf(
-              ({ cause }) => missingFile(cause),
-              () => Effect.succeed(true),
-            ),
-            Effect.catch(() => Effect.succeed(false)),
-          );
-          return (
-            cleared &&
-            (yield* Effect.tryPromise({
-              try: () => rename(writing, into),
-              catch: (cause) => new FileError({ cause }),
-            }).pipe(
-              Effect.as(true),
-              Effect.catch(() => Effect.succeed(false)),
-            ))
-          );
-        }).pipe(Effect.exit),
-      () => removeTree(writing).pipe(Effect.catch(({ cause }) => Effect.die(cause))),
-    ).pipe(Effect.flatten, Effect.uninterruptible);
+    const moved = yield* Effect.gen(function* () {
+      yield* Effect.promise(() =>
+        cp(fetched.folder, writing, { recursive: true, errorOnExist: true, force: false }),
+      );
+      const cleared = yield* fileStep(() => rmdir(into)).pipe(
+        Effect.as(true),
+        ifMissing(true),
+        Effect.catch(() => Effect.succeed(false)),
+      );
+      return (
+        cleared &&
+        (yield* fileStep(() => rename(writing, into)).pipe(
+          Effect.as(true),
+          Effect.catch(() => Effect.succeed(false)),
+        ))
+      );
+    }).pipe(
+      Effect.ensuring(removeTree(writing).pipe(Effect.catch(({ cause }) => Effect.die(cause)))),
+      Effect.uninterruptible,
+    );
     if (!moved) return yield* Effect.fail(new FolderNotEmpty({ folder: into }));
     return { folder: into };
   }).pipe(Effect.scoped);
@@ -98,8 +80,8 @@ export const writeUpstream = (ctx: Installing, quarkId: string) =>
     const yours = quark.source.path;
     const [base, latest] = yield* Effect.all(
       [
-        ctx.repositories.installed({ kind: "git", ...gitPart(from) }),
-        ctx.repositories.installed({ kind: "git", ...gitPart(from), commit, tree }),
+        ctx.repositories.installed({ kind: "git", ...gitFormat(from) }),
+        ctx.repositories.installed({ kind: "git", ...gitFormat(from), commit, tree }),
       ],
       { concurrency: 2 },
     );

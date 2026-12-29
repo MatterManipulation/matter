@@ -266,6 +266,12 @@ export function checkMigratingRecord(home: string, format: number, record: Migra
     });
 }
 
+export const migrationPending = (home: string, { from, to, by }: Migrating) =>
+  new HomeMigrationPending({
+    home,
+    report: `${home} has a pending migration (${from} -> ${to} by ${by})`,
+  });
+
 /** Read-only check of `<home>/migrating.json` alone for standalone CLI tools
  * (`matter-quark`, `matter mcp`): refuses a pending or unreadable record and
  * tells the person to open Matter. A committed or absent record returns undefined. */
@@ -279,15 +285,10 @@ export function pendingMigrationRefusal(
     if (error instanceof MigrationUnreadable) return error;
     throw error;
   }
-  if (record?.phase === "migrating")
-    return new HomeMigrationPending({
-      home,
-      report: `${home} has a pending migration (${record.from} -> ${record.to} by ${record.by})`,
-    });
-  return undefined;
+  return record?.phase === "migrating" ? migrationPending(home, record) : undefined;
 }
 
-const formatMismatch = (home: string, format: number) =>
+export const formatMismatch = (home: string, format: number) =>
   new HomeFormatMismatch({
     home,
     newer: format > HOME_FORMAT,
@@ -309,11 +310,7 @@ export function claimHome(home: string): ClaimRefusal | undefined {
     const record = readMigrating(home);
     if (record) {
       checkMigratingRecord(home, header.format, record);
-      if (record.phase === "migrating")
-        return new HomeMigrationPending({
-          home,
-          report: `${home} has a pending migration (${record.from} -> ${record.to} by ${record.by})`,
-        });
+      if (record.phase === "migrating") return migrationPending(home, record);
     }
     if (header.format === HOME_FORMAT) return undefined;
     return formatMismatch(home, header.format);

@@ -10,10 +10,12 @@
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { withoutSigning } from "./mac-signing.ts";
-import { machoKind, runCancellable } from "./sign-kit.ts";
+import { isMacho, runCancellable } from "./sign-kit.ts";
 
 const TRANSIENT_DIAGNOSTIC =
   /timestamp service is not available|a timestamp was expected|timestamp[^\n]*(?:not available|failed|error|timed out|unable)|timed out|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|temporarily unavailable/i;
+
+const MAX_ATTEMPTS = 4;
 
 type IgnoreEntry = ((filePath: string) => boolean) | RegExp | string;
 type IgnoreOption = IgnoreEntry | readonly IgnoreEntry[] | undefined;
@@ -35,17 +37,16 @@ export interface RunMacSignDeps {
   readonly signAsync?: (opts: MacSignOptions) => Promise<void>;
   readonly cancellationToken?: CancellationLike;
   readonly retryDelayMs?: number;
-  readonly maxAttempts?: number;
 }
 
 /** Reads the leading 16 bytes of a regular file and returns whether it is a Mach-O binary. */
-function isMachoFileSync(filePath: string, mode: number): boolean {
+function isMachoFileSync(filePath: string): boolean {
   let fd: number | undefined;
   try {
     fd = openSync(filePath, "r");
     const header = Buffer.alloc(16);
     const bytesRead = readSync(fd, header, 0, 16, 0);
-    return machoKind(header.subarray(0, bytesRead), filePath, mode) !== undefined;
+    return isMacho(header.subarray(0, bytesRead));
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
@@ -76,7 +77,7 @@ export function shouldSkipMacSign(
     return false;
   }
   if (!info.isFile()) return false;
-  return !isMachoFileSync(filePath, info.mode);
+  return !isMachoFileSync(filePath);
 }
 
 /** Extracts the subprocess diagnostic text without the leading `Command failed: ...`
@@ -129,9 +130,8 @@ export async function runMacSign(opts: MacSignOptions, deps: RunMacSignDeps = {}
   const signAsync = deps.signAsync ?? resolveOsxSign().signAsync;
   const token = deps.cancellationToken;
   const retryDelayMs = deps.retryDelayMs ?? 5_000;
-  const maxAttempts = deps.maxAttempts ?? 4;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     if (token?.cancelled) throw new Error("macOS code signing cancelled");
     const signed = new Set<string>();
     const skipped = new Set<string>();
@@ -153,11 +153,11 @@ export async function runMacSign(opts: MacSignOptions, deps: RunMacSignDeps = {}
       return;
     } catch (error) {
       if (token?.cancelled) throw error;
-      if (attempt < maxAttempts && isTransientMacSignError(error)) {
+      if (attempt < MAX_ATTEMPTS && isTransientMacSignError(error)) {
         const delay = retryDelayMs * attempt;
         const message = error instanceof Error ? error.message : String(error);
         console.warn(
-          `macOS codesign attempt ${attempt}/${maxAttempts} hit transient error, retrying in ${delay}ms: ${message}`,
+          `macOS codesign attempt ${attempt}/${MAX_ATTEMPTS} hit transient error, retrying in ${delay}ms: ${message}`,
         );
         await sleepWithCancel(delay, token);
         continue;

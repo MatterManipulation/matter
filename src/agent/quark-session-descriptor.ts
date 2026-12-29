@@ -1,9 +1,9 @@
 import { stat } from "node:fs/promises";
 import * as Effect from "effect/Effect";
 import type { MessageDraft } from "../home/transcript.ts";
-import type { AgentDescriptor } from "../sdk/agents.ts";
+import type { AgentDescriptor, AgentOrigin } from "../sdk/agents.ts";
 import { AgentDescriptorChanged, AgentFolderMissing } from "./conversation-failures.ts";
-import type { QuarkAgentOwner, QuarkOrigin } from "./quark-sessions.ts";
+import type { QuarkAgentOwner } from "./quark-sessions.ts";
 /** Its folder names what an agent is: it never changes under it. */
 export function fixed(recorded: AgentDescriptor, asked: AgentDescriptor) {
   if (recorded.folder !== asked.folder)
@@ -44,7 +44,7 @@ export function draftOf(
   message: {
     id: string;
     text: string;
-    from: Exclude<QuarkOrigin, { kind: "person" }>;
+    from: Exclude<AgentOrigin, { kind: "person" }>;
     context?: Extract<MessageDraft, { kind: "matter" }>["context"];
     gluons?: Extract<MessageDraft, { kind: "matter" }>["gluons"];
   },

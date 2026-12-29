@@ -1,18 +1,7 @@
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import * as Effect from "effect/Effect";
+import { readFileSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { CLAUDE_SDK } from "../src/agent/claude-sdk-fetch.ts";
-import { packageHash } from "../src/home/registry.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -31,21 +20,4 @@ test("the SDK Matter fetches is the dev dependency its types and tests use, by v
   expect(read("pnpm-lock.yaml")).toContain(
     `'${CLAUDE_SDK.name}@${CLAUDE_SDK.version}':\n    resolution: {integrity: ${CLAUDE_SDK.integrity}}`,
   );
-});
-
-test("the pinned hash of the SDK's files is the dev dependency's, unpacked as Matter unpacks it", async () => {
-  // Its own files, not what pnpm linked beside them, each written 0644.
-  const copy = mkdtempSync(join(tmpdir(), "matter-sdk-pin-"));
-  try {
-    for (const entry of readdirSync(installed, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      const path = join(entry.parentPath, entry.name).slice(installed.length + 1);
-      if (path.startsWith("node_modules")) continue;
-      mkdirSync(dirname(join(copy, path)), { recursive: true });
-      copyFileSync(join(installed, path), join(copy, path));
-    }
-    expect(await Effect.runPromise(packageHash(copy))).toBe(CLAUDE_SDK.files);
-  } finally {
-    rmSync(copy, { recursive: true, force: true });
-  }
 });

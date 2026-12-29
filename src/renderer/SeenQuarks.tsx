@@ -1,11 +1,4 @@
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useState,
-} from "react";
+import { createContext, type ReactNode, useContext, useLayoutEffect } from "react";
 
 const SeenContext = createContext<((id: string) => () => void) | null>(null);
 const OnScreenContext = createContext(false);
@@ -49,19 +42,6 @@ export class SeenLeases {
       void this.send(key ? key.split("\n") : []).catch(() => {});
     });
   }
-}
-
-/** The page's own computer's count, for what it draws. */
-export function SeenQuarks({
-  send,
-  children,
-}: {
-  send: (ids: string[]) => Promise<void>;
-  children: ReactNode;
-}) {
-  const [leases] = useState(() => new SeenLeases(send));
-  useEffect(() => leases.watch(), [leases]);
-  return <SeenContext value={leases.hold}>{children}</SeenContext>;
 }
 
 /** What draws inside counts on `leases`: one computer's, shared by all its windows. */

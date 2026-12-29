@@ -1,6 +1,5 @@
 import * as Schema from "effect/Schema";
 
-// Not in `conversations.ts`: the window loads that, and holds no Effect Schema until Effect is a module it shares.
 import { agentKeySchema } from "./agents.ts";
 
 import { installationSchema } from "./quark-id.ts";

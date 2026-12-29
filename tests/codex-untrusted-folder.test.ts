@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -7,25 +6,21 @@ import * as Queue from "effect/Queue";
 import { expect, test } from "vitest";
 import { untrustedProjectArgs } from "../src/agent/drivers/codex-trust.ts";
 import { opened } from "./codex-test-session.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 /** A folder in a subdirectory of a repository, reached through a link, as
  * one may be: its own spelling and its canonical one differ, and the
  * repository's root above it may hold a layer the person trusts. */
-const nestedFolder = Effect.acquireRelease(
-  Effect.promise(async () => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), "codex-untrusted-")));
-    const repository = join(root, "repository");
-    await mkdir(join(repository, "sub"), { recursive: true });
-    await symlink(join(repository, "sub"), join(repository, "link"));
-    return {
-      root,
-      repository,
-      given: join(repository, "link"),
-      canonical: join(repository, "sub"),
-    };
-  }),
-  ({ root }) => Effect.promise(() => rm(root, { recursive: true, force: true })),
-);
+const nestedFolder = Effect.promise(async () => {
+  const repository = join(await tempFolder("codex-untrusted"), "repository");
+  await mkdir(join(repository, "sub"), { recursive: true });
+  await symlink(join(repository, "sub"), join(repository, "link"));
+  return {
+    repository,
+    given: join(repository, "link"),
+    canonical: join(repository, "sub"),
+  };
+});
 
 /** `folder` and every folder above it, up to the root of its file system. */
 const upFrom = (folder: string): string[] =>
