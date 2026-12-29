@@ -192,7 +192,7 @@ export const schedulerLayer = Scheduler.layer.pipe(
               const key = { installation: to.installation, key: to.key };
               yield* agent.quarkAgent(
                 { ...key, quark: { id: quark.manifest.id, title: quark.manifest.title } },
-                { op: "get", token: yield* access.issue(key) },
+                { op: "open", token: yield* access.issue(key) },
               );
             }),
           submit: (to, run) =>
