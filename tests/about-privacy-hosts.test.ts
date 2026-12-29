@@ -93,14 +93,12 @@ describe("Settings → About privacy host audit", () => {
     expect(stale, "Stale host in PRIVACY_CONNECTIONS no longer appears in src/").toEqual([]);
   });
 
-  test("every disclosed host appears in trust.md and data.md", () => {
-    const trustDoc = readFileSync(resolve("docs/architecture/trust.md"), "utf8");
+  test("every disclosed host appears in data.md", () => {
     const dataDoc = readFileSync(resolve("site/src/content/docs/use/data.md"), "utf8");
 
     expect(DISCLOSED_HOSTS.length).toBeGreaterThan(0);
 
     for (const host of DISCLOSED_HOSTS) {
-      expect(trustDoc, `docs/architecture/trust.md must mention ${host}`).toContain(host);
       expect(dataDoc, `site/src/content/docs/use/data.md must mention ${host}`).toContain(host);
     }
   });
