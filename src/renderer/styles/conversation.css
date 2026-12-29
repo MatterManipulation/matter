@@ -764,6 +764,8 @@
   overflow-x: auto;
   font: 12px / 1.6 var(--matter-font-mono);
   white-space: pre;
+  /* An iPhone enlarges the text of wide blocks otherwise. */
+  -webkit-text-size-adjust: 100%;
 }
 /* Wrapped, as its own Wrap says, its long lines break at the block's edge. */
 :where(.matter-conversation, .matter-conversation *).conversation-code:where(
