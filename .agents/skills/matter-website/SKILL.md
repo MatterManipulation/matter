@@ -9,7 +9,7 @@ The site is `site/`: an Astro build styled with Matter's own surfaces (sky, glas
 
 ## What holds on every change
 
-- **No AI slop.** Read [voice.md](voice.md) and `.agents/skills/matter-build/writing.md` before writing copy or documentation.
+- **No AI slop.** Read [voice.md](voice.md) before writing copy or documentation.
 - **A finished app.** Present Matter as a normal app that installs, opens and updates itself. Never document an unbuilt gap as a workaround.
 - **True to the code.** Check every claim against `src/`, `quarks/` and `templates/` in the same checkout; cut anything unconfirmed.
 - **Matter's own character.** Use Matter's art (pixel sky, quark particles, mark), `src/renderer/styles` and theme colour roles. Never copy or name other products' sites in the site, code, commits or documentation.
