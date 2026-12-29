@@ -10,7 +10,7 @@ A small app inside Matter: a to-do list, a terminal, a browser. It owns its data
 
 ### gluon
 
-A live item one quark offers and others can hold: a task, a file, a page. Wherever it is held (another quark's window, a message to an agent), its owner draws it and keeps it current. See [Quarks that use each other, and gluons](architecture/dependencies-and-gluons.md).
+A live item one quark offers and others can hold: a task, a file, a page. Wherever it is held (another quark's window, a message to an agent), its owner draws it and keeps it current.
 
 ### window
 
@@ -44,7 +44,7 @@ A question answered in Matter's own page: an approval, a confirmation, a secret 
 
 ### home
 
-Matter's folder on disk: everything it keeps (installed quarks, conversations, settings, logs, its own downloaded versions). `MATTER_HOME` points a run at another one. See [The home](architecture/home.md).
+Matter's folder on disk: everything it keeps (installed quarks, conversations, settings, logs, its own downloaded versions). `MATTER_HOME` points a run at another one.
 
 ### installation
 
@@ -68,7 +68,7 @@ A Git repository that holds quarks to install: one at its root, one in each top-
 
 ### kit
 
-What a quark is written, built and tested with: the packages `@matter/sdk`, `@matter/ui` and `@matter/testing`, and the `matter-quark` command. It ships inside Matter, so a quark's repository needs no checkout of Matter. See [How a quark is built and tested](architecture/kit.md).
+What a quark is written, built and tested with: the packages `@matter/sdk`, `@matter/ui` and `@matter/testing`, and the `matter-quark` command. It ships inside Matter, so a quark's repository needs no checkout of Matter.
 
 ### contract package
 
@@ -86,7 +86,7 @@ The live line between two things that Matter set up and can cut: between a quark
 
 ### main
 
-Matter's server: the program that owns installs, secrets, requests and every other process, and runs no quark code. The app's own process, Electron's main, is the shell: it owns the window and the desktop, and starts the server ([Processes](architecture/processes.md)).
+Matter's server: the program that owns installs, secrets, requests and every other process, and runs no quark code. The app's own process, Electron's main, is the shell: it owns the window and the desktop, and starts the server.
 
 ### host
 
@@ -102,7 +102,7 @@ The host's holder for one quark: its phase (off, starting, ready, stopping, fail
 
 ### group
 
-A process and everything it started, ended as one: a process group on macOS and Linux, a Job Object on Windows (`src/process-group.ts`). Every process Matter keeps running leads one and is recorded in `<home>/processes.json`, so the next start can end what a crash left. See [What runs where](architecture/processes.md).
+A process and everything it started, ended as one: a process group on macOS and Linux, a Job Object on Windows (`src/process-group.ts`). Every process Matter keeps running leads one and is recorded in `<home>/processes.json`, so the next start can end what a crash left.
 
 ### service
 
@@ -126,7 +126,7 @@ One subscription to a state member, for a quark's UI or a quark that uses it: th
 
 ### frame
 
-One message of a [watch](#watch): the whole value as frame 0, then one frame per change, numbered, carrying its [operations](#operations). `LiveFrame`. Electron's "main frame", on [What is trusted, and by whom](architecture/trust.md), is another thing: Matter's page itself.
+One message of a [watch](#watch): the whole value as frame 0, then one frame per change, numbered, carrying its [operations](#operations). `LiveFrame`. Electron's "main frame" is another thing: Matter's page itself.
 
 ### operations
 
@@ -146,7 +146,7 @@ What a quark's UI reaches its own backend through: its calls and its [watches](#
 
 ### endpoint
 
-Matter's one door for agents: a local MCP server (`/mcp`) on this computer, behind a token. Matter's own agent, quarks' agents and agents outside Matter all come through it. See [The endpoint](architecture/endpoint.md).
+Matter's one door for agents: a local MCP server (`/mcp`) on this computer, behind a token. Matter's own agent, quarks' agents and agents outside Matter all come through it.
 
 ### task
 
@@ -216,7 +216,7 @@ The one line a conversation's work waits in: the engine's events, every message 
 
 ### check
 
-A schedule that looks for news: every few minutes or hours Matter runs its [Matter script](#matter-script) with no agent at work, and wakes the agent only when the script says so. The person sees its name and what it reads, never a script. See [Schedules](architecture/agent-schedules.md).
+A schedule that looks for news: every few minutes or hours Matter runs its [Matter script](#matter-script) with no agent at work, and wakes the agent only when the script says so. The person sees its name and what it reads, never a script.
 
 ### Matter script
 
