@@ -252,7 +252,7 @@ export const makeConversationFeed = Effect.fn("ConversationFeed.make")(function*
       places: Object.fromEntries(placed(journal)),
       told: Object.fromEntries(told),
     }));
-  return { at, entries, changed, settle, resume, flush, keep, person, close };
+  return { seq: Ref.get(seq), at, entries, changed, settle, resume, flush, keep, person, close };
 });
 export type ConversationFeed = Effect.Success<ReturnType<typeof makeConversationFeed>>;
 

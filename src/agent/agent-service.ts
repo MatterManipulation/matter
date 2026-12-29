@@ -1033,6 +1033,8 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         switch (request.op) {
           case "get":
             return yield* quarks.get(owner, request.descriptor, request.token);
+          case "open":
+            return yield* quarks.open(owner, request.descriptor, request.token);
           case "fork": {
             const { record } = yield* quarks.snapshotOf(owner);
             const from = {

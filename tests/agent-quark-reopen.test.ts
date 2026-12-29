@@ -16,7 +16,7 @@ const owner = {
   quark: { id: "projects", title: "Projects" },
 };
 const open = {
-  op: "get" as const,
+  op: "open" as const,
   descriptor: { name: "Builder", engine: "claude" as const, folder: "/work" },
   token: "token-a",
 };
@@ -44,11 +44,17 @@ test("a quark's agent that was open is opened again, as its quark opened it, onc
   await crash();
   await expect
     .poll(() => events.find((event) => event.type === "reopened"), { timeout: 15_000 })
-    .toMatchObject({ owner: { installation: "inst-a", key: "c1-builder" }, snapshot: { seq: 0 } });
+    .toMatchObject({
+      owner: { installation: "inst-a", key: "c1-builder" },
+      snapshot: { seq: 0, entries: [] },
+    });
   const opens = (await sent()).filter(
-    (message) => message.type === "quark-agent" && (message.request as { op: string }).op === "get",
+    (message) =>
+      message.type === "quark-agent" &&
+      ["open", "get"].includes((message.request as { op: string }).op),
   );
-  expect(opens.map((message) => message.request)).toEqual([open, open]);
+  // What hears of it opened again needs its journal, which an open leaves out.
+  expect(opens.map((message) => message.request)).toEqual([open, { ...open, op: "get" }]);
 });
 
 test("an open that settles while its quark stops isn't opened again by the next agent process", async () => {
@@ -65,7 +71,8 @@ test("an open that settles while its quark stops isn't opened again by the next 
   await agent.restart();
   await agent.close();
   const opened = (await sent()).flatMap((message) =>
-    message.type === "quark-agent" && (message.request as { op: string }).op === "get"
+    message.type === "quark-agent" &&
+    ["open", "get"].includes((message.request as { op: string }).op)
       ? [(message as unknown as { owner: { installation: string } }).owner.installation]
       : [],
   );

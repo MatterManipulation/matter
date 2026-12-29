@@ -29,9 +29,11 @@ const identity = { id: "projects", installation: "projects-1", revision: "r1" };
  * main's fork of it is made, and one a get with a descriptor makes. */
 function agents() {
   const recorded = new Set<string>();
+  const asked: string[] = [];
   const agent = {
-    quarkAgent: (owner: { key: string }, request: { descriptor?: unknown }) =>
+    quarkAgent: (owner: { key: string }, request: { op: string; descriptor?: unknown }) =>
       Effect.suspend(() => {
+        asked.push(request.op);
         if (request.descriptor) recorded.add(owner.key);
         if (!recorded.has(owner.key))
           return Effect.fail(
@@ -58,7 +60,7 @@ function agents() {
         });
       }),
   } as unknown as Agent["Service"];
-  return { agent, recorded };
+  return { agent, recorded, asked };
 }
 
 const publicSnapshot = {
@@ -130,6 +132,17 @@ it.effect(
       expect(await late).toBe("AGENT_NOT_FOUND");
       expect(recorded.has("chat-fork-2")).toBe(false);
     }),
+);
+
+it.effect("only a quark's read asks the agent process for a journal, never its open", () =>
+  Effect.promise(async () => {
+    const { agent, recorded, asked } = agents();
+    recorded.add("chat");
+    await answer(agent, newForks(), { op: "open", key: "chat" });
+    expect(asked).toEqual(["open"]);
+    await answer(agent, newForks(), { op: "get", key: "chat" });
+    expect(asked).toEqual(["open", "get"]);
+  }),
 );
 
 it.effect("a quark's agent mode or access is no request it can make", () =>

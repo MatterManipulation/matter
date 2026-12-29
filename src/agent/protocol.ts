@@ -472,6 +472,8 @@ export type AskedDescriptor = Omit<AgentDescriptor, "engine"> & {
 export type QuarkAgentRequest =
   | { op: "fork"; turn: string; into: { key: string; name?: string; folder?: string } }
   | { op: "get"; descriptor?: AskedDescriptor; token: string }
+  /** As a get, answered with where the agent stands alone, never its journal. */
+  | { op: "open"; descriptor?: AskedDescriptor; token: string }
   | {
       op: "send";
       message: {
