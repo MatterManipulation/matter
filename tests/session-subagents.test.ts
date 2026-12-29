@@ -16,7 +16,7 @@ import { effectTest, run } from "./claude-effect.ts";
 import { asked, driverWith, fakeEngine, frame } from "./claude-harness.ts";
 import { recorded, replay, rootOf } from "./codex-replay.ts";
 import { sessionHarness } from "./session-harness.ts";
-import { approval, catalogue, gate } from "./session-scenarios.ts";
+import { approval, gate } from "./session-scenarios.ts";
 
 const stopped =
   'The subagent "Review" stopped when its engine\'s connection ended, so no answer will come from it';
@@ -50,6 +50,17 @@ const own = Effect.fn(function* (told = false, stuck = false) {
   yield* h.finish(c, p.turn);
   return { ...h, c, p, setting, stops, call: toolEntryId("fake-1", "own1") };
 });
+/** A tool call of `turn`'s, then its subagent at work under it. */
+const helperRuns = (
+  c: { readonly emit: (event: EngineEvent) => Effect.Effect<void> },
+  turn: string | null,
+  call: string,
+  report: Extract<EngineEvent, { kind: "tool" }>["report"],
+) =>
+  Effect.andThen(
+    c.emit({ kind: "tool", turn, call, report }),
+    c.emit({ kind: "subagent", call, state: "running" }),
+  );
 const pendingNativeStop = Effect.fn(function* () {
   const stop = yield* gate;
   const h = yield* sessionHarness({
@@ -58,13 +69,7 @@ const pendingNativeStop = Effect.fn(function* () {
   yield* h.session.send({ text: "Review" });
   const c = yield* h.opened;
   const p = yield* Queue.take(c.prompts);
-  yield* c.emit({
-    kind: "tool",
-    turn: p.turn,
-    call: "helper",
-    report: { title: "Review", status: "completed" },
-  });
-  yield* c.emit({ kind: "subagent", call: "helper", state: "running" });
+  yield* helperRuns(c, p.turn, "helper", { title: "Review", status: "completed" });
   const call = toolEntryId("fake-1", "helper");
   yield* h.whenEntry((e) => e.id === call && e.kind === "tool" && !!e.subagent);
   yield* h.finish(c, p.turn);
@@ -345,13 +350,7 @@ it.effect(
         {
           session: (c) =>
             Effect.gen(function* () {
-              yield* c.emit({
-                kind: "tool",
-                turn: null,
-                call: "own1",
-                report: { title: "Survey", status: "completed" },
-              });
-              yield* c.emit({ kind: "subagent", call: "own1", state: "running" });
+              yield* helperRuns(c, null, "own1", { title: "Survey", status: "completed" });
               return { setOption: () => setting.hold };
             }),
         },
@@ -380,13 +379,7 @@ it.effect(
       yield* h.session.send({ text: "Survey it" });
       const c = yield* h.opened;
       const p = yield* Queue.take(c.prompts);
-      yield* c.emit({
-        kind: "tool",
-        turn: p.turn,
-        call: "own1",
-        report: { title: "Survey", status: "completed" },
-      });
-      yield* c.emit({ kind: "subagent", call: "own1", state: "running" });
+      yield* helperRuns(c, p.turn, "own1", { title: "Survey", status: "completed" });
       yield* h.whenEntry((e) => e.kind === "tool" && e.subagent?.state === "running");
       yield* h.finish(c, p.turn);
       yield* c.end("it exited with code 1");
@@ -530,13 +523,10 @@ for (const order of ["failure after start", "start after failure"] as const)
       yield* h.session.send({ text: "Review" });
       const c = yield* h.opened;
       const p = yield* Queue.take(c.prompts);
-      yield* c.emit({
-        kind: "tool",
-        turn: p.turn,
-        call: "helper",
-        report: { title: "Review", status: order === "failure after start" ? "pending" : "failed" },
+      yield* helperRuns(c, p.turn, "helper", {
+        title: "Review",
+        status: order === "failure after start" ? "pending" : "failed",
       });
-      yield* c.emit({ kind: "subagent", call: "helper", state: "running" });
       if (order === "failure after start")
         yield* c.emit({ kind: "tool", turn: p.turn, call: "helper", report: { status: "failed" } });
       yield* c.emit({
@@ -554,53 +544,34 @@ for (const order of ["failure after start", "start after failure"] as const)
     }),
   );
 
-for (const kind of ["codex", "opencode"] as const)
-  it.effect(
-    `an accepted native ${kind} Stop is cleared by that run's ending before an unmarked resume`,
-    () =>
-      Effect.gen(function* () {
-        const h = yield* sessionHarness(
-          {
-            engine: kind,
-            catalogue: {
-              ...catalogue,
-              modes: [...catalogue.modes, { id: "full-access", name: "Full access" }],
-            },
-            session: (c) =>
-              Effect.succeed({
-                stopSubagent: (call) =>
-                  c
-                    .emit({ kind: "subagent", call, state: "failed" })
-                    .pipe(Effect.as({ told: true })),
-              }),
-          },
-          { deps: { engine: kind } },
-        );
-        yield* h.session.send({ text: "Review" });
-        const c = yield* h.opened;
-        const p = yield* Queue.take(c.prompts);
-        const call = toolEntryId("fake-1", "helper");
-        yield* c.emit({
-          kind: "tool",
-          turn: p.turn,
-          call: "helper",
-          report: { status: "completed" },
-        });
-        yield* c.emit({ kind: "subagent", call: "helper", state: "running" });
-        yield* h.whenEntry((e) => e.id === call && e.kind === "tool" && !!e.subagent);
-        yield* h.session.stopSubagent(call);
-        expect(h.transcript.get(call)).toMatchObject({ subagent: { state: "stopped" } });
-        yield* c.emit({ kind: "subagent", call: "helper", state: "running" });
-        yield* c.emit({
-          kind: "tool",
-          turn: p.turn,
-          call: "barrier",
-          report: { status: "completed" },
-        });
-        yield* h.whenEntry((e) => e.id === toolEntryId("fake-1", "barrier"));
-        expect(h.transcript.get(call)).toMatchObject({ subagent: { state: "running" } });
-      }),
-  );
+it.effect("an accepted native Stop is cleared by that run's ending before an unmarked resume", () =>
+  Effect.gen(function* () {
+    const h = yield* sessionHarness({
+      session: (c) =>
+        Effect.succeed({
+          stopSubagent: (call) =>
+            c.emit({ kind: "subagent", call, state: "failed" }).pipe(Effect.as({ told: true })),
+        }),
+    });
+    yield* h.session.send({ text: "Review" });
+    const c = yield* h.opened;
+    const p = yield* Queue.take(c.prompts);
+    const call = toolEntryId("fake-1", "helper");
+    yield* helperRuns(c, p.turn, "helper", { status: "completed" });
+    yield* h.whenEntry((e) => e.id === call && e.kind === "tool" && !!e.subagent);
+    yield* h.session.stopSubagent(call);
+    expect(h.transcript.get(call)).toMatchObject({ subagent: { state: "stopped" } });
+    yield* c.emit({ kind: "subagent", call: "helper", state: "running" });
+    yield* c.emit({
+      kind: "tool",
+      turn: p.turn,
+      call: "barrier",
+      report: { status: "completed" },
+    });
+    yield* h.whenEntry((e) => e.id === toolEntryId("fake-1", "barrier"));
+    expect(h.transcript.get(call)).toMatchObject({ subagent: { state: "running" } });
+  }),
+);
 
 it.effect(
   "cards whose asking steps have no record yet never hold another card back, and the latest 64 early withdrawals keep their word",

@@ -5,6 +5,7 @@ import type { Devices } from "../door/devices.ts";
 import type { Answers } from "../door/dispatch.ts";
 import type { AppServers } from "../home/app-servers.ts";
 import type { ThisComputer } from "../home/computer.ts";
+import { workshopOf } from "../home/conversation-files.ts";
 import { Home } from "../home/home.ts";
 import type { HomeFiles } from "../home/home-files.ts";
 import type { Onboarding } from "../home/onboarding.ts";
@@ -32,7 +33,7 @@ import type { ChooserDesk } from "./choosers.ts";
 import type { Computers } from "./computers.ts";
 import { registerComputersIpc } from "./computers-handlers.ts";
 import type { Confirmations } from "./confirmations.ts";
-import { registerConversationIpc } from "./conversation-handlers.ts";
+import { makeFolderListings, registerConversationIpc } from "./conversation-handlers.ts";
 import type { OpenDesk, UpdateDesk, WindowDesk } from "./desks.ts";
 import { registerDevicesIpc } from "./devices-handlers.ts";
 import { listFolder } from "./folder-listing.ts";
@@ -109,8 +110,7 @@ export type Handled =
 /**
  * The door's handlers, by domain, with no Electron in them or under them:
  * what only a desktop can do they ask of a desk service. What needs Matter's
- * `BrowserWindow` (its own state, the quark windows and pages it shows,
- * dictation's field) the shell registers beside these (`ipc.ts`).
+ * window is registered beside these (`window-door.ts`).
  */
 export const registerDoorHandlers = (door: Answers<Handled>) =>
   Effect.gen(function* () {
@@ -119,9 +119,9 @@ export const registerDoorHandlers = (door: Answers<Handled>) =>
     registerHostIpc(door);
     registerQuarkIpc(answer);
     registerMarketplaceIpc(answer);
-    registerConversationIpc(answer);
-    const agent = yield* Agent;
     const { path: home } = yield* Home;
+    registerConversationIpc(answer, yield* makeFolderListings(workshopOf(home)));
+    const agent = yield* Agent;
     registerAgentIpc(answer, {
       agent,
       directory: yield* makeCodexDirectory(agent, home),

@@ -12,7 +12,7 @@ import { Home } from "../src/home/home.ts";
 import { HomeFiles } from "../src/home/home-files.ts";
 import type { DevicesReach } from "../src/sdk/devices.ts";
 import { pairAtTerminal, type TerminalAsks } from "../src/server/terminal-links.ts";
-import { CODE, yes } from "./pairing-fixture.ts";
+import { pairing, yes } from "./pairing-fixture.ts";
 import { fakeTailscale } from "./tailscale-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -49,12 +49,7 @@ async function devicesOver(tailnet: Effect.Effect<string, TailscaleMissing>) {
   const opened = (token: string) =>
     runtime.runFork(
       Devices.use((devices) =>
-        devices.redeem({
-          token,
-          origin: `https://${NAME}:${PORT}`,
-          name: "Android, Chrome",
-          code: "0471",
-        }),
+        devices.redeem({ ...pairing(token, "Android, Chrome"), code: "0471" }),
       ),
     );
   return {
@@ -71,16 +66,9 @@ async function devicesOver(tailnet: Effect.Effect<string, TailscaleMissing>) {
       runtime.runPromise(Devices.use((devices) => Effect.succeed(devices.whose(token)?.name))),
     redeem: (token: string) =>
       runtime.runPromise(
-        Effect.flip(
-          Devices.use((devices) =>
-            devices.redeem({
-              token,
-              origin: `https://${NAME}:${PORT}`,
-              name: "iPhone, Safari",
-              code: CODE,
-            }),
-          ),
-        ).pipe(Effect.map((refused) => refused.code)),
+        Effect.flip(Devices.use((devices) => devices.redeem(pairing(token)))).pipe(
+          Effect.map((refused) => refused.code),
+        ),
       ),
   };
 }
@@ -138,15 +126,28 @@ test("at a terminal: what Enter does, then a link only at Enter, each replacing 
   expect(await devices.redeem(tokenOf(first))).toBe("PAIRING_LINK_REFUSED");
 });
 
-test("a start whose devices need a step first says why, offers no link, and Enter prints nothing", async () => {
-  expect(reachLine({ kind: "step", step: "install" })).toBe(
+test.each<[string, DevicesReach, string]>([
+  [
+    "whose devices need a step first",
+    { kind: "step", step: "install" },
     "To open Matter from another device: Install Tailscale on this computer and sign in to it. Then start Matter again.",
-  );
+  ],
+  [
+    "with Funnel on for Matter's address",
+    {
+      kind: "funnel",
+      address: `https://${NAME}:${PORT}`,
+      command: `tailscale funnel --https=${PORT} off`,
+    },
+    `Matter's address is open to the internet through Tailscale Funnel. Run this to stop it, then start Matter again: tailscale funnel --https=${PORT} off`,
+  ],
+])("a start %s says why, offers no link, and Enter prints nothing", (_start, reach, line) => {
+  expect(reachLine(reach)).toBe(line);
   const input = stream(true);
   const output = stream(true);
   let asked = 0;
   onTestFinished(
-    pairAtTerminal(input, output, { kind: "step", step: "install" }, async () => {
+    pairAtTerminal(input, output, reach, async () => {
       asked += 1;
       return "never";
     }),
@@ -169,29 +170,6 @@ test("at a terminal, Tailscale stopped since the start: at Enter, the step in th
     input.write("\n");
     expect(await next).toBe(said);
   }
-});
-
-test("a start with Funnel on for Matter's address says so, offers no link, and Enter prints nothing", () => {
-  const funnel: DevicesReach = {
-    kind: "funnel",
-    address: `https://${NAME}:${PORT}`,
-    command: `tailscale funnel --https=${PORT} off`,
-  };
-  expect(reachLine(funnel)).toBe(
-    `Matter's address is open to the internet through Tailscale Funnel. Run this to stop it, then start Matter again: tailscale funnel --https=${PORT} off`,
-  );
-  const input = stream(true);
-  const output = stream(true);
-  let asked = 0;
-  onTestFinished(
-    pairAtTerminal(input, output, funnel, async () => {
-      asked += 1;
-      return "never";
-    }),
-  );
-  input.write("\n");
-  expect(input.readableFlowing).toBeNull();
-  expect([output.read(), asked]).toEqual([null, 0]);
 });
 
 test("into a pipe, or from one, it prints no link and reads nothing", () => {

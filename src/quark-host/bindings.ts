@@ -12,6 +12,7 @@ import {
   dependencyUnavailable,
   type ProviderName,
 } from "../sdk/dependency-unavailable.ts";
+import { withoutKey } from "../without-key.ts";
 import { binds, misfit, misfitRefusal, routesOf } from "./dependencies.ts";
 import type { QuarkProcess } from "./process-handle.ts";
 import { type ProviderState, undeclaredInterface } from "./process-protocol.ts";
@@ -28,12 +29,6 @@ interface Bound {
   /** The plan's warnings for each quark, as the running set was planned. */
   readonly planWarnings: ReadonlyMap<string, readonly string[]>;
 }
-
-const without = <K, V>(map: ReadonlyMap<K, V>, key: K) => {
-  const next = new Map(map);
-  next.delete(key);
-  return next;
-};
 
 /**
  * Consumers and the providers they use: whom each provider binds once it is
@@ -237,7 +232,7 @@ export class Bindings extends Context.Service<
             Ref.update(hearing, (all) => new Map(all).set(consumer, process)),
             () =>
               Ref.update(hearing, (all) =>
-                all.get(consumer) === process ? without(all, consumer) : all,
+                all.get(consumer) === process ? withoutKey(all, consumer) : all,
               ),
           ),
         changed: (id, from, to) =>
@@ -264,7 +259,7 @@ export class Bindings extends Context.Service<
                   new Set([...consumers].filter((consumer) => consumer !== id)),
                 ]),
               ),
-              connections: without(now.connections, id),
+              connections: withoutKey(now.connections, id),
             }));
             yield* refreshWarnings;
           }),

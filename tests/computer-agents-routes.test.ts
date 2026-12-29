@@ -14,7 +14,7 @@ import { listenerServices, listeningWith } from "./listener-fixture.ts";
 
 /** Another computer's agents, as the door hands them over: what each call
  * was, and from which device, answered `answer`. */
-const recording = (answer: "unpaired" | "outdated" | "answered") => {
+const recording = (answer: "unpaired" | "answered") => {
   const asked: { device: string; asked: ComputerToolAsked | ComputerHelpersAsked }[] = [];
   const said = (device: { id: string }, value: ComputerToolAsked | ComputerHelpersAsked) =>
     Effect.sync(() => {
@@ -33,13 +33,28 @@ const recording = (answer: "unpaired" | "outdated" | "answered") => {
   };
 };
 
+/** The listener's fixture, another computer's agents answered by `agents`. */
+const listeningTo = (agents: ComputerAgents["Service"]) =>
+  listeningWith(undefined, undefined, undefined, agents);
+/** A POST's status, asked with `headers`. */
+const statusOf =
+  (
+    send: Effect.Success<ReturnType<typeof listeningTo>>["send"],
+    headers: Record<string, string> = {},
+  ) =>
+  (path: string, body: string) =>
+    Effect.map(
+      Effect.promise(() => send("POST", path, headers, body)),
+      (answered) => answered.status,
+    );
+
 const tool = JSON.stringify({ build: "tests", tool: "matter_engines", input: {} });
 const follow = JSON.stringify({ build: "tests", helpers: [], waitMs: 0 });
 
 it.live("only a paired session reaches the routes, as the device its session is", () =>
   Effect.gen(function* () {
     const { asked, agents } = recording("answered");
-    const { send, device, origin } = yield* listeningWith(undefined, undefined, undefined, agents);
+    const { send, device, origin } = yield* listeningTo(agents);
     const post = (path: string, body: string, headers: Record<string, string> = {}) =>
       Effect.promise(() => send("POST", path, headers, body));
     expect((yield* post(COMPUTER_TOOL_PATH, tool)).status).toBe(404);
@@ -59,18 +74,9 @@ it.live(
   () =>
     Effect.gen(function* () {
       const { asked, agents } = recording("answered");
-      const { send, device, origin } = yield* listeningWith(
-        undefined,
-        undefined,
-        undefined,
-        agents,
-      );
+      const { send, device, origin } = yield* listeningTo(agents);
       const { cookie } = yield* device;
-      const post = (path: string, body: string) =>
-        Effect.map(
-          Effect.promise(() => send("POST", path, { cookie, origin }, body)),
-          (answered) => answered.status,
-        );
+      const post = statusOf(send, { cookie, origin });
       const over = JSON.stringify({
         build: "tests",
         tool: "matter_engines",
@@ -94,29 +100,17 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
-it.live(
-  "another build answers 409, and an asker unpaired meanwhile Matter's own not-paired 404",
-  () =>
-    Effect.gen(function* () {
-      for (const [answer, status] of [
-        ["outdated", 409],
-        ["unpaired", 404],
-      ] as const) {
-        const { agents } = recording(answer);
-        const { send, device, origin } = yield* listeningWith(
-          undefined,
-          undefined,
-          undefined,
-          agents,
-        );
-        const { cookie } = yield* device;
-        const answered = yield* Effect.promise(() =>
-          send("POST", COMPUTER_TOOL_PATH, { cookie, origin }, tool),
-        );
-        expect(answered.status).toBe(status);
-        expect(saysNotPaired(answered.headers)).toBe(answer === "unpaired");
-      }
-    }).pipe(Effect.scoped, Effect.provide(listenerServices)),
+it.live("an asker unpaired meanwhile reads Matter's own not-paired 404", () =>
+  Effect.gen(function* () {
+    const { agents } = recording("unpaired");
+    const { send, device, origin } = yield* listeningTo(agents);
+    const { cookie } = yield* device;
+    const answered = yield* Effect.promise(() =>
+      send("POST", COMPUTER_TOOL_PATH, { cookie, origin }, tool),
+    );
+    expect(answered.status).toBe(404);
+    expect(saysNotPaired(answered.headers)).toBe(true);
+  }).pipe(Effect.scoped, Effect.provide(listenerServices)),
 );
 
 it.live(
@@ -124,17 +118,8 @@ it.live(
   () =>
     Effect.gen(function* () {
       const { asked, agents } = recording("answered");
-      const { send, device, origin } = yield* listeningWith(
-        undefined,
-        undefined,
-        undefined,
-        agents,
-      );
-      const post = (path: string, body: string, headers: Record<string, string> = {}) =>
-        Effect.map(
-          Effect.promise(() => send("POST", path, headers, body)),
-          (answered) => answered.status,
-        );
+      const { send, device, origin } = yield* listeningTo(agents);
+      const unpaired = statusOf(send);
       // A field this build doesn't read, as a newer build's task read may carry.
       const newer = JSON.stringify({
         build: "newer",
@@ -145,16 +130,16 @@ it.live(
       });
       const followed = JSON.stringify({ build: "newer", helpers: [], waitMs: 0, more: true });
       // Its session first: an unpaired asker hears only that.
-      expect(yield* post(COMPUTER_TOOL_PATH, newer)).toBe(404);
+      expect(yield* unpaired(COMPUTER_TOOL_PATH, newer)).toBe(404);
       const { cookie } = yield* device;
-      expect(yield* post(COMPUTER_TOOL_PATH, newer, { cookie, origin })).toBe(409);
-      expect(yield* post(COMPUTER_HELPERS_PATH, followed, { cookie, origin })).toBe(409);
+      const post = statusOf(send, { cookie, origin });
+      expect(yield* post(COMPUTER_TOOL_PATH, newer)).toBe(409);
+      expect(yield* post(COMPUTER_HELPERS_PATH, followed)).toBe(409);
       // This build's own unreadable body is still refused as one.
       expect(
         yield* post(
           COMPUTER_TOOL_PATH,
           JSON.stringify({ build: "tests", tool: MATTER_TOOLS.task, input: {}, since: 3 }),
-          { cookie, origin },
         ),
       ).toBe(400);
       expect(asked).toEqual([]);
@@ -176,18 +161,9 @@ it.live(
           }),
         follow: () => Effect.succeed({ helpers: [] }),
       });
-      const { send, device, origin, devices } = yield* listeningWith(
-        undefined,
-        undefined,
-        undefined,
-        agents,
-      );
+      const { send, device, origin, devices } = yield* listeningTo(agents);
       const { cookie } = yield* device;
-      const post = (path: string, body: string) =>
-        Effect.map(
-          Effect.promise(() => send("POST", path, { cookie, origin }, body)),
-          (answered) => answered.status,
-        );
+      const post = statusOf(send, { cookie, origin });
       turn.off = Effect.orDie(devices.serve(false));
       expect(yield* post(COMPUTER_TOOL_PATH, tool)).toBe(503);
       // Still paired as it ran, as Unpair would not have it.

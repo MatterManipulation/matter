@@ -92,18 +92,22 @@ function styleOf(pen: Pen): TerminalStyle | undefined {
  * Output as the spans a terminal would draw: the styles its escape codes
  * set, and nothing else of them, a cursor's moves and a window's title
  * included. A carriage return starts its line again, as a progress bar
- * redraws itself, so only what was last written on each line shows. An
+ * redraws itself: what stood there goes as something is written over it or
+ * the line is erased, so only what was last written on each line shows. An
  * escape cut off at the end, as output still streaming leaves one, shows
  * nothing until the rest of it comes.
  */
 export function terminalSpans(output: string): TerminalSpan[] {
   const text = output.replace(UNFINISHED, "");
   const spans: TerminalSpan[] = [];
-  /** The line being written, which a carriage return clears. */
   let line: TerminalSpan[] = [];
+  /** A carriage return came: the next words written replace the line. */
+  let returned = false;
   let pen: Pen = {};
   const write = (words: string) => {
     if (!words) return;
+    if (returned) line = [];
+    returned = false;
     const style = styleOf(pen);
     const last = line.at(-1);
     if (last && JSON.stringify(last.style) === JSON.stringify(style)) last.text += words;
@@ -113,8 +117,9 @@ export function terminalSpans(output: string): TerminalSpan[] {
     // Lines end in \n, \r\n or a lone \r, which writes over the line it ends.
     for (const [index, part] of words.split(/(\r\n|\n|\r)/).entries()) {
       if (index % 2 === 0) write(part);
-      else if (part === "\r") line = [];
+      else if (part === "\r") returned = true;
       else {
+        returned = false;
         line.push({ text: "\n" });
         spans.push(...line);
         line = [];
@@ -125,6 +130,7 @@ export function terminalSpans(output: string): TerminalSpan[] {
   for (const match of text.matchAll(ESCAPE)) {
     written(text.slice(from, match.index));
     if (match[2] === "m") pen = apply(pen, match[1] ?? "");
+    else if (match[2] === "K" && (returned || match[1] === "2")) line = [];
     from = match.index + match[0].length;
   }
   written(text.slice(from));

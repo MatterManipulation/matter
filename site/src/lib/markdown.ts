@@ -4,6 +4,7 @@
 // - consecutive code fences tagged `system=macos|windows|linux` are tabs;
 // - an image alone in its paragraph at `figure:<name>` is that diagram (figures.ts);
 // - a `mermaid` code fence is a diagram, drawn in the browser (diagrams.ts).
+import { xmlText } from "./figure-shapes.ts";
 import { drawFigure } from "./figures.ts";
 
 interface Node {
@@ -68,7 +69,7 @@ function figure(node: Node): Node | undefined {
   const name = only.url.slice("figure:".length);
   const alt = only.alt ?? "";
   if (!alt) throw new Error(`The figure ${name} needs a line saying what it shows`);
-  const drawn = drawFigure(name, alt);
+  const drawn = drawFigure(name);
   if (drawn === undefined) throw new Error(`No figure named ${name}`);
   const label = alt.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
   return {
@@ -81,10 +82,7 @@ function figure(node: Node): Node | undefined {
  * over (diagrams.ts) and which stands for it where nothing draws. */
 function diagram(node: Node): Node | undefined {
   if (node.type !== "code" || node.lang !== "mermaid") return undefined;
-  const source = (node.value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+  const source = xmlText(node.value ?? "");
   return {
     type: "html",
     value: `<figure class="figure diagram" data-diagram><div class="diagram-drawn"></div><pre class="diagram-source">${source}</pre></figure>`,

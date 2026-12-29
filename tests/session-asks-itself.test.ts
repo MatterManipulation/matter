@@ -68,8 +68,12 @@ function requestOn(engine: EngineId, tool: string): ApprovalRequest {
 const PROPOSE = "matter_terminal_propose";
 
 /** A session on `engine` in `access`, Matter's endpoint marking the schedule
- * tool and Terminal's propose as tools that ask the person themselves. */
-const sessionOn = (engine: EngineId, saved: { access: "asks" | "decides" }) =>
+ * tool and Terminal's propose as tools that ask the person themselves, and
+ * `read` as ones that only read. */
+const sessionOn = (
+  engine: EngineId,
+  saved: { access: "asks" | "decides"; read?: readonly string[] },
+) =>
   Effect.gen(function* () {
     const { modes, readOnlyMode } = engineSpec(engine);
     const ids = [...Object.values(modes), readOnlyMode];
@@ -88,7 +92,7 @@ const sessionOn = (engine: EngineId, saved: { access: "asks" | "decides" }) =>
           engine,
           reads: () =>
             Effect.succeed({
-              read: new Set<string>(),
+              read: new Set(saved.read),
               asking: new Set([MATTER_TOOLS.scheduleSet, PROPOSE]),
             }),
         },
@@ -101,27 +105,28 @@ const sessionOn = (engine: EngineId, saved: { access: "asks" | "decides" }) =>
   });
 
 it.effect(
-  "a tool of Matter's that asks the person itself is asked once, by its own card: no engine asks about it first, on Claude, Codex, OpenCode or Pi",
+  "a tool that asks the person itself is asked once, by its own card: no engine asks about it first, in either asking mode, on Claude, Codex, OpenCode or Pi",
   () =>
     Effect.gen(function* () {
-      for (const engine of ["claude", "codex", "opencode", "pi"] as const) {
-        const { h, c } = yield* sessionOn(engine, { access: "asks" });
-        const answer = yield* c.host.approve(requestOn(engine, MATTER_TOOLS.scheduleSet));
-        expect(answer).toMatchObject({ unasked: true });
-        expect(requestOn(engine, MATTER_TOOLS.scheduleSet).options).toContainEqual(
-          expect.objectContaining({
-            id: "option" in answer ? answer.option : "",
-            kind: "allow_once",
-          }),
-        );
-        expect((yield* h.session.view).approvals).toEqual([]);
-        // One that asks only sometimes is asked about as the mode says.
-        const install = yield* Effect.forkScoped(
-          c.host.approve(requestOn(engine, MATTER_TOOLS.quarkInstallFolder)),
-        );
-        yield* h.whenView((view) => view.approvals.length === 1);
-        yield* Fiber.interrupt(install);
-      }
+      for (const access of ["decides", "asks"] as const)
+        for (const engine of ["claude", "codex", "opencode", "pi"] as const) {
+          const { h, c } = yield* sessionOn(engine, { access });
+          const answer = yield* c.host.approve(requestOn(engine, MATTER_TOOLS.scheduleSet));
+          expect([access, engine, answer]).toMatchObject([access, engine, { unasked: true }]);
+          expect(requestOn(engine, MATTER_TOOLS.scheduleSet).options).toContainEqual(
+            expect.objectContaining({
+              id: "option" in answer ? answer.option : "",
+              kind: "allow_once",
+            }),
+          );
+          expect((yield* h.session.view).approvals).toEqual([]);
+          // One that asks only sometimes is asked about as the mode says.
+          const install = yield* Effect.forkScoped(
+            c.host.approve(requestOn(engine, MATTER_TOOLS.quarkInstallFolder)),
+          );
+          yield* h.whenView((view) => view.approvals.length === 1);
+          yield* Fiber.interrupt(install);
+        }
     }),
 );
 
@@ -142,20 +147,6 @@ it.effect(
       yield* h.whenView((view) => view.approvals.length === 2);
       yield* Fiber.interrupt(asking);
       yield* Fiber.interrupt(proposing);
-    }),
-);
-
-it.effect(
-  "a quark's tool that asks the person on every call is asked once, by its quark: no engine asks about it first, in either asking mode, on Claude, Codex, OpenCode or Pi",
-  () =>
-    Effect.gen(function* () {
-      for (const access of ["decides", "asks"] as const)
-        for (const engine of ["claude", "codex", "opencode", "pi"] as const) {
-          const { h, c } = yield* sessionOn(engine, { access });
-          const answer = yield* c.host.approve(requestOn(engine, PROPOSE));
-          expect([access, engine, answer]).toMatchObject([access, engine, { unasked: true }]);
-          expect((yield* h.session.view).approvals).toEqual([]);
-        }
     }),
 );
 
@@ -219,31 +210,10 @@ it.effect(
   "on Antigravity, Matter's quark call is judged as the operation it names: a read runs unasked in Asks before each change, and an asking one gets only its own card",
   () =>
     Effect.gen(function* () {
-      const { modes, readOnlyMode } = engineSpec("antigravity");
-      const catalogue = {
-        mode: modes.asks,
-        modes: [...Object.values(modes), readOnlyMode].map((id) => ({ id, name: id })),
-        options: [],
-        commands: [],
-        images: false,
-      };
-      const h = yield* sessionHarness(
-        { catalogue },
-        {
-          access: "asks",
-          deps: {
-            engine: "antigravity",
-            reads: () =>
-              Effect.succeed({
-                read: new Set([MATTER_TOOLS.quarkOperations, "matter_terminal_read"]),
-                asking: new Set([PROPOSE]),
-              }),
-          },
-        },
-      );
-      yield* h.session.send({ text: "what does my terminal show?" });
-      const c = yield* h.opened;
-      yield* Queue.take(c.prompts);
+      const { h, c } = yield* sessionOn("antigravity", {
+        access: "asks",
+        read: [MATTER_TOOLS.quarkOperations, "matter_terminal_read"],
+      });
       /** `agy`'s ask for one of Matter's tools, as its driver reports it
        * (`tests/fixtures/antigravity/approve.jsonl`): its arguments with
        * `agy`'s own `toolSummary`. */

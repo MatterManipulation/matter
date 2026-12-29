@@ -28,7 +28,6 @@ export const agentNoteSchema = Schema.Trim.check(Schema.isMinCodePoints(1)).chec
   Schema.isMaxCodePoints(1000),
 );
 
-// Not in `notifications.ts`: the window loads that, and holds no Effect Schema until Effect is a module it shares.
 export const agentAddressSchema = Schema.String.check(
   Schema.isBetweenCodePoints(1, AGENT_ADDRESS_MAX),
 );

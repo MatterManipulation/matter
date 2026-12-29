@@ -1,11 +1,6 @@
 import { join } from "node:path";
-import { readHeader } from "../home/home-format.ts";
-import {
-  backupsFolder,
-  MigrationUnreadable,
-  readMigrating,
-  snapshotThere,
-} from "../home/migrating.ts";
+import { checkMigratingRecord, readHeader } from "../home/home-format.ts";
+import { backupsFolder, readMigrating, snapshotThere } from "../home/migrating.ts";
 import type { Manifest } from "./manifest.ts";
 
 /** The loader's own version: what a release's `minLoader` is compared with
@@ -97,15 +92,8 @@ export function readHomeAt(home: string): HomeAt {
   if (header.kind === "new") return header;
   const record = readMigrating(home);
   if (!record) return header;
+  checkMigratingRecord(home, header.format, record);
   const { from, to, by, phase } = record;
-  const holds =
-    from < to &&
-    (phase === "committed" ? header.format === to : header.format === from || header.format === to);
-  if (!holds)
-    throw new MigrationUnreadable({
-      home,
-      report: `migrating.json says ${phase} from ${from} to ${to}, and home.json says ${header.format}`,
-    });
   if (phase === "committed") return { ...header, committed: by };
   return snapshotThere(home, record)
     ? { ...header, pending: { from, by } }

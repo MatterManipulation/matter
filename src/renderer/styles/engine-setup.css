@@ -118,20 +118,6 @@
 .engine-status[data-ready]::before {
   content: "✓ ";
 }
-.engine-setup-progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  width: 100%;
-  color: var(--matter-text-secondary);
-  font-size: 13px;
-}
-.engine-setup-progress > span,
-.engine-setup-progress > .matter-button {
-  flex: none;
-  white-space: nowrap;
-}
 .engine-setup-signin,
 .engine-setup-problem {
   display: flex;
@@ -182,10 +168,4 @@
 }
 .engine-status[data-problem] {
   color: var(--matter-danger);
-}
-.engine-setup-line {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

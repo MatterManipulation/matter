@@ -24,6 +24,7 @@ import {
   AwayLiveRegion,
   awayLabel,
   checkBesideName,
+  TryNowWords,
   trimDots,
   useAwayStatus,
 } from "./AwayWindow.tsx";
@@ -395,14 +396,7 @@ function WindowPillView({
             if (!awayLeaving && !awayStatus.tryingNow) awayStatus.tryNow?.();
           }}
         >
-          <span className="away-try-label" aria-hidden={awayStatus.tryingNow || undefined}>
-            Try now
-          </span>
-          {awayStatus.tryingNow && (
-            <span className="away-try-dots">
-              <WorkingDots />
-            </span>
-          )}
+          <TryNowWords trying={awayStatus.tryingNow} />
         </button>
       )}
       {recording}

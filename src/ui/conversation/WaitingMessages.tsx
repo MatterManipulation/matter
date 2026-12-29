@@ -82,12 +82,12 @@ export function WaitingMessages({
         return (
           <li key={going.message.id} className="conversation-waiting-message">
             {(going.message.text || files.length > 0) && (
-              <div className="conversation-waiting-bubble">
+              <div className="conversation-user-text conversation-waiting-bubble">
                 {going.message.text && (
                   <p className="conversation-waiting-text">{going.message.text}</p>
                 )}
                 {files.length > 0 && (
-                  <div className="conversation-waiting-carried">
+                  <div className="conversation-user-carried conversation-waiting-carried">
                     <ul
                       className="conversation-attached conversation-waiting-files"
                       aria-label="Attached"

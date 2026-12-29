@@ -18,7 +18,7 @@ import { matterFailure } from "../src/sdk/coded-error.ts";
 import { failureOf } from "../src/sdk/errors.ts";
 import { arrivedFailure } from "../src/sdk/failures.ts";
 import { codedFailureIn, codedResult, failureContent } from "../src/sdk/mcp-results.ts";
-import { decodeInput } from "../src/sdk/service.ts";
+import { wireOf } from "../src/sdk/service.ts";
 
 class AlreadySent extends CodedError<AlreadySent>()("ALREADY_SENT", {
   fields: { to: Schema.String },
@@ -170,24 +170,24 @@ const Notes = defineService("notes", {
 
 it.effect("a method's input decodes strictly: an unknown or missing key fails", () =>
   Effect.gen(function* () {
-    expect(yield* decodeInput(Notes.add)({ text: "milk" })).toEqual({ text: "milk" });
-    const extra = yield* Effect.exit(decodeInput(Notes.add)({ text: "milk", more: 1 }));
-    const missing = yield* Effect.exit(decodeInput(Notes.add)({}));
+    expect(yield* wireOf(Notes.add).input.decode({ text: "milk" })).toEqual({ text: "milk" });
+    const extra = yield* Effect.exit(wireOf(Notes.add).input.decode({ text: "milk", more: 1 }));
+    const missing = yield* Effect.exit(wireOf(Notes.add).input.decode({}));
     expect([Exit.isFailure(extra), Exit.isFailure(missing)]).toEqual([true, true]);
   }),
 );
 
 it.effect("a method without input takes nothing, or an empty object, and nothing else", () =>
   Effect.gen(function* () {
-    expect(yield* decodeInput(Notes.clear)(undefined)).toBeUndefined();
-    expect(yield* decodeInput(Notes.clear)({})).toBeUndefined();
+    expect(yield* wireOf(Notes.clear).input.decode(undefined)).toBeUndefined();
+    expect(yield* wireOf(Notes.clear).input.decode({})).toBeUndefined();
     const refused = yield* Effect.forEach([{ extra: 1 }, 5, "x", null, []], (input) =>
-      Effect.map(Effect.exit(decodeInput(Notes.clear)(input)), Exit.isFailure),
+      Effect.map(Effect.exit(wireOf(Notes.clear).input.decode(input)), Exit.isFailure),
     );
     expect(refused).toEqual([true, true, true, true, true]);
     const empty = defineService("empty", { run: { input: {} } });
-    expect(yield* decodeInput(empty.run)({})).toEqual({});
-    expect(Exit.isFailure(yield* Effect.exit(decodeInput(empty.run)(42)))).toBe(true);
+    expect(yield* wireOf(empty.run).input.decode({})).toEqual({});
+    expect(Exit.isFailure(yield* Effect.exit(wireOf(empty.run).input.decode(42)))).toBe(true);
   }),
 );
 

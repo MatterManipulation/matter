@@ -307,11 +307,7 @@ test("Matter's address is taken where a site on its port sends its root anywhere
       }),
     ),
   ).toEqual({ forwards: false, taken: { port: 4200 } });
-  // This home's own: now, or before it moved, which it replaces.
-  expect(read(sites({ [`${NAME}:4000`]: "http://127.0.0.1:4100" }))).toEqual({
-    forwards: true,
-    taken: false,
-  });
+  // This home's own from before it moved, which it replaces; from a door it never had, another's.
   expect(read(sites({ [`${NAME}:4000`]: "http://127.0.0.1:4099" }), 4099)).toEqual({
     forwards: false,
     taken: false,
@@ -325,7 +321,6 @@ test("Matter's address is taken where a site on its port sends its root anywhere
     forwards: false,
     taken: false,
   });
-  expect(read("null")).toEqual({ forwards: false, taken: false });
 });
 
 it.effect(

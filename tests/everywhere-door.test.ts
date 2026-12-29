@@ -10,28 +10,16 @@ import type { Computer } from "../src/contract/computers.ts";
 import { Connection } from "../src/door/connection.ts";
 import type { Connections } from "../src/door/connections.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
-import { deviceOf, type ReachingDevice } from "../src/renderer/bridges.ts";
 import type { Connection as PageConnection } from "../src/renderer/connections.ts";
-import { type ReachLife, reach } from "../src/renderer/reach.ts";
 import { windowPort } from "../src/renderer/window-port.ts";
 import { defineService } from "../src/sdk/service.ts";
 import { atomOf, registryOf } from "../src/sdk/window/atoms.ts";
 import { everywhereOf } from "../src/sdk/window/everywhere.tsx";
-import { desktopBridge } from "./bridge-fixture.ts";
+import { reached } from "./reached-door.ts";
 import { served } from "./served-door.ts";
 
 const Item = Schema.Struct({ id: Schema.String, title: Schema.String });
 const items = defineService("items", { items: Schema.Array(Item) });
-
-/** A page's life that waits for nothing by itself. */
-const stillLife: ReachLife = {
-  after: () => () => {},
-  shows: () => true,
-  focused: () => true,
-  onPresence: () => () => {},
-  onNetwork: () => () => {},
-  random: () => 0,
-};
 
 /** A computer's door on loopback, whose Board's `items` are `listed`, and
  * the page's connection to it: each watch asked is counted, and answered
@@ -55,29 +43,14 @@ async function computerOf(computer: Computer, listed: readonly unknown[]) {
     }),
   );
   const there = await served(door);
-  const own = deviceOf(desktopBridge(), undefined);
-  if (own.computers.kind === "none") throw new Error("This device reaches no computer");
-  const device: ReachingDevice = {
-    ...own,
-    computers: {
-      ...own.computers,
-      ticket: async () => {
-        const given = there.start();
-        if (given.kind !== "app") throw new Error("Not an app's start");
-        return { door: given.door, ticket: given.ticket };
-      },
-    },
-  };
-  const connection = await new Promise<PageConnection>((connected) => {
-    const { stop } = reach(
-      { ...computer, origin: `https://${computer.name}.example.ts.net:4000` },
-      device,
-      "this-build",
-      { state: () => {}, connection: (now) => now && connected(now), trying: () => {} },
-      stillLife,
-    );
-    onTestFinished(stop);
-  });
+  const connection = await new Promise<PageConnection>(
+    (connected) =>
+      void reached(
+        computer,
+        () => there,
+        (now) => now && connected(now),
+      ),
+  );
   const port = windowPort(connection.matter, "board", 1, () => {});
   onTestFinished(() => port.dispose());
   return { watched, peer: { on: computer.id, name: computer.name, icon: computer.icon, port } };

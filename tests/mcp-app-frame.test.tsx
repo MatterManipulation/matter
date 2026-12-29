@@ -1,26 +1,14 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import { APP_SERVED, browserStart } from "../src/contract/start.ts";
 import { McpAppFrame } from "../src/renderer/McpAppFrame.tsx";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 type AppTool = Extract<AgentEntry, { kind: "tool" }> & {
   app: NonNullable<Extract<AgentEntry, { kind: "tool" }>["app"]>;
@@ -64,8 +52,7 @@ function bridge() {
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
 
-/** The app's frame. */
-async function framed(apps: AgentBridge["apps"], documents = APP_SERVED.apps) {
+async function draw(apps: AgentBridge["apps"], documents = APP_SERVED.apps) {
   await act(async () =>
     root.render(
       <McpAppFrame
@@ -78,6 +65,11 @@ async function framed(apps: AgentBridge["apps"], documents = APP_SERVED.apps) {
     ),
   );
   await settle();
+}
+
+/** The app's frame. */
+async function framed(apps: AgentBridge["apps"], documents?: string) {
+  await draw(apps, documents);
   const frame = container.querySelector("iframe");
   if (!frame?.contentWindow) throw new Error("No frame");
   return { frame };
@@ -122,18 +114,7 @@ test("an app Try again opens for a frame that went before it opened is closed as
       });
     },
   };
-  await act(async () =>
-    root.render(
-      <McpAppFrame
-        call={call}
-        owner={owner}
-        apps={slow}
-        documents={APP_SERVED.apps}
-        openLink={async () => {}}
-      />,
-    ),
-  );
-  await settle();
+  await draw(slow);
   await act(async () =>
     [...container.querySelectorAll("button")]
       .find((each) => each.textContent === "Try again")

@@ -1,18 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import {
-  FileError,
-  fileCause,
-  missingFile,
-  removeTree,
-  replace,
-  syncFolder,
-  writeWhole,
-} from "../sdk/files.ts";
-import { encoded, readStored } from "./file.ts";
+import { fileStep } from "../file-step.ts";
+import { FileError, fileCause, removeTree, replace, syncFolder, writeWhole } from "../sdk/files.ts";
+import { encoded, namesIn, readStored } from "./file.ts";
 import { packageHash } from "./registry.ts";
 
 // The copies of Claude's SDK that Matter downloaded from npm, one folder per
@@ -63,21 +56,9 @@ export const fetchingFolder = Effect.fn("ClaudeSdkCopies.fetching")(function* (
   started: number,
 ) {
   const folder = join(copiesIn(home), `.fetching-${started}-${randomUUID()}`);
-  yield* Effect.tryPromise({
-    try: () => mkdir(folder, { recursive: true, mode: 0o700 }),
-    catch: failed,
-  });
+  yield* fileStep(() => mkdir(folder, { recursive: true, mode: 0o700 }));
   return { folder, files: join(folder, "package") };
 });
-
-/** The names in the copies' folder; none when there is none yet. */
-const names = (home: string) =>
-  Effect.tryPromise({ try: () => readdir(copiesIn(home)), catch: failed }).pipe(
-    Effect.catchIf(
-      (failure) => missingFile(failure.cause),
-      () => Effect.succeed<string[]>([]),
-    ),
-  );
 
 /** Removes the folders of fetches begun before `before` (ms), and of any
  * whose name says no start: none of them can be under way. */
@@ -85,7 +66,7 @@ export const removeStaleFetching = Effect.fn("ClaudeSdkCopies.removeStale")(func
   home: string,
   before: number,
 ) {
-  for (const name of yield* names(home)) {
+  for (const name of yield* namesIn(copiesIn(home))) {
     if (!name.startsWith(".fetching-")) continue;
     const started = Number(FETCHING.exec(name)?.[1] ?? 0);
     if (started < before) yield* removeTree(join(copiesIn(home), name));
@@ -158,6 +139,6 @@ export const removeOtherCopies = Effect.fn("ClaudeSdkCopies.removeOthers")(funct
   home: string,
   version: string,
 ) {
-  for (const name of yield* names(home))
+  for (const name of yield* namesIn(copiesIn(home)))
     if (name !== version && !name.startsWith(".")) yield* removeTree(join(copiesIn(home), name));
 });

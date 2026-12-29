@@ -4,7 +4,7 @@ import { Icon } from "../icons.tsx";
 import { Button, ListState } from "../primitives.tsx";
 import { QuarkScopeContext } from "../scope.tsx";
 import { Tooltip } from "../Tooltip.tsx";
-import { added, arranged, type GluonGroup, movedWithin, removed, restored } from "./arrange.ts";
+import { added, arranged, movedWithin, removed, restored } from "./arrange.ts";
 import { droppedGluon, GLUON_DRAG, startGluonDrag } from "./dragging.ts";
 import { GLUON_HINT, GluonPicker } from "./GluonPicker.tsx";
 import { GluonQuarkIcon, HeldItemWays, useHeldItem } from "./held-item.tsx";
@@ -96,7 +96,7 @@ function OneList({ held, onChange, listKey, label, holder }: GluonListProps) {
     setUndo({ gluon, at });
     onChange(next);
   };
-  const dropOn = (event: DragEvent, target?: { group: GluonGroup; onto?: GluonRef }) => {
+  const dropOn = (event: DragEvent, onto?: GluonRef) => {
     setOver(false);
     const gluon = droppedGluon(event.dataTransfer);
     if (!gluon) return;
@@ -104,9 +104,9 @@ function OneList({ held, onChange, listKey, label, holder }: GluonListProps) {
     setDragging(undefined);
     // The item the list belongs to is never one of its own, dropped or picked.
     if (gluonKey(gluon) === itself) return;
-    const ownGroup = target?.group.owner.installation === gluon.quark.installation;
     const own = dragging === gluonKey(gluon);
-    if (own && ownGroup && target?.onto) return onChange(movedWithin(held, gluon, target.onto));
+    if (own && onto?.quark.installation === gluon.quark.installation)
+      return onChange(movedWithin(held, gluon, onto));
     if (!held.some((each) => gluonKey(each) === gluonKey(gluon))) onChange(added(held, [gluon]));
   };
 
@@ -147,15 +147,7 @@ function OneList({ held, onChange, listKey, label, holder }: GluonListProps) {
       {groups.map((group) => {
         const owner = group.owner.installation;
         return (
-          <section
-            key={owner}
-            className="matter-gluon-group"
-            aria-label={group.owner.title}
-            onDrop={(event) => {
-              event.stopPropagation();
-              dropOn(event, { group });
-            }}
-          >
+          <section key={owner} className="matter-gluon-group" aria-label={group.owner.title}>
             <ul className="matter-gluon-rows">
               {group.gluons.map((gluon) => {
                 const key = gluonKey(gluon);
@@ -187,7 +179,7 @@ function OneList({ held, onChange, listKey, label, holder }: GluonListProps) {
                       onDragEnd: () => setDragging(undefined),
                       onDrop: (event) => {
                         event.stopPropagation();
-                        dropOn(event, { group, onto: gluon });
+                        dropOn(event, gluon);
                       },
                     }}
                   />

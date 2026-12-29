@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { QuarkBuilding, QuarkInstallFailure } from "../sdk/desktop.ts";
 import { type Problem, problemOf } from "../sdk/errors.ts";
+import { withoutKey } from "../without-key.ts";
 import { QuarkInstallCancelledError } from "./failures.ts";
 import { isGitFailure } from "./git.ts";
 import { isSiteFailure } from "./site-transport.ts";
@@ -51,12 +52,6 @@ export const statusView = (status: InstallerStatus) => ({
   failed: [...status.failures.values()],
   waiting: [...status.taking],
 });
-
-const without = <K, V>(map: ReadonlyMap<K, V>, key: K) => {
-  const next = new Map(map);
-  next.delete(key);
-  return next;
-};
 
 /** The status, and the IDs its failures were thrown with: a reply carries
  * its failure's ID, never a second notice, even once a retry has removed it
@@ -109,7 +104,7 @@ export const attempt = <A, E, R>(
     if (before)
       yield* SubscriptionRef.update(status, (now) => ({
         ...now,
-        failures: without(now.failures, what.quark),
+        failures: withoutKey(now.failures, what.quark),
       }));
     return yield* install.pipe(
       Effect.onError((cause) => {
@@ -166,7 +161,7 @@ export const shownBuilding = <A, E, R>(
     })),
     () => work(moved),
     () =>
-      SubscriptionRef.update(status, (now) => ({ ...now, building: without(now.building, id) })),
+      SubscriptionRef.update(status, (now) => ({ ...now, building: withoutKey(now.building, id) })),
   );
 };
 

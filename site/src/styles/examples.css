@@ -42,6 +42,19 @@
   font-family: var(--matter-font-mono);
   font-size: 12.5px;
 }
+/* What a row has no room for ends in an ellipsis. */
+.invoices-client .ex-quiet,
+.ex-dinners .dinners-dish,
+.ex-dinners .dinners-uses,
+.ex-dinners .dinners-item,
+.ex-bookings .bookings-client,
+.ex-bookings .bookings-service,
+.ex-reviews .reviews-change-title,
+.ex-scenes .scenes-view-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Rows in a list part with a hairline. */
 :where(.ex-rows > li + li) {
   border-top: 1px solid var(--matter-border-subtle);

@@ -13,11 +13,13 @@ export function currentChoice(): Choice {
 }
 
 /** Paints the whole page in `next` and keeps it for the visitor's next visit. */
-export function choose(next: Partial<Choice>, modes: Record<string, "dark" | "light">) {
+export function choose(
+  next: { theme: string; mode: "dark" | "light"; font?: never } | { font: string; theme?: never },
+) {
   const root = document.documentElement;
   if (next.theme) {
     root.dataset.theme = next.theme;
-    root.dataset.mode = modes[next.theme] ?? "dark";
+    root.dataset.mode = next.mode;
   }
   if (next.font) root.dataset.font = next.font;
   for (const key of ["theme", "font"] as const) {
@@ -26,7 +28,7 @@ export function choose(next: Partial<Choice>, modes: Record<string, "dark" | "li
     try {
       localStorage.setItem(KEYS[key], value);
     } catch {
-      // a browser that keeps nothing paints Matter's own theme next time
+      // a browser that keeps nothing paints the site's default next time
     }
   }
   window.dispatchEvent(new Event(CHANGE));

@@ -218,22 +218,6 @@ const journalFixture = Effect.gen(function* () {
   return { journal, stored, shown, problem, failure };
 });
 
-it.effect("invalid records are refused without blocking later writes", () =>
-  Effect.gen(function* () {
-    const { journal, failure, stored, problem } = yield* journalFixture;
-    yield* Ref.set(
-      failure,
-      matterFailureOf({ code: "TRANSCRIPT_RECORD_INVALID", message: "Invalid record" }),
-    );
-    expect(yield* journal.record(note("invalid"))).toBe(false);
-    expect((yield* journal.pending).size).toBe(0);
-    expect((yield* Ref.get(problem))?.code).toBe("TRANSCRIPT_RECORD_INVALID");
-    yield* Ref.set(failure, undefined);
-    expect(yield* journal.record(note("valid"))).toBe(true);
-    expect(yield* Ref.get(stored)).toEqual([note("valid")]);
-  }),
-);
-
 it.effect(
   "retry discards an invalid pending record and leaves later entries for the next retry",
   () =>

@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import { Connection } from "../src/door/connection.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
@@ -57,28 +58,6 @@ it.effect(
     }),
 );
 
-/** The host boundary holds each request until the test supplies its answer. */
-function mailbox<T>() {
-  const values: T[] = [];
-  let waiting: ((value: T) => void) | undefined;
-  return {
-    put(value: T) {
-      if (waiting) {
-        const take = waiting;
-        waiting = undefined;
-        take(value);
-      } else values.push(value);
-    },
-    take: () =>
-      Effect.promise(() => {
-        if (values.length) return Promise.resolve(values.shift() as T);
-        return new Promise<T>((resolve) => {
-          waiting = resolve;
-        });
-      }),
-  };
-}
-
 type Request = {
   quark: string;
   member: "find" | "describe";
@@ -91,7 +70,7 @@ type Request = {
 /** The hub over a router that holds each request until the test answers
  * it, and the host's published state, which the test moves. */
 const hostBoundary = Effect.gen(function* () {
-  const requests = mailbox<Request>();
+  const requests = yield* Queue.unbounded<Request>();
   const calls: Request[] = [];
   const installed: InstalledQuark[] = ["notes", "other"].map((id) => ({
     installation: `${id}-installation`,
@@ -142,7 +121,7 @@ const hostBoundary = Effect.gen(function* () {
           fail: (error) => resume(Effect.fail(error as Error)),
         };
         calls.push(request);
-        requests.put(request);
+        Queue.offerUnsafe(requests, request);
       }),
   } as unknown as Router["Service"];
   const logs = {
@@ -184,45 +163,45 @@ it.effect(
     Effect.gen(function* () {
       const { hub, requests, calls, setStatus, uninstall } = yield* hostBoundary;
       yield* setStatus("notes", "starting");
-      const heard = mailbox<GluonState | null>();
+      const heard = yield* Queue.unbounded<GluonState | null>();
       const states: (GluonState | null)[] = [];
       const gluon = address();
       yield* hub.watch(gluon, (state) => {
         states.push(state);
-        heard.put(state);
+        Queue.offerUnsafe(heard, state);
       });
       expect(calls).toHaveLength(0);
       yield* setStatus("notes", "ready");
-      const first = yield* requests.take();
+      const first = yield* Queue.take(requests);
       const secondWatcher: (GluonState | null)[] = [];
       yield* hub.watch(gluon, (state) => secondWatcher.push(state));
       expect(calls).toHaveLength(1);
       first.answer({ title: "First" });
-      expect(yield* heard.take()).toEqual(titled("First"));
+      expect(yield* Queue.take(heard)).toEqual(titled("First"));
       expect(secondWatcher).toEqual([titled("First")]);
       yield* hub.changed(gluon.quark, gluon.kind, gluon.id);
-      const interrupted = yield* requests.take();
+      const interrupted = yield* Queue.take(requests);
       yield* setStatus("notes", "disabled");
-      expect(yield* heard.take()).toBeNull();
+      expect(yield* Queue.take(heard)).toBeNull();
       expect(interrupted.signal.aborted).toBe(true);
       interrupted.answer({ title: "Late" });
       yield* setStatus("notes", "ready");
-      const restarted = yield* requests.take();
+      const restarted = yield* Queue.take(requests);
       restarted.fail(new Error("Unavailable"));
-      expect(yield* heard.take()).toMatchObject({ type: "failed" });
+      expect(yield* Queue.take(heard)).toMatchObject({ type: "failed" });
       // The person asks again from a connection that shows it.
       const showing = yield* Connection.make("window", testSides().sides);
       const asShowing = Effect.provideService(Connection, showing);
       yield* asShowing(hub.show([gluon]));
       yield* asShowing(hub.retry(gluon));
       yield* asShowing(hub.retry(gluon));
-      expect(yield* heard.take()).toBeNull();
-      const retried = yield* requests.take();
+      expect(yield* Queue.take(heard)).toBeNull();
+      const retried = yield* Queue.take(requests);
       retried.answer({ title: "Recovered" });
-      expect(yield* heard.take()).toEqual(titled("Recovered"));
+      expect(yield* Queue.take(heard)).toEqual(titled("Recovered"));
       expect(calls).toHaveLength(4);
       yield* uninstall(gluon.quark.installation);
-      expect(yield* heard.take()).toEqual({ type: "gone" });
+      expect(yield* Queue.take(heard)).toEqual({ type: "gone" });
       yield* hub.changed(gluon.quark, gluon.kind);
       yield* asShowing(hub.retry(gluon));
       expect(calls).toHaveLength(4);
@@ -242,33 +221,57 @@ it.effect(
 );
 
 it.effect(
+  "a change while its quark describes it still tells the answer, the same again after it or not",
+  () =>
+    Effect.gen(function* () {
+      const { hub, requests } = yield* hostBoundary;
+      const heard = yield* Queue.unbounded<GluonState | null>();
+      const gluon = address();
+      yield* hub.watch(gluon, (state) => Queue.offerUnsafe(heard, state));
+      for (const [now, next] of [
+        ["One", "One"],
+        ["Two", "Three"],
+      ] as const) {
+        const first = yield* Queue.take(requests);
+        yield* hub.changed(gluon.quark, gluon.kind, gluon.id);
+        first.answer({ title: now });
+        const second = yield* Queue.take(requests);
+        expect(yield* Queue.take(heard)).toEqual(titled(now));
+        second.answer({ title: next });
+        if (next !== now) expect(yield* Queue.take(heard)).toEqual(titled(next));
+        yield* hub.changed(gluon.quark, gluon.kind, gluon.id);
+      }
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
   "a whole-kind change describes only watched items of that owner's kind and installation",
   () =>
     Effect.gen(function* () {
       const { hub, requests, calls } = yield* hostBoundary;
-      const heard = mailbox<GluonState | null>();
+      const heard = yield* Queue.unbounded<GluonState | null>();
       const items = [
         address(),
         address("notes", "note", "b"),
         address("notes", "list"),
         address("other"),
       ];
-      for (const item of items) yield* hub.watch(item, heard.put);
+      for (const item of items) yield* hub.watch(item, (state) => Queue.offerUnsafe(heard, state));
       for (const item of items) {
-        const request = yield* requests.take();
+        const request = yield* Queue.take(requests);
         expect(request.member).toBe("describe");
         expect(request.input).toEqual({ kind: item.kind, id: item.id });
         request.answer({ title: `${request.quark} ${item.kind} ${item.id}` });
-        yield* heard.take();
+        yield* Queue.take(heard);
       }
       yield* hub.changed({ id: "notes", installation: "old-installation" }, "note");
       yield* hub.changed(address().quark, "note");
       for (const id of ["a", "b"]) {
-        const request = yield* requests.take();
+        const request = yield* Queue.take(requests);
         expect(request.quark).toBe("notes");
         expect(request.input).toEqual({ kind: "note", id });
         request.answer({ title: `Changed ${id}` });
-        expect(yield* heard.take()).toEqual(titled(`Changed ${id}`));
+        expect(yield* Queue.take(heard)).toEqual(titled(`Changed ${id}`));
       }
       expect(calls).toHaveLength(6);
     }).pipe(Effect.scoped),
@@ -289,11 +292,11 @@ it.effect(
           ),
         );
       const first = yield* search("notes", "first");
-      const older = yield* requests.take();
+      const older = yield* Queue.take(requests);
       const independent = yield* search("other", "independent");
-      const other = yield* requests.take();
+      const other = yield* Queue.take(requests);
       const second = yield* search("notes", "second");
-      const newer = yield* requests.take();
+      const newer = yield* Queue.take(requests);
       expect(older.signal.aborted).toBe(true);
       expect(other.signal.aborted).toBe(false);
       older.fail(new Error("Late failure"));
@@ -301,7 +304,7 @@ it.effect(
         error: { code: GLUON_SEARCH_SUPERSEDED },
       });
       const third = yield* search("notes", "third");
-      const latest = yield* requests.take();
+      const latest = yield* Queue.take(requests);
       expect(newer.signal.aborted).toBe(true);
       newer.answer({ items: [], more: false });
       expect(yield* Fiber.join(second)).toMatchObject({

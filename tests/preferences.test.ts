@@ -7,7 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { afterEach, test, vi } from "vitest";
+import { test, vi } from "vitest";
 import { STRICT } from "../src/home/file.ts";
 import { claimHome, startHome } from "../src/home/home-format.ts";
 import { AgentPreferences, ViewPreferences } from "../src/home/preferences.ts";
@@ -24,18 +24,13 @@ import {
   withPreference,
 } from "../src/sdk/preferences.ts";
 import { agentPreferencesSchema, viewPreferencesSchema } from "../src/sdk/preferences-schema.ts";
-import { holdRename, renames } from "./held-rename.ts";
+import { holdRename } from "./held-rename.ts";
 import { onHome } from "./home.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 vi.mock("node:fs/promises", async (original) =>
   (await import("./held-rename.ts")).renaming(await original()),
 );
-afterEach(() => {
-  renames.before = undefined;
-  renames.removing = undefined;
-});
-
 /** Each half of the preferences: its store, its file's schema and its file. */
 const VIEW = {
   store: ViewPreferences,
@@ -166,15 +161,6 @@ test("past the limit of starred models, a star adds none", () => {
   expect(favouritesToggled(full, { engine: "codex", model: "x", name: "X" })).toBe(full);
 });
 
-it.effect("a preference the person saves is the one Matter goes by from then on", () =>
-  Effect.gen(function* () {
-    const home = yield* Effect.promise(() => tempFolder("preferences"));
-    const store = yield* openPreferences(home);
-    yield* store.save({ notify: "off" });
-    expect(yield* store.value("notify")).toBe("off");
-  }),
-);
-
 it.live("a preference saved as Matter closes is kept, after the one asked before it", () =>
   Effect.gen(function* () {
     const home = yield* Effect.promise(() => tempFolder("preferences"));
@@ -257,6 +243,7 @@ it.effect(
       expect(yield* store.restoreDefaults).toEqual({ ok: true, preferences: {} });
       expect(yield* loadPreferences(home)).toEqual({});
       yield* store.save({ notify: "off" });
+      expect(yield* store.value("notify")).toBe("off");
       // Once it reads, the defaults never go over what the person chose.
       expect(yield* Effect.flip(store.restoreDefaults)).toMatchObject({
         code: "PREFERENCES_READABLE",

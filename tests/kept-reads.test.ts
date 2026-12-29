@@ -9,7 +9,7 @@ import type { Connections } from "../src/door/connections.ts";
 import { makeDoor } from "../src/door/dispatch.ts";
 import { deviceOf } from "../src/renderer/bridges.ts";
 import { connect } from "../src/renderer/connect.ts";
-import { type Connection, connections } from "../src/renderer/connections.ts";
+import { connections } from "../src/renderer/connections.ts";
 import { settled } from "../src/renderer/shell/main.ts";
 import {
   agentPreferencesAtom,
@@ -24,7 +24,7 @@ import {
   preference,
   withPreference,
 } from "../src/sdk/preferences.ts";
-import { desktopBridge } from "./bridge-fixture.ts";
+import { desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { served } from "./served-door.ts";
 
 const MAC = { id: "00000000-0000-4000-8000-0000000000bb", name: "mac", icon: "desktop" as const };
@@ -74,13 +74,7 @@ test("a star saved from a window of a computer opened late keeps a star made the
   // Starred on the Mac while no window of it was open here.
   mac.push(kept({ favourites: [opus, gpt] }));
   await mac.heard();
-  const reached: Connection = {
-    computer: MAC,
-    matter: mac.matter,
-    agent: mac.agent,
-    base: `/computers/${MAC.id}`,
-    state: { kind: "live" },
-  };
+  const reached = heldAs(mac.matter, mac.agent);
   const registry = AtomRegistry.make({
     initialValues: [
       [deviceAtom, deviceOf(desktopBridge(), undefined)],

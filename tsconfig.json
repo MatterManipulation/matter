@@ -23,7 +23,6 @@
   "include": [
     "src",
     "scripts/**/*.ts",
-    "scripts/**/*.tsx",
     "site",
     "quarks",
     "templates",

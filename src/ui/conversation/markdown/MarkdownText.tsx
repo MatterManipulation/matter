@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import Markdown, { type Components, defaultUrlTransform, type ExtraProps } from "react-markdown";
+import type { DrawnNode } from "./arrivals.ts";
 import { ARRIVING_MS, ArrivalLog, markArrivals, type Span, spansIn } from "./arrivals.ts";
 import { splitBlocks } from "./blocks.ts";
 import { Callout } from "./Callout.tsx";
@@ -221,14 +222,6 @@ const addresses = (url: string, key: string, node: Readonly<Node>) =>
   (key === "href" && node.tagName === "a" && linkedFile(url) !== undefined)
     ? url
     : defaultUrlTransform(url);
-
-/** A node of what Markdown draws, as `imagesAsWords` reads it. */
-interface DrawnNode {
-  type: string;
-  tagName?: string;
-  properties?: { alt?: unknown };
-  children?: DrawnNode[];
-}
 
 /** Each image as its words, for Markdown read rather than seen. */
 function imagesAsWords() {

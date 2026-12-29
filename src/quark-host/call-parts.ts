@@ -6,7 +6,7 @@ import { callPartsSchema, type WireCallPart } from "../sdk/call-parts.ts";
 import { isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import { invalidInput } from "../sdk/errors.ts";
-import { GLUON_LIMITS, type GluonRef, gluonKey, gluonLines } from "../sdk/gluons.ts";
+import { GLUON_LIMITS, type GluonRef, gluonLines } from "../sdk/gluons.ts";
 import { IMAGE_MAX_BYTES, rasterType, TOOL_IMAGES_PER_CALL } from "../sdk/images.ts";
 import { QUARK_LIMITS } from "../sdk/limits.ts";
 import { jsonBytes, tooLarge, tooMany } from "./answer-size.ts";
@@ -74,8 +74,6 @@ export const attachedContent = <E>(
         content.push({ type: "image", data: part.image, mimeType: part.mimeType });
       } else {
         const { kind, id } = part.gluon;
-        if (!Object.hasOwn(quark.manifest.gluons ?? {}, kind))
-          throw invalidInput("Call.attach", "That gluon kind isn't offered by this quark.");
         const description = (yield* describe(kind, id)) as { title?: string; gone?: true };
         if (description.gone || !description.title)
           throw invalidInput("Call.attach", "That gluon is gone.");
@@ -89,8 +87,6 @@ export const attachedContent = <E>(
           id,
           title: description.title,
         };
-        if (gluons.some((held) => gluonKey(held) === gluonKey(gluon)))
-          throw invalidInput("Call.attach", "Each gluon goes once.");
         gluons.push(gluon);
         content.push({ type: "text", text: gluonLines([gluon]) });
       }

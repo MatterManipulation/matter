@@ -108,7 +108,7 @@ export async function waitForGroupExit(
     // No process has the group at all: none to list, the usual end, once the
     // system has reaped the last of them, which takes it a moment.
     for (let wait = 1; wait <= 16; wait *= 2) {
-      if (groupEmpty(pid)) return true;
+      if (!idTaken(-pid)) return true;
       // Right after a look found it, as the first signal is: no new process
       // takes the ID of a group that still has a member.
       if (killing)
@@ -137,25 +137,15 @@ export async function waitForGroupExit(
   });
 }
 
-/** Whether a process has this ID: signal 0 asks the system and sends
- * nothing, and only "no such process" says none has. */
+/** Whether a process has this ID, or, for a negative one, is in that group,
+ * a zombie included: signal 0 asks the system and sends nothing, and only
+ * "no such process" says none is. */
 export function idTaken(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== "ESRCH";
-  }
-}
-
-/** Whether no process, a zombie's included, is in group `pid`: the system
- * says at once, where listing them takes a `ps`. */
-function groupEmpty(pid: number): boolean {
-  try {
-    process.kill(-pid, 0);
-    return false;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
   }
 }
 
@@ -172,23 +162,31 @@ export function macGroupLive(listing: string, pid: number): boolean {
     });
 }
 
-/** A zombie has exited; a disappearing stat belongs to a process that exited mid-scan. */
+/** The processes `/proc` lists that haven't exited. A zombie has; a
+ * disappearing stat belongs to a process that exited mid-scan. */
+async function* linuxProcesses(signal: AbortSignal, proc = "/proc") {
+  for (const entry of await readdir(proc)) {
+    if (!Number.isInteger(Number(entry))) continue;
+    let fields: ReturnType<typeof procStatFields>;
+    try {
+      fields = procStatFields(
+        await readFile(join(proc, entry, "stat"), { encoding: "utf8", signal }),
+      );
+    } catch (error) {
+      if (!["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+      continue;
+    }
+    if (!hasExited(fields.state, "linux")) yield { pid: Number(entry), ...fields };
+  }
+}
+
+/** Whether a process of group `pid` hasn't exited. */
 export async function linuxGroupLive(
   pid: number,
   signal: AbortSignal,
-  proc = "/proc",
+  proc?: string,
 ): Promise<boolean> {
-  for (const entry of await readdir(proc)) {
-    if (!Number.isInteger(Number(entry))) continue;
-    try {
-      const { group, state } = procStatFields(
-        await readFile(join(proc, entry, "stat"), { encoding: "utf8", signal }),
-      );
-      if (group === pid && !hasExited(state, "linux")) return true;
-    } catch (error) {
-      if (!["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
-    }
-  }
+  for await (const { group } of linuxProcesses(signal, proc)) if (group === pid) return true;
   return false;
 }
 
@@ -255,20 +253,11 @@ export async function endSession(
 }
 
 /** The processes in session `id` that haven't exited. */
-async function sessionMembers(id: number, signal: AbortSignal, proc = "/proc"): Promise<number[]> {
+async function sessionMembers(id: number, signal: AbortSignal): Promise<number[]> {
   const members: number[] = [];
   if (process.platform === "linux") {
-    for (const entry of await readdir(proc)) {
-      if (!Number.isInteger(Number(entry))) continue;
-      try {
-        const { session, state } = procStatFields(
-          await readFile(join(proc, entry, "stat"), { encoding: "utf8", signal }),
-        );
-        if (session === id && !hasExited(state, "linux")) members.push(Number(entry));
-      } catch (error) {
-        if (!["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
-      }
-    }
+    for await (const { pid, session } of linuxProcesses(signal))
+      if (session === id) members.push(pid);
     return members;
   }
   // macOS's ps prints no session, so the system is asked for each process's;

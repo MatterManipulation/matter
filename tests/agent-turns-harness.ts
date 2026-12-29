@@ -9,15 +9,14 @@ import type {
   CallFailure,
   EngineEvent,
   InputPart,
-  ReportedImage,
   Speaker,
   SteerOutcome,
   ToolReport,
   TurnEnd,
 } from "../src/agent/drivers/engine.ts";
 import type { EngineId } from "../src/agent/engines.ts";
-import { waitingNow } from "../src/agent/turns/state.ts";
-import { idle, makeTurns, type Standing, type TurnPort, type Turns } from "../src/agent/turns.ts";
+import { type TurnSink, waitingNow } from "../src/agent/turns/state.ts";
+import { idle, makeTurns, type TurnPort, type Turns } from "../src/agent/turns.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { SEND_NOW_MAX } from "../src/sdk/agent-controls.ts";
 import type { ToolCard } from "../src/sdk/cards.ts";
@@ -40,15 +39,69 @@ export function conversation(options: { failWrites?: boolean } = {}) {
   const limited: string[] = [];
   /** What was written and heard of running, in the order it came. */
   const heard: (Entry | boolean)[] = [];
-  /** Writes fail while this is set, as on a full disk. */
-  const disk = { failing: options.failWrites ?? false };
   /** The last place handed out in the queue. */
   let places = 0;
   /** How many pictures were kept. */
   let kept = 0;
 
+  const of = <Kind extends Entry["kind"]>(kind: Kind) =>
+    [...entries.values()].filter(
+      (entry): entry is Extract<Entry, { kind: Kind }> => entry.kind === kind,
+    );
+
   let held: Promise<void> | undefined;
   let release = () => {};
+  const sink: TurnSink = {
+    record: (entry, durable) =>
+      Effect.gen(function* () {
+        const waiting = held;
+        if (durable && waiting) yield* Effect.promise(() => waiting);
+        if (durable && options.failWrites) return false;
+        entries.set(entry.id, entry);
+        if (durable) written.push(entry);
+        if (durable) heard.push(entry);
+        return true;
+      }),
+    recorded: (id) => Effect.sync(() => entries.get(id)),
+    lastEnded: () => Effect.sync(() => of("turn").at(-1)),
+    place: () =>
+      Effect.sync(() => {
+        places += 1;
+        return { position: [places] };
+      }),
+    openPlans: () => Effect.sync(() => of("proposal").filter((entry) => entry.state === "open")),
+    // What the view reads of the turn's standing, heard as it changes.
+    moved: (now) =>
+      Effect.sync(() => {
+        const value = now.turn._tag !== "None";
+        if (value !== running.at(-1)) {
+          running.push(value);
+          heard.push(value);
+        }
+        const ids = waitingNow(now, SEND_NOW_MAX);
+        if (ids.join("\0") !== (sendNow.at(-1) ?? []).join("\0")) sendNow.push(ids);
+      }),
+    // Each picture kept but one the disk can't take, named for its place
+    // among those the session kept.
+    keepImages: (images) =>
+      Effect.promise(async () =>
+        images.flatMap((image): ToolImage[] => {
+          if ("base64" in image && image.base64 === "unwritable") return [];
+          kept += 1;
+          return [{ id: String(kept).padStart(64, "0"), type: "image/png" }];
+        }),
+      ),
+    log: (text) => void logs.push(text),
+    // Heard once its end is written.
+    limited: (turn) =>
+      Effect.sync(() => {
+        if (entries.get(turn)?.kind === "turn") limited.push(turn);
+      }),
+    checkpoint: (at) => Effect.succeed({ engine: "claude", session: "s1", at }),
+    front: () => Effect.succeed({ position: [0] }),
+    settled: () => Effect.void,
+    personSteered: () => Effect.void,
+  };
   return {
     entries,
     written,
@@ -57,7 +110,6 @@ export function conversation(options: { failWrites?: boolean } = {}) {
     sendNow,
     limited,
     heard,
-    disk,
     hold() {
       held = new Promise((resolve) => {
         release = () => {
@@ -67,58 +119,8 @@ export function conversation(options: { failWrites?: boolean } = {}) {
       });
     },
     release: () => release(),
-    sink: {
-      record: (entry: Entry, durable: boolean) =>
-        Effect.gen(function* () {
-          const waiting = held;
-          if (durable && waiting) yield* Effect.promise(() => waiting);
-          if (durable && disk.failing) return false;
-          entries.set(entry.id, entry);
-          if (durable) written.push(entry);
-          if (durable) heard.push(entry);
-          return true;
-        }),
-      recorded: (id: string) => entries.get(id),
-      recordedAll: () => entries.values(),
-      place: () => {
-        places += 1;
-        return { position: [places] };
-      },
-      openPlans: () =>
-        [...entries.values()].flatMap((entry) =>
-          entry.kind === "proposal" && entry.state === "open" ? [entry] : [],
-        ),
-      // What the view reads of the turn's standing, heard as it changes.
-      moved: (now: Standing) => {
-        const value = now.turn._tag !== "None";
-        if (value !== running.at(-1)) {
-          running.push(value);
-          heard.push(value);
-        }
-        const ids = waitingNow(now, SEND_NOW_MAX);
-        if (ids.join("\0") !== (sendNow.at(-1) ?? []).join("\0")) sendNow.push(ids);
-      },
-      // Each picture kept but one the disk can't take, named for its place
-      // among those the session kept.
-      keepImages: async (images: readonly ReportedImage[]) =>
-        images.flatMap((image): ToolImage[] => {
-          if ("base64" in image && image.base64 === "unwritable") return [];
-          kept += 1;
-          return [{ id: String(kept).padStart(64, "0"), type: "image/png" }];
-        }),
-      log: (text: string) => logs.push(text),
-      limited: (turn: string) => {
-        // Heard once its end is written.
-        if (entries.get(turn)?.kind === "turn") limited.push(turn);
-      },
-      checkpoint: (at: string) => ({ engine: "claude" as const, session: "s1", at }),
-      front: () => ({ position: [0] }),
-      settled: () => {},
-    },
-    of: <Kind extends Entry["kind"]>(kind: Kind) =>
-      [...entries.values()].filter(
-        (entry): entry is Extract<Entry, { kind: Kind }> => entry.kind === kind,
-      ),
+    sink,
+    of,
   };
 }
 
@@ -150,34 +152,11 @@ export const test = (name: string, body: () => Effect.Effect<unknown, unknown>) 
     }),
   );
 
-export function turnsOf(
-  sink: ReturnType<typeof conversation>["sink"],
-  session: string,
-  engine: EngineId,
-): Turns {
+export function turnsOf(sink: TurnSink, session: string, engine: EngineId): Turns {
   const semaphore = Semaphore.makeUnsafe(1);
   const lane = <A, E>(work: Effect.Effect<A, E>) => semaphore.withPermit(work);
   const turns = makeTurns(
-    {
-      ...sink,
-      record: sink.record,
-      recorded: (id) => Effect.sync(() => sink.recorded(id)),
-      openPlans: () => Effect.sync(sink.openPlans),
-      place: () => Effect.sync(sink.place),
-      moved: (now) => Effect.sync(() => sink.moved(now)),
-      limited: (turn) => Effect.sync(() => sink.limited(turn)),
-      checkpoint: (at) => Effect.sync(() => sink.checkpoint(at)),
-      front: () => Effect.sync(sink.front),
-      settled: () => Effect.sync(sink.settled),
-      personSteered: () => Effect.void,
-      lastEnded: () =>
-        Effect.sync(() =>
-          [...sink.recordedAll()].findLast(
-            (entry): entry is Extract<Entry, { kind: "turn" }> => entry.kind === "turn",
-          ),
-        ),
-      keepImages: (images) => Effect.promise(() => sink.keepImages(images)),
-    },
+    sink,
     Ref.makeUnsafe(idle),
     Effect.succeed(session),
     engine,
@@ -261,28 +240,24 @@ export function connection({
     prompt: (input, turn, _command, speaker) =>
       Effect.callback<void, CallFailure>((resume) => {
         speakers.push(speaker);
-        const resolve = () => resume(Effect.void);
-        const reject = (error: CallFailure) => resume(Effect.fail(error));
-        {
-          let started = false;
-          const start = () => {
-            if (started) return;
-            started = true;
-            report({ kind: "turn-started", turn });
-            resolve();
-          };
-          prompts.push({
-            text: textOf(input),
-            turn,
-            start,
-            answer: (end) => {
-              start();
-              report({ kind: "turn-ended", turn, end });
-            },
-            fail: reject,
-          });
-          if (!holds) start();
-        }
+        let started = false;
+        const start = () => {
+          if (started) return;
+          started = true;
+          report({ kind: "turn-started", turn });
+          resume(Effect.void);
+        };
+        prompts.push({
+          text: textOf(input),
+          turn,
+          start,
+          answer: (end) => {
+            start();
+            report({ kind: "turn-ended", turn, end });
+          },
+          fail: (error) => resume(Effect.fail(error)),
+        });
+        if (!holds) start();
       }),
     cancel: Effect.sync(() => {
       state.cancelled++;
@@ -359,11 +334,3 @@ export const chart: ToolCard = {
   call: "call-chart",
   data: { input: { days: 7 }, result: { points: [1, 2] } },
 };
-
-export function wait<A, E>(
-  value: Effect.Effect<A, E> | PromiseLike<A>,
-): Effect.Effect<A, E | unknown> {
-  return Effect.isEffect(value)
-    ? value
-    : Effect.tryPromise({ try: async () => value, catch: (error) => error });
-}

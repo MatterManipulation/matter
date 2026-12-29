@@ -4,6 +4,7 @@ import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import type { Input, WebContents } from "electron";
 import { WEB_INPUT_KINDS, WEB_LIMITS, type WebInputKind } from "../sdk/web.ts";
+import { withoutKey } from "../without-key.ts";
 import { watchCommandTaps } from "./command-taps.ts";
 import { heardInspector } from "./web-devtools.ts";
 import { guard, type World, withoutBoxes } from "./web-guard.ts";
@@ -271,11 +272,7 @@ export const bindGuest = (world: World, surface: Surface, guest: WebContents) =>
     yield* Ref.update(world.contents, (all) => new Map(all).set(guest.id, surface));
     yield* Scope.addFinalizer(
       scope,
-      Ref.update(world.contents, (all) => {
-        const rest = new Map(all);
-        rest.delete(guest.id);
-        return rest;
-      }),
+      Ref.update(world.contents, (all) => withoutKey(all, guest.id)),
     );
     guard(world, surface, guest, "guest");
     // Registered first: a guest that goes, however early, lets the surface be drawn again.

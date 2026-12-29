@@ -4,12 +4,10 @@ import { AgentConversation } from "@matter/ui";
 import { GluonHostContext, QuarkScopeContext, QuarkWindowContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, useContext, useEffect, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { ComputersView } from "../src/contract/computers.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
-import type { Connection } from "../src/renderer/connections.ts";
 import { didntAnswer } from "../src/renderer/reach.ts";
 import { navigated, started } from "../src/renderer/window-area.ts";
 import type {
@@ -19,20 +17,24 @@ import type {
   ConversationRead,
 } from "../src/sdk/agent-controls.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
-import type { AgentState } from "../src/sdk/agent-state.ts";
-import type { MatterState, QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
+import type { QuarkDescriptor, QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { ConversationTarget } from "../src/sdk/conversations.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { fileUrl } from "../src/sdk/disk.ts";
 import type { GluonAddress } from "../src/sdk/gluons.ts";
 import { defineUi, type PlaceProps } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
-import { agentBridge, desktopBridge, noConversation } from "./bridge-fixture.ts";
-import { layoutStubs, messageBox, writeIn } from "./message-box-fixture.ts";
-import { HERE, quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
+import {
+  agentBridge,
+  agentState,
+  desktopBridge,
+  heldAs,
+  noConversation,
+  replied,
+} from "./bridge-fixture.ts";
+import { messageBox, writeIn } from "./message-box-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
+import { HERE, quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const STUDIO = "00000000-0000-4000-8000-0000000000aa";
 const views = defineViews({
@@ -73,38 +75,18 @@ const threadUi: QuarkUiModule = {
 };
 
 /** Code as a computer's Matter describes it: the same ID on every computer, its own installation. */
-const code = (installation: string, revision: string): QuarkDescriptor => ({
-  manifest: {
-    id: "code",
-    title: "Code",
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    backend: { entry: "matter/backend.mjs" },
-    renderer: "ui.js",
-    window: { width: 600, height: 400 },
-    icon: "icon.svg",
-    views: viewsManifest(views),
-    description: "Code for tests.",
-    operations: [],
-  },
-  installation,
-  revision,
-  enabled: true,
-  status: "ready",
-  run: 1,
-  source: { kind: "folder", path: "/quarks/code" },
-  rendererUrl: `/quarks/code/ui.js?revision=${revision}`,
-});
+const code = (installation: string, revision: string) =>
+  quarkOf(
+    "code",
+    { ...WITH_WINDOW, title: "Code", views: viewsManifest(views) },
+    { installation, revision, run: 1, rendererUrl: `/quarks/code/ui.js?revision=${revision}` },
+  );
 
 /** A computer's Matter with Code, recording the calls its bridge is asked. */
 function computer(quark: QuarkDescriptor, overrides: Partial<DesktopBridge> = {}) {
   const calls: unknown[] = [];
   const watched: GluonAddress[][] = [];
-  const state: MatterState = {
-    quarks: [quark],
-    permissions: { installations: {}, seeWindows: true },
-    hostStatus: "ready",
-  };
+  const state = stateOf(quark);
   const bridge = desktopBridge({
     state: async () => state,
     call: async (_quark, call) => {
@@ -134,39 +116,30 @@ function studioComputer(
       apps: `app://mcp-apps/computers/${STUDIO}`,
     },
   });
-  const elsewhere: Connection = {
-    computer: studio.bridge.computer,
-    matter: studio.bridge,
-    agent: undefined,
-    base: `/computers/${STUDIO}`,
-    state: { kind: "live" },
-  };
+  const elsewhere = heldAs(studio.bridge);
   return { studio, elsewhere };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
+rootPerTest();
 
 const windows = () => [...container.querySelectorAll<HTMLElement>('[role="dialog"]')];
 const inWindow = (window: HTMLElement | undefined, label: string) =>
   [...(window?.querySelectorAll("button") ?? [])].find((each) => each.textContent === label);
 
-test("two computers' Code, at the same thread of the same view, each load, call and show files on their own computer", async () => {
-  const here = computer(code("code-here", "r1"));
-  const { studio, elsewhere } = studioComputer();
+/** This computer's Code and the Studio's, open side by side at one thread. */
+function savedAtOneThread() {
   const thread = { view: "thread", params: { id: "t1" } };
   const area = started([quarkWindow("code", 1, HERE), quarkWindow("code", 2, STUDIO)]);
   saveArea(navigated(navigated(area, "quark:code", thread), "quark:code#2", thread));
+}
+
+test("two computers' Code, at the same thread of the same view, each load, call and show files on their own computer", async () => {
+  const here = computer(code("code-here", "r1"));
+  const { studio, elsewhere } = studioComputer();
+  savedAtOneThread();
   const loaded: string[] = [];
   await act(async () =>
     root.render(
@@ -293,14 +266,7 @@ function agentsWith(
     });
   return { agent, sent, holds };
 }
-const READY: AgentState = {
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-};
+const READY = agentState();
 
 /** A thread view that is its agent's conversation, as Code's is. */
 const conversationUi: QuarkUiModule = {
@@ -318,7 +284,6 @@ const conversationUi: QuarkUiModule = {
 };
 
 test("a reply sent in the Studio's thread, taken there with its answer lost as the socket goes, goes again to the Studio under its ID and never to this computer, and the Studio's journal holds it once", async () => {
-  layoutStubs();
   const hereAgents = agentsWith("code-here", "t1", async () => ({ ok: true }));
   // The Studio takes the message, and its socket goes before the answer comes
   // back; sent again, the Studio answers, as it does a message it already took.
@@ -330,18 +295,7 @@ test("a reply sent in the Studio's thread, taken there with its answer lost as t
   });
   const here = computer(code("code-here", "r1"));
   const { elsewhere } = studioComputer();
-  const thread = { view: "thread", params: { id: "t1" } };
-  saveArea(
-    navigated(
-      navigated(
-        started([quarkWindow("code", 1, HERE), quarkWindow("code", 2, STUDIO)]),
-        "quark:code",
-        thread,
-      ),
-      "quark:code#2",
-      thread,
-    ),
-  );
+  savedAtOneThread();
   await act(async () =>
     root.render(
       <MatterApp
@@ -416,14 +370,24 @@ test("a browser page of a computer runs no Controller of its quarks: that is Mat
 
 const FAR_TREE = "b".repeat(32);
 const FAR_DEVICE = "0d9c3a4e-8f5b-4c1d-9a2e-6b7f8c9d0e1f";
-/** The pieces of this computer's Code thread holding a helper's row on the
- * Studio, the Studio holding that helper's conversation as `snapshot` answers it. */
-function farPieces(
+/** The far row of this computer's thread, pressed: the view it opens. */
+async function openFar() {
+  const [window] = windows();
+  const open = window?.querySelector<HTMLElement>(
+    'button[aria-label="Open Fix the build, on studio"]',
+  );
+  expect(open?.hasAttribute("disabled")).toBe(false);
+  await act(async () => open?.click());
+  await act(async () => {});
+  return window?.querySelector<HTMLElement>('[aria-label="Helper: Fix the build"]');
+}
+
+/** This computer's Code thread holding a helper's row on the Studio, the
+ * Studio holding that helper's conversation as `snapshot` answers it; the row pressed. */
+async function farRow(
   snapshot: (conversation: ConversationTarget) => Promise<ConversationRead>,
-  studioState: Connection["state"] = { kind: "live" },
-  hereAsks?: ConversationAsks,
+  { hereAsks, ui = conversationUi }: { hereAsks?: ConversationAsks; ui?: QuarkUiModule } = {},
 ) {
-  layoutStubs();
   const row: AgentEntry = {
     kind: "tool",
     id: "row-1",
@@ -484,45 +448,20 @@ function farPieces(
     view: "thread",
     params: { id: "t1" },
   });
-  const studio: Connection = { ...elsewhere, agent: studioAgent, state: studioState };
-  return { hereAgents, read, sent, here, studio, area };
-}
-
-/** The far row of this computer's thread, pressed: the view it opens. */
-async function openFar() {
-  const [window] = windows();
-  const open = window?.querySelector<HTMLElement>(
-    'button[aria-label="Open Fix the build, on studio"]',
-  );
-  expect(open?.hasAttribute("disabled")).toBe(false);
-  await act(async () => open?.click());
-  await act(async () => {});
-  return window?.querySelector<HTMLElement>('[aria-label="Helper: Fix the build"]');
-}
-
-/** This computer's Code thread holding a helper's row on the Studio, the
- * Studio holding that helper's conversation as `snapshot` answers it; the row pressed. */
-async function farRow(
-  snapshot: (conversation: ConversationTarget) => Promise<ConversationRead>,
-  studioState: Connection["state"] = { kind: "live" },
-  { hereAsks, ui = conversationUi }: { hereAsks?: ConversationAsks; ui?: QuarkUiModule } = {},
-) {
-  const pieces = farPieces(snapshot, studioState, hereAsks);
-  const { hereAgents, here, studio, area } = pieces;
   saveArea(area);
   await act(async () =>
     root.render(
       <MatterApp
         bridge={here.bridge}
         agentBridge={hereAgents.agent}
-        elsewhere={[studio]}
+        elsewhere={[{ ...elsewhere, agent: studioAgent }]}
         loadQuark={async () => ui}
       />,
     ),
   );
   await act(async () => {});
   const view = await openFar();
-  return { ...pieces, view };
+  return { view, read, sent, hereAgents };
 }
 const FAR_ADDRESS = {
   kind: "helper",
@@ -532,31 +471,7 @@ const FAR_ADDRESS = {
 
 test("a helper's row on the Studio opens its conversation there, in the Studio's scope, at the Studio's address for it, and what is written in it goes to the Studio", async () => {
   const { view, read, sent, hereAgents } = await farRow(
-    async (conversation): Promise<ConversationRead> =>
-      conversation.kind === "helper" && conversation.helper === FAR_TREE
-        ? {
-            ok: true,
-            address: FAR_ADDRESS,
-            snapshot: {
-              seq: 0,
-              feed: "f",
-              last: 0,
-              older: {},
-              state: READY,
-              entries: [
-                {
-                  kind: "message",
-                  id: "s-1",
-                  at: 1,
-                  from: { kind: "person" },
-                  text: "Fixed it on the Studio",
-                  delivery: { state: "accepted" },
-                },
-              ],
-            },
-            asks: { approvals: [], questions: [] },
-          }
-        : { ok: false, problem: { code: "AGENT_NOT_OPEN", message: "Not open" } },
+    studioReads([replied("s-1", "Fixed it on the Studio")]),
   );
   // Asked of the Studio, at its address for it: the tree this computer started there.
   expect(read).toContainEqual(FAR_ADDRESS);
@@ -587,13 +502,6 @@ const studioReads =
       asks,
     };
   };
-const answerOf = (id: string, text: string): AgentEntry => ({
-  kind: "reply",
-  id,
-  at: 1,
-  turn: "t1",
-  text,
-});
 const approvalOf = (id: string, title: string, askedAt = Date.now()) => ({
   id,
   askedAt,
@@ -607,11 +515,10 @@ const approvalOf = (id: string, title: string, askedAt = Date.now()) => ({
 
 test("a helper's column on the Studio shows the Studio's own card, never an older one this computer's conversation waits on", async () => {
   const { view } = await farRow(
-    studioReads([answerOf("s-1", "Working on it")], {
+    studioReads([replied("s-1", "Working on it")], {
       approvals: [approvalOf("s-a", "Delete the Studio's build")],
       questions: [],
     }),
-    { kind: "live" },
     {
       hereAsks: {
         approvals: [approvalOf("h-a", "Delete this computer's build", Date.now() - 60_000)],
@@ -639,11 +546,9 @@ test("a path in the Studio's answer follows the Studio's own rule from here, whi
       },
     }),
   };
-  const { view } = await farRow(
-    studioReads([answerOf("s-1", "See `src/a.ts:42:7`.")]),
-    { kind: "live" },
-    { ui: opensFiles },
-  );
+  const { view } = await farRow(studioReads([replied("s-1", "See `src/a.ts:42:7`.")]), {
+    ui: opensFiles,
+  });
   // Another computer's file can't open in an app of its computer from this
   // page (`ConversationHost.away`): its path is words, and no press opens one here.
   expect(view?.textContent).toContain("src/a.ts:42:7");

@@ -11,6 +11,7 @@ import { APP_SERVED } from "../src/contract/start.ts";
 import { StartSecret } from "../src/door/start-secret.ts";
 import { fileUrl } from "../src/sdk/disk.ts";
 import { appScheme } from "../src/shell/app-scheme.ts";
+import { closedPort } from "./loopback-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const secret = Effect.runSync(
@@ -150,12 +151,3 @@ test("with the server unreachable, a forwarded request fails plainly and the pag
   expect([failed.status, await failed.text()]).toEqual([502, ""]);
   expect((await asked("app://matter/index.html")).status).toBe(200);
 });
-
-/** A port that was a listener's and is no longer. */
-async function closedPort() {
-  const listener = createServer();
-  await new Promise<void>((listening) => listener.listen(0, "127.0.0.1", listening));
-  const { port } = listener.address() as AddressInfo;
-  await new Promise<void>((closed) => listener.close(() => closed()));
-  return port;
-}

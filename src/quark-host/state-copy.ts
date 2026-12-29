@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 import { link, open, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import { FileError, missingFile, syncFolder } from "../sdk/files.ts";
+import { fileStep, ifMissing } from "../file-step.ts";
+import { type FileError, syncFolder } from "../sdk/files.ts";
 
 /** What a copy is named: `<file>.v<from>.bak`, then `<file>.v<from>.<nth>.bak`
  * from the second. Frozen, with the envelope. */
@@ -16,8 +17,6 @@ const copyName = (file: string, from: number, nth: number) =>
  * a literal one; this, any other). */
 export const isCopyName = (file: string) => /\.v\d+(?:\.\d+)?\.bak$/.test(file);
 
-const failed = (cause: unknown) => new FileError({ cause });
-
 /** Makes `path` hold `bytes`, only where nothing is there: false where
  * something is. Written whole under a hidden name of its own, private and on
  * the disk, then linked to `path`, which never replaces what is there; the
@@ -25,25 +24,22 @@ const failed = (cause: unknown) => new FileError({ cause });
 const madeAt = (dataDir: string, path: string, bytes: Uint8Array) =>
   Effect.gen(function* () {
     const hidden = join(dataDir, `.copy.${process.pid}.${randomUUID()}`);
-    const made = yield* Effect.tryPromise({
-      try: async () => {
-        const handle = await open(hidden, "wx", 0o600);
-        try {
-          await handle.writeFile(bytes);
-          await handle.sync();
-        } finally {
-          await handle.close();
-        }
-        try {
-          await link(hidden, path);
-          return true;
-        } catch (cause) {
-          if (cause && typeof cause === "object" && "code" in cause && cause.code === "EEXIST")
-            return false;
-          throw cause;
-        }
-      },
-      catch: failed,
+    const made = yield* fileStep(async () => {
+      const handle = await open(hidden, "wx", 0o600);
+      try {
+        await handle.writeFile(bytes);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      try {
+        await link(hidden, path);
+        return true;
+      } catch (cause) {
+        if (cause && typeof cause === "object" && "code" in cause && cause.code === "EEXIST")
+          return false;
+        throw cause;
+      }
     }).pipe(
       Effect.ensuring(
         Effect.promise(() =>
@@ -73,12 +69,7 @@ export const keepCopy = (
     // Each name passed holds other bytes, so this ends past the last of them.
     for (let nth = 1; ; ) {
       const path = join(dataDir, copyName(file, from, nth));
-      const held = yield* Effect.tryPromise({ try: () => readFile(path), catch: failed }).pipe(
-        Effect.catchIf(
-          (failure) => missingFile(failure.cause),
-          () => Effect.succeed(undefined),
-        ),
-      );
+      const held = yield* fileStep(() => readFile(path)).pipe(ifMissing(undefined));
       if (held?.equals(bytes)) {
         // Made by an earlier start, whose sync of its name may not have run.
         yield* syncFolder(dataDir);

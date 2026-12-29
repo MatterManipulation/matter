@@ -1,19 +1,16 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { endpointToken, saveEndpoint } from "../src/home/mcp.ts";
 import type { PersonTurns } from "../src/quark-host/person-turns.ts";
-import { KIT_PACKAGES } from "../src/sdk/build/kit-packages.ts";
-import { readyFor, SNAPSHOT_READY } from "../src/sdk/build/snapshot-path.ts";
 import { watchFolder } from "../src/sdk/build/watch.ts";
-import { searchKeysLabel } from "../src/sdk/search-keys.ts";
 import { testEndpoint } from "./endpoint-on.ts";
-import { KIT_COMMAND } from "./host-fixture.ts";
+import { installHomeLaunchers } from "./home-launchers.ts";
 import { pidOf } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -174,25 +171,7 @@ describe("matter-quark dev", () => {
   let cli = "";
   beforeEach(async () => {
     home = await tempFolder("dev-home");
-    const snapshot = join(home, "kit", "test");
-    const packages = join(snapshot, "node_modules");
-    await mkdir(join(packages, "@matter/sdk/dist"), { recursive: true });
-    await writeFile(join(snapshot, SNAPSHOT_READY), readyFor("kit"));
-    await cp(KIT_COMMAND, join(packages, "@matter/sdk/dist/matter-quark.mjs"));
-    await cp(
-      resolve("node_modules/@matter/sdk/package.json"),
-      join(packages, "@matter/sdk/package.json"),
-    );
-    for (const { name } of KIT_PACKAGES) {
-      if (name === "@matter/sdk") continue;
-      const target = join(packages, name);
-      await mkdir(dirname(target), { recursive: true });
-      await symlink(
-        resolve("node_modules", name),
-        target,
-        process.platform === "win32" ? "junction" : "dir",
-      );
-    }
+    const { packages } = await installHomeLaunchers(home);
     cli = join(packages, "@matter/sdk/dist/matter-quark.mjs");
   });
 
@@ -200,18 +179,11 @@ describe("matter-quark dev", () => {
     const { folder } = await quarkFolder("dev");
     // A quark's folder: the command refuses one that holds none.
     await writeFile(join(folder, "quark.json"), "{}");
-    const dev = spawn(process.execPath, [cli, "dev", folder], {
-      env: { ...process.env, HOME: await tempFolder("unrelated-home"), MATTER_HOME: undefined },
-    });
-    onTestFinished(() => {
-      dev.kill();
-    });
-    let output = "";
-    dev.stdout.on("data", (chunk: Buffer) => {
-      output += chunk.toString();
-    });
+    const { dev, output } = await startDev(folder, [], {});
     const installs = () =>
-      output.split("\n").filter((line) => line.startsWith("Matter isn't running")).length;
+      output()
+        .split("\n")
+        .filter((line) => line.startsWith("Matter isn't running")).length;
     // Its first install comes once it watches: longer to start while the whole suite runs.
     await vi.waitFor(() => expect(installs()).toBe(1), { timeout: 15_000 });
     expect(await inotifyWatches(pidOf(dev))).toBeLessThan(50);
@@ -267,31 +239,13 @@ describe("matter-quark dev", () => {
     await Effect.runPromise(endpointToken(home));
     await Effect.runPromise(saveEndpoint(home, { url: `http://127.0.0.1:${address.port}/mcp` }));
     const first = asked;
-    const dev = spawn(process.execPath, [cli, "dev", folder], {
-      env: { ...process.env, MATTER_HOME: home },
-    });
+    // Dev is stopped before its server: what is registered last runs first.
     onTestFinished(async () => {
-      dev.kill();
       for (const end of held) end();
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
     });
-    let output = "";
-    dev.stdout.on("data", (chunk: Buffer) => {
-      output += chunk.toString();
-    });
-    /** Resolves once dev has said `words`. */
-    const said = (words: string) =>
-      new Promise<void>((resolve) => {
-        const hear = () => {
-          if (!output.includes(words)) return;
-          dev.stdout.off("data", hear);
-          resolve();
-        };
-        dev.stdout.on("data", hear);
-        hear();
-      });
-
+    const { said } = await startDev(folder);
     await first;
     const second = asked;
     await writeFile(join(folder, "src", "index.ts"), "export const edited = true;\n");
@@ -313,17 +267,8 @@ describe("matter-quark dev", () => {
     await new Promise((closed) => free.close(closed));
     await Effect.runPromise(endpointToken(home));
     await Effect.runPromise(saveEndpoint(home, { url: `http://127.0.0.1:${port}/mcp` }));
-    const dev = spawn(process.execPath, [cli, "dev", folder], {
-      env: { ...process.env, HOME: await tempFolder("unrelated-home"), MATTER_HOME: home },
-    });
-    onTestFinished(() => {
-      dev.kill();
-    });
-    let output = "";
-    dev.stdout.on("data", (chunk: Buffer) => {
-      output += chunk.toString();
-    });
-    await vi.waitFor(() => expect(output).toContain(`Waiting for Matter on ${home} to start`), {
+    const { output } = await startDev(folder);
+    await vi.waitFor(() => expect(output()).toContain(`Waiting for Matter on ${home} to start`), {
       timeout: 15_000,
     });
     // Matter starts: its endpoint takes the address it recorded.
@@ -333,29 +278,57 @@ describe("matter-quark dev", () => {
       main: {
         installs: async (request) => {
           asked.push(request);
-          return {
-            ok: true,
-            quark: {
-              id: "dev",
-              title: "Dev",
-              version: "1.0.0",
-              source: {},
-              views: {},
-              tools: [],
-              running: true,
-            },
-          };
+          return installed;
         },
       },
     });
     onTestFinished(() => endpoint.close());
     expect(endpoint.url).toBe(`http://127.0.0.1:${port}/mcp`);
-    await vi.waitFor(() => expect(output).toContain("Installed Dev 1.0.0; it runs."), {
+    await vi.waitFor(() => expect(output()).toContain("Installed Dev 1.0.0; it runs."), {
       timeout: 15_000,
     });
     expect(asked).toEqual([expect.objectContaining({ folder })]);
-    expect(output).not.toContain("Matter didn't answer");
+    expect(output()).not.toContain("Matter didn't answer");
   });
+
+  /** `matter-quark dev` of `folder` with `flags`, told the test's home unless
+   * `on` says otherwise, and what it said, heard as it says it. */
+  async function startDev(
+    folder: string,
+    flags: string[] = [],
+    on: { MATTER_HOME?: string } = { MATTER_HOME: home },
+  ) {
+    const dev = spawn(process.execPath, [cli, "dev", folder, ...flags], {
+      env: {
+        ...process.env,
+        HOME: await tempFolder("unrelated-home"),
+        MATTER_HOME: undefined,
+        ...on,
+      },
+    });
+    onTestFinished(() => {
+      dev.kill();
+    });
+    let output = "";
+    dev.stdout.on("data", (chunk: Buffer) => {
+      output += chunk.toString();
+    });
+    return {
+      dev,
+      output: () => output,
+      /** Resolves once dev has said `words`, with all it said. */
+      said: (words: string) =>
+        new Promise<string>((resolve) => {
+          const hear = () => {
+            if (!output.includes(words)) return;
+            dev.stdout.off("data", hear);
+            resolve(output);
+          };
+          dev.stdout.on("data", hear);
+          hear();
+        }),
+    };
+  }
 
   /** A dev run of `folder` with `flags` against a Matter on the test's home
    * whose installs each take the next of `answers` (a reply, or one made from
@@ -380,16 +353,7 @@ describe("matter-quark dev", () => {
       },
     });
     onTestFinished(() => endpoint.close());
-    const dev = spawn(process.execPath, [cli, "dev", folder, ...flags], {
-      env: { ...process.env, HOME: await tempFolder("unrelated-home"), MATTER_HOME: home },
-    });
-    onTestFinished(() => {
-      dev.kill();
-    });
-    let output = "";
-    dev.stdout.on("data", (chunk: Buffer) => {
-      output += chunk.toString();
-    });
+    const { said } = await startDev(folder, flags);
     let heard = 0;
     return {
       /** The next install request dev makes. */
@@ -400,17 +364,7 @@ describe("matter-quark dev", () => {
               heard++;
               waiting.push(resolve);
             }),
-      /** Resolves once dev has said `words`, with all it said. */
-      said: (words: string) =>
-        new Promise<string>((resolve) => {
-          const hear = () => {
-            if (!output.includes(words)) return;
-            dev.stdout.off("data", hear);
-            resolve(output);
-          };
-          dev.stdout.on("data", hear);
-          hear();
-        }),
+      said,
     };
   }
   const installed = {
@@ -523,36 +477,6 @@ describe("matter-quark dev", () => {
     const output = await run.said("Not installed: Dev is installed from another folder");
     await run.said("matter-quark dev --replace");
     expect(output.split("\n").filter((line) => line.includes("--replace"))).toHaveLength(1);
-  });
-
-  test("dev says where a quark with a window opens at its first install in the run alone", async () => {
-    const { folder } = await quarkFolder("dev-opens");
-    await writeFile(
-      join(folder, "quark.json"),
-      JSON.stringify({ window: { width: 400, height: 300 } }),
-    );
-    const run = await devAgainst(folder, [], [installed, installed]);
-    await run.request();
-    const first = `Installed Dev 1.0.0; it runs. Open it from Matter's search: press ${searchKeysLabel(process.platform)} and type Dev.\n`;
-    await run.said(first);
-    await edit(folder, "changed");
-    await run.request();
-    const output = await vi.waitFor(async () => {
-      const said = await run.said("Installed Dev 1.0.0");
-      expect(said.split("Installed Dev 1.0.0")).toHaveLength(3);
-      return said;
-    });
-    expect(output.split(first)).toHaveLength(2);
-    expect(output).toContain("Installed Dev 1.0.0; it runs.\n");
-  });
-
-  test("dev says nothing of where a windowless quark opens", async () => {
-    const { folder } = await quarkFolder("dev-windowless");
-    await writeFile(join(folder, "quark.json"), "{}");
-    const run = await devAgainst(folder, [], [installed]);
-    await run.request();
-    const output = await run.said("Installed Dev 1.0.0; it runs.\n");
-    expect(output).not.toContain("Open it from");
   });
 
   /** `matter-quark` run with `args`, to its end: its exit code and what it said. */

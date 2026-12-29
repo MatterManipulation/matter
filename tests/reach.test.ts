@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import type { Socket } from "node:net";
 import { expect, onTestFinished, test } from "vitest";
@@ -15,6 +14,7 @@ import {
   reach,
 } from "../src/renderer/reach.ts";
 import { IPC_FAILURE } from "../src/sdk/ipc-failure.ts";
+import { acceptUpgrade } from "./accept-upgrade.ts";
 import { resolvesToLoopback } from "./loopback-name.ts";
 
 const STUDIO = {
@@ -22,7 +22,6 @@ const STUDIO = {
   name: "studio",
   origin: "https://studio.example.ts.net:4000",
 };
-const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 /** A door on loopback that takes a socket's upgrade and then does `then` to
  * it: sends nothing, or closes it with a code. */
@@ -31,11 +30,7 @@ async function door(then: (socket: Socket) => void) {
   const sockets = new Set<Socket>();
   server.on("upgrade", (request, socket: Socket) => {
     sockets.add(socket);
-    const key = request.headers["sec-websocket-key"] ?? "";
-    const accept = createHash("sha1").update(`${key}${GUID}`).digest("base64");
-    socket.write(
-      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
-    );
+    acceptUpgrade(request, socket);
     then(socket);
   });
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
@@ -162,7 +157,7 @@ function reaching(
     life,
   );
   onTestFinished(reacher.stop);
-  return { states, tickets, trying, tryNow: reacher.tryNow };
+  return { states, tickets, trying, ...reacher };
 }
 
 test("a socket that opens and never sends its first frame is given up at a probe's limit, as not reachable, and tried again", async () => {
@@ -252,7 +247,6 @@ test("hidden, a computer whose wait is over is tried then, the page showing or n
   const [wait] = retries();
   step((ms) => ms === wait?.ms);
   await until(() => page.tickets.length === 2);
-  expect(page.tickets).toHaveLength(2);
 });
 
 test("a ticket refused as another computer's reads so, and waits for the person, not the timer", async () => {
@@ -331,56 +325,28 @@ test("a network that comes and goes ends a computer's wait once; a return inside
   expect(page.tickets).toHaveLength(2);
   step((ms) => ms === NETWORK_TRY_GAP_MS);
   await until(() => page.tickets.length === 3);
-  expect(page.tickets).toHaveLength(3);
 });
 
 test("a network wake aborts a hung handshake and retries immediately; going offline pauses retries until the network returns", async () => {
   const at = await door(() => {});
   const { life, waiting, networkBack } = steppedLife();
-  const states: Standing["kind"][] = [];
-  let tickets = 0;
-  const own = {
-    computers: {
-      ticket: async () => {
-        tickets += 1;
-        return { door: at, ticket: `t${tickets}` };
-      },
-    },
-  } as unknown as ReachingDevice;
-  const reacher = reach(
-    STUDIO,
-    own,
-    "build",
-    {
-      state: (state) => {
-        states.push(state.kind);
-        change();
-      },
-      connection: () => {},
-      trying: () => {},
-    },
-    life,
-  );
-  onTestFinished(reacher.stop);
+  const page = reaching(at, life);
   await until(() => waiting.some(({ ms }) => ms === PROBE_LIMIT_MS));
-  expect(tickets).toBe(1);
+  expect(page.tickets).toHaveLength(1);
   // Network changes while firstFrame is still hung: aborts stale handshake and starts a fresh try.
   networkBack();
-  await until(() => tickets === 2);
-  expect(tickets).toBe(2);
+  await until(() => page.tickets.length === 2);
   // Going offline retires the in-flight attempt and pauses retries without arming timers.
-  reacher.networkOffline();
-  expect(states.at(-1)).toBe("unreachable");
+  page.networkOffline();
+  expect(page.states.at(-1)).toBe("unreachable");
   expect(waiting).toEqual([]);
   // Explicit Try now still attempts while offline (e.g. local LAN without public internet).
-  reacher.tryNow();
-  await until(() => tickets === 3);
-  expect(tickets).toBe(3);
+  page.tryNow();
+  await until(() => page.tickets.length === 3);
   // Going offline again and coming back online resumes immediately.
-  reacher.networkOffline();
-  reacher.networkWake();
-  await until(() => tickets === 4);
-  expect(tickets).toBe(4);
+  page.networkOffline();
+  page.networkWake();
+  await until(() => page.tickets.length === 4);
 });
 
 /** Wraps a binary payload as a single unmasked server WebSocket frame. */
@@ -434,5 +400,4 @@ test("a live connection that drops caps retries at two seconds while reconnectin
   await until(() => retries().some(({ ms }) => ms <= 5_000));
   step((ms) => ms <= 5_000);
   await until(() => retries().some(({ ms }) => ms === 5_000));
-  expect(retries().some(({ ms }) => ms === 5_000)).toBe(true);
 });

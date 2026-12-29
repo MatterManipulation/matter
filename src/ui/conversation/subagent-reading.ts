@@ -161,17 +161,14 @@ export function cardWords(
   };
 }
 
-/** A subagent row's quiet line, its line from `rowsOf`: what it waits on
- * the person for is said once, by the strip's count over the card that
- * names it, and its row shows only its sign. */
-export const subagentLine = (part: ToolPart): string => part.preview ?? "";
-
-/** A row's quiet line where it is drawn: on another computer, what its
- * card waits on there, whose panel isn't here to say it; else its line. */
+/** A subagent row's quiet line where it is drawn, its line from `rowsOf`:
+ * what it waits on the person for is said once, by the strip's count over
+ * the card that names it. On another computer it is what its card waits on
+ * there, whose panel isn't here to say it. */
 export const rowLine = (part: ToolPart, waits: PersonWait | undefined): string =>
   waits && computerOf(part.call) !== undefined && isSubagentAtWork(part.call)
     ? AGENT_STANDING_WORDS[waits]
-    : subagentLine(part);
+    : (part.preview ?? "");
 
 /** What a count of the ended in the list over the box says, and what it
  * names: pressed, the list shows those alone (`SubagentListState.filter`). */

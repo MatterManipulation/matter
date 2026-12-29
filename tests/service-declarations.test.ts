@@ -46,20 +46,12 @@ test("a method asks under one permission the quark declares", () => {
     ...manifest,
     services: { "notes.workspace": { add: { input: { type: "object" }, ...policy } } },
   });
-  expect(
+  const accepts = (given: unknown) =>
     Result.isSuccess(
-      Schema.decodeUnknownResult(manifestSchema, { onExcessProperty: "error" })(
-        method({ permission: "share" }),
-      ),
-    ),
-  ).toBe(true);
-  expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(manifestSchema, { onExcessProperty: "error" })(
-        method({ permission: "unshared" }),
-      ),
-    ),
-  ).toBe(false);
+      Schema.decodeUnknownResult(manifestSchema, { onExcessProperty: "error" })(given),
+    );
+  expect(accepts(method({ permission: "share" }))).toBe(true);
+  expect(accepts(method({ permission: "unshared" }))).toBe(false);
   // A tool and the method it calls can't ask under two.
   const tool = {
     name: "matter_notes_add",
@@ -71,20 +63,16 @@ test("a method asks under one permission the quark declares", () => {
     inputSchema: { type: "object" },
   };
   expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(manifestSchema, { onExcessProperty: "error" })({
-        ...method({ permission: "sync" }),
-        operations: [{ ...tool, permission: "share" }],
-      }),
-    ),
+    accepts({
+      ...method({ permission: "sync" }),
+      operations: [{ ...tool, permission: "share" }],
+    }),
   ).toBe(false);
   expect(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(manifestSchema, { onExcessProperty: "error" })({
-        ...method({ permission: "sync" }),
-        operations: [{ ...tool, permission: "sync" }],
-      }),
-    ),
+    accepts({
+      ...method({ permission: "sync" }),
+      operations: [{ ...tool, permission: "sync" }],
+    }),
   ).toBe(true);
 });
 

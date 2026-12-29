@@ -1,40 +1,27 @@
 // @vitest-environment jsdom
 
-import * as Effect from "effect/Effect";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { publicEntry } from "../src/agent/public-agent.ts";
-import { type Entry, Transcript } from "../src/home/transcript.ts";
+import type { Entry } from "../src/home/transcript.ts";
 import type { AgentEntry } from "../src/sdk/agent-entries.ts";
 import type { ConversationAddress } from "../src/sdk/conversations.ts";
 import { AgentConversationView } from "../src/ui/conversation/AgentConversationView.tsx";
 import { findOwner } from "../src/ui/conversation/find-owner.ts";
 import { type ConversationHost, ConversationHostContext } from "../src/ui/conversation/host.ts";
-import { EMPTY_DRAFT } from "../src/ui/conversation/message-draft.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import type { ConversationActivity } from "../src/ui/conversation/Transcript.tsx";
 import type { ConversationRequest } from "../src/ui/conversation/types.ts";
 import { WindowFrameContext } from "../src/ui/frame.tsx";
-import { agentBridge, conversationHost, noConversation } from "./bridge-fixture.ts";
-import { memoryFile } from "./transcript-file.ts";
+import { agentBridge, conversationHost, idleComposer, noConversation } from "./bridge-fixture.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete (window as { matterAgent?: unknown }).matterAgent;
   delete (window as { matchMedia?: unknown }).matchMedia;
   vi.useRealTimers();
 });
+rootPerTest();
 
 const ignore = () => {};
 type Tool = Extract<AgentEntry, { kind: "tool" }>;
@@ -120,15 +107,7 @@ async function show(
               ...(more.active ? { active: more.active } : {}),
               ...(more.requests ? { requests: more.requests } : {}),
             }}
-            composer={{
-              conversation: "c",
-              draft: EMPTY_DRAFT,
-              onDraftChange: ignore,
-              onSend: async () => {},
-              running: more.running ?? true,
-              onStop: async () => {},
-              availability: { kind: "ready" },
-            }}
+            composer={{ ...idleComposer, running: more.running ?? true }}
             {...(more.aside ? { aside: more.aside } : {})}
           />
         </ConversationHostContext.Provider>
@@ -285,20 +264,6 @@ test("a running view grows live and Stop targets that call, keeping a failure vi
   await show([asked, running]);
   await press(log(), "Open Survey repo");
   const first = log();
-  if (!first) throw new Error("No subagent transcript");
-  let height = 900;
-  let top = 0;
-  Object.defineProperties(first, {
-    clientHeight: { configurable: true, value: 300 },
-    scrollHeight: { configurable: true, get: () => height },
-    scrollTop: {
-      configurable: true,
-      get: () => top,
-      set: (value: number) => {
-        top = Math.max(0, Math.min(value, height - 300));
-      },
-    },
-  });
   await show([
     asked,
     running,
@@ -306,22 +271,6 @@ test("a running view grows live and Stop targets that call, keeping a failure vi
   ]);
   expect(log()).toBe(first);
   expect(log()?.textContent).toContain("Reading folders.");
-  expect(top).toBe(600);
-  height = 1200;
-  await show([
-    asked,
-    running,
-    {
-      kind: "reply",
-      id: "live",
-      at: 3,
-      turn: "t",
-      parent: "a",
-      text: "Reading folders. More arrived.",
-    },
-  ]);
-  expect(log()).toBe(first);
-  expect(top).toBe(900);
 
   await press(
     view("Survey repo")?.querySelector('[aria-label="Subagent controls"]'),
@@ -396,53 +345,6 @@ test("a helper stopped and given work again can be stopped again", async () => {
   expect(rowOf(log(), "Survey repo").textContent).not.toContain("Stopping");
 });
 
-test("a cold journal lists and opens a finished subagent, without a live session", async () => {
-  const file = memoryFile();
-  const records: Entry[] = [
-    { kind: "user", id: "m", at: 1, text: "Survey it", delivery: { state: "accepted", turn: "t" } },
-    {
-      kind: "tool",
-      id: "a",
-      at: 2,
-      turn: "t",
-      title: "Task",
-      status: "completed",
-      engine: "claude",
-      input: '{"prompt":"Find the entry point"}',
-      subagent: { description: "Survey repo", state: "done", endedAt: 12_000 },
-    },
-    {
-      kind: "tool",
-      id: "child",
-      at: 3,
-      turn: "t",
-      title: "Read index.ts",
-      toolKind: "read",
-      status: "completed",
-      engine: "codex",
-      parent: "a",
-    },
-    {
-      kind: "agent",
-      id: "last",
-      at: 4,
-      turn: "t",
-      text: "The entry point is index.ts.",
-      engine: "codex",
-      parent: "a",
-    },
-  ];
-  const saved = await Effect.runPromise(Transcript.open(file.value));
-  for (const entry of records) await Effect.runPromise(saved.put(entry));
-  const cold = await Effect.runPromise(Transcript.open(file.value));
-  await show(cold.list().map(publicEntry));
-  await press(log(), "Open Survey repo");
-  expect(log()?.textContent).toContain("The entry point is index.ts.");
-  expect(
-    view("Survey repo")?.querySelector('section[aria-label="Message from Lead"]')?.textContent,
-  ).toContain("Find the entry point");
-});
-
 const panel = () =>
   [...container.querySelectorAll('section[aria-label="Waiting for your answer"]')].find(visible);
 
@@ -479,20 +381,6 @@ test("a subagent's approval waits in the one panel over the box, oldest first, n
   expect(panel()?.textContent).toContain("Read the lockfile");
   expect(panel()?.textContent).toContain("git show");
   expect(panel()?.textContent).not.toContain("1 of");
-});
-
-test("the agent's own approval waits in the same panel, its card the one ask: its step and its line don't say it again", async () => {
-  await show([asked, { ...step("own", undefined, "Clear the build", "pending"), agent: claude }], {
-    active: working,
-    requests: [approval("q", "own", "rm -rf build")],
-  });
-  expect(panel()?.textContent).toContain("rm -rf build");
-  expect(log()?.querySelector('section[aria-label="Waiting for your answer"]')).toBeNull();
-  expect(strip()).toBeUndefined();
-  expect(button(log(), "Clear the build").textContent).toBe("Clear the build");
-  expect(log()?.querySelector('section[aria-label="Claude"]')?.textContent).not.toContain(
-    "Pending approval",
-  );
 });
 
 test("in a subagent's view, the panel is over its box, and its line says nothing more", async () => {

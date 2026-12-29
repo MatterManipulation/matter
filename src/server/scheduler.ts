@@ -14,6 +14,7 @@ import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { Unsaved } from "../home/file.ts";
+import { dueOf, handled, nextSlot, occurrenceOf, passed, startAt } from "../home/schedule-times.ts";
 import {
   type Check,
   MISSED_MS,
@@ -41,7 +42,6 @@ import type {
   ScheduleView,
 } from "../sdk/schedules.ts";
 import { scheduleName } from "../sdk/schedules.ts";
-import { isThrown, type Thrown } from "../unmoved.ts";
 import {
   AgentReplaced,
   LimitResetPast,
@@ -55,10 +55,6 @@ import {
   SchedulesUnsaved,
   type ScheduleTooOften,
 } from "./scheduler-failures.ts";
-
-export { ScheduledQuarkNotInstalled } from "./scheduler-failures.ts";
-
-import { dueOf, handled, nextSlot, occurrenceOf, passed, startAt } from "../home/schedule-times.ts";
 
 /** A schedule's next run: its slot, and when that is due by the clock now. */
 interface Due {
@@ -141,10 +137,6 @@ function quarkReadiness(
     : { kind: "skip", reason: `It didn't go: ${title} isn't running.` };
 }
 
-/** How reaching a conversation fails: a coded failure of Matter's, or of
- * code not yet an Effect (`unmoved`). */
-type SendFailure = CodedFailure | Thrown;
-
 /** What the scheduler reaches outside itself. */
 export class SchedulerPorts extends Context.Service<
   SchedulerPorts,
@@ -154,21 +146,21 @@ export class SchedulerPorts extends Context.Service<
     /** The record under a quark agent's key now, if any. */
     readonly recordOf: (
       conversation: Extract<ConversationAddress, { kind: "quark" }>,
-    ) => Effect.Effect<string | undefined, SendFailure>;
+    ) => Effect.Effect<string | undefined, CodedFailure>;
     readonly readiness: (conversation: ConversationAddress) => Effect.Effect<Readiness>;
     /** Makes the conversation ready to take a run, as opening a quark's agent. */
-    readonly prepare: (conversation: ConversationAddress) => Effect.Effect<void, SendFailure>;
+    readonly prepare: (conversation: ConversationAddress) => Effect.Effect<void, CodedFailure>;
     /** Writes the run in its conversation's queue as the person's message,
      * once the queue has it; a coded failure says why it didn't. */
     readonly submit: (
       conversation: ConversationAddress,
       message: ScheduledMessage,
-    ) => Effect.Effect<void, SendFailure>;
+    ) => Effect.Effect<void, CodedFailure>;
     /** Tells the conversation's agent something as Matter, kept once by `id`. */
     readonly tell: (
       conversation: ConversationAddress,
       report: { id: string; text: string; data?: string },
-    ) => Effect.Effect<void, SendFailure>;
+    ) => Effect.Effect<void, CodedFailure>;
     /** Whether the quarks a check reads from answer now: one not installed
      * is for its run to find. */
     readonly quarksReady: (quarks: readonly string[]) => Effect.Effect<Readiness>;
@@ -201,7 +193,7 @@ export type SchedulerFailure =
   | CodedFailure
   | AgentReplaced
   | SchedulesUnsaved
-  | SendFailure;
+  | CodedFailure;
 
 /**
  * Main's schedules: what the person sets on a conversation, and each run as
@@ -514,14 +506,12 @@ const make = Effect.gen(function* () {
     );
   });
   /** A message of a schedule's as it goes in: sent, or why not. */
-  const sent = (what: string, go: Effect.Effect<void, SendFailure>) =>
+  const sent = (what: string, go: Effect.Effect<void, CodedFailure>) =>
     go.pipe(
       Effect.andThen(Effect.map(now, (at): ScheduleLast => ({ outcome: "sent", at }))),
       Effect.catch((error) =>
         Effect.gen(function* () {
-          yield* ports.log(
-            `${what} didn't reach its conversation: ${failureAccount(isThrown(error) ? error.error : error)}`,
-          );
+          yield* ports.log(`${what} didn't reach its conversation: ${failureAccount(error)}`);
           // Not sent again: the schedule says why, in the failure's own plain line.
           return { outcome: "skipped" as const, at: yield* now, reason: unsentReason(error) };
         }),
@@ -944,8 +934,8 @@ export const callerOf = (conversation: ConversationAddress): Caller | undefined 
 /** Why a run that didn't reach its conversation was skipped, in the person's
  * words: its failure's own line; the agent process ending as it went in
  * leaves its fate unknown, which is never sent again. */
-function unsentReason(failure: SendFailure): string {
-  const { code, message } = problemOf(isThrown(failure) ? failure.error : failure);
+function unsentReason(failure: CodedFailure): string {
+  const { code, message } = problemOf(failure);
   if (code === undefined) return "It didn't go: Matter couldn't send it.";
   if (code === "AGENT_ENDED")
     return "Matter's agent stopped while sending it, so it may not have gone.";
