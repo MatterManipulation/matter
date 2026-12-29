@@ -1025,7 +1025,7 @@ test("a live recorded process from an earlier run is reaped before restore runs"
   await assertRestoredRehearsal(prepared, run);
 });
 
-test("an un-reapable recorded process or unreadable processes.json refuses restore before any live file changes", async () => {
+test("an un-reapable recorded process or a processes.json of another format refuses restore before any live file changes", async () => {
   // Case A: an earlier process couldn't be ended.
   const preparedA = await prepareRehearsalHome(await tempFolder("restore-reap-stuck"));
   const runA = await runRehearsalB(preparedA, { stopAt: "after-header" });
@@ -1040,10 +1040,10 @@ test("an un-reapable recorded process or unreadable processes.json refuses resto
   expect(failA?.guidance).toContain(runA.snapshotPath);
   expect(await homeTree(preparedA.home)).toEqual(beforeA);
 
-  // Case B: corrupt processes.json.
-  const preparedB = await prepareRehearsalHome(await tempFolder("restore-reap-corrupt"));
+  // Case B: a processes.json that names no process this format knows.
+  const preparedB = await prepareRehearsalHome(await tempFolder("restore-reap-format"));
   const runB = await runRehearsalB(preparedB, { stopAt: "after-header" });
-  await writeFile(join(preparedB.home, "processes.json"), "{corrupt");
+  await writeFile(join(preparedB.home, "processes.json"), "[{}]");
   await writeFile(join(preparedB.home, "home.lock"), "");
   const beforeB = await homeTree(preparedB.home);
   const failB = await openViaHomeLayer(preparedB.home, { mayRestore: true }).then(
@@ -1056,12 +1056,14 @@ test("an un-reapable recorded process or unreadable processes.json refuses resto
   expect(await homeTree(preparedB.home)).toEqual(beforeB);
 });
 
-test("a zero-length processes.json is treated as empty during restoreHome", async () => {
-  const prepared = await prepareRehearsalHome(await tempFolder("restore-reap-empty"));
-  const run = await runRehearsalB(prepared, { stopAt: "after-header" });
-  await writeFile(join(prepared.home, "processes.json"), "");
-  await openViaHomeLayer(prepared.home, { mayRestore: true });
-  await assertRestoredRehearsal(prepared, run);
+test("a processes.json a power cut left empty or cut short is read as none during restoreHome", async () => {
+  for (const left of ["", '[{"pid":99999,"star\0\0\0\0']) {
+    const prepared = await prepareRehearsalHome(await tempFolder("restore-reap-damaged"));
+    const run = await runRehearsalB(prepared, { stopAt: "after-header" });
+    await writeFile(join(prepared.home, "processes.json"), left);
+    await openViaHomeLayer(prepared.home, { mayRestore: true });
+    await assertRestoredRehearsal(prepared, run);
+  }
 });
 
 // ---------------------------------------------------------------------------

@@ -5,23 +5,32 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { tempFolder } from "./temp-folder.ts";
 
 const syncCalls: {
-  kind: "writeWholeSync" | "writeWhole" | "syncFolder";
+  kind: "writeWhole" | "syncFolder";
   file: string;
   options?: unknown;
 }[] = [];
+
+/** Each synchronous flush asked of the system, a file's or a folder's. */
+const flushes = vi.hoisted(() => ({ count: 0 }));
+vi.mock("node:fs", async (original) => {
+  const actual = await original<typeof import("node:fs")>();
+  const flushed =
+    <A extends unknown[]>(flush: (...args: A) => void) =>
+    (...args: A) => {
+      flushes.count += 1;
+      flush(...args);
+    };
+  return {
+    ...actual,
+    fsyncSync: flushed(actual.fsyncSync),
+    fdatasyncSync: flushed(actual.fdatasyncSync),
+  };
+});
 
 vi.mock("../src/sdk/files.ts", async (original) => {
   const actual = await original<typeof import("../src/sdk/files.ts")>();
   return {
     ...actual,
-    writeWholeSync: (
-      file: string,
-      text: string | Uint8Array,
-      options?: Parameters<typeof actual.writeWholeSync>[2],
-    ) => {
-      syncCalls.push({ kind: "writeWholeSync", file, options });
-      return actual.writeWholeSync(file, text, options);
-    },
     writeWhole: (
       file: string,
       text: string | Iterable<string> | Uint8Array,
@@ -42,65 +51,51 @@ import { attachmentsOn } from "./attachments-on.ts";
 
 beforeEach(() => {
   syncCalls.length = 0;
+  flushes.count = 0;
 });
 
-test("processes.json flushes only the temp file on add (no folder flush), and skips flushing on remove and reap", async () => {
+test("recording a process as it starts, and dropping it, waits for no flush of the disk", async () => {
   const home = await tempFolder("ledger-sync");
+  const file = join(home, "processes.json");
   const ledger = processRecords(home);
-  ledger.add({ pid: 99_999, started: "boot:1", ends: "group" });
-  expect(syncCalls).toEqual([
-    {
-      kind: "writeWholeSync",
-      file: join(home, "processes.json"),
-      options: { mode: 0o600, sync: true, syncFolder: false },
-    },
-  ]);
-
-  syncCalls.length = 0;
-  ledger.remove(99_999);
-  expect(syncCalls).toEqual([
-    {
-      kind: "writeWholeSync",
-      file: join(home, "processes.json"),
-      options: { mode: 0o600, sync: false, syncFolder: false },
-    },
-  ]);
-
-  // A dead entry reaped on the next start also clears without flushing.
-  ledger.add({ pid: 99_998, started: "boot:old", ends: "group" });
-  const next = processRecords(home);
-  syncCalls.length = 0;
-  await next.reap();
-  expect(syncCalls).toEqual([
-    {
-      kind: "writeWholeSync",
-      file: join(home, "processes.json"),
-      options: { mode: 0o600, sync: false, syncFolder: false },
-    },
-  ]);
+  const first = { pid: 99_999, started: "boot:1", ends: "group" } as const;
+  const second = { pid: 99_998, started: "boot:1", ends: "session" } as const;
+  ledger.add(first);
+  ledger.add(second);
+  expect(JSON.parse(await readFile(file, "utf8"))).toEqual([first, second]);
+  ledger.remove(first.pid);
+  expect(JSON.parse(await readFile(file, "utf8"))).toEqual([second]);
+  await processRecords(home).reap();
+  expect(JSON.parse(await readFile(file, "utf8"))).toEqual([]);
+  expect(flushes.count).toBe(0);
 });
 
-test("a zero-length processes.json is read as empty while a non-empty unreadable one refuses", async () => {
-  const home = await tempFolder("ledger-empty");
+test("a processes.json a power cut damaged is read as none, while one of another format refuses", async () => {
+  const home = await tempFolder("ledger-damaged");
   const file = join(home, "processes.json");
-  await writeFile(file, "");
-  const ledger = processRecords(home);
-  expect(await ledger.reap()).toEqual([]);
-  ledger.add({ pid: 99_997, started: "boot:2", ends: "group" });
-  expect(JSON.parse(await readFile(file, "utf8"))).toEqual([
-    { pid: 99_997, started: "boot:2", ends: "group" },
-  ]);
+  const written = processRecords(home);
+  written.add({ pid: 99_997, started: "boot:2", ends: "group" });
+  written.add({ pid: 99_996, started: "boot:2", ends: "process" });
+  const whole = await readFile(file, "utf8");
+  // Cut short anywhere before its end, with nothing or zeros in the rest's place.
+  const damaged = Array.from({ length: whole.length - 1 }, (_, kept) => [
+    whole.slice(0, kept),
+    whole.slice(0, kept).padEnd(whole.length, "\0"),
+  ]).flat();
+  for (const text of [...damaged, whole.slice(20).padStart(whole.length, "\0")]) {
+    await writeFile(file, text);
+    expect(await processRecords(home).reap(), JSON.stringify(text)).toEqual([]);
+  }
+  const next = { pid: 99_995, started: "boot:3", ends: "group" } as const;
+  processRecords(home).add(next);
+  expect(JSON.parse(await readFile(file, "utf8"))).toEqual([next]);
 
-  for (const invalid of [" ", "\n", "{corrupt", "[{}]"]) {
-    await writeFile(file, invalid);
-    expect(() => processRecords(home)).toThrow(/HOME_FILE_UNREADABLE|can't be read/);
-    let caught: unknown;
-    try {
-      processRecords(home);
-    } catch (error) {
-      caught = error;
-    }
-    expect(caught).toMatchObject({ code: "HOME_FILE_UNREADABLE" });
+  for (const other of ["{}", "[{}]", '[{"pid":1,"started":"boot:2","ends":"group"}]']) {
+    await writeFile(file, other);
+    expect(() => processRecords(home)).toThrow(
+      expect.objectContaining({ code: "HOME_FILE_UNREADABLE" }),
+    );
+    expect(await readFile(file, "utf8")).toBe(other);
   }
 });
 

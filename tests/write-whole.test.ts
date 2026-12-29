@@ -119,9 +119,9 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-test("writeWholeSync writes durably, preserves mode, and removes its temporary file on rename failure", async () => {
+test("writeWholeSync writes the whole file, preserves mode, and removes its temporary file on rename failure", async () => {
   const file = join(folder, "ledger.json");
-  writeWholeSync(file, "[]\n", { mode: 0o600, sync: true });
+  writeWholeSync(file, "[]\n", { mode: 0o600 });
   expect(await readFile(file, "utf8")).toBe("[]\n");
   if (process.platform !== "win32") expect((await stat(file)).mode & 0o777).toBe(0o600);
   expect(await readdir(folder)).toEqual(["ledger.json"]);
@@ -129,7 +129,7 @@ test("writeWholeSync writes durably, preserves mode, and removes its temporary f
   // Replacing a non-empty directory fails rename and leaves no hidden temp file behind.
   const blocked = join(folder, "blocked");
   await mkdir(join(blocked, "inside"), { recursive: true });
-  expect(() => writeWholeSync(blocked, "x\n", { mode: 0o600, sync: true })).toThrow();
+  expect(() => writeWholeSync(blocked, "x\n", { mode: 0o600 })).toThrow();
   expect((await readdir(folder)).sort()).toEqual(["blocked", "ledger.json"]);
 });
 
