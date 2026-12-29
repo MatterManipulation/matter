@@ -1,5 +1,4 @@
 import { type ComponentType, useLayoutEffect, useMemo, useRef } from "react";
-import type { ThemePalette } from "../sdk/appearance.ts";
 import {
   type BackgroundClock,
   type BackgroundProps,
@@ -146,12 +145,8 @@ export function BackgroundLayer({
   background,
   onError,
   ...stage
-}: {
+}: Omit<BackgroundProps, "still" | "clock"> & {
   background: Background;
-  palette: ThemePalette;
-  viewport: { width: number; height: number };
-  titleRow: { left: number; right: number };
-  compact: boolean;
   covered: boolean;
   onError?: (choice: BackgroundChoice, error: Error) => void;
 }) {
@@ -251,12 +246,8 @@ function Drawn({
   covered,
   onError,
   ...stage
-}: {
+}: Omit<BackgroundProps, "still" | "clock"> & {
   Draw: ComponentType<BackgroundProps>;
-  palette: ThemePalette;
-  viewport: { width: number; height: number };
-  titleRow: { left: number; right: number };
-  compact: boolean;
   covered: boolean;
   onError: (error: Error) => void;
 }) {

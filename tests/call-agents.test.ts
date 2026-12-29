@@ -18,36 +18,37 @@ import type { AgentAccess } from "../src/sdk/agents.ts";
 import type { CallAgentChange } from "../src/sdk/call-agent.ts";
 import type { HelperConversation } from "../src/sdk/conversations.ts";
 
+/** Matter's own agents as the host reads them: none, but for what `known` answers. */
+const ownAgents = (known: Partial<OwnAgents["Service"]>) =>
+  Layer.effect(
+    OwnAgents,
+    Effect.map(OwnAgents.use(Effect.succeed), (none) => OwnAgents.of({ ...none, ...known })),
+  ).pipe(Layer.provide(HostPorts.layerNone));
+
 it.effect("a mode change that comes while the quarks are told of the last is told too", () =>
   Effect.gen(function* () {
     let access: AgentAccess = "asks";
     let changed = () => {};
     /** Held reads: the next read waits for its release, saying it began. */
     let held: { began: Deferred.Deferred<void>; release: Deferred.Deferred<void> } | undefined;
-    const agents = Layer.effect(
-      OwnAgents,
-      Effect.map(OwnAgents.use(Effect.succeed), (none) =>
-        OwnAgents.of({
-          ...none,
-          access: () =>
-            Effect.suspend(() => {
-              const now = access;
-              const hold = held;
-              held = undefined;
-              return hold
-                ? Deferred.succeed(hold.began, undefined).pipe(
-                    Effect.andThen(Deferred.await(hold.release)),
-                    Effect.as(now),
-                  )
-                : Effect.succeed(now);
-            }),
-          changed: (heard) =>
-            Effect.sync(() => {
-              changed = heard;
-            }),
+    const agents = ownAgents({
+      access: () =>
+        Effect.suspend(() => {
+          const now = access;
+          const hold = held;
+          held = undefined;
+          return hold
+            ? Deferred.succeed(hold.began, undefined).pipe(
+                Effect.andThen(Deferred.await(hold.release)),
+                Effect.as(now),
+              )
+            : Effect.succeed(now);
         }),
-      ),
-    ).pipe(Layer.provide(HostPorts.layerNone));
+      changed: (heard) =>
+        Effect.sync(() => {
+          changed = heard;
+        }),
+    });
     yield* Effect.gen(function* () {
       const callAgents = yield* CallAgents;
       const told: string[] = [];
@@ -96,35 +97,29 @@ it.effect(
       let changed = () => {};
       let deleted = (_: { readonly installation: string; readonly key: string }) => {};
       const seenCallers: Caller[] = [];
-      const agents = Layer.effect(
-        OwnAgents,
-        Effect.map(OwnAgents.use(Effect.succeed), (none) =>
-          OwnAgents.of({
-            ...none,
-            describe: () =>
-              Effect.succeed({
-                record: quarkParent.record,
-                quark: { id: "code", title: "Code" },
-                name: "Thread 1",
-              }),
-            access: (caller) =>
-              Effect.sync(() => {
-                seenCallers.push(caller);
-                return caller.kind === "agent" && caller.conversation.kind === "quark"
-                  ? parentAccess
-                  : "asks";
-              }),
-            changed: (heard) =>
-              Effect.sync(() => {
-                changed = heard;
-              }),
-            deleted: (heard) =>
-              Effect.sync(() => {
-                deleted = heard;
-              }),
+      const agents = ownAgents({
+        describe: () =>
+          Effect.succeed({
+            record: quarkParent.record,
+            quark: { id: "code", title: "Code" },
+            name: "Thread 1",
           }),
-        ),
-      ).pipe(Layer.provide(HostPorts.layerNone));
+        access: (caller) =>
+          Effect.sync(() => {
+            seenCallers.push(caller);
+            return caller.kind === "agent" && caller.conversation.kind === "quark"
+              ? parentAccess
+              : "asks";
+          }),
+        changed: (heard) =>
+          Effect.sync(() => {
+            changed = heard;
+          }),
+        deleted: (heard) =>
+          Effect.sync(() => {
+            deleted = heard;
+          }),
+      });
       yield* Effect.gen(function* () {
         const callAgents = yield* CallAgents;
         const told: CallAgentChange[] = [];
@@ -181,21 +176,15 @@ it.effect(
       const directComputer: Caller = { kind: "computer", device, name: "Matter on Studio" };
       let known: AgentAccess | undefined = "own";
       let changed: (immediate?: boolean) => void = () => {};
-      const agents = Layer.effect(
-        OwnAgents,
-        Effect.map(OwnAgents.use(Effect.succeed), (none) =>
-          OwnAgents.of({
-            ...none,
-            access: (caller) =>
-              Effect.sync(() => (caller.kind === "computer" ? "decides" : (known ?? "asks"))),
-            helperAccess: () => Effect.sync(() => known),
-            changed: (heard) =>
-              Effect.sync(() => {
-                changed = heard;
-              }),
+      const agents = ownAgents({
+        access: (caller) =>
+          Effect.sync(() => (caller.kind === "computer" ? "decides" : (known ?? "asks"))),
+        helperAccess: () => Effect.sync(() => known),
+        changed: (heard) =>
+          Effect.sync(() => {
+            changed = heard;
           }),
-        ),
-      ).pipe(Layer.provide(HostPorts.layerNone));
+      });
       yield* Effect.gen(function* () {
         const callAgents = yield* CallAgents;
         const told: CallAgentChange[] = [];

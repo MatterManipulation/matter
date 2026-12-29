@@ -4,7 +4,7 @@ import { useStill } from "../../../../src/renderer/use-media.ts";
 import type { ThemePalette } from "../../../../src/sdk/appearance.ts";
 import { seeded } from "../../../../src/ui/pixel-art.ts";
 import { useChoice } from "../../lib/use-choice.ts";
-import { grainField, inksOf } from "./grain-field.ts";
+import { grainField, inksOf, leanFromPointer } from "./grain-field.ts";
 import { smooth } from "./story.ts";
 
 // Matter's name on the landing has crisp words. Faint dust from the galaxy
@@ -18,8 +18,6 @@ const BREATH = { peak: 1.9, ends: 4.4, light: 1.8, size: 0.5 } as const;
 /** How much dust lies about a line: one grain for so many px of its width, within bounds; the
  * name has more than the line under it. */
 const DUST = { per: [5, 11] as const, least: 18, most: 110 };
-/** How the pointer moves it: a little aside, near it only. */
-const POINTER = { reach: 44, push: 4200 };
 
 /** Where dust lies about a line `width` wide whose middle is `middle`, set at `size` px: loosely
  * around it, on an ellipse pushed out a little, so the words stay clear (as a tip's). */
@@ -140,24 +138,20 @@ export function HeroDust({
       });
       field.wake();
     };
+    // a page opened further down has it drawn only once the reader scrolls up to it
+    const sight = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) field.wake(BREATH.ends + 0.6);
+    });
+    sight.observe(target);
     const resized = new ResizeObserver(replace);
     resized.observe(hero);
     void document.fonts.ready.then(replace);
-    const pointer = (event: PointerEvent) => {
-      const at = target.getBoundingClientRect();
-      const x = event.clientX - at.left;
-      const y = event.clientY - at.top;
-      const near = x > 0 && y > 0 && x < at.width && y < at.height;
-      const was = grains.pointer;
-      grains.pointer = near ? { x, y, ...POINTER } : null;
-      // and once it leaves, so what it pushed aside goes back
-      if (near || was) field.wake();
-    };
-    window.addEventListener("pointermove", pointer, { passive: true });
+    const settle = leanFromPointer(target, grains, field);
     return () => {
       field.stop();
+      sight.disconnect();
       resized.disconnect();
-      window.removeEventListener("pointermove", pointer);
+      settle();
     };
   }, [palette, still]);
   return still ? null : <canvas ref={art} className="hero-dust" />;

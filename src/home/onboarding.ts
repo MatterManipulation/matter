@@ -7,15 +7,9 @@ import type { Listeners } from "../listeners.ts";
 import { FIRST_OPEN, type Onboarding as Progress } from "../sdk/onboarding.ts";
 import { onboardingSchema } from "../sdk/onboarding-schema.ts";
 import { type Unsaved, writeStored } from "./file.ts";
-import { HomeFiles, held } from "./home-files.ts";
+import { type HomeFiles, held, opened } from "./home-files.ts";
 
 const FILE = "onboarding.json";
-const formatSchema = onboardingSchema;
-type Format = typeof formatSchema.Type;
-const toFormat = (value: Progress): Format => ({
-  step: value.step,
-  greeted: value.greeted,
-});
 
 /**
  * Where the person is in the first open. A
@@ -33,28 +27,13 @@ export class Onboarding extends Context.Service<
   static readonly layer: Layer.Layer<Onboarding, never, HomeFiles> = Layer.effect(
     Onboarding,
     Effect.gen(function* () {
-      const files = yield* HomeFiles;
-      const read = yield* files
-        .read(FILE, formatSchema)
-        .pipe(
-          Effect.catch((unreadable) =>
-            Effect.as(
-              Effect.logWarning(`onboarding.json couldn't be read: ${unreadable.report}`),
-              undefined,
-            ),
-          ),
-        );
-      const progress = yield* held<Progress, Format>(
-        FILE,
-        formatSchema,
-        toFormat(read ?? FIRST_OPEN),
-        toFormat,
-      );
+      const { value } = yield* opened(FILE, onboardingSchema, FIRST_OPEN, () => undefined);
+      const progress = yield* held(FILE, onboardingSchema, value, (progress) => progress);
       return {
         current: progress.current,
         heard: progress.heard,
         save: Effect.fn("Onboarding.save")((next) =>
-          Effect.asVoid(progress.change(() => Effect.succeed(Option.some(toFormat(next))))),
+          Effect.asVoid(progress.change(() => Effect.succeed(Option.some(next)))),
         ),
       };
     }),
@@ -64,4 +43,4 @@ export class Onboarding extends Context.Service<
 /** Writes the first open's progress into a home no Matter runs on, as the
  * kit's command does for a home it just made. */
 export const saveOnboarding = (home: string, progress: Progress): Effect.Effect<void, Unsaved> =>
-  writeStored(join(home, FILE), formatSchema, toFormat(progress));
+  writeStored(join(home, FILE), onboardingSchema, progress);

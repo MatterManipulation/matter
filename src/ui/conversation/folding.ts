@@ -139,12 +139,7 @@ export function stepsSummary(steps: readonly Part[], quarkTools?: QuarkTools): F
   const declined = calls.filter((call) => outcomeOf(call) === "declined").length;
   const thoughts = steps.filter((part) => part.kind === "thought").length;
   return [
-    ...workGroups(ran, quarkTools).map(({ text, count, failed, declined }) => ({
-      text,
-      count,
-      failed,
-      declined,
-    })),
+    ...workGroups(ran, quarkTools),
     ...(thoughts
       ? [
           {
@@ -163,7 +158,7 @@ export function stepsSummary(steps: readonly Part[], quarkTools?: QuarkTools): F
  * them, but never one fold of the same steps again: one run shows its steps
  * themselves. */
 export function openedFold(steps: Part[]): Part[] {
-  const folded = foldParts(steps, true);
+  const folded = foldParts(steps);
   return folded.length === 1 && folded[0]?.kind === "tools" ? steps : folded;
 }
 
@@ -190,14 +185,10 @@ export const startsSubagent = ({ call, work }: ToolPart) =>
  * Parts as they read: calls that follow one another as one line, keyed by the
  * first so it keeps its place and its open state as calls join it, and
  * subagents started together as one stack of rows. What keeps a call in view
- * stays itself. Thoughts belong to the ordered run when read (`reads`), never
- * separating its calls. A subagent row keeps the thoughts following it.
+ * stays itself. Thoughts belong to the ordered run, never separating its
+ * calls. A subagent row keeps the thoughts following it.
  */
-export function foldParts(
-  parts: readonly Part[],
-  reads: boolean,
-  asked: ReadonlySet<string> = new Set(),
-): Part[] {
+export function foldParts(parts: readonly Part[], asked: ReadonlySet<string> = new Set()): Part[] {
   const out: Part[] = [];
   let work: WorkPart[] = [];
   let subagents: ToolPart[] = [];
@@ -221,8 +212,6 @@ export function foldParts(
     } else if (part.kind === "tool" && !staysInView(part.call) && !asked.has(part.call.id)) {
       if (subagents.length) flush();
       work.push(part);
-    } else if (part.kind === "thought" && !reads) {
-      // Goes unread, here or as the strip's.
     } else if (part.kind === "thought" && subagents.length > 0) {
       const last = passed.at(-1);
       if (parts[index - 1]?.kind === "thought" && last?.kind === "thought")
@@ -268,7 +257,7 @@ export function shownParts(
       case "tool":
         return startsSubagent(part) || keeps(part.call) ? [part] : [];
       case "tools": {
-        return foldParts(shownParts(part.parts, shown, asked), true, asked);
+        return foldParts(shownParts(part.parts, shown, asked), asked);
       }
       case "thought":
         return shown === "zen" ? [] : [part];

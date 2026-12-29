@@ -41,8 +41,8 @@ interface Port
     | "gate"
     | "closed"
     | "view"
-    | "scope"
     | "lane"
+    | "spawn"
     | "set"
     | "updateSession"
     | "chosenMode"
@@ -64,41 +64,11 @@ interface Port
   hold(draft: MessageDraft): Effect.Effect<void, SessionError>;
   record(entry: Entry, durable: boolean): Effect.Effect<boolean, SessionError>;
 }
-/** A session's mode and options, as the person and its engine change them. */
-export interface SessionOptions {
-  readonly setMode: (mode: string) => Effect.Effect<void, SessionError>;
-  /** A mode a card's option chooses: only one the conversation offers. */
-  readonly chooseOffered: (mode: string) => Effect.Effect<void, SessionError>;
-  readonly plan: (on: boolean) => Effect.Effect<void, SessionError>;
-  readonly followAccess: () => Effect.Effect<void, SessionError>;
-  readonly showMode: (live: Live) => Effect.Effect<void>;
-  readonly reported: (live: Live, mode: string) => Effect.Effect<void, SessionError>;
-  readonly applyChoices: (live: Live, saved: SessionFile) => Effect.Effect<void, SessionError>;
-  readonly setOption: (id: string, value: string) => Effect.Effect<void, SessionError>;
-  readonly setChoice: (
-    target: ChoiceTarget,
-    choice: AgentChoice | undefined,
-  ) => Effect.Effect<void>;
-  /** Saves the choices its switches offer, so they show before it connects. */
-  readonly cacheAdvertised: () => Effect.Effect<void, SessionFailure<"AGENT_SWITCHES_NOT_SAVED">>;
-  readonly applyPending: (live: Live) => Effect.Effect<void, SessionError>;
-  readonly follow: (except?: string) => Effect.Effect<void, SessionError>;
-  readonly advertised: (options: readonly EngineOption[]) => Effect.Effect<void, SessionError>;
-  readonly setOptions: (options: readonly EngineOption[]) => Effect.Effect<void>;
-  readonly implement: (id: string, access?: AgentAccess) => Effect.Effect<void, SessionError>;
-}
 const START_MODE_GUIDANCE =
   "Choose its permissions below, or another way for agents to work in Settings → Providers.";
-export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
-  port: Port,
-): Effect.fn.Return<SessionOptions> {
+export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (port: Port) {
   /** Plans whose Implement is under way: a second press finds it taken. */
   const implementing = yield* Ref.make<ReadonlySet<string>>(new Set());
-  const spawn = <A, E>(effect: Effect.Effect<A, E>) =>
-    effect.pipe(
-      Effect.catchCause((cause) => Effect.logWarning(cause)),
-      Effect.forkIn(port.scope),
-    );
   /** The person's permission mode, applied at every connect: the engine
    * must accept it, or the session doesn't start. The driver resolving is the
    * engine's confirmation. */
@@ -128,20 +98,16 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
   const showMode = Effect.fn("SessionOptions.showMode")(function* (
     live: Live,
   ): Effect.fn.Return<void> {
-    const current = yield* Ref.get(live.mode);
     yield* port.set({
-      mode:
-        current === undefined
-          ? undefined
-          : {
-              current,
-              values: live.modes.map((mode) => ({
-                value: mode.id,
-                name: mode.name,
-                ...(mode.description ? { description: mode.description } : {}),
-              })),
-              ...choiceFields((yield* port.view).mode?.choice),
-            },
+      mode: {
+        current: yield* Ref.get(live.mode),
+        values: live.catalogue.modes.map((mode) => ({
+          value: mode.id,
+          name: mode.name,
+          ...(mode.description ? { description: mode.description } : {}),
+        })),
+        ...choiceFields((yield* port.view).mode?.choice),
+      },
     });
   });
   /** The engine says it changed mode within the session (its own plan mode,
@@ -340,11 +306,7 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
         ? (yield* port.view).options.find((entry) => entry.id === target.id)
         : undefined;
     const option = target.kind === "mode" ? (yield* port.view).mode : offeredOption;
-    return yield* port.lane(
-      Effect.gen(function* () {
-        return yield* choose(target, value, option, offeredOption);
-      }),
-    );
+    return yield* port.lane(choose(target, value, option, offeredOption));
   });
   /** A choice the person made on what the switches showed them (`option`), in the lane. */
   const choose = Effect.fn("SessionOptions.choose")(function* (
@@ -407,7 +369,7 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
         waited.state === "needsChoice" &&
         waited.option === (target.kind === "mode" ? "mode" : target.id)
       )
-        yield* spawn(port.open());
+        yield* port.spawn(port.open());
       return;
     }
     yield* applyPicked(live, target, value);
@@ -415,7 +377,7 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
     const held = (yield* port.view).connection.state === "needsChoice";
     if (held) yield* applyChoices(live, yield* port.updateSession((file) => file));
     else if (target.kind === "option") yield* follow(target.id);
-    yield* spawn(held ? port.goOn() : port.drain());
+    yield* port.spawn(held ? port.goOn() : port.drain());
   });
   /** The person's pick, on the engine: a model takes each other choice it
    * doesn't offer back to its default (`afterModel`), whether it applies at
@@ -597,6 +559,7 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
       Effect.andThen(setChoice(target, { state: "failed", value, problem: problemOf(failure) })),
       Effect.andThen(Effect.fail(failure)),
     );
+  /** Saves the choices its switches offer, so they show before it connects. */
   const cacheAdvertised = Effect.fn("SessionOptions.cacheAdvertised")(function* () {
     const view = yield* port.view;
     const advertised = {
@@ -685,9 +648,8 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
           problem: notOffered(),
         },
       );
-      const holding = gone;
       const live = yield* port.live;
-      if (live) yield* port.gate(live, choosing(holding.option, holding.saved));
+      if (live) yield* port.gate(live, choosing(gone.option, gone.saved));
     }
   });
   /** Asks the engine for the value; what its catalogue says the option is now. */
@@ -766,22 +728,13 @@ export const makeSessionOptions = Effect.fn("SessionOptions.make")(function* (
         }),
       );
     yield* Ref.update(implementing, (ids) => new Set(ids).add(id));
-    yield* Effect.gen(function* () {
-      yield* port.lane(
-        Effect.gen(function* () {
-          return yield* implementNow(proposal, access);
-        }),
+    yield* port
+      .lane(implementNow(proposal, access))
+      .pipe(
+        Effect.ensuring(
+          Ref.update(implementing, (ids) => new Set([...ids].filter((entry) => entry !== id))),
+        ),
       );
-    }).pipe(
-      Effect.ensuring(
-        Effect.gen(function* () {
-          yield* Ref.update(
-            implementing,
-            (ids) => new Set([...ids].filter((entry) => entry !== id)),
-          );
-        }),
-      ),
-    );
     yield* port.drain();
   });
   const implementNow = Effect.fn("SessionOptions.implementNow")(function* (

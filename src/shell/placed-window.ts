@@ -63,16 +63,7 @@ export function placedWindow(
   const read = () => {
     if (window.isDestroyed() || !window.isVisible()) return;
     if (window.isMinimized() || window.isFullScreen()) return;
-    const { x, y, width, height } = window.getNormalBounds();
-    last = {
-      bounds: {
-        x: Math.round(x),
-        y: Math.round(y),
-        width: Math.round(width),
-        height: Math.round(height),
-      },
-      maximized: window.isMaximized(),
-    };
+    last = { bounds: window.getNormalBounds(), maximized: window.isMaximized() };
   };
   const save = () => {
     read();

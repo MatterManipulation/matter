@@ -5,6 +5,7 @@ import { quarkConfirm } from "./quark-confirm.ts";
 // recording stand-in for main, so a test's quark meets the services Matter's does.
 
 import * as Cause from "effect/Cause";
+import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -12,12 +13,16 @@ import * as Metric from "effect/Metric";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { Agents, Poller, Processes, Quark, State, Web } from "../sdk/backend/services.ts";
+import type { Implementation, QuarkDefinition } from "../sdk/backend/quark.ts";
+import { Agents, Poller, Processes, Quark, Settings, State, Web } from "../sdk/backend/services.ts";
+import type { CodedFailure } from "../sdk/coded-error.ts";
 import type { AnyContractVersion } from "../sdk/public-interface.ts";
+import type { AnyService } from "../sdk/service.ts";
 import { agentsOf } from "./agents-service.ts";
 import { pollerOf } from "./poller.ts";
 import { processesOf } from "./processes.ts";
 import { agentsTell, type Native, nativesOf, type World } from "./quark-natives.ts";
+import { quarkSettings } from "./quark-settings.ts";
 import { quarkState } from "./quark-state.ts";
 import { usesOf } from "./quark-uses.ts";
 
@@ -106,3 +111,37 @@ export const runLayer = (run: {
         Effect.map(SubscriptionRef.get(run.world.grants), (grants) => grants[permission] === true),
     }),
   );
+
+/** A run of `definition`'s own on `run`'s services, in `scope`: its settings
+ * and its layer, with `over` in place of any of either, then its `start`. */
+export const startIn = Effect.fnUntraced(function* (
+  run: Layer.Layer<never>,
+  definition: QuarkDefinition,
+  scope: Scope.Scope,
+  over?: Layer.Any,
+) {
+  const services = (yield* Layer.buildWithScope(run, scope)) as Context.Context<never>;
+  const settings = yield* quarkSettings(definition).pipe(
+    Effect.provideContext(services as Context.Context<State>),
+    Effect.provideService(Scope.Scope, scope),
+  );
+  // What the quark's layer and `start` need is what the run provides, and
+  // they fail only with CodedFailure: `defineQuark` checks both. The SDK
+  // declares what they need as any (QuarkSpec), erased for every quark.
+  let layers = Layer.mergeAll(
+    Layer.succeedContext(services),
+    Layer.succeed(Settings, settings.settings),
+  ) as Layer.Layer<never, CodedFailure>;
+  for (const layer of [definition.provide, over])
+    if (layer) layers = Layer.provideMerge(layer as Layer.Layer<never, CodedFailure>, layers);
+  const context = yield* Layer.buildWithScope(layers, scope);
+  // @effect-diagnostics-next-line anyUnknownInErrorContext:off
+  const implemented = (yield* (definition.start as Effect.Effect<unknown, CodedFailure>).pipe(
+    Effect.provideContext(context),
+    Effect.provideService(Scope.Scope, scope),
+  )) as readonly Implementation<AnyService, unknown>[];
+  return {
+    context,
+    implemented: settings.implementation ? [...implemented, settings.implementation] : implemented,
+  };
+});

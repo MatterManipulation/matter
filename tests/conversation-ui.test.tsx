@@ -2,7 +2,8 @@
 
 import { ConversationHostContext, GluonHostContext } from "@matter/ui/host";
 import { act, type ReactElement, useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { engineChoice } from "../src/agent/engines.ts";
 import type {
   AgentControlResult,
   AgentControlsBridge,
@@ -28,33 +29,22 @@ import { ConversationTranscript } from "../src/ui/conversation/Transcript.tsx";
 import type { GluonShowing } from "../src/ui/gluons/host.ts";
 import {
   agentBridge,
+  agentState,
   conversationHost,
   gluonHost,
-  noBranching,
   noConversation,
-  noCopyBack,
   noSchedules,
-  noTakeBack,
 } from "./bridge-fixture.ts";
 import { hostedRoot } from "./hosted-root.tsx";
-import { boxText, drafted, layoutStubs, messageBox } from "./message-box-fixture.ts";
+import { boxText, drafted, messageBox } from "./message-box-fixture.ts";
+import { typeInto } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-let container: HTMLDivElement;
-let root: ReturnType<typeof hostedRoot>;
-beforeEach(() => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = hostedRoot(container);
-  layoutStubs();
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete window.matterAgent;
   vi.useRealTimers();
 });
+rootPerTest(hostedRoot);
 const render = (element: ReactElement) => act(async () => root.render(element));
 function button(name: string, scope: ParentNode = container) {
   const found = [...scope.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -82,26 +72,6 @@ const stream: AgentEntry[] = [
   { kind: "reply", id: "r", at: 2, turn: "t", text: "Reading." },
 ];
 
-function deferred() {
-  let resolve = () => {};
-  let reject = (_error: unknown) => {};
-  const promise = new Promise<void>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
-/** An agent's state with the controls a test gives it. */
-const agentState = (more: Partial<AgentState> = {}): AgentState => ({
-  engine: "claude",
-  connection: "ready",
-  running: false,
-  settled: true,
-  options: [],
-  waiting: [],
-  ...more,
-});
 const writer: ConversationAddress = {
   kind: "quark",
   installation: "installation",
@@ -157,7 +127,6 @@ function menuItem(name: string) {
 }
 
 test("a model's star adds it to the star's list, which holds every agent's starred models; picking one there moves to its agent and model", async () => {
-  const { engineChoice } = await import("../src/agent/engines.ts");
   let starred: readonly Favourite[] = [];
   const asked: unknown[] = [];
   const draw = () =>
@@ -227,7 +196,6 @@ test("a model's star adds it to the star's list, which holds every agent's starr
 });
 
 test("the model picker keeps retry guidance for an agent whose choices could not be read", async () => {
-  const { engineChoice } = await import("../src/agent/engines.ts");
   const host = conversationHost({
     engineOptions: async () => {
       throw failureError({
@@ -252,7 +220,6 @@ test("the model picker keeps retry guidance for an agent whose choices could not
 });
 
 test("an agent pressed in the rail only shows its models: the conversation moves when one is picked, and on the agent's own model with none named", async () => {
-  const { engineChoice } = await import("../src/agent/engines.ts");
   const moves: unknown[] = [];
   let opened = 0;
   const draw = () =>
@@ -416,25 +383,13 @@ test("changing the permission owner closes its menu before a choice can target a
     ["one", "ask"],
     ["two", "ask"],
   ]);
-  const bridge: AgentControlsBridge = {
-    takeBack: noTakeBack,
-    copyBack: noCopyBack,
-    schedules: noSchedules,
-    ...noBranching,
-    attach: async (source) => ({
-      ok: false,
-      name: source.name,
-      message: "Not here",
-    }),
-    openAttachment: async () => ({ ok: true }),
+  window.matterAgent = agentBridge({
     act: async (owner, action) => {
       if (owner.kind !== "quark") throw new Error("A quark's mode reached Matter's own agent");
       if (action.op === "set-mode") modes.set(owner.key, action.mode);
       return { ok: true };
     },
-    conversation: noConversation,
-  };
-  Object.defineProperty(window, "matterAgent", { configurable: true, value: bridge });
+  });
   const controls = (key: string) =>
     boxWith(
       agentState({ mode: { id: modes.get(key) ?? "ask", name: "Ask", values: askOrFull } }),
@@ -458,7 +413,7 @@ test("changing the permission owner closes its menu before a choice can target a
 test.each(["send", "stop"] as const)(
   "a pending %s and its rejection belong only to their conversation",
   async (action) => {
-    const pending = { one: deferred(), two: deferred() };
+    const pending = { one: Promise.withResolvers<void>(), two: Promise.withResolvers<void>() };
     const composer = (conversation: keyof typeof pending) => (
       <ConversationComposer
         conversation={conversation}
@@ -491,7 +446,7 @@ test.each(["send", "stop"] as const)(
 test.each(["resolve", "reject"] as const)(
   "an old option change cannot %s into another conversation",
   async (outcome) => {
-    const pending = { one: deferred(), two: deferred() };
+    const pending = { one: Promise.withResolvers<void>(), two: Promise.withResolvers<void>() };
     const controls = (conversation: keyof typeof pending) =>
       boxWith(
         agentState({
@@ -640,25 +595,8 @@ test("approval, question and mode actions go through Matter for the exact displa
         ],
   });
   let seq = 0;
-  const state = {
-    engine: "claude",
-    connection: "ready",
-    running: false,
-    settled: true,
-    options: [],
-    waiting: [],
-  } as const;
-  const bridge: AgentControlsBridge = {
-    takeBack: noTakeBack,
-    copyBack: noCopyBack,
-    schedules: noSchedules,
-    ...noBranching,
-    attach: async (source) => ({
-      ok: false,
-      name: source.name,
-      message: "Not here",
-    }),
-    openAttachment: async () => ({ ok: true }),
+  const state = agentState();
+  window.matterAgent = agentBridge({
     conversation: {
       ...noConversation,
       snapshot: async (conversation) => {
@@ -704,8 +642,7 @@ test("approval, question and mode actions go through Matter for the exact displa
         });
       return { ok: true };
     },
-  };
-  Object.defineProperty(window, "matterAgent", { configurable: true, value: bridge });
+  });
   function Agent({ agent }: { agent: string }) {
     const { view } = useConversation({ kind: "quark", installation: "installation", key: agent });
     const record = records.find((record) => record.owner.key === agent);
@@ -740,10 +677,7 @@ test("approval, question and mode actions go through Matter for the exact displa
   expect(records.map((record) => record.allowed)).toEqual([true, false]);
   const field = container.querySelector<HTMLInputElement>("input");
   if (!field) throw new Error("No task name field");
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "Alpha");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(field, "Alpha");
   // The question moved up as the approval went, so it waits its moment again.
   await act(async () => vi.advanceTimersByTime(700));
   await click(button("Send"));
@@ -751,11 +685,7 @@ test("approval, question and mode actions go through Matter for the exact displa
   await render(<Host agent="two" />);
   await click(picker());
   await click(button("Permissions"));
-  const full = [...container.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
-    (item) => item.textContent?.trim() === "Full",
-  );
-  if (!full) throw new Error("No Full option");
-  await click(full);
+  await click(menuItem("Full"));
   expect(records.map((record) => record.mode)).toEqual(["ask", "full"]);
   await act(async () => vi.advanceTimersByTime(700));
   stale = true;
@@ -771,26 +701,8 @@ test("approval, question and mode actions go through Matter for the exact displa
 test("a pushed request wins over an older snapshot and changing owners never shows the old request", async () => {
   const listeners = new Set<(news: ConversationNews) => void>();
   let finish: (read: ConversationRead) => void = () => {};
-  const state = {
-    engine: "claude",
-    connection: "ready",
-    running: false,
-    settled: true,
-    options: [],
-    waiting: [],
-  } as const;
-  const bridge: AgentControlsBridge = {
-    takeBack: noTakeBack,
-    copyBack: noCopyBack,
-    schedules: noSchedules,
-    ...noBranching,
-    attach: async (source) => ({
-      ok: false,
-      name: source.name,
-      message: "Not here",
-    }),
-    openAttachment: async () => ({ ok: true }),
-    act: async () => ({ ok: true }),
+  const state = agentState();
+  window.matterAgent = agentBridge({
     conversation: {
       ...noConversation,
       snapshot: () =>
@@ -802,8 +714,7 @@ test("a pushed request wins over an older snapshot and changing owners never sho
         return () => listeners.delete(listener);
       },
     },
-  };
-  Object.defineProperty(window, "matterAgent", { configurable: true, value: bridge });
+  });
   const address = (key: string) => ({
     kind: "quark" as const,
     installation: "pushed",
@@ -924,12 +835,8 @@ test("a message's gluons are watched only while they are on screen, and keep wha
 });
 
 test("a model pick is remembered before its engine answers, so a slow answer cannot overwrite a newer pick elsewhere", async () => {
-  const { engineChoice } = await import("../src/agent/engines.ts");
   const remembered: unknown[] = [];
-  let answer!: (value: AgentControlResult) => void;
-  const waiting = new Promise<AgentControlResult>((resolve) => {
-    answer = resolve;
-  });
+  const answer = Promise.withResolvers<AgentControlResult>();
   await render(
     <ConversationHostContext.Provider
       value={conversationHost({
@@ -951,7 +858,7 @@ test("a model pick is remembered before its engine answers, so a slow answer can
             },
           ],
         }),
-        () => waiting,
+        () => answer.promise,
       )}
     </ConversationHostContext.Provider>,
   );
@@ -960,11 +867,9 @@ test("a model pick is remembered before its engine answers, so a slow answer can
   try {
     expect(remembered).toEqual([["claude", "model", "sonnet"]]);
   } finally {
-    await act(async () => answer({ ok: true }));
+    await act(async () => answer.resolve({ ok: true }));
   }
 });
-
-/* ── Plan implementation escalation guards ── */
 
 const planEntries: AgentEntry[] = [
   {
@@ -995,20 +900,12 @@ async function renderPlan(
   },
 ) {
   const acts: AgentPersonAct[] = [];
-  const bridge: AgentControlsBridge = {
-    takeBack: noTakeBack,
-    copyBack: noCopyBack,
-    schedules: noSchedules,
-    ...noBranching,
-    attach: async () => ({ ok: false, name: "", message: "Not here" }),
-    openAttachment: async () => ({ ok: true }),
+  window.matterAgent = agentBridge({
     act: async (_owner, action) => {
       acts.push(action);
       return { ok: true };
     },
-    conversation: noConversation,
-  };
-  Object.defineProperty(window, "matterAgent", { configurable: true, value: bridge });
+  });
   await render(
     <ConversationHostContext.Provider
       value={conversationHost({
@@ -1099,8 +996,6 @@ test("Compact clears a connection failure on reconnect without losing a differen
   expect(button("Usage").getAttribute("aria-expanded")).toBe("true");
   expect(alert()).toBeNull();
 });
-
-/* ── Partial state news patches ── */
 
 test("news that names parts of an agent's state changes those and keeps the others; one it says went goes", async () => {
   const state: AgentState = {

@@ -9,33 +9,12 @@ import { EngineRefused, type Prompt } from "../src/agent/drivers/engine.ts";
 import { publicState } from "../src/agent/public-agent.ts";
 import { toolEntryId } from "../src/agent/tool-calls.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
+import { gate } from "./session-port-helpers.ts";
+import { catalogue } from "./session-scenarios.ts";
 
 const commands = (...calls: string[]) => ({
   kind: "commands" as const,
   commands: calls.map((call) => ({ call, command: `run ${call}` })),
-});
-
-const catalogue = {
-  mode: "bypassPermissions",
-  modes: [{ id: "bypassPermissions", name: "Full access" }],
-  options: [],
-  commands: [],
-  images: true,
-};
-
-const gate = Effect.gen(function* () {
-  const entered = yield* Queue.unbounded<void>();
-  const done = Promise.withResolvers<void>();
-  const release = Effect.sync(() => done.resolve());
-  yield* Effect.addFinalizer(() => release);
-  return {
-    entered: Queue.take(entered),
-    release,
-    hold: async () => {
-      Queue.offerUnsafe(entered, undefined);
-      await done.promise;
-    },
-  };
 });
 
 it.effect(

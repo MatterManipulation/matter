@@ -19,61 +19,35 @@ beforeEach(async () => {
 });
 afterEach(() => rm(folder, { recursive: true, force: true }));
 
+/** One write, which fails as its file system or its check did. */
+const write = (...given: Parameters<typeof writeWhole>) =>
+  Effect.runPromise(
+    writeWhole(...given).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
+  );
+
 test("a write over what was read keeps what another program wrote since", async () => {
   const file = join(folder, "notes.md");
-  await Effect.runPromise(
-    writeWhole(file, "one", { over: null }).pipe(
-      Effect.catch((failure) => Effect.die(fileCause(failure))),
-    ),
-  );
-  await Effect.runPromise(
-    writeWhole(file, "two", { over: "one" }).pipe(
-      Effect.catch((failure) => Effect.die(fileCause(failure))),
-    ),
-  );
+  await write(file, "one", { over: null });
+  await write(file, "two", { over: "one" });
   expect(await readFile(file, "utf8")).toBe("two");
   expect(await readdir(folder)).toEqual(["notes.md"]);
 
   await writeFile(file, "by hand");
-  await expect(
-    Effect.runPromise(
-      writeWhole(file, "three", { over: "two" }).pipe(
-        Effect.catch((failure) => Effect.die(fileCause(failure))),
-      ),
-    ),
-  ).rejects.toMatchObject({
+  await expect(write(file, "three", { over: "two" })).rejects.toMatchObject({
     code: "FILE_CHANGED",
   });
-  await expect(
-    Effect.runPromise(
-      writeWhole(file, "new", { over: null }).pipe(
-        Effect.catch((failure) => Effect.die(fileCause(failure))),
-      ),
-    ),
-  ).rejects.toMatchObject({
+  await expect(write(file, "new", { over: null })).rejects.toMatchObject({
     code: "FILE_CHANGED",
   });
   expect(await readFile(file, "utf8")).toBe("by hand");
 
   // An `over` left undefined, as a missing file read as undefined gives, checks too.
-  await expect(
-    Effect.runPromise(
-      writeWhole(file, "unread", { over: undefined }).pipe(
-        Effect.catch((failure) => Effect.die(fileCause(failure))),
-      ),
-    ),
-  ).rejects.toMatchObject({
+  await expect(write(file, "unread", { over: undefined })).rejects.toMatchObject({
     code: "FILE_CHANGED",
   });
 
   await rm(file);
-  await expect(
-    Effect.runPromise(
-      writeWhole(file, "back", { over: "by hand" }).pipe(
-        Effect.catch((failure) => Effect.die(fileCause(failure))),
-      ),
-    ),
-  ).rejects.toMatchObject({
+  await expect(write(file, "back", { over: "by hand" })).rejects.toMatchObject({
     code: "FILE_CHANGED",
   });
   await expect(readFile(file, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
@@ -86,33 +60,19 @@ test.skipIf(process.platform === "win32")(
     const script = join(folder, "run.sh");
     await writeFile(script, "echo one\n");
     await chmod(script, 0o755);
-    await Effect.runPromise(
-      writeWhole(script, "echo two\n", { over: "echo one\n" }).pipe(
-        Effect.catch((failure) => Effect.die(fileCause(failure))),
-      ),
-    );
+    await write(script, "echo two\n", { over: "echo one\n" });
     expect((await stat(script)).mode & 0o777).toBe(0o755);
 
     const fresh = join(folder, "new.md");
-    await Effect.runPromise(
-      writeWhole(fresh, "new").pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-    );
+    await write(fresh, "new");
     expect((await stat(fresh)).mode & 0o777).toBe(0o600);
 
     // A file that holds secrets is made the person's alone, whatever it was.
-    await Effect.runPromise(
-      writeWhole(script, "echo three\n", { mode: 0o600 }).pipe(
-        Effect.catch((failure) => Effect.die(fileCause(failure))),
-      ),
-    );
+    await write(script, "echo three\n", { mode: 0o600 });
     expect((await stat(script)).mode & 0o777).toBe(0o600);
 
     // Synced writes keep the requested mode too, with no temporary copy left behind.
-    await Effect.runPromise(
-      writeWhole(script, "echo four\n", { mode: 0o755, sync: true }).pipe(
-        Effect.catch((failure) => Effect.die(fileCause(failure))),
-      ),
-    );
+    await write(script, "echo four\n", { mode: 0o755, sync: true });
     expect((await stat(script)).mode & 0o777).toBe(0o755);
     expect(await readFile(script, "utf8")).toBe("echo four\n");
     expect((await readdir(folder)).sort()).toEqual(["new.md", "run.sh"]);

@@ -19,12 +19,11 @@ export function useTranscriptFind({
   kept: RefObject<{ row: HTMLElement; at: number } | undefined>;
   place(element: HTMLElement, top: number): void;
 }) {
-  const [finding, setFinding] = useState(0);
-  const [findMatch, setFindMatch] = useState<ConversationMatch>();
   /** How often the person asked to find in the conversation while it was
    * open, which selects what they typed again; none while it is closed. */
-  const [foundFold, setFoundFold] = useState({ keys: new Set<string>(), at: 0 });
-  const findState = foundFold;
+  const [finding, setFinding] = useState(0);
+  const [findMatch, setFindMatch] = useState<ConversationMatch>();
+  const [findState, setFoundFold] = useState({ keys: new Set<string>(), at: 0 });
   /** What had the focus as find opened, which gets it back as it closes. */
   const foundFrom = useRef<Element | null>(null);
   /** A match comes into view a third of the way down, leaving the end. */

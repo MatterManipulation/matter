@@ -92,31 +92,30 @@ describe("Codex's requests as Matter's cards", () => {
 
   test("a secret question's field is marked secret for both text and choices, and its answer goes back as typed", () => {
     const { table, root } = replay("answer", (line) => line.method === "item/started");
-    const asked = card(
-      askedOf(
-        "item/tool/requestUserInput",
-        {
-          threadId: root,
-          turnId: "01a17943-e7e0-7f32-bb36-ecb50c034364",
-          itemId: "call_1",
-          isBlocking: true,
-          autoResolutionMs: null,
-          questions: [
-            {
-              id: "token",
-              header: "Token",
-              question: "Your API token?",
-              isOther: false,
-              isSecret: true,
-              options: null,
-            },
-          ],
-        },
-        "3",
-        table,
-      ),
-      "question",
-    );
+    const asking = (question: object) =>
+      card(
+        askedOf(
+          "item/tool/requestUserInput",
+          {
+            threadId: root,
+            turnId: "01a17943-e7e0-7f32-bb36-ecb50c034364",
+            itemId: "call_1",
+            isBlocking: true,
+            autoResolutionMs: null,
+            questions: [{ isSecret: true, ...question }],
+          },
+          "3",
+          table,
+        ),
+        "question",
+      );
+    const asked = asking({
+      id: "token",
+      header: "Token",
+      question: "Your API token?",
+      isOther: false,
+      options: null,
+    });
     expect(asked.card.fields).toEqual([
       {
         key: "q0",
@@ -130,31 +129,13 @@ describe("Codex's requests as Matter's cards", () => {
     expect(asked.reply({ action: "accept", content: { q0: "s3cret" } })).toEqual({
       answers: { token: { answers: ["s3cret"] } },
     });
-    const choice = card(
-      askedOf(
-        "item/tool/requestUserInput",
-        {
-          threadId: root,
-          turnId: "01a17943-e7e0-7f32-bb36-ecb50c034364",
-          itemId: "call_1",
-          isBlocking: true,
-          autoResolutionMs: null,
-          questions: [
-            {
-              id: "vault",
-              header: "Vault",
-              question: "Which vault holds the key?",
-              isOther: true,
-              isSecret: true,
-              options: [{ label: "Work", description: "" }],
-            },
-          ],
-        },
-        "3",
-        table,
-      ),
-      "question",
-    );
+    const choice = asking({
+      id: "vault",
+      header: "Vault",
+      question: "Which vault holds the key?",
+      isOther: true,
+      options: [{ label: "Work", description: "" }],
+    });
     expect(choice.card.fields).toMatchObject([{ kind: "choice", own: true, secret: true }]);
   });
 

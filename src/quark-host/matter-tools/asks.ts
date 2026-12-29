@@ -3,7 +3,6 @@ import * as Schema from "effect/Schema";
 import { CHECK_LIMITS } from "../../home/schedules.ts";
 import { matterFailure } from "../../sdk/coded-error.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
-import type { CodedEnvelope } from "../../sdk/errors.ts";
 import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { codedFailureSchema } from "../../sdk/problems-schema.ts";
 import {
@@ -154,21 +153,10 @@ const listedScheduleSchema = Schema.Struct({
     ]),
   ),
 });
-type ListedSchedule = typeof listedScheduleSchema.Type;
 /** Run now answers `sent`, a check's that found nothing `checked`, or why it
  * `stopped` or its run was `skipped`. A check set answers what it finds now, which wakes nobody. */
-export type ScheduleAskReply =
-  | { ok: true; schedules: ListedSchedule[] }
-  | { ok: true; name: string; added: string; next?: string; found?: string }
-  /** `restarted`: a check its agent mended runs again with no card, in words for the agent. */
-  | { ok: true; name: string; changed: string; next?: string; restarted?: string; found?: string }
-  | { ok: true; name: string; removed: string }
-  | { ok: true; name: string; sent: string }
-  | { ok: true; name: string; checked: string }
-  | { ok: true; name: string; stopped: string }
-  | { ok: true; skipped: string }
-  | CodedEnvelope;
-const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
+export type ScheduleAskReply = typeof scheduleAskReplySchema.Type;
+const scheduleAskReplySchema = Schema.Union([
   Schema.Struct({
     ok: Schema.Literal(true),
     schedules: Schema.mutable(Schema.Array(listedScheduleSchema)),
@@ -185,6 +173,7 @@ const scheduleAskReplySchema: Schema.Codec<ScheduleAskReply> = Schema.Union([
     name: Schema.String,
     changed: Schema.String,
     next: Schema.optionalKey(Schema.String),
+    /** A check its agent mended runs again with no card, in words for the agent. */
     restarted: Schema.optionalKey(Schema.String),
     found: Schema.optionalKey(Schema.String),
   }),
@@ -239,7 +228,6 @@ const scheduleTask = (
 /** Matter's tools that ask the person for a quark's secret, and for the
  * schedules of the caller's own conversation. */
 export const askTools = {
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.secretRequest]: matterTool<never>()({
     description:
       "Ask the person for one of a quark's secrets, such as an API token, on Matter's card: what they type goes to its store and never reaches you. Answers with a task while they decide.",
@@ -282,7 +270,6 @@ export const askTools = {
         return answeredMain(reply);
       }),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.scheduleSet]: matterTool<ScheduleNoConversation>()({
     description:
       "Set a schedule once the person agrees: a message to you at set times, or a recurring check, a Matter script over quarks and your Claude or Codex connectors that wakes you only for news. Changes one by id; answers with a task meanwhile.",
@@ -319,7 +306,6 @@ export const askTools = {
         return scheduleTask(MATTER_TOOLS.scheduleSet, ask, request, kit, SCHEDULE_SET_MS);
       }),
   }),
-  // It waits for the person, so it answers with a task once it does.
   [MATTER_TOOLS.scheduleRemove]: matterTool<ScheduleNoConversation>()({
     description:
       "Ask the person to remove one of this conversation's schedules by id. Answers with a task while they decide; its result names the schedule; ids are for calls.",

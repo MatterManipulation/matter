@@ -42,8 +42,6 @@ export const MODELS = [
   },
 ];
 
-/** `codex app-server` as a script: setup requests answer at once, every
- * other waits for the test to answer it, and the test says Codex's lines. */
 /** A skill as `skills/list` lists one, in the session's folder. */
 export const PROBE_SKILL = {
   name: "matter-probe",

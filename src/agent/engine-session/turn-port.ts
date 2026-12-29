@@ -148,30 +148,17 @@ export function turnPort(port: Port, live: Live): TurnPort {
       const noteRef = yield* Ref.getAndSet(port.cutOffNote, undefined);
       const before = [telling, missed, tools, noteRef].filter(Boolean).join("\n\n");
       yield* mayGo(send).pipe(
+        Effect.andThen(() =>
+          link.scoped(session.prompt({ input: toldBefore(before, input), turn, speaker })),
+        ),
         Effect.tapError(() =>
+          // Only a turn that never started is told it again.
           Ref.update(port.unread, (unread) => unread ?? missedRef).pipe(
             Effect.andThen(Ref.set(port.heardTools, heard)),
             Effect.andThen(Ref.update(port.cutOffNote, (note) => note ?? noteRef)),
           ),
         ),
       );
-      yield* link
-        .scoped(
-          session.prompt({
-            input: toldBefore(before, input),
-            turn,
-            speaker,
-          }),
-        )
-        .pipe(
-          Effect.tapError(() =>
-            // Only a turn that never started is told it again.
-            Ref.update(port.unread, (unread) => unread ?? missedRef).pipe(
-              Effect.andThen(Ref.set(port.heardTools, heard)),
-              Effect.andThen(Ref.update(port.cutOffNote, (note) => note ?? noteRef)),
-            ),
-          ),
-        );
       // A turn that started has what went before it, however it ends
       // (a quark that stops cuts its agents' turns short).
       if (changed) {

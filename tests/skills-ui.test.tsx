@@ -2,7 +2,6 @@
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, type ReactNode, useContext, useRef } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
   QuarkSkillListing,
@@ -33,28 +32,20 @@ import type { MatterState, QuarkDescriptor } from "../src/sdk/contracts.ts";
 import { wireMatterState } from "../src/server/wire-state.ts";
 import { testFrame } from "../src/testing/test-frame.ts";
 import { useEscapeLayer, WindowFrameContext } from "../src/ui/host.tsx";
+import { typeInto as type } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
 import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
+import { quarkOf } from "./window-fixture.ts";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
-let container: HTMLDivElement;
 /** The panel after the page, where a skill's files go. */
 let place: HTMLDivElement;
-let root: Root;
 
+rootPerTest();
 beforeEach(() => {
-  container = document.createElement("div");
   place = document.createElement("div");
-  document.body.append(container, place);
-  root = createRoot(container);
+  document.body.append(place);
 });
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-  place.remove();
-});
+afterEach(() => place.remove());
 
 const READY: YourSkill = {
   name: "release-notes",
@@ -95,9 +86,7 @@ const bridgeOf = (found: readonly YourSkill[], listed: readonly QuarkSkillListin
       { name: "build", when: "making a quark from the starter" },
       { name: "data", when: "the backend: keeping data" },
     ]),
-    read: vi.fn(async (skill: ShownSkill) =>
-      skill.kind === "guide" ? `The ${skill.topic} topic's text.` : "",
-    ),
+    read: vi.fn(async ({ topic }: ShownSkill) => `The ${topic} topic's text.`),
     tree: vi.fn(async (): Promise<readonly SkillEntry[]> => ALONE),
     file: vi.fn(
       async (_source, path): Promise<SkillDocument> => ({
@@ -184,12 +173,13 @@ const choose = async (label: string, item: string) => {
   await act(async () => found.click());
 };
 
-const type = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
-  act(async () => {
-    const proto = field instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement;
-    Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(field, text);
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+/** Opens the skill on screen for editing and types `text`. */
+async function edit(text: string) {
+  await act(async () => buttonNamed(container, "Edit").click());
+  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
+  if (!draft) throw new Error("no draft");
+  await type(draft, text);
+}
 
 test("the list shows the person's skills after Teach a skill, one Matter can't read said so", async () => {
   const skills = bridgeOf([BROKEN, READY]);
@@ -297,25 +287,12 @@ const skilled = (
   title: string,
   source: QuarkDescriptor["source"],
   skills: { name: string; description: string }[],
-): QuarkDescriptor => ({
-  manifest: {
+) =>
+  quarkOf(
     id,
-    title,
-    version: "1.0.0",
-    kit: "2026.11.30.05",
-    description: title,
-    icon: "icon.svg",
-    operations: [],
-    skills,
-  },
-  installation: `i-${id}`,
-  revision: "r1",
-  enabled: true,
-  status: "ready",
-  run: "none",
-  source,
-  skillsFolder: `/packages/${id}/skills`,
-});
+    { title, skills },
+    { installation: `i-${id}`, source, skillsFolder: `/packages/${id}/skills` },
+  );
 
 test("quarks' skills come from main's answer, the window's quarks carrying none of them", async () => {
   const held = [
@@ -406,10 +383,7 @@ test("skills only one agent has get a section, and are read and saved in that ag
   await render(skills, opened);
   const source = { kind: "personal", name: mine.name, only: "claude" };
   expect(skills.file).toHaveBeenLastCalledWith(source, "SKILL.md");
-  await act(async () => buttonNamed(container, "Edit").click());
-  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
-  if (!draft) throw new Error("no draft");
-  await type(draft, "Claude's words");
+  await edit("Claude's words");
   await act(async () => buttonNamed(container, "Done").click());
   expect(skills.save).toHaveBeenCalledWith(source, "SKILL.md", "r SKILL.md", "Claude's words");
 });
@@ -641,10 +615,7 @@ test("a skill removed elsewhere keeps its page while a change to it isn't saved"
     },
   };
   const { onUnsaved } = await render(bridge, opened);
-  await act(async () => buttonNamed(container, "Edit").click());
-  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
-  if (!draft) throw new Error("no draft");
-  await type(draft, "My unsaved words");
+  await edit("My unsaved words");
   expect(onUnsaved).toHaveBeenLastCalledWith(true);
   skills.yours.mockResolvedValue([]);
   await act(async () => push({ ok: true, enabled: true, heldBack: [], unshared: [] }));
@@ -729,10 +700,7 @@ test("Discard cancels Keep mine while it waits for the current file", async () =
   const skills = bridgeOf([{ ...READY, linked: false }]);
   skills.save.mockRejectedValueOnce({ code: "SKILL_FILE_CHANGED", message: "File changed" });
   await render(skills, { kind: "yours", name: READY.name });
-  await act(async () => buttonNamed(container, "Edit").click());
-  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
-  if (!draft) throw new Error("no draft");
-  await type(draft, "My edit");
+  await edit("My edit");
   await act(async () => buttonNamed(container, "Done").click());
 
   const latest = { kind: "markdown", content: "The other edit", revision: "two" } as const;
@@ -759,10 +727,7 @@ test("Keep mine restores the draft description when the other edit changed it", 
   });
   skills.save.mockRejectedValueOnce({ code: "SKILL_FILE_CHANGED", message: "File changed" });
   await render(skills, { kind: "yours", name: READY.name });
-  await act(async () => buttonNamed(container, "Edit").click());
-  const draft = container.querySelector<HTMLTextAreaElement>(".skill-draft");
-  if (!draft) throw new Error("no draft");
-  await type(draft, "My edit");
+  await edit("My edit");
   await act(async () => buttonNamed(container, "Done").click());
   skills.file.mockResolvedValue({
     kind: "markdown",

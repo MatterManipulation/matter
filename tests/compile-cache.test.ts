@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readdir, utimes, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
@@ -8,15 +7,13 @@ import * as Exit from "effect/Exit";
 import { trimCompileCache } from "../src/home/compile-cache.ts";
 import { compileCacheOf } from "../src/home/home-path.ts";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 it.live(
   "a cache past its limit loses the entries read longest ago, down to half the limit, and one within it loses none",
   () =>
     Effect.gen(function* () {
-      const home = yield* Effect.acquireRelease(
-        Effect.promise(() => mkdtemp(join(tmpdir(), "matter-cache-"))),
-        (path) => removeTree(path).pipe(Effect.catch((failure) => Effect.die(fileCause(failure)))),
-      );
+      const home = yield* Effect.promise(() => tempFolder("cache"));
       const cache = join(compileCacheOf(home), "v24");
       // Read on days 1 to 4, each compiled on day 1: the order they were
       // written in is the reverse.
@@ -49,10 +46,7 @@ it.live(
 
 it.live("only an absent cache is empty; another read refusal keeps its native defect", () =>
   Effect.gen(function* () {
-    const home = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "matter-cache-refusal-"))),
-      (path) => removeTree(path).pipe(Effect.orDie),
-    );
+    const home = yield* Effect.promise(() => tempFolder("cache-refusal"));
     yield* trimCompileCache(home);
     const cache = compileCacheOf(home);
     yield* Effect.promise(() => mkdir(dirname(cache), { recursive: true }));

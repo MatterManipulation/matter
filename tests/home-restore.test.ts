@@ -1,16 +1,3 @@
-// Proof of the Alpha's permanent v1 home restorer:
-// - golden snapshot fixture & test snapshot maker round-trip
-// - rehearsal B stopped before and after the header rises
-// - restore killed midway (SIGKILL at multiple checkpoints) and re-run
-// - disk full (injected ENOSPC) during restore, cleaned up and re-run once space returns
-// - corrupt / missing evidence refused BEFORE any live file changes
-// - symlinks planted under roots (never followed, never kept) and on ancestors (refused)
-// - case-folded and NFC collisions, Windows-illegal names, overlapping roots, all 8 reserved roots
-// - earlier recorded processes reaped before restore, or restore refused if any still runs
-// - second owner while a restore runs (HOME_IN_USE)
-// - owners without a shell refuse with HOME_MIGRATION_PENDING and tell the person to open Matter
-// - committed records never trigger a restore
-// - shell's restoring notice, refusal box with both paths & Get Matter, and real server-process IPC
 import { type ChildProcess, fork, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -78,6 +65,17 @@ async function openViaHomeLayer(home: string, options: OpenHomeOptions = {}) {
   }
 }
 
+/** Why a restore of `home` failed; none when it opened. */
+const restoreProblem = (home: string, options: OpenHomeOptions = {}) =>
+  openViaHomeLayer(home, { mayRestore: true, ...options }).then(() => undefined, problemOf);
+
+/** `home`'s record of a move from format 7 to 8 cut off midway, its files as they were in `snapshot`. */
+const pendingRecord = (home: string, snapshot: string) =>
+  writeFile(
+    migratingFile(home),
+    JSON.stringify({ from: 7, to: 8, by: "2026.12.01.00", phase: "migrating", snapshot }),
+  );
+
 /** Forks a child process and ensures this test cleans it up by PID. */
 function trackChild<C extends ChildProcess>(child: C) {
   onTestFinished(() => {
@@ -97,9 +95,33 @@ const cleanEnv = (extra: Record<string, string | undefined> = {}): NodeJS.Proces
   return env;
 };
 
-// ---------------------------------------------------------------------------
-// 1. Golden fixture & test snapshot maker honesty check
-// ---------------------------------------------------------------------------
+interface WorkerSaid {
+  type: string;
+  step?: { staging?: string };
+}
+/** A restore of `home` in a process of its own, stopped at the step `pauseAt`
+ * (of `matchPath`, where given): that step, and all it said. */
+async function pausedWorker(home: string, pauseAt: string, matchPath = "") {
+  const worker = trackChild(
+    fork(WORKER, [home, pauseAt, matchPath], {
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      env: cleanEnv(),
+    }),
+  );
+  const messages: WorkerSaid[] = [];
+  const step = await new Promise<NonNullable<WorkerSaid["step"]>>((resolvePaused, rejectPaused) => {
+    worker.on("message", (msg: WorkerSaid) => {
+      messages.push(msg);
+      if (msg.type === "paused") resolvePaused(msg.step ?? {});
+      if (msg.type === "failed" || msg.type === "done")
+        rejectPaused(new Error(`Unexpected worker message: ${JSON.stringify(msg)}`));
+    });
+    worker.once("exit", (code, signal) =>
+      rejectPaused(new Error(`Worker exited early: code=${code} signal=${signal}`)),
+    );
+  });
+  return { worker, step, messages };
+}
 
 test("the test snapshot maker produces a valid v1 snapshot matching the golden fixture's layout and restores cleanly", async () => {
   const rootDir = await tempFolder("restore-golden-maker");
@@ -107,16 +129,7 @@ test("the test snapshot maker produces a valid v1 snapshot matching the golden f
   const goldenDest = join(backupsFolder(home), "golden-v1");
   await cp(GOLDEN_SNAPSHOT, goldenDest, { recursive: true });
   await writeFile(join(home, "home.json"), '{\n  "format": 8\n}\n');
-  await writeFile(
-    migratingFile(home),
-    JSON.stringify({
-      from: 7,
-      to: 8,
-      by: "2026.12.01.00",
-      phase: "migrating",
-      snapshot: "golden-v1",
-    }),
-  );
+  await pendingRecord(home, "golden-v1");
 
   await openViaHomeLayer(home, { mayRestore: true });
 
@@ -148,51 +161,30 @@ test("the test snapshot maker produces a valid v1 snapshot matching the golden f
   }
 });
 
-// ---------------------------------------------------------------------------
-// 2. Rehearsal B: stopped BEFORE header rose, and AFTER header rose
-// ---------------------------------------------------------------------------
+test.each([
+  ["before", 7],
+  ["after", 8],
+] as const)(
+  "rehearsal B stopped %s home.json rose to 8 is restored completely",
+  async (when, format) => {
+    const prepared = await prepareRehearsalHome(await tempFolder(`restore-${when}-header`));
+    const run = await runRehearsalB(prepared, { stopAt: `${when}-header` });
+    expect(JSON.parse(await readFile(join(prepared.home, "home.json"), "utf8"))).toEqual({
+      format,
+    });
 
-test("rehearsal B stopped BEFORE home.json rose to 8 is restored completely", async () => {
-  const prepared = await prepareRehearsalHome(await tempFolder("restore-before-header"));
-  const run = await runRehearsalB(prepared, { stopAt: "before-header" });
-  expect(JSON.parse(await readFile(join(prepared.home, "home.json"), "utf8"))).toEqual({
-    format: 7,
-  });
-
-  let noticed = 0;
-  await openViaHomeLayer(prepared.home, {
-    mayRestore: true,
-    onRestoring: () =>
-      Effect.sync(() => {
-        noticed += 1;
-      }),
-  });
-  expect(noticed).toBe(1);
-  await assertRestoredRehearsal(prepared, run);
-});
-
-test("rehearsal B stopped AFTER home.json rose to 8 is restored completely", async () => {
-  const prepared = await prepareRehearsalHome(await tempFolder("restore-after-header"));
-  const run = await runRehearsalB(prepared, { stopAt: "after-header" });
-  expect(JSON.parse(await readFile(join(prepared.home, "home.json"), "utf8"))).toEqual({
-    format: 8,
-  });
-
-  let noticed = 0;
-  await openViaHomeLayer(prepared.home, {
-    mayRestore: true,
-    onRestoring: () =>
-      Effect.sync(() => {
-        noticed += 1;
-      }),
-  });
-  expect(noticed).toBe(1);
-  await assertRestoredRehearsal(prepared, run);
-});
-
-// ---------------------------------------------------------------------------
-// 3. Restore killed midway (SIGKILL) and run again
-// ---------------------------------------------------------------------------
+    let noticed = 0;
+    await openViaHomeLayer(prepared.home, {
+      mayRestore: true,
+      onRestoring: () =>
+        Effect.sync(() => {
+          noticed += 1;
+        }),
+    });
+    expect(noticed).toBe(1);
+    await assertRestoredRehearsal(prepared, run);
+  },
+);
 
 describe.each([
   ["after absent roots removed", "absentRemoved", ""],
@@ -204,25 +196,7 @@ describe.each([
     const prepared = await prepareRehearsalHome(await tempFolder(`restore-kill-${pauseAt}`));
     const run = await runRehearsalB(prepared, { stopAt: "after-header" });
 
-    const worker = trackChild(
-      fork(WORKER, [prepared.home, pauseAt, matchPath], {
-        stdio: ["ignore", "pipe", "pipe", "ipc"],
-        env: cleanEnv(),
-      }),
-    );
-    const messages: { type: string; step?: { staging?: string } }[] = [];
-    const paused = new Promise<{ staging?: string }>((resolvePaused, rejectPaused) => {
-      worker.on("message", (msg: { type: string; step?: { staging?: string } }) => {
-        messages.push(msg);
-        if (msg.type === "paused") resolvePaused(msg.step ?? {});
-        if (msg.type === "failed" || msg.type === "done")
-          rejectPaused(new Error(`Unexpected worker message: ${JSON.stringify(msg)}`));
-      });
-      worker.once("exit", (code, signal) =>
-        rejectPaused(new Error(`Worker exited early: code=${code} signal=${signal}`)),
-      );
-    });
-    const step = await paused;
+    const { worker, step, messages } = await pausedWorker(prepared.home, pauseAt, matchPath);
     expect(messages[0]?.type).toBe("restoring");
     if (pauseAt === "writeStaging" && step.staging) {
       // Prove the temporary sibling genuinely exists on disk when killed.
@@ -242,18 +216,13 @@ describe.each([
   });
 });
 
-// ---------------------------------------------------------------------------
-// 4. Disk full during the restore (injected ENOSPC), then space back -> retry
-// ---------------------------------------------------------------------------
-
 test("disk full (ENOSPC) during restore cleans up temp file, refuses naming both paths, and succeeds once space is back", async () => {
   const prepared = await prepareRehearsalHome(await tempFolder("restore-enospc"));
   const run = await runRehearsalB(prepared, { stopAt: "after-header" });
 
   let stagingPath: string | undefined;
   let injected = false;
-  const failure = await openViaHomeLayer(prepared.home, {
-    mayRestore: true,
+  const failure = await restoreProblem(prepared.home, {
     hooks: {
       onStep: async (step) => {
         if (!injected && step.kind === "writeStaging" && step.path === "rehearsal-db/app.db") {
@@ -263,7 +232,7 @@ test("disk full (ENOSPC) during restore cleans up temp file, refuses naming both
         }
       },
     },
-  }).then(() => undefined, problemOf);
+  });
 
   expect(injected).toBe(true);
   expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
@@ -294,22 +263,13 @@ test("a file root's abandoned temporary sibling is swept BEFORE its replacement 
 
   // Kill a first restore mid-staging on file root `view-preferences.json` so a
   // real `.mr.*` temporary sibling is left behind holding space on disk.
-  const worker = trackChild(
-    fork(WORKER, [prepared.home, "writeStaging", "view-preferences.json"], {
-      stdio: ["ignore", "pipe", "pipe", "ipc"],
-      env: cleanEnv(),
-    }),
+  const { worker, step } = await pausedWorker(
+    prepared.home,
+    "writeStaging",
+    "view-preferences.json",
   );
-  const abandoned = await new Promise<string>((resolveStaging, rejectStaging) => {
-    worker.on("message", (msg: { type: string; step?: { staging?: string } }) => {
-      if (msg.type === "paused" && msg.step?.staging) resolveStaging(msg.step.staging);
-      if (msg.type === "failed" || msg.type === "done")
-        rejectStaging(new Error(`Unexpected worker message: ${JSON.stringify(msg)}`));
-    });
-    worker.once("exit", (code, signal) =>
-      rejectStaging(new Error(`Worker exited early: code=${code} signal=${signal}`)),
-    );
-  });
+  const abandoned = step.staging;
+  if (!abandoned) throw new Error("The worker staged nothing");
   expect((await lstat(abandoned)).isFile()).toBe(true);
   worker.kill("SIGKILL");
   await once(worker, "exit");
@@ -358,16 +318,7 @@ test("on a retry where every file and folder already matches, every restored fil
   // Pending migration where every root ALREADY matches the snapshot on disk
   // (as on a retry after a crash just before flushing folders).
   await writeFile(join(home, "home.json"), '{\n  "format": 8\n}\n', { mode: 0o600 });
-  await writeFile(
-    migratingFile(home),
-    JSON.stringify({
-      from: 7,
-      to: 8,
-      by: "2026.12.01.00",
-      phase: "migrating",
-      snapshot: "snap-flushes",
-    }),
-  );
+  await pendingRecord(home, "snap-flushes");
 
   const flushesBeforeHome: { kind: "file" | "folder"; path: string }[] = [];
   let wroteHome = false;
@@ -435,12 +386,9 @@ test("on a retry where every file and folder already matches, every restored fil
   );
 });
 
-// ---------------------------------------------------------------------------
-// 5. Corrupt or invalid evidence: refused BEFORE any live file changes
-// ---------------------------------------------------------------------------
-
 describe("corrupt or invalid snapshot evidence is refused BEFORE any live file changes", () => {
-  async function setupBroken(mutate: (home: string, snapshotPath: string) => Promise<void>) {
+  /** Refused, naming both folders, and nothing in the home changed. */
+  async function refusedOnceBroken(mutate: (home: string, snapshotPath: string) => Promise<void>) {
     const prepared = await prepareRehearsalHome(await tempFolder("restore-broken"));
     const run = await runRehearsalB(prepared, { stopAt: "after-header" });
     // Pre-create home.lock as a real Matter run already has, so homeTree checks
@@ -448,26 +396,22 @@ describe("corrupt or invalid snapshot evidence is refused BEFORE any live file c
     await writeFile(join(prepared.home, "home.lock"), "");
     await mutate(prepared.home, run.snapshotPath);
     const before = await homeTree(prepared.home);
-    const failure = await openViaHomeLayer(prepared.home, { mayRestore: true }).then(
-      () => undefined,
-      problemOf,
-    );
-    return { prepared, run, before, after: await homeTree(prepared.home), failure };
-  }
-
-  test("a missing blob refuses before any live write", async () => {
-    const { prepared, run, before, after, failure } = await setupBroken(async (_home, snap) => {
-      const blobs = await readdir(join(snap, BLOBS_FOLDER));
-      await rm(join(snap, BLOBS_FOLDER, blobs[0] as string));
-    });
+    const failure = await restoreProblem(prepared.home);
     expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
     expect(failure?.guidance).toContain(prepared.home);
     expect(failure?.guidance).toContain(run.snapshotPath);
-    expect(after).toEqual(before);
+    expect(await homeTree(prepared.home)).toEqual(before);
+  }
+
+  test("a missing blob refuses before any live write", async () => {
+    await refusedOnceBroken(async (_home, snap) => {
+      const blobs = await readdir(join(snap, BLOBS_FOLDER));
+      await rm(join(snap, BLOBS_FOLDER, blobs[0] as string));
+    });
   });
 
   test("a blob whose bytes differ (same size, hash mismatch) refuses before any live write", async () => {
-    const { prepared, run, before, after, failure } = await setupBroken(async (_home, snap) => {
+    await refusedOnceBroken(async (_home, snap) => {
       const inv = JSON.parse(
         await readFile(join(snap, RESTORE_FILE), "utf8"),
       ) as RestoreInventoryV1;
@@ -478,14 +422,10 @@ describe("corrupt or invalid snapshot evidence is refused BEFORE any live file c
       bytes[0] = (bytes[0] ?? 0) ^ 0xff;
       await writeFile(blobPath, bytes);
     });
-    expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
-    expect(failure?.guidance).toContain(prepared.home);
-    expect(failure?.guidance).toContain(run.snapshotPath);
-    expect(after).toEqual(before);
   });
 
   test("a blob whose size differs refuses before any live write", async () => {
-    const { before, after, failure } = await setupBroken(async (_home, snap) => {
+    await refusedOnceBroken(async (_home, snap) => {
       const inv = JSON.parse(
         await readFile(join(snap, RESTORE_FILE), "utf8"),
       ) as RestoreInventoryV1;
@@ -493,50 +433,36 @@ describe("corrupt or invalid snapshot evidence is refused BEFORE any live file c
       if (fileRoot?.kind !== "file") throw new Error("expected file root");
       await writeFile(join(snap, BLOBS_FOLDER, fileRoot.sha256), "short");
     });
-    expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
-    expect(after).toEqual(before);
   });
 
   test("a restore.json that does not parse refuses before any live write", async () => {
-    const { prepared, run, before, after, failure } = await setupBroken(async (_home, snap) => {
+    await refusedOnceBroken(async (_home, snap) => {
       await writeFile(join(snap, RESTORE_FILE), "{not valid json");
     });
-    expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
-    expect(failure?.guidance).toContain(prepared.home);
-    expect(failure?.guidance).toContain(run.snapshotPath);
-    expect(after).toEqual(before);
   });
 
   test("an unknown kind in restore.json refuses before any live write", async () => {
-    const { prepared, run, before, after, failure } = await setupBroken(async (_home, snap) => {
+    await refusedOnceBroken(async (_home, snap) => {
       const inv = JSON.parse(await readFile(join(snap, RESTORE_FILE), "utf8"));
       inv.roots.push({ path: "weird-link", kind: "symlink", target: "/etc/passwd" });
       await writeFile(join(snap, RESTORE_FILE), JSON.stringify(inv));
     });
-    expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
-    expect(failure?.guidance).toContain(prepared.home);
-    expect(failure?.guidance).toContain(run.snapshotPath);
-    expect(after).toEqual(before);
   });
 
   test("an unknown version in restore.json refuses before any live write", async () => {
-    const { before, after, failure } = await setupBroken(async (_home, snap) => {
+    await refusedOnceBroken(async (_home, snap) => {
       const inv = JSON.parse(await readFile(join(snap, RESTORE_FILE), "utf8"));
       inv.version = 2;
       await writeFile(join(snap, RESTORE_FILE), JSON.stringify(inv));
     });
-    expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
-    expect(after).toEqual(before);
   });
 
   test("a homeJson whose format does not match migrating.json from refuses before any live write", async () => {
-    const { before, after, failure } = await setupBroken(async (_home, snap) => {
+    await refusedOnceBroken(async (_home, snap) => {
       const inv = JSON.parse(await readFile(join(snap, RESTORE_FILE), "utf8"));
       inv.homeJson.base64 = Buffer.from('{"format":8}\n').toString("base64");
       await writeFile(join(snap, RESTORE_FILE), JSON.stringify(inv));
     });
-    expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
-    expect(after).toEqual(before);
   });
 
   test("no real snapshot (missing folder or file) refuses on either side of header rise with matching true wording in openingHome and server, without creating home.lock", async () => {
@@ -574,10 +500,7 @@ describe("corrupt or invalid snapshot evidence is refused BEFORE any live file c
         expect(await homeTree(prepared.home)).toEqual(before);
 
         // 2. Server restorer refusal: identical true message and guidance, no self-contradiction.
-        const failure = await openViaHomeLayer(prepared.home, { mayRestore: true }).then(
-          () => undefined,
-          problemOf,
-        );
+        const failure = await restoreProblem(prepared.home);
         expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
         expect(failure?.message).toBe(opened.problem.message);
         expect(failure?.guidance).toBe(opened.problem.guidance);
@@ -593,7 +516,7 @@ describe("corrupt or invalid snapshot evidence is refused BEFORE any live file c
     async () => {
       const outside = await tempFolder("restore-outside-snap");
       for (const target of ["restore.json", "blobs", "blob"] as const) {
-        const { before, after, failure } = await setupBroken(async (_home, snap) => {
+        await refusedOnceBroken(async (_home, snap) => {
           if (target === "restore.json") {
             const real = join(outside, `restore-${randomUUID()}.json`);
             await cp(join(snap, RESTORE_FILE), real);
@@ -613,16 +536,10 @@ describe("corrupt or invalid snapshot evidence is refused BEFORE any live file c
             await symlink(real, join(snap, BLOBS_FOLDER, name));
           }
         });
-        expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
-        expect(after).toEqual(before);
       }
     },
   );
 });
-
-// ---------------------------------------------------------------------------
-// 6. Symlinks planted under roots (never followed, never kept) & on ancestors
-// ---------------------------------------------------------------------------
 
 test.skipIf(process.platform === "win32")(
   "symlinks planted under roots are never followed and never kept, leaving their outside targets untouched",
@@ -686,24 +603,12 @@ test.skipIf(process.platform === "win32")(
     await rm(join(home, "sub"), { recursive: true, force: true });
     await symlink(outside, join(home, "sub"));
     await writeFile(join(home, "home.json"), '{\n  "format": 8\n}\n');
-    await writeFile(
-      migratingFile(home),
-      JSON.stringify({
-        from: 7,
-        to: 8,
-        by: "2026.12.01.00",
-        phase: "migrating",
-        snapshot: "snap-anc",
-      }),
-    );
+    await pendingRecord(home, "snap-anc");
     await writeFile(join(home, "home.lock"), "");
     const beforeHome = await homeTree(home);
     const beforeOutside = await homeTree(outside);
 
-    const failure = await openViaHomeLayer(home, { mayRestore: true }).then(
-      () => undefined,
-      problemOf,
-    );
+    const failure = await restoreProblem(home);
     expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
     expect(failure?.guidance).toContain(home);
     expect(failure?.guidance).toContain(snapshotPath);
@@ -711,11 +616,6 @@ test.skipIf(process.platform === "win32")(
     expect(await homeTree(outside)).toEqual(beforeOutside);
   },
 );
-
-// ---------------------------------------------------------------------------
-// 7. Path rules: case collisions, Unicode NFC/NFD collisions, reserved roots,
-//    Windows-illegal names, confinement and overlapping roots
-// ---------------------------------------------------------------------------
 
 describe("path rules enforced identically on every platform before any live write", () => {
   async function testInvalidInventory(roots: unknown[]) {
@@ -730,21 +630,9 @@ describe("path rules enforced identically on every platform before any live writ
       roots,
     };
     await writeFile(join(snap, RESTORE_FILE), JSON.stringify(inv));
-    await writeFile(
-      migratingFile(home),
-      JSON.stringify({
-        from: 7,
-        to: 8,
-        by: "2026.12.01.00",
-        phase: "migrating",
-        snapshot: "snap",
-      }),
-    );
+    await pendingRecord(home, "snap");
     const before = await homeTree(home);
-    const failure = await openViaHomeLayer(home, { mayRestore: true }).then(
-      () => undefined,
-      problemOf,
-    );
+    const failure = await restoreProblem(home);
     expect(failure).toMatchObject({ code: "HOME_RESTORE_FAILED" });
     expect(failure?.guidance).toContain(home);
     expect(failure?.guidance).toContain(snap);
@@ -856,16 +744,7 @@ describe("path rules enforced identically on every platform before any live writ
     await writeFile(join(home, "quarks", "other.quark", "sub", "data.txt"), "mutated\n");
     await writeFile(join(home, "quarks", "other.quark", "extra.txt"), "delete me\n");
     await writeFile(join(home, "home.json"), '{\n  "format": 8\n}\n');
-    await writeFile(
-      migratingFile(home),
-      JSON.stringify({
-        from: 7,
-        to: 8,
-        by: "2026.12.01.00",
-        phase: "migrating",
-        snapshot: "snap-quarks",
-      }),
-    );
+    await pendingRecord(home, "snap-quarks");
 
     await openViaHomeLayer(home, { mayRestore: true });
     expect(await readFile(join(home, "quarks", "test.quark", "stored.json"), "utf8")).toBe(
@@ -896,16 +775,7 @@ describe("path rules enforced identically on every platform before any live writ
     await makeRestoreSnapshot(home, "snap-spelling", ["person.json", "notes-dir"]);
 
     await writeFile(join(home, "home.json"), '{\n  "format": 8\n}\n');
-    await writeFile(
-      migratingFile(home),
-      JSON.stringify({
-        from: 7,
-        to: 8,
-        by: "2026.12.01.00",
-        phase: "migrating",
-        snapshot: "snap-spelling",
-      }),
-    );
+    await pendingRecord(home, "snap-spelling");
 
     if (caseInsensitive) {
       // Case-insensitive volume (APFS/NTFS): B renamed both roots by case with same bytes.
@@ -998,10 +868,6 @@ describe("path rules enforced identically on every platform before any live writ
   });
 });
 
-// ---------------------------------------------------------------------------
-// 8. Recorded processes of an earlier run: reaped before restore, or refused
-// ---------------------------------------------------------------------------
-
 test("a live recorded process from an earlier run is reaped before restore runs", async () => {
   const prepared = await prepareRehearsalHome(await tempFolder("restore-reap"));
   const run = await runRehearsalB(prepared, { stopAt: "after-header" });
@@ -1031,10 +897,9 @@ test("an un-reapable recorded process or a processes.json of another format refu
   const runA = await runRehearsalB(preparedA, { stopAt: "after-header" });
   await writeFile(join(preparedA.home, "home.lock"), "");
   const beforeA = await homeTree(preparedA.home);
-  const failA = await openViaHomeLayer(preparedA.home, {
-    mayRestore: true,
+  const failA = await restoreProblem(preparedA.home, {
     hooks: { reap: async () => [new Error("process 99999 still running")] },
-  }).then(() => undefined, problemOf);
+  });
   expect(failA).toMatchObject({ code: "HOME_RESTORE_FAILED" });
   expect(failA?.guidance).toContain(preparedA.home);
   expect(failA?.guidance).toContain(runA.snapshotPath);
@@ -1046,10 +911,7 @@ test("an un-reapable recorded process or a processes.json of another format refu
   await writeFile(join(preparedB.home, "processes.json"), "[{}]");
   await writeFile(join(preparedB.home, "home.lock"), "");
   const beforeB = await homeTree(preparedB.home);
-  const failB = await openViaHomeLayer(preparedB.home, { mayRestore: true }).then(
-    () => undefined,
-    problemOf,
-  );
+  const failB = await restoreProblem(preparedB.home);
   expect(failB).toMatchObject({ code: "HOME_RESTORE_FAILED" });
   expect(failB?.guidance).toContain(preparedB.home);
   expect(failB?.guidance).toContain(runB.snapshotPath);
@@ -1066,33 +928,14 @@ test("a processes.json a power cut left empty or cut short is read as none durin
   }
 });
 
-// ---------------------------------------------------------------------------
-// 9. Second owner while a restore runs gets HOME_IN_USE
-// ---------------------------------------------------------------------------
-
 test("a second owner opening the home while a restore runs gets HOME_IN_USE", async () => {
   const prepared = await prepareRehearsalHome(await tempFolder("restore-in-use"));
   const run = await runRehearsalB(prepared, { stopAt: "after-header" });
 
-  const first = trackChild(
-    fork(WORKER, [prepared.home, "absentRemoved"], {
-      stdio: ["ignore", "pipe", "pipe", "ipc"],
-      env: cleanEnv(),
-    }),
-  );
-  await new Promise<void>((resolvePaused, rejectPaused) => {
-    first.on("message", (msg: { type: string }) => {
-      if (msg.type === "paused") resolvePaused();
-      if (msg.type === "failed") rejectPaused(new Error(JSON.stringify(msg)));
-    });
-    first.once("exit", (code) => rejectPaused(new Error(`Exited early: ${code}`)));
-  });
+  const { worker: first } = await pausedWorker(prepared.home, "absentRemoved");
 
   // Second owner tries to open while first holds `home.lock` mid-restore.
-  const secondFailure = await openViaHomeLayer(prepared.home, { mayRestore: true }).then(
-    () => undefined,
-    problemOf,
-  );
+  const secondFailure = await restoreProblem(prepared.home);
   expect(secondFailure).toMatchObject({
     code: "HOME_IN_USE",
     message: "Matter already runs on this home.",
@@ -1110,11 +953,6 @@ test("a second owner opening the home while a restore runs gets HOME_IN_USE", as
   await once(first, "exit");
   await assertRestoredRehearsal(prepared, run);
 });
-
-// ---------------------------------------------------------------------------
-// 10. Owners without a shell refuse pending migration, say to open Matter,
-//     and change nothing
-// ---------------------------------------------------------------------------
 
 test("owners without a shell (claimHome, Home.layer default, test host, kit CLI) refuse a pending record, tell the person to open Matter, and change nothing", async () => {
   const prepared = await prepareRehearsalHome(await tempFolder("restore-no-shell"));
@@ -1169,10 +1007,6 @@ test("owners without a shell (claimHome, Home.layer default, test host, kit CLI)
   expect(await homeTree(prepared.home)).toEqual(before);
 });
 
-// ---------------------------------------------------------------------------
-// 11. A committed record never causes a restore
-// ---------------------------------------------------------------------------
-
 test("a committed record never causes a restore (both at current format and at a newer format)", async () => {
   // Case A: header at 7, committed record (6 -> 7) beside a snapshot holding OLD bytes.
   const rootA = await tempFolder("restore-committed-7");
@@ -1226,10 +1060,6 @@ test("a committed record never causes a restore (both at current format and at a
   expect(failB).toMatchObject({ code: "HOME_FORMAT_MISMATCH" });
   expect(await homeTree(preparedB.home)).toEqual(beforeB);
 });
-
-// ---------------------------------------------------------------------------
-// 12. Refusals' words and the shell's restoring notice, tested as text
-// ---------------------------------------------------------------------------
 
 test("restore refusal box names both paths and offers Get Matter beside Quit, and failedStart forwards Get Matter", async () => {
   const home = "/tmp/example-matter-home";
@@ -1345,11 +1175,6 @@ it.effect(
     }),
 );
 
-// ---------------------------------------------------------------------------
-// 13. Real built `server-process.mjs`: IPC `restoring` before `listening` / `failed`,
-//     and terminal-started server refuses pending migration
-// ---------------------------------------------------------------------------
-
 describe("real server-process IPC and terminal refusal", () => {
   const root = resolve("artifacts", `home-restore-server-${randomUUID()}`);
   const entry = join(root, "dist", "desktop", "server-process.mjs");
@@ -1376,10 +1201,9 @@ describe("real server-process IPC and terminal refusal", () => {
     ),
   );
 
-  test("forked with shell: true, server-process sends restoring BEFORE listening and restores the home", async () => {
-    const prepared = await prepareRehearsalHome(await tempFolder("restore-ipc-ok"));
-    const run = await runRehearsalB(prepared, { stopAt: "after-header" });
-    const values = { ...testStart(prepared.home, root), shell: true };
+  /** The built server forked on `home` as the shell forks it, and what it said until it listens or fails. */
+  async function serverSaid(home: string) {
+    const values = { ...testStart(home, root), shell: true };
     const child = trackChild(
       fork(entry, [JSON.stringify(values)], {
         execArgv: [],
@@ -1387,14 +1211,20 @@ describe("real server-process IPC and terminal refusal", () => {
         env: cleanEnv(),
       }),
     );
-    const messages: ServerSaid[] = [];
-    const settled = new Promise<ServerSaid[]>((resolveMsg) => {
+    const received: ServerSaid[] = [];
+    await new Promise<void>((settled) => {
       child.on("message", (msg: ServerSaid) => {
-        messages.push(msg);
-        if (msg.type === "listening" || msg.type === "failed") resolveMsg(messages);
+        received.push(msg);
+        if (msg.type === "listening" || msg.type === "failed") settled();
       });
     });
-    const received = await settled;
+    return { child, received };
+  }
+
+  test("forked with shell: true, server-process sends restoring BEFORE listening and restores the home", async () => {
+    const prepared = await prepareRehearsalHome(await tempFolder("restore-ipc-ok"));
+    const run = await runRehearsalB(prepared, { stopAt: "after-header" });
+    const { child, received } = await serverSaid(prepared.home);
     expect(received.map((m) => m.type)).toEqual(["restoring", "listening"]);
 
     child.disconnect();
@@ -1406,22 +1236,7 @@ describe("real server-process IPC and terminal refusal", () => {
     const prepared = await prepareRehearsalHome(await tempFolder("restore-ipc-fail"));
     const run = await runRehearsalB(prepared, { stopAt: "after-header" });
     await writeFile(join(run.snapshotPath, RESTORE_FILE), "{broken");
-    const values = { ...testStart(prepared.home, root), shell: true };
-    const child = trackChild(
-      fork(entry, [JSON.stringify(values)], {
-        execArgv: [],
-        stdio: ["ignore", "pipe", "pipe", "ipc"],
-        env: cleanEnv(),
-      }),
-    );
-    const messages: ServerSaid[] = [];
-    const settled = new Promise<ServerSaid[]>((resolveMsg) => {
-      child.on("message", (msg: ServerSaid) => {
-        messages.push(msg);
-        if (msg.type === "listening" || msg.type === "failed") resolveMsg(messages);
-      });
-    });
-    const received = await settled;
+    const { child, received } = await serverSaid(prepared.home);
     expect(received.map((m) => m.type)).toEqual(["restoring", "failed"]);
     const failed = received[1];
     expect(failed?.type).toBe("failed");

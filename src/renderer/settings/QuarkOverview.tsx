@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
 import type { QuarkSourceView } from "../../sdk/desktop.ts";
+import { sentence } from "../../sdk/errors.ts";
 import { OFFICIAL_MARKETPLACE } from "../../sdk/marketplace.ts";
 import { downLine, quarkStanding, standingWords } from "../../sdk/quark-standing.ts";
 import { placeOf, quarkNeeds } from "../../sdk/setup.ts";
@@ -12,7 +13,6 @@ import { holdFocus } from "../../ui/focus-back.ts";
 import { changedLine } from "../changed-quark.tsx";
 import { canAskToFix } from "../QuarkProblem.tsx";
 import { startsAgain, uiFailureWords } from "../quark-runtime.tsx";
-import { sentence } from "../SetupCard.tsx";
 import { useComputerId } from "../shell/connection.tsx";
 import { notificationsAtom } from "../shell/facts.ts";
 import { quarkAtom } from "../shell/matter-state.ts";
@@ -128,7 +128,10 @@ export function QuarkOverview({
       />
       {update}
       {unseen.length > 0 && (
-        <ul className="quark-card quark-notifications" aria-label={`What ${title} told you`}>
+        <ul
+          className="matter-settings-rows quark-notifications"
+          aria-label={`What ${title} told you`}
+        >
           {unseen.map(({ id, notification }) => (
             <li key={id} className="quark-notification">
               <div>

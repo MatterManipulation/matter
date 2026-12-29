@@ -5,6 +5,7 @@ import * as Ref from "effect/Ref";
 import type { BrowserWindow } from "electron";
 import { mayLoad } from "../contract/app-frames.ts";
 import type { WindowLook } from "../contract/desk.ts";
+import { withoutKey } from "../without-key.ts";
 import { DeskLink } from "./desk-link.ts";
 
 /** What changes whether Matter's window is on screen or focused. */
@@ -121,12 +122,7 @@ export class MainWindow extends Context.Service<
           },
           allowFrames: (token, origins) =>
             Ref.update(frames, (all) => new Map(all).set(token, origins)),
-          forgetFrames: (token) =>
-            Ref.update(frames, (all) => {
-              const rest = new Map(all);
-              rest.delete(token);
-              return rest;
-            }),
+          forgetFrames: (token) => Ref.update(frames, (all) => withoutKey(all, token)),
           frameMayLoad: (raw, parents) => mayLoad(Ref.getUnsafe(frames), raw, parents),
         });
       }),

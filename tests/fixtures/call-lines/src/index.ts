@@ -1,4 +1,4 @@
-import { Agents, Call, callLine, defineQuark, implement, Quark, State } from "@matter/sdk/backend";
+import { Call, callLine, defineQuark, implement, State } from "@matter/sdk/backend";
 import * as Effect from "effect/Effect";
 import { Board, NoSuchCard } from "./service.js";
 
@@ -11,10 +11,6 @@ export default defineQuark({
         cards: [
           { id: "c1", title: "Launch plan", column: "Doing" },
           { id: "c2", title: "Matter test", column: "Backlog" },
-          // A name that tries to read backwards: its line shows it in order.
-          { id: "c3", title: "Invoice \u202egnp.exe", column: "Backlog" },
-          { id: "long", title: "x".repeat(200), column: "Backlog" },
-          { id: "multiline", title: "Draft\ncopy\tnew", column: "Backlog" },
         ],
       },
     });
@@ -41,25 +37,13 @@ export default defineQuark({
           rename: ({ card, title }) =>
             Call.use((call) => change(card ?? call.ownAgent ?? "", { title })),
           clear: () => board.set({ cards: [] }),
-          openAgent: ({ card }) =>
-            Quark.use(({ dataDir }) =>
-              Agents.open({ key: card, name: "Builder", folder: dataDir }).pipe(Effect.asVoid),
-            ),
         },
         {
-          // Matter's tests: "slow" never answers, "spread" answers several long lines.
           describe: {
             move: ({ card, to }) =>
-              card === "slow"
-                ? Effect.never
-                : card === "invalid"
-                  ? // A JavaScript describer's bad interpolation is a defect.
-                    Effect.sync(() => callLine`Move ${undefined as never} to ${to}`)
-                  : card === "spread"
-                    ? Effect.succeed(`Move\t${"far ".repeat(40)}to ${to}\nand back`)
-                    : Effect.map(found(card), ({ title, column }) =>
-                        column === to ? undefined : callLine`Move ${title} from ${column} to ${to}`,
-                      ),
+              Effect.map(found(card), ({ title, column }) =>
+                column === to ? undefined : callLine`Move ${title} from ${column} to ${to}`,
+              ),
             rename: ({ card, title }, { ownAgent }) =>
               card === undefined && ownAgent === undefined
                 ? Effect.succeed(callLine`Rename a card to “${title}”`)

@@ -12,13 +12,12 @@ import * as Fiber from "effect/Fiber";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { expect, test } from "vitest";
 import { Connections } from "../src/door/connections.ts";
 import type { Answer } from "../src/door/dispatch.ts";
+import { quarkDataDir } from "../src/home/home-path.ts";
 import { QuarkSecrets } from "../src/home/secrets.ts";
-import { quarkDataDir } from "../src/quark-host/data-folder.ts";
 import { EndpointAccess } from "../src/quark-host/endpoint-access.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
@@ -27,11 +26,28 @@ import { ConfirmationAnswers } from "../src/server/confirmation-answers.ts";
 import { Confirmations } from "../src/server/confirmations.ts";
 import { WindowDoor } from "../src/server/window-door.ts";
 import { fixture } from "./fixture.ts";
-import { owners, written } from "./main-owners.ts";
+import { owners, quarksReady, written } from "./main-owners.ts";
+import { mcpRequest } from "./outside-session.ts";
+import { cardsWaiting } from "./pairing-fixture.ts";
 import { tempFolder } from "./temp-folder.ts";
 import { heardOn, testSides } from "./test-connection.ts";
 
 type Owners = Parameters<typeof owners>[1];
+type Runtime = ManagedRuntime.ManagedRuntime<Connections, unknown>;
+
+/** A connection of `who`'s, in a scope of its own that `end` closes, and what it hears. */
+const opened = (runtime: Runtime, who: Parameters<Connections["Service"]["open"]>[0]) => {
+  const scope = Effect.runSync(Scope.make());
+  const { sides, heard } = testSides();
+  const connection = runtime.runSync(
+    Connections.use((connections) => connections.open(who, sides)).pipe(Scope.provide(scope)),
+  );
+  return {
+    connection,
+    heard,
+    end: () => runtime.runPromise(Scope.close(scope, Exit.void)),
+  };
+};
 
 /** Main's owners and its window's door over `home`, with Matter's window
  * open: `ask` sends what its page would, on its connection, which hears
@@ -42,23 +58,13 @@ async function matter(home: string, options: Owners = {}) {
   const { server } = await owners(home, options);
   const runtime = ManagedRuntime.make(server);
   await runtime.context();
-  const opened = () => {
-    const scope = Effect.runSync(Scope.make());
-    const { sides, heard } = testSides();
-    const connection = runtime.runSync(
-      Connections.use((connections) => connections.open("window", sides)).pipe(
-        Scope.provide(scope),
-      ),
-    );
-    return { scope, connection, heard };
-  };
-  let document = opened();
+  let document = opened(runtime, "window");
   const page = {
     heard: () => document.heard,
     reloads: async () => {
       const last = document;
-      document = opened();
-      await Effect.runPromise(Scope.close(last.scope, Exit.void));
+      document = opened(runtime, "window");
+      await last.end();
     },
   };
   const read = (answer: Answer) => (answer.ok ? answer.value : answer.failure);
@@ -83,16 +89,7 @@ async function matter(home: string, options: Owners = {}) {
 
 /** A client connected beside Matter's window, as a paired page will be,
  * hearing what is pushed to it, until `end`. */
-const client = (runtime: ManagedRuntime.ManagedRuntime<Connections, unknown>) => {
-  const scope = Effect.runSync(Scope.make());
-  const { sides, heard } = testSides();
-  runtime.runSync(
-    Connections.use((connections) => connections.open({ device: "a-device" }, sides)).pipe(
-      Scope.provide(scope),
-    ),
-  );
-  return { heard, end: () => runtime.runPromise(Scope.close(scope, Exit.void)) };
-};
+const client = (runtime: Runtime) => opened(runtime, { device: "a-device" });
 
 /** The cards a connection was last told of. */
 const lastCards = (heard: readonly unknown[][]) =>
@@ -101,14 +98,7 @@ const lastCards = (heard: readonly unknown[][]) =>
 /** The quarks once every one is ready. */
 const ready = (runtime: ManagedRuntime.ManagedRuntime<QuarkStates, unknown>) =>
   runtime
-    .runPromise(
-      QuarkStates.use((states) =>
-        SubscriptionRef.changes(states.state).pipe(
-          Stream.filter((state) => state.quarks.every((quark) => quark.status === "ready")),
-          Stream.runHead,
-        ),
-      ),
-    )
+    .runPromise(quarksReady)
     .then((state) => Option.getOrThrow(state).quarks as readonly QuarkDescriptor[]);
 
 /** A window's call of the fixture's workspace member, as the page makes it. */
@@ -147,21 +137,10 @@ test("quitting, Matter's endpoint answers MATTER_QUITTING from its routes' end u
     // Matter's agent is asked to quit after the endpoint's routes have closed
     // and before its listener does; it holds its answer while the test asks.
     await written(told, JSON.stringify({ type: "quit" }));
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${agentToken}`,
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: "matter_windows", arguments: {} },
-      }),
+    const result = await mcpRequest(url, { token: agentToken }, "tools/call", {
+      name: "matter_windows",
+      arguments: {},
     });
-    const { result } = (await response.json()) as { result: { content: { text: string }[] } };
     expect(JSON.parse(result.content[0]?.text ?? "null")).toMatchObject({
       ok: false,
       code: "MATTER_QUITTING",
@@ -213,16 +192,7 @@ test("a quark's card is every connection's, outlives them, is answered once, and
   const [quark] = await ready(runtime);
   if (!quark) throw new Error("The fixture runs");
   /** The cards waiting, once there are `count`. */
-  const cards = (count: number) =>
-    runtime.runPromise(
-      Confirmations.use((confirmations) =>
-        confirmations.changes.pipe(
-          Stream.filter((waiting) => waiting.length === count),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
-        ),
-      ),
-    );
+  const cards = (count: number) => runtime.runPromise(cardsWaiting(count));
   const card = { title: "Ship it?", rows: [], confirmLabel: "Ship" };
   // Asked within the window's call, answered by the person on Matter's page.
   const shipping = call(ask, quark, "confirm", card);
@@ -301,16 +271,7 @@ test("a secret row's value goes from the person's card to the quark alone, never
   expect(quark.manifest.settingRows).toEqual([
     { key: "token", kind: "secret", title: "Token", help: "The fixture's token.", secret: "token" },
   ]);
-  const cards = (count: number) =>
-    runtime.runPromise(
-      Confirmations.use((confirmations) =>
-        confirmations.changes.pipe(
-          Stream.filter((waiting) => waiting.length === count),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
-        ),
-      ),
-    );
+  const cards = (count: number) => runtime.runPromise(cardsWaiting(count));
   // Its Set button, as the page presses it, for the package the row showed.
   const identity = {
     id: quark.manifest.id,

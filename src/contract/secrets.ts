@@ -32,10 +32,6 @@ const SECRET_FAILURES = {
     message: "Secret storage request failed",
     guidance: "Try again; if it keeps failing, set the secret again in Settings.",
   },
-  SECRET_REQUEST_CANCELLED: {
-    message: "Secret storage request was cancelled",
-    guidance: "Call again if it's still needed.",
-  },
   SECRET_REQUEST_TIMEOUT: {
     message: "Secret storage request timed out",
     guidance: "Try again.",

@@ -131,6 +131,9 @@ describe("inspectHomeCommands", () => {
     await mkdir(binDir, { recursive: true });
     await writeFile(join(binDir, "matter.cmd"), "@echo off\r\n");
     await writeFile(join(binDir, "matter-quark.cmd"), "@echo off\r\n");
+    // The shell scripts beside them, which Windows doesn't run.
+    await writeFile(join(binDir, "matter"), "#!/bin/sh\n");
+    await writeFile(join(binDir, "matter-quark"), "#!/bin/sh\n");
 
     const result = await Effect.runPromise(
       inspectHomeCommands(dir, { path: binDir }, "win32", ".EXE;.CMD"),

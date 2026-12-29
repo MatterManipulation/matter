@@ -70,4 +70,7 @@ test("times read the way a person would say them", () => {
   expect(relativeTime(now - 12 * 60_000, now)).toBe("12 min ago");
   expect(relativeTime(now - 3 * 3_600_000, now)).toBe("3 h ago");
   expect(relativeTime(now - 30 * 3_600_000, now)).toBe("yesterday");
+  // Monday morning, on Wednesday morning: under two days ago, and not yesterday.
+  const wednesday = new Date(2026, 9, 7, 9, 0).getTime();
+  expect(relativeTime(new Date(2026, 9, 5, 10, 0).getTime(), wednesday)).not.toBe("yesterday");
 });

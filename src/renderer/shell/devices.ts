@@ -1,20 +1,13 @@
 import * as Atom from "effect/reactivity/Atom";
-import type { DevicesView } from "../../sdk/devices.ts";
-import { type Fact, type Pushes, pushed } from "./main.ts";
+import { type Fact, pushed, SILENT } from "./main.ts";
 import { matterOn } from "./registry.tsx";
-
-/** A computer the page holds no connection to lists no devices. */
-const UNLISTED: Pushes<DevicesView> = {
-  snapshot: () => new Promise(() => {}),
-  subscribe: () => () => {},
-};
 
 /** The devices the person paired with a computer: asked as Settings →
  * Connections first opens, then each change it tells every page. */
 export const devicesAtom = Atom.family((computer: string) =>
   pushed((get) => {
     const devices = matterOn(get, computer)?.devices;
-    return devices ? { snapshot: devices.snapshot, subscribe: devices.onChange } : UNLISTED;
+    return devices ? { snapshot: devices.snapshot, subscribe: devices.onChange } : SILENT;
   }),
 );
 
@@ -25,7 +18,7 @@ export const linkAtom = Atom.family(
   (computer: string): Fact<number | null> =>
     pushed((get) => {
       const devices = matterOn(get, computer)?.devices;
-      if (!devices) return UNLISTED_LINK;
+      if (!devices) return SILENT;
       const until = (left: number | null) => (left === null ? null : Date.now() + left);
       return {
         snapshot: () => devices.linkLeft().then(until),
@@ -33,10 +26,6 @@ export const linkAtom = Atom.family(
       };
     }),
 );
-const UNLISTED_LINK: Pushes<number | null> = {
-  snapshot: () => new Promise(() => {}),
-  subscribe: () => () => {},
-};
 
 /** A link Matter's agent asked the person to pair a device with, and when
  * it came: Settings → Connections shows it in a sheet with nothing to

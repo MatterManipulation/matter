@@ -1,5 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -12,7 +10,6 @@ import {
   shell as electronShell,
   nativeTheme,
   protocol,
-  session,
 } from "electron";
 import type { WindowLook } from "../contract/desk.ts";
 import type { DoorReach } from "../contract/server.ts";
@@ -24,11 +21,11 @@ import { macLightsPosition, systemButtonsHeight } from "../renderer/title-row.ts
 import { failureAccount, problemOf } from "../sdk/errors.ts";
 import { logoColors } from "../sdk/logo.ts";
 import { loaderOf } from "../updates/loader.ts";
-import { appUserModelId, desktopNameFor, MATTER_APP_ID, MATTER_PRODUCT_NAME } from "./app-id.ts";
+import { appUserModelId, MATTER_APP_ID, MATTER_PRODUCT_NAME } from "./app-id.ts";
 import { dockIcon } from "./dock-icon.ts";
 import { startingWindow } from "./electron-desks.ts";
 import { type QuitOwner, quitOwner } from "./end-matter.ts";
-import { failureBox, refusalDialog, refusedThenQuit } from "./failure-box.ts";
+import { failureBox, refusalDialog, refuseHome } from "./failure-box.ts";
 import { openingHome } from "./home-opening.ts";
 import { MainWindow } from "./main-window.ts";
 import { matterZoom, zoomFactorOf } from "./matter-zoom.ts";
@@ -43,18 +40,15 @@ import {
   stoppedWorking,
 } from "./server-child.ts";
 import { shellLayer } from "./shell-root.ts";
+import { softwareDrawing } from "./software-drawing.ts";
 import { disableSpellcheck } from "./spellcheck.ts";
 import { RESTORING_NOTICE, Starting } from "./starting.ts";
 
 app.setName(MATTER_PRODUCT_NAME);
-disableSpellcheck(app, () => session.defaultSession);
+disableSpellcheck(app);
 // Windows shows Matter's notifications only under the ID its Start menu shortcut carries;
 // unpackaged runs use the development ID so they stay separate from an installed Matter.
 if (process.platform === "win32") app.setAppUserModelId(appUserModelId(app.isPackaged));
-// Unpackaged Linux runs override package.json's desktopName so window grouping and badges
-// stay separate from an installed Matter.
-if (process.platform === "linux" && !app.isPackaged)
-  app.setDesktopName(desktopNameFor(app.isPackaged));
 const home = matterHome(app.isPackaged);
 // What started this Matter, and which code: the app's own or a downloaded version's.
 const loader = loaderOf();
@@ -78,10 +72,9 @@ const opening = openingHome({
   log: () => {},
 });
 const refused = opening.kind === "refused" ? opening.problem : undefined;
-const userData =
-  opening.kind === "ready" ? opening.userData : mkdtempSync(join(tmpdir(), "matter-refused-"));
 // The loader set Electron's folder, in the home, and took the lock before it
-// picked this code. A refused home uses the temporary folder above.
+// picked this code.
+const userData = opening.kind === "ready" ? opening.userData : refuseHome(opening.problem);
 app.setPath("userData", userData);
 protocol.registerSchemesAsPrivileged([
   // A page an agent shows: a secure context of its own, served by the pages' session alone.
@@ -120,6 +113,7 @@ process.on("unhandledRejection", (reason) =>
 );
 
 const zoom = matterZoom();
+const markSoftwareDrawing = softwareDrawing(app, logShell);
 /** The size Matter's window first opens at. */
 const WINDOW_SIZE = { width: 1440, height: 960 };
 // Off a Mac, Electron draws the window's buttons over the title row's end, in
@@ -177,7 +171,7 @@ const shellOf = (
       nativeTheme.themeSource = look.palette.mode;
       const factor = zoomFactorOf(look.density, look.zoom);
       // Where the person left it, kept in Electron's folder for this home.
-      return placedWindow(
+      const window = placedWindow(
         join(userData, WINDOW_PLACE_FILE),
         WINDOW_SIZE,
         logShell,
@@ -214,24 +208,16 @@ const shellOf = (
             },
           }),
       );
+      markSoftwareDrawing(window);
+      return window;
     },
   });
 
-if (refused) {
-  app.on("quit", () => {
-    try {
-      rmSync(userData, { recursive: true, force: true });
-    } catch {
-      // Still held as Matter ends, as on Windows: the system's temporary folder keeps it.
-    }
-  });
-  void app.whenReady().then(() => {
-    console.error(`[matter] Matter couldn't start: ${failureAccount(refused)}`);
-    return refusedThenQuit("Matter couldn't start", refused, logShell);
-  });
-} else if (!app.requestSingleInstanceLock()) app.quit();
-// The loader took the lock before it picked: this asks again, and holds it.
-else run();
+if (!refused) {
+  if (!app.requestSingleInstanceLock()) app.quit();
+  // The loader took the lock before it picked: this asks again, and holds it.
+  else run();
+}
 
 /** Matter, once this is the one shell on its home. */
 function run() {

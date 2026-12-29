@@ -114,14 +114,14 @@ export function registerSettingsIpc(
   // with the system once everything else has stopped, so no process of
   // Matter's is left for it to find but main's own, which ends a moment
   // later; Install promises nothing past that.
-  const apply = (shown: UpdateReady, reviewed = false) =>
+  const apply = (shown: UpdateReady) =>
     Effect.gen(function* () {
       const updates = yield* Updates;
       const desk = yield* UpdateDesk;
       const agent = yield* Agent;
       const progress = yield* InstallProgress;
-      if (reviewed && shown.how === "restart") yield* updates.restartsInto(shown.version);
-      if (reviewed && (yield* installBusy(agent, progress))) return false;
+      if (shown.how === "restart") yield* updates.restartsInto(shown.version);
+      if (yield* installBusy(agent, progress)) return false;
       const taken = yield* updates.take(shown);
       yield* agent.updating;
       yield* (
@@ -133,11 +133,10 @@ export function registerSettingsIpc(
       ).pipe(Effect.onError(() => agent.clearUpdating));
       return true;
     });
-  answer("matter.updates.apply", (shown) => Effect.asVoid(apply(shown)));
-  answer("matter.updates.applyReviewed", (shown) => apply(shown, true));
+  answer("matter.updates.applyReviewed", apply);
   // Asked from a page that isn't this computer's window: only a restart, and
   // only into exactly the version shown, so it acts on no screen.
-  answer("matter.updates.restart", (version) => apply({ version, how: "restart" }, true));
+  answer("matter.updates.restart", (version) => apply({ version, how: "restart" }));
   // One round trip even for a remote computer. Each check joins its
   // service's ongoing work and keeps its own schedule.
   answer("matter.updates.check", () =>

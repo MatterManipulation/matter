@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { act, StrictMode, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentBridge, AgentEvent, QuarkAgentWaiting } from "../src/agent/bridge.ts";
-import type { AgentView, ApprovalView, EngineView, SessionView } from "../src/agent/view.ts";
+import type { ApprovalView } from "../src/agent/view.ts";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started } from "../src/renderer/window-area.ts";
@@ -12,19 +11,17 @@ import {
   type ConfirmationResolution,
   MATTER_REQUESTER,
 } from "../src/sdk/confirmations.ts";
-import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { secretCard } from "../src/server/agent-secrets.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
 import { ModalBackdrop, ModalPanel } from "../src/ui/index.tsx";
+import { installedView, runningSession } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
-import { quarkWindow } from "./window-fixture.ts";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
-HTMLCanvasElement.prototype.toDataURL = () => "";
+import { buttonIn, press, pressKey, typeInto } from "./page-controls.ts";
+import { container, root, rootPerTest } from "./page-root.ts";
+import { quarkOf, quarkWindow, WITH_WINDOW } from "./window-fixture.ts";
 
 const NOW = Date.now();
 const asked = (minutesAgo: number) => NOW - minutesAgo * 60_000;
@@ -75,24 +72,6 @@ function desktop() {
   };
 }
 
-const installed: EngineView = {
-  program: { by: "person", version: "1", path: "/usr/local/bin/agent" },
-  get: { by: "installer", command: "curl -fsSL https://chatgpt.com/codex/install.sh | bash" },
-  install: { state: "installed", version: "1" },
-  signIn: { state: "idle" },
-};
-const session: SessionView = {
-  engine: "claude",
-  auth: { state: "signedIn", label: "Claude Max" },
-  connection: { state: "ready" },
-  options: [],
-  running: true,
-  queued: [],
-  approvals: [],
-  questions: [],
-  commands: [],
-};
-
 /** Matter's agent as the window hears it. */
 function agent() {
   let listener: ((event: AgentEvent) => void) | undefined;
@@ -111,39 +90,24 @@ function agent() {
     bridge,
     approvals: (approvals: ApprovalView[]) =>
       act(async () => {
-        const view: AgentView = {
-          engines: {
-            claude: installed,
-            codex: installed,
-            opencode: installed,
-            pi: installed,
-            antigravity: installed,
-          },
-          session: { ...session, approvals },
-        };
+        const view = installedView(runningSession({ approvals }));
         conversation.view(view);
         listener?.({ type: "view", view });
       }),
   };
 }
 
-let container: HTMLDivElement;
-let root: Root;
 beforeEach(() => {
   localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
   // Only the waits: dates stay real.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
+afterEach(() => {
   delete window.matterAgent;
   forgetConversations();
   vi.useRealTimers();
 });
+rootPerTest();
 
 const start = async (bridge: DesktopBridge, agentBridge?: AgentBridge) => {
   await act(async () =>
@@ -160,20 +124,8 @@ const position = () => dialog()?.querySelector('[role="status"]')?.textContent ?
 const item = () => dialog()?.querySelector<HTMLElement>(".waiting-detail") ?? null;
 const heading = () => dialog()?.querySelector("h2")?.textContent;
 const who = () => dialog()?.querySelector(".waiting-who")?.textContent;
-const buttonIn = (scope: ParentNode | null, label: string) =>
-  [...(scope?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (button) => button.getAttribute("aria-label") === label || button.textContent === label,
-  ) ?? null;
-const press = async (element: HTMLElement | null) => {
-  if (!element) throw new Error("Nothing to press");
-  await act(async () => element.click());
-};
 /** The moment an item's answers wait after it shows unpicked. */
 const armed = () => act(async () => vi.advanceTimersByTime(700));
-const key = (target: Element | null, name: string) =>
-  act(async () => {
-    target?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
-  });
 
 test("everything waiting shows on one card, oldest first, and answering one moves to the next", async () => {
   const { bridge, answers, push } = desktop();
@@ -241,15 +193,9 @@ test("a name to type confirms only as written, character for character", async (
   const field = [...(dialog()?.querySelectorAll("label") ?? [])]
     .find((label) => label.textContent?.startsWith("Type production to confirm"))
     ?.querySelector("input");
-  const type = (text: string) =>
-    act(async () => {
-      if (!field) return;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  await type("production ");
+  await typeInto(field, "production ");
   expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(true);
-  await type("production");
+  await typeInto(field, "production");
   expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(false);
 });
 
@@ -281,13 +227,7 @@ test("a quark's secret an agent asks for shows under the quark's name, and Save 
   // It can still wait: the agent asked, and the person may answer later.
   expect(buttonIn(card, "Later")).not.toBeNull();
   expect(buttonIn(card, "Save")?.disabled).toBe(true);
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-      field,
-      " ghp_typed ",
-    );
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await typeInto(field, " ghp_typed ");
   await press(buttonIn(card, "Save"));
   // Exactly as typed, spaces and all.
   expect(answers).toEqual([{ id: "secret", decision: "confirmed", inputValue: " ghp_typed " }]);
@@ -303,7 +243,7 @@ test("a request the person started has no Later and no note, and Escape cancels 
   expect(buttonIn(dialog(), "Later")).toBeNull();
   expect(buttonIn(dialog(), "Cancel")).not.toBeNull();
   expect(buttonIn(dialog(), "Add a note for the agent")).toBeNull();
-  await key(dialog(), "Escape");
+  await pressKey("Escape", dialog());
   expect(answers).toEqual([{ id: "mine", decision: "cancelled" }]);
 });
 
@@ -318,10 +258,10 @@ test("Enter on a dangerous request's item answers nothing and leaves the focus o
       danger: true,
     }),
   ]);
-  await key(item(), "ArrowRight");
+  await pressKey("ArrowRight", item());
   expect(heading()).toBe("Remove Notes?");
   await armed();
-  await key(item(), "Enter");
+  await pressKey("Enter", item());
   expect(answers).toEqual([]);
   expect(document.activeElement).toBe(item());
 });
@@ -399,27 +339,11 @@ test("a quark agent's question its window draws waits there while the person can
   });
   const theme = question("theme", "Which theme?");
   const palette = question("palette", "Which palette?");
-  const board: QuarkDescriptor = {
-    manifest: {
-      id: "board",
-      title: "Board",
-      version: "0.1.0",
-      kit: "2026.11.30.05",
-      icon: "icon.svg",
-      description: "Board.",
-      renderer: "ui.js",
-      window: { width: 600, height: 400 },
-      views: ONE_SCREEN_VIEWS,
-      operations: [],
-    },
-    installation: "board",
-    revision: "r1",
-    enabled: true,
-    status: "ready",
-    run: 1,
-    source: { kind: "folder", path: "/quarks/board" },
-    rendererUrl: "app://matter/quarks/board/ui.js",
-  };
+  const board = quarkOf(
+    "board",
+    { ...WITH_WINDOW, title: "Board", views: ONE_SCREEN_VIEWS },
+    { run: 1, rendererUrl: "app://matter/quarks/board/ui.js" },
+  );
   // Board's window draws its agent's conversation with one of its questions,
   // and a dialog that covers it.
   const Conversation = () => {
@@ -566,7 +490,7 @@ test("Matter's card turning an allowed action on: who asks once, the call in one
     expect(text).toContain(said);
   // Its input is under Details, closed; the secret masked when it opens.
   expect(text).not.toContain("••••••");
-  const details = buttonIn(dialog(), "Details ");
+  const details = buttonIn(dialog(), "Details");
   expect(details?.getAttribute("aria-expanded")).toBe("false");
   await press(details);
   expect(dialog()?.textContent).toContain("token••••••");
@@ -622,9 +546,32 @@ test("Matter's card shows a path its call is given whole, in a line of its own, 
   expect(said).toContain("Export a document · document: Launch · version: 7f7a7300");
   expect(said).toContain(`path: ${path}`);
   // Under Details too, each value by its key.
-  await press(buttonIn(dialog(), "Details "));
+  await press(buttonIn(dialog(), "Details"));
   const named = [...(dialog()?.querySelectorAll("dt") ?? [])].map((each) => each.textContent);
   expect(named).toEqual(["path", "document", "version"]);
+});
+
+test("Matter's card that leaves values out says so in a line of its own, ahead of every path and with Details closed", async () => {
+  const { bridge, push } = desktop();
+  await start(bridge);
+  const card = permissionCard();
+  if (!card.permission) throw new Error("Missing fixture");
+  const summary = "101 of its values aren't listed here. The call uses them too.";
+  await push([
+    {
+      ...card,
+      summary,
+      permission: {
+        ...card.permission,
+        call: { title: "Export files", fields: [{ name: "path", value: "/p0", path: true }] },
+      },
+    },
+  ]);
+  await armed();
+  expect(buttonIn(dialog(), "Details")?.getAttribute("aria-expanded")).toBe("false");
+  const lines = [...(dialog()?.querySelectorAll("p") ?? [])].map((each) => each.textContent);
+  expect(lines).toContain(summary);
+  expect(lines.indexOf(summary)).toBeLessThan(lines.indexOf("path: /p0"));
 });
 
 test("on Matter's card turning an action on, focus starts on Keep off, Enter and Space answer whichever answer has it, and a held key never does", async () => {
@@ -678,6 +625,6 @@ test("Matter's card turning an action on that arrives while the person types lea
   await push([permissionCard()]);
   await armed();
   expect(document.activeElement).toBe(field);
-  for (const name of ["Enter", " "]) await key(field, name);
+  for (const name of ["Enter", " "]) await pressKey(name, field);
   expect(answers).toEqual([]);
 });

@@ -1,4 +1,3 @@
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -21,7 +20,7 @@ import { agentSchedules, scheduleRunLine } from "../src/server/agent-schedules.t
 import { Confirmations } from "../src/server/confirmations.ts";
 import { Scheduler, SchedulerPorts } from "../src/server/scheduler.ts";
 import { confirmationQueue } from "./confirmation-queue.ts";
-import { type Answer, agentRequest, testTools } from "./endpoint-on.ts";
+import { type Answer, agentRequest, jsonOf, testTools } from "./endpoint-on.ts";
 import { onHome } from "./home.ts";
 import { tempFolder } from "./temp-folder.ts";
 
@@ -107,15 +106,13 @@ async function scheduleBench() {
   });
   onTestFinished(() => tools.dispose());
   const { tasks } = tools;
-  const json = (result: CallToolResult) =>
-    JSON.parse((result.content[0] as { text: string }).text) as Record<string, unknown>;
   return {
     scheduler,
     queue,
     submitted,
     /** Calls one of the schedule tools as `caller` does, answering what it answered. */
     async call(name: string, input: unknown, caller: Caller = MATTER_AGENT) {
-      return json(
+      return jsonOf(
         await tools.call(name, input, {
           ...agentRequest(caller),
           // Who asks, as Matter's endpoint names the caller.
@@ -127,7 +124,7 @@ async function scheduleBench() {
     async result(answer: Record<string, unknown>, caller: Caller = MATTER_AGENT) {
       const task = answer.task as string;
       await tasks.ended(task);
-      return json(tasks.status(task, caller));
+      return jsonOf(tasks.status(task, caller));
     },
     /** The one card waiting now. */
     card() {

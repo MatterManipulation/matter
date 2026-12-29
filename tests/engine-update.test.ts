@@ -16,6 +16,7 @@ import type { UpdateView } from "../src/agent/view.ts";
 import { ledgerOf } from "../src/owned-process.ts";
 import type { Platform } from "../src/platforms.ts";
 import { unusedClaudeSdk } from "./fake-engine.ts";
+import { alive } from "./pids.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const posix = process.platform !== "win32";
@@ -119,15 +120,6 @@ const updating = Effect.fn("EngineUpdateTest.updating")(function* (onUpdate: str
 });
 
 const ended = (view: UpdateView | undefined) => view?.state !== "running";
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 it.live.runIf(posix)(
   "Update runs the program's own update command with nothing else on its line, and Matter then finds the new version, older no more",
   () =>
@@ -350,14 +342,15 @@ it.effect(
 );
 
 it.effect(
-  "concurrent npm updates serialize in the agent service and brew updates disable automatic dependent upgrades",
+  "a queued npm update revalidates after acquiring its lane and refuses to downgrade a newer install; a brew update runs beside it, leaving other programs as they are",
   () =>
     Effect.gen(function* () {
+      const brewEnvs: (Readonly<Record<string, string>> | undefined)[] = [];
       const firstStarted = yield* Deferred.make<void>();
       const releaseFirst = yield* Deferred.make<void>();
-      let activeNpm = 0;
-      let peakNpm = 0;
-      const brewEnvs: (Readonly<Record<string, string>> | undefined)[] = [];
+      const secondQueued = yield* Deferred.make<void>();
+      const ran: string[] = [];
+      let piProgramReads = 0;
       const versions: Record<string, string> = { codex: "0.301.0", pi: "1.8.0", opencode: "2.4.0" };
       const updates = yield* makeUpdates({
         release: (id) =>
@@ -369,133 +362,39 @@ it.effect(
                 ? { by: "brew", latest: "2.6.0" }
                 : undefined,
         program: (id) =>
-          Effect.succeed({
-            by: "person" as const,
-            version: versions[id] ?? "1.0.0",
-            path: `/bin/${id}`,
-            update:
-              id === "opencode"
-                ? {
-                    by: "brew" as const,
-                    path: "/opt/homebrew/bin/brew",
-                    args: ["upgrade", "opencode"],
-                  }
-                : {
-                    by: "npm" as const,
-                    path: "/bin/npm",
-                    args: [
-                      "install",
-                      "-g",
-                      "--registry=https://registry.npmjs.org/",
-                      id === "codex" ? "@openai/codex" : "@earendil-works/pi-coding-agent",
-                    ],
-                  },
-          }),
-        lookAgain: (id) =>
-          Effect.succeed({
-            by: "person" as const,
-            version: id === "codex" ? "0.302.0" : id === "pi" ? "1.10.0" : "2.6.0",
-            path: `/bin/${id}`,
-          }),
-        run: (path, args, _heard, extraEnv) => {
-          if (path === "/opt/homebrew/bin/brew") {
-            brewEnvs.push(extraEnv);
-            return Effect.succeed({ code: 0 });
-          }
-          return Effect.gen(function* () {
-            activeNpm++;
-            peakNpm = Math.max(peakNpm, activeNpm);
-            if (args.some((arg) => arg.includes("@openai/codex"))) {
-              yield* Deferred.succeed(firstStarted, undefined);
-              yield* Deferred.await(releaseFirst);
-            }
-            activeNpm--;
-            return { code: 0 };
-          });
-        },
-        changed: () => {},
-        log: () => {},
-      });
-
-      const first = yield* Effect.forkChild(
-        updates.update("codex", {
-          path: "/bin/codex",
-          version: "0.301.0",
-          by: "npm",
-          latest: "0.302.0",
-        }),
-      );
-      yield* Deferred.await(firstStarted);
-      const second = yield* Effect.forkChild(
-        updates.update("pi", {
-          path: "/bin/pi",
-          version: "1.8.0",
-          by: "npm",
-          latest: "1.10.0",
-        }),
-      );
-      const brew = yield* Effect.forkChild(
-        updates.update("opencode", {
-          path: "/bin/opencode",
-          version: "2.4.0",
-          by: "brew",
-          latest: "2.6.0",
-        }),
-      );
-      // Brew runs in its own lane while npm is busy.
-      yield* Fiber.join(brew);
-      expect(brewEnvs).toEqual([{ HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1" }]);
-      expect(peakNpm).toBe(1);
-      yield* Deferred.succeed(releaseFirst, undefined);
-      yield* Fiber.join(first);
-      yield* Fiber.join(second);
-      expect(peakNpm).toBe(1);
-    }),
-);
-
-it.effect(
-  "a queued npm update revalidates after acquiring its lane and refuses to downgrade a newer install",
-  () =>
-    Effect.gen(function* () {
-      const firstStarted = yield* Deferred.make<void>();
-      const releaseFirst = yield* Deferred.make<void>();
-      const secondQueued = yield* Deferred.make<void>();
-      const ran: string[] = [];
-      let piProgramReads = 0;
-      const versions: Record<string, string> = { codex: "0.301.0", pi: "1.8.0" };
-      const updates = yield* makeUpdates({
-        release: (id) =>
-          id === "codex"
-            ? { by: "npm", latest: "0.302.0" }
-            : id === "pi"
-              ? { by: "npm", latest: "1.10.0" }
-              : undefined,
-        program: (id) =>
           Effect.sync(() => {
             if (id === "pi") piProgramReads++;
             return {
               by: "person" as const,
               version: versions[id] ?? "1.0.0",
               path: `/bin/${id}`,
-              update: {
-                by: "npm" as const,
-                path: "/bin/npm",
-                args: [
-                  "install",
-                  "-g",
-                  id === "codex" ? "@openai/codex" : "@earendil-works/pi-coding-agent",
-                ],
-              },
+              update:
+                id === "opencode"
+                  ? { by: "brew" as const, path: "/bin/brew", args: ["upgrade", "opencode"] }
+                  : {
+                      by: "npm" as const,
+                      path: "/bin/npm",
+                      args: [
+                        "install",
+                        "-g",
+                        id === "codex" ? "@openai/codex" : "@earendil-works/pi-coding-agent",
+                      ],
+                    },
             };
           }),
         lookAgain: (id) =>
           Effect.succeed({
             by: "person" as const,
-            version: id === "codex" ? "0.302.0" : (versions[id] ?? "1.0.0"),
+            version:
+              id === "codex" ? "0.302.0" : id === "opencode" ? "2.6.0" : (versions[id] ?? "1.0.0"),
             path: `/bin/${id}`,
           }),
-        run: (_path, args) =>
+        run: (path, args, _heard, extraEnv) =>
           Effect.gen(function* () {
+            if (path === "/bin/brew") {
+              brewEnvs.push(extraEnv);
+              return { code: 0 };
+            }
             const spec = args.at(-1) ?? "";
             ran.push(spec);
             if (spec.startsWith("@openai/codex")) {
@@ -534,6 +433,14 @@ it.effect(
       yield* Effect.yieldNow;
       // Pi is parked on the npm lane and has not validated its binary yet.
       expect(piProgramReads).toBe(0);
+      // Brew has a lane of its own, and upgrades nothing else of the person's.
+      yield* updates.update("opencode", {
+        path: "/bin/opencode",
+        version: "2.4.0",
+        by: "brew",
+        latest: "2.6.0",
+      });
+      expect(brewEnvs).toEqual([{ HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1" }]);
       // Person upgrades Pi externally past the reviewed version while it waits on the npm lane.
       versions.pi = "1.12.0";
       yield* Deferred.succeed(releaseFirst, undefined);

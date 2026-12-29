@@ -7,7 +7,6 @@ export const Docs = defineService("docs", {
   clear: {},
   setKey: { input: { value: Schema.String } },
   useKey: { permission: "use-key" },
-  needMode: {},
 });
 
 export const settings = defineSettings({
@@ -17,5 +16,4 @@ export const settings = defineSettings({
     help: "Connect to the service",
     required: ["use-key"],
   }),
-  mode: Setting.toggle({ title: "Live mode", help: "Send to the live service", default: false }),
 });

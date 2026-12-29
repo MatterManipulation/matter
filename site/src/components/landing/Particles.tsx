@@ -4,7 +4,7 @@ import { useStill } from "../../../../src/renderer/use-media.ts";
 import type { ThemePalette } from "../../../../src/sdk/appearance.ts";
 import { mix, seeded } from "../../../../src/ui/pixel-art.ts";
 import { useChoice } from "../../lib/use-choice.ts";
-import { type Field, glow, grainField, inksOf } from "./grain-field.ts";
+import { type Field, glow, grainField, inksOf, leanFromPointer } from "./grain-field.ts";
 import {
   BOUND,
   centreOf,
@@ -27,8 +27,6 @@ import {
 /** A quark's core and the light about it, in units. */
 const CORE = 5.2;
 const HALO = 24;
-/** How the pointer moves the grains: a little aside, near it only, as a tip's dust. */
-const POINTER = { reach: 44, push: 4200 };
 /** Seconds a beat holds the eye: a gluon flowing once it has bound, matter forming and blooming. */
 const BEAT = { bind: 3, form: 1.5, bloom: 1.1 } as const;
 /** How hard a gluon's grains are thrown from their quark toward where they go, per px away. */
@@ -197,26 +195,12 @@ function useStory(
     });
     if (!field) return;
     const awake = field;
-    const pointer = (event: PointerEvent) => {
-      const box = target.getBoundingClientRect();
-      const x = event.clientX - box.left;
-      const y = event.clientY - box.top;
-      const near =
-        x > -POINTER.reach &&
-        y > -POINTER.reach &&
-        x < box.width + POINTER.reach &&
-        y < box.height + POINTER.reach;
-      const was = grains.pointer;
-      grains.pointer = near ? { x, y, ...POINTER } : null;
-      // and once it leaves, so what it pushed aside goes back
-      if (near || was) awake.wake();
-    };
-    if (!still) window.addEventListener("pointermove", pointer, { passive: true });
+    const settle = still ? undefined : leanFromPointer(target, grains, awake);
     const unlisten = listen.current(awake.wake, target);
     return () => {
       awake.stop();
       unlisten();
-      window.removeEventListener("pointermove", pointer);
+      settle?.();
     };
   }, [canvas, palette, still, roles]);
 }

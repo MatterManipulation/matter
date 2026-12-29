@@ -22,8 +22,12 @@ import { QUARK_PACKAGE } from "../sdk/build/package-manifest.ts";
 import { resolveFont } from "../sdk/fonts.ts";
 import { QuarkSet } from "./quarks.ts";
 
-/** A file's text, or why it can't be read. */
-const textOf = (file: string) => Effect.tryPromise(() => readFile(file, "utf8"));
+/** The palette in a `colors.toml`; none when it can't be read. */
+const paletteAt = (file: string) =>
+  Effect.tryPromise(() => readFile(file, "utf8")).pipe(
+    Effect.flatMap((text) => Effect.try(() => parsePalette(text))),
+    Effect.option,
+  );
 
 /** Matter's own themes, each `<id>/colors.toml` in `directory`; a theme that
  * can't be read is a notice, and a folder that isn't there holds none. */
@@ -37,11 +41,7 @@ const builtInThemes = (directory: string, notices: string[]) =>
     const themes: ThemeRecord[] = [];
     for (const id of [...entries].sort()) {
       if (id.startsWith(".")) continue;
-      const palette = yield* Effect.option(
-        Effect.flatMap(textOf(join(directory, id, "colors.toml")), (text) =>
-          Effect.try(() => parsePalette(text)),
-        ),
-      );
+      const palette = yield* paletteAt(join(directory, id, "colors.toml"));
       if (Option.isSome(palette))
         themes.push({ id, name: themeName(id), source: "built-in", palette: palette.value });
       else notices.push(`The ${themeName(id)} theme can't be used.`);
@@ -69,11 +69,7 @@ export const loadThemes = (builtIn: string, packages: readonly ThemePackage[] = 
     for (const theme of yield* builtInThemes(builtIn, notices)) themes.set(theme.id, theme);
     for (const quark of packages)
       for (const name of quark.names) {
-        const palette = yield* Effect.option(
-          Effect.flatMap(textOf(join(quark.directory, name, "colors.toml")), (text) =>
-            Effect.try(() => parsePalette(text)),
-          ),
-        );
+        const palette = yield* paletteAt(join(quark.directory, name, "colors.toml"));
         if (Option.isNone(palette)) {
           notices.push(`${quark.title}'s ${themeName(name)} theme can't be used.`);
           continue;

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { cp, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,12 +7,36 @@ import { fillKit } from "../src/sdk/build/fill-kit.ts";
 import { linkKit } from "../src/sdk/build/links.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
 import { buildQuarkPackage } from "../src/sdk/build/quark-build.ts";
-import { commandLine } from "../src/sdk/commands.ts";
 import { installQuark, loadInstalledQuarks } from "./home.ts";
 import { buildEnvironment, testHost } from "./host-fixture.ts";
 import { installerOn } from "./installer-services.ts";
 import { callNow } from "./page-call.ts";
+import { lockPackages } from "./shared-quarks-world.ts";
 import { tempFolder } from "./temp-folder.ts";
+
+/** An installer over a home of the test's own. */
+function installerAt(home: string) {
+  const installer = installerOn({
+    ...buildEnvironment,
+    home,
+    installed: () => loadInstalledQuarks(home),
+  });
+  onTestFinished(() => installer.leave());
+  return installer;
+}
+
+/** The Greeter `home` has installed, started, and what it answers when asked to greet Ada. */
+async function greetAda(home: string) {
+  const host = testHost(await loadInstalledQuarks(home), home);
+  onTestFinished(() => host.dispose());
+  await host.start();
+  expect(host.state.quarks[0], host.state.quarks[0]?.error).toMatchObject({ status: "ready" });
+  return callNow(host, "greeter", {
+    service: "greeter.greeter",
+    member: "greet",
+    input: { name: "Ada" },
+  });
+}
 
 /** Each package's source, its package.json fields, and whether it holds a
  * compiled addon, which marks it native. */
@@ -66,33 +89,20 @@ async function installGreeter(
     backend,
     `import { greeting } from "salutation";\n${(await readFile(backend, "utf8")).replace('greeting: "Hello"', "greeting")}`,
   );
-  const [npm, args, options] = commandLine("npm", [
-    "install",
-    "--package-lock-only",
-    "--ignore-scripts",
-    "--no-audit",
-    "--no-fund",
-  ]);
-  execFileSync(npm, args, { ...options, cwd: folder, stdio: "pipe" });
+  lockPackages(folder);
   const home = join(root, "home");
-  const installer = installerOn({
-    ...buildEnvironment,
-    home,
-    installed: () => loadInstalledQuarks(home),
-  });
-  onTestFinished(() => installer.leave());
+  const installer = installerAt(home);
   await installer.installFolder(folder, { by: "person" });
-  const installed = await loadInstalledQuarks(home);
-  const quark = installed[0];
+  const [quark] = await loadInstalledQuarks(home);
   if (!quark) throw new Error("No installed quark");
-  return { folder, home, installed, quark };
+  return { folder, home, quark };
 }
 
 const word = { source: 'exports.greeting = "Hello from the dependency";' };
 
 test("one external in vendor/deep carries its dependency, leaves unrelated production packages, and runs without its source", async () => {
   const vendor = "vendor/deep";
-  const { folder, home, installed, quark } = await installGreeter(
+  const { folder, home, quark } = await installGreeter(
     vendor,
     {
       salutation: {
@@ -110,17 +120,7 @@ test("one external in vendor/deep carries its dependency, leaves unrelated produ
     "word",
   ]);
   await rm(folder, { recursive: true });
-  const host = testHost(installed, home);
-  onTestFinished(() => host.dispose());
-  await host.start();
-  expect(host.state.quarks[0], host.state.quarks[0]?.error).toMatchObject({ status: "ready" });
-  expect(
-    await callNow(host, "greeter", {
-      service: "greeter.greeter",
-      member: "greet",
-      input: { name: "Ada" },
-    }),
-  ).toBe("Hello from the dependency, Ada!");
+  expect(await greetAda(home)).toBe("Hello from the dependency, Ada!");
 });
 
 test("a plain package listed in bundleExternals is carried whole from disk, a file added after install included; unlisted, it is bundled", async () => {
@@ -136,7 +136,7 @@ test("a plain package listed in bundleExternals is carried whole from disk, a fi
       join(folder, "vendor/salutation/add.js"),
       'require("node:fs").writeFileSync("added.txt", "Hello from a file it added");\n',
     );
-  const { home, installed, quark } = await installGreeter(
+  const { home, quark } = await installGreeter(
     "vendor",
     reading,
     { salutation: "file:vendor/salutation" },
@@ -146,16 +146,7 @@ test("a plain package listed in bundleExternals is carried whole from disk, a fi
   expect(await readFile(join(quark.directory, "node_modules/salutation/added.txt"), "utf8")).toBe(
     "Hello from a file it added",
   );
-  const host = testHost(installed, home);
-  onTestFinished(() => host.dispose());
-  await host.start();
-  await expect(
-    callNow(host, "greeter", {
-      service: "greeter.greeter",
-      member: "greet",
-      input: { name: "Ada" },
-    }),
-  ).resolves.toBe("Hello from a file it added, Ada!");
+  expect(await greetAda(home)).toBe("Hello from a file it added, Ada!");
 
   const unlisted = await installGreeter(
     "vendor",
@@ -295,12 +286,7 @@ test.each([
 
     // Folder install also refuses it: the package's real path is outside the original source folder too.
     const home = join(root, "home");
-    const installer = installerOn({
-      ...buildEnvironment,
-      home,
-      installed: () => loadInstalledQuarks(home),
-    });
-    onTestFinished(() => installer.leave());
+    const installer = installerAt(home);
     await expect(installer.installFolder(folder, { by: "person" })).rejects.toMatchObject({
       detail: { report: expect.stringContaining("it is outside the quark's folder") },
     });
@@ -362,33 +348,12 @@ test("packages kept out of the bundle travel with each version they need, shared
     backend,
     `import { lexicon, word } from "salutation";\nimport { lexicon as ownLexicon, word as own } from "greeting-word";\n${(await readFile(backend, "utf8")).replace('greeting: "Hello"', 'greeting: word + " (" + own + ")" + (lexicon === ownLexicon ? "" : " twice")')}`,
   );
-  const [npm, args, options] = commandLine("npm", [
-    "install",
-    "--package-lock-only",
-    "--ignore-scripts",
-    "--no-audit",
-    "--no-fund",
-  ]);
-  execFileSync(npm, args, { ...options, cwd: folder, stdio: "pipe" });
+  lockPackages(folder);
   const home = join(root, "home");
-  const installer = installerOn({
-    ...buildEnvironment,
-    home,
-    installed: () => loadInstalledQuarks(home),
-  });
-  onTestFinished(() => installer.leave());
+  const installer = installerAt(home);
   await installer.installFolder(folder, { by: "person" });
   await rm(folder, { recursive: true });
-  const host = testHost(await loadInstalledQuarks(home), home);
-  onTestFinished(() => host.dispose());
-  await host.start();
-  expect(
-    await callNow(host, "greeter", {
-      service: "greeter.greeter",
-      member: "greet",
-      input: { name: "Ada" },
-    }),
-  ).toBe("Bonjour (Hello), Ada!");
+  expect(await greetAda(home)).toBe("Bonjour (Hello), Ada!");
 });
 
 test("an installed backend resolves its carried packages from its own file URL, with its source gone", async () => {
