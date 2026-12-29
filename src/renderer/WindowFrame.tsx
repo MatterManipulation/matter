@@ -47,7 +47,7 @@ import { useTabStrip } from "./tab-strip.ts";
 import { ROW_SYSTEM_GAP } from "./title-row.ts";
 import type { SwapHandlers } from "./use-window-swap.ts";
 import { WindowPill } from "./WindowPill.tsx";
-import type { WindowId } from "./window-area.ts";
+import type { WindowId, WindowPage } from "./window-area.ts";
 import { WINDOW_BAND } from "./window-bands.ts";
 import {
   DEFAULT_WINDOW_RATIOS,
@@ -252,6 +252,10 @@ export interface WindowFrameProps {
   /** The one window, edge to edge, its head a pill in the title row
    * (`isCompact`, `WindowPill`), and no Minimize or Focus. */
   compact: boolean;
+  /** The page is in the hand (`useFrame`). */
+  hand: boolean;
+  /** The page it shows in the hand (`WindowArea.pages`). */
+  page: WindowPage;
   /** Its Minimize, Focus and Close lead its header, before its title, as a
    * Mac window's lights do: off a Mac, where the system's own buttons sit at
    * the title row's end. On a Mac they end it, the lights being at the start. */
@@ -276,6 +280,7 @@ export interface WindowFrameProps {
   back?: { label: string; onBack: () => void };
   /** Some view of its quark names a parent, so it has a back arrow at times. */
   mayGoBack?: boolean | undefined;
+  onPage: (page: WindowPage) => void;
   onGeometry: (value: WindowRect) => void;
   onFocus: () => void;
   /** Focus entered it while another window was in front. */
@@ -377,6 +382,8 @@ export function WindowFrame({
   tiled,
   mini = false,
   compact,
+  hand,
+  page: pageAt,
   buttonsFirst = false,
   zoomed,
   hidden,
@@ -390,6 +397,7 @@ export function WindowFrame({
   endPanelWidth,
   back,
   mayGoBack = false,
+  onPage,
   onGeometry,
   onFocus,
   onFocusEnter,
@@ -482,11 +490,16 @@ export function WindowFrame({
     () => (asks.length > 0 ? reportAsks(id, asks) : undefined),
     [reportAsks, id, asks],
   );
+  const goTo = useRef(onPage);
+  goTo.current = onPage;
+  const page = useMemo(() => ({ at: pageAt, go: (to: WindowPage) => goTo.current(to) }), [pageAt]);
   const frame = useMemo<Frame>(
     () => ({
       active,
       inSight,
       compact,
+      hand,
+      page,
       command,
       keysOf,
       sidebar: sidebar.panel,
@@ -500,6 +513,8 @@ export function WindowFrame({
       active,
       inSight,
       compact,
+      hand,
+      page,
       command,
       keysOf,
       sidebar.panel,

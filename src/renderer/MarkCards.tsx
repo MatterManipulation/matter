@@ -133,6 +133,7 @@ export function useMarkCards({
           action: "open",
           quark: quark.id,
           computer,
+          item: true,
           ...(notification.place
             ? { view: notification.place.view, params: notification.place.params ?? {} }
             : {}),

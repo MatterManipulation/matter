@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
   EMPTY_AREA,
@@ -55,6 +56,10 @@ const formatSchema = Schema.Struct({
   sidebarWidths: widths,
   endPanelCollapsed: Schema.Record(Schema.String, Schema.Boolean),
   endPanelWidths: widths,
+  // An area saved before windows had pages has none: each shows its item.
+  pages: Schema.Record(Schema.String, Schema.Literals(["list", "item"])).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed({})),
+  ),
   away: Schema.NullOr(strings),
   // Whether home showed, where home is the page's root.
   home: Schema.Boolean,

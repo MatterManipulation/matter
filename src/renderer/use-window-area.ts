@@ -34,6 +34,7 @@ import {
   shownOn,
   type WindowArea,
   type WindowId,
+  withPage,
 } from "./window-area.ts";
 import { windowClosed } from "./window-failures.ts";
 import type { WindowLayout } from "./window-layout.ts";
@@ -83,7 +84,10 @@ export const isElsewhereAtom = Atom.readable((get) => {
  * to the place the request names. Every way into a quark's window (a menu
  * tile, a view's `open`, a notification, an agent, a hand-off to a draft)
  * comes through here, so each brings the same window forward on the same
- * computer. Answers the plan, a refusal saying why nothing changed. */
+ * computer. In the hand it shows the item when the request names a place or is
+ * for an `item`, and else the list; a window named with no place is only
+ * brought forward, as it was. Answers the plan, a refusal saying why nothing
+ * changed. */
 export function openQuark(
   registry: AtomRegistry.AtomRegistry,
   request: OpenRequest,
@@ -98,7 +102,9 @@ export function openQuark(
     const { target, id, place } = planned;
     registry.update(windowAreaAtom, (current) => {
       const shown = typeof target === "string" ? raised(current, target) : opened(current, target);
-      return place ? navigated(shown, id, place) : shown;
+      const there = place ? navigated(shown, id, place) : shown;
+      if (request.view !== undefined || request.item) return withPage(there, id, "item");
+      return request.window === undefined ? withPage(there, id, "list") : there;
     });
   }
   return planned;
@@ -306,7 +312,7 @@ export function useWindowArea() {
       if (!plan.ok) throw refusedPlace(plan.failure);
       change((current) =>
         typeof plan.target === "string"
-          ? navigated(raised(current, plan.target), plan.id, next)
+          ? withPage(navigated(raised(current, plan.target), plan.id, next), plan.id, "item")
           : navigated(shownOn(current, id, computer), id, next),
       );
     },

@@ -22,6 +22,9 @@ export type WindowRatios = Record<WindowSplit, number>;
 type QuarkWindowId = `quark:${string}`;
 export type WindowId = QuarkWindowId | MatterWindow;
 
+/** Which page of a window shows in the hand: its list, or the item over it. */
+export type WindowPage = "list" | "item";
+
 /** A quark's window, as Matter opened it: whose it is and its number among
  * the quark's windows. The area keeps it beside the window's id, which is
  * made from it and never read back. */
@@ -75,6 +78,9 @@ export interface WindowArea {
   /** End-panel choices survive closing the window independently of the sidebar. */
   endPanelCollapsed: readonly string[];
   endPanelWidths: Readonly<Record<string, number>>;
+  /** Each open window's page in the hand (`WindowPage`), its item where none
+   * is kept (`pageOf`). At the desk it is kept and changes nothing drawn. */
+  pages: Readonly<Record<string, WindowPage>>;
   /** The windows sent to the tray all at once, to bring back together. */
   away: readonly WindowId[] | null;
   /** The one small window floating above the others, out of the layout, and
@@ -102,6 +108,7 @@ export const EMPTY_AREA: WindowArea = {
   sidebarWidths: {},
   endPanelCollapsed: [],
   endPanelWidths: {},
+  pages: {},
   away: null,
   mini: null,
   home: false,

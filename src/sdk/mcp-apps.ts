@@ -62,6 +62,19 @@ const ROLES: Record<
   "--matter-radius": host("--border-radius-md", "8px"),
   "--matter-radius-small": host("--border-radius-sm", "4px"),
   "--matter-radius-pill": "999px",
+  // No standard names a size: Matter's own at the desk.
+  "--matter-size-large": "21px",
+  "--matter-size-title": "14px",
+  "--matter-size-body": "13px",
+  "--matter-size-small": "12px",
+  "--matter-size-caption": "11px",
+  "--matter-size-code": "12px",
+  "--matter-row": "32px",
+  "--matter-row-tall": "44px",
+  "--matter-gutter": "12px",
+  "--matter-target": "28px",
+  "--matter-bar": "0px",
+  "--matter-bar-room": "0px",
 };
 
 /** A card's stylesheet outside Matter: Matter's roles from its host's style variables. */

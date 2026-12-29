@@ -173,10 +173,15 @@ export const COLOR_ROLES = [
   "--matter-shadow-color",
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
-/** Fonts and radii set by the font and shape choices (see tokens.css).
+/** Fonts and radii set by the font and shape choices, and sizes, each with a
+ * value at the desk and one in the hand (see tokens.css).
  * `--matter-font` is for text and `--matter-font-display` for titles (the text
  * font unless the choice has a title font of its own); `--matter-font-mono` is
- * for code and data only, in the monospace font paired with the choice. */
+ * for code and data only, in the monospace font paired with the choice.
+ * `--matter-size-*` are text sizes, `--matter-row` and `-tall` a row's least
+ * height with one line and with two, `--matter-gutter` the room at a page's
+ * sides, `--matter-target` what a press needs, `--matter-bar` the height of the
+ * bar at the foot, and `--matter-bar-room` what a scroller leaves free over it. */
 export const TYPE_AND_SHAPE_VARIABLES = [
   "--matter-font",
   "--matter-font-display",
@@ -184,6 +189,18 @@ export const TYPE_AND_SHAPE_VARIABLES = [
   "--matter-radius",
   "--matter-radius-small",
   "--matter-radius-pill",
+  "--matter-size-large",
+  "--matter-size-title",
+  "--matter-size-body",
+  "--matter-size-small",
+  "--matter-size-caption",
+  "--matter-size-code",
+  "--matter-row",
+  "--matter-row-tall",
+  "--matter-gutter",
+  "--matter-target",
+  "--matter-bar",
+  "--matter-bar-room",
 ] as const;
 
 /** How things move, the same for Matter and every quark (set in

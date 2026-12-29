@@ -183,6 +183,8 @@ export async function drawRowWorkspace(
                 ({ id, rect, tile, onScreen, band }) => (
                   <ShownWindow
                     compact={false}
+                    hand={false}
+                    page="item"
                     keys={{}}
                     key={id}
                     id={id}

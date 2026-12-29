@@ -65,7 +65,7 @@ export function usePersonOpens({
   const openOn = useCallback(
     (quark: string, computer: string, at?: WindowLocation) => {
       const result = openedForPerson(
-        openQuarkWindow({ action: "open", quark, computer, ...at }, planReusing),
+        openQuarkWindow({ action: "open", quark, computer, item: true, ...at }, planReusing),
       );
       if (!result.ok) toast.error(result.failure.message);
     },

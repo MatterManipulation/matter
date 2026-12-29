@@ -50,6 +50,15 @@ export type PlaceProps<
   close?: () => void;
 };
 
+/** What a window's `layout` receives: the window's place, typed by its view,
+ * and the view drawn at it. */
+export type LayoutProps<Views extends ViewDefinitions> = {
+  place: {
+    [Name in WindowViewName<Views>]: { view: Name; params: PlaceProps<Views, Name>["params"] };
+  }[WindowViewName<Views>];
+  children: ReactNode;
+};
+
 /** What a gluon kind's component receives: the `id` of the item it draws,
  * wherever the item is held, as its owner made it, and `open`, which brings
  * the person to a place in the quark's window (the item's own, or one it
@@ -95,12 +104,16 @@ type ViewComponents<Views extends ViewDefinitions> = {
 } & { [Name in WindowViewName<Views>]: ComponentType<PlaceProps<Views, Name>> };
 
 /** What `defineUi` takes: with `views` from `ui/views.ts`, a component for
- * each of them, a quark's window being its places; without, the parts of a
- * quark that has no window. */
+ * each of them, a quark's window being its places, and a `layout` round them
+ * where they share one; without, the parts of a quark that has no window. */
 export type UiDefinition<Views extends ViewDefinitions | undefined> = UiParts &
   (Views extends ViewDefinitions
-    ? { views: Views; components: ViewComponents<Views> }
-    : { views?: undefined; components?: undefined });
+    ? {
+        views: Views;
+        components: ViewComponents<Views>;
+        layout?: ComponentType<LayoutProps<Views>>;
+      }
+    : { views?: undefined; components?: undefined; layout?: undefined });
 
 /** What `defineUi` answers: a window's `View` is there whenever its views
  * have a place. */
@@ -115,16 +128,18 @@ export type DefinedUi<Views extends ViewDefinitions | undefined> = Views extends
  * window's place and draws the component of its view with the params, so what
  * a window shows is always the place Matter reports; a component moves only
  * through `useNavigate`. The component stays mounted while only the params
- * change, so drafts and focus survive. A new window opens at the first view
- * with no params, so that view's params are all optional. Pass the `views`
+ * change, so drafts and focus survive; a `layout`, drawn round every place,
+ * stays while the view inside it changes too. A new window opens at the first
+ * view with no params, so that view's params are all optional. Pass the `views`
  * of `ui/views.ts`, the ones the build read.
  */
 export function defineUi<const Views extends ViewDefinitions | undefined = undefined>(
   ui: UiDefinition<Views>,
 ): DefinedUi<Views> {
-  const { views, components, settingsPages, backgrounds, Controller } = ui as UiParts & {
+  const { views, components, layout, settingsPages, backgrounds, Controller } = ui as UiParts & {
     views?: ViewDefinitions;
     components?: Record<string, unknown>;
+    layout?: Layout;
   };
   // Only these: a window is drawn by its views' places alone.
   const parts: UiParts = {
@@ -134,16 +149,19 @@ export function defineUi<const Views extends ViewDefinitions | undefined = undef
   };
   return (
     views
-      ? drawViews(views, { ...parts, components: components ?? {} })
+      ? drawViews(views, { ...parts, components: components ?? {}, layout })
       : mark(parts, { views: null, cards: null, gluons: null })
   ) as DefinedUi<Views>;
 }
 
+/** A quark's `layout` as Matter draws it, its place no longer typed by the view. */
+type Layout = ComponentType<{ place: WindowLocation; children: ReactNode }>;
+
 function drawViews(
   views: ViewDefinitions,
-  ui: UiParts & { components?: Record<string, unknown> },
+  ui: UiParts & { components?: Record<string, unknown>; layout?: Layout | undefined },
 ): QuarkUi {
-  const { components = {}, ...parts } = ui;
+  const { components = {}, layout, ...parts } = ui;
   for (const name of Object.keys(components))
     if (!views[name])
       throw new TypeError(`defineUi has a component for ${name}, which isn't a view`);
@@ -167,7 +185,7 @@ function drawViews(
   };
   // No places: the quark has no window.
   if (!Object.keys(places).length) return mark({ ...parts, cards, gluons }, marked);
-  return mark({ ...parts, cards, gluons, View: drawPlaces(places, components) }, marked);
+  return mark({ ...parts, cards, gluons, View: drawPlaces(places, components, layout) }, marked);
 }
 
 /** The card view `name`'s component, given what Matter keeps of a call: the
@@ -245,10 +263,12 @@ function drawGluon(
   return Gluon;
 }
 
-/** The window's view: the component of the place Matter holds for it. */
+/** The window's view: the component of the place Matter holds for it, in the
+ * quark's `layout` where it gives one. */
 function drawPlaces(
   views: Record<string, ViewDefinition>,
   components: Record<string, unknown>,
+  layout: Layout | undefined,
 ): ComponentType<QuarkViewProps> {
   const names = Object.keys(views);
   for (const name of names)
@@ -309,15 +329,22 @@ function drawPlaces(
         ),
       );
     const Component = components[current.view] as ComponentType<Record<string, unknown>>;
+    const drawn = createElement(Component, {
+      key: current.view,
+      ...props,
+      params: parsed.value,
+      ...(close ? { close } : {}),
+    });
     return createElement(
       PlacesContext.Provider,
       { value: places },
-      createElement(Component, {
-        key: current.view,
-        ...props,
-        params: parsed.value,
-        ...(close ? { close } : {}),
-      }),
+      layout
+        ? createElement(
+            layout as ComponentType<{ place: WindowLocation }>,
+            { place: { view: current.view, params: parsed.value } },
+            drawn,
+          )
+        : drawn,
     );
   }
   return View;

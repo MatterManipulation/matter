@@ -6,6 +6,7 @@ import {
   type WindowArea,
   type WindowId,
   type WindowLayout,
+  type WindowPage,
   type WindowRatios,
 } from "../contract/window-area.ts";
 import {
@@ -18,7 +19,7 @@ import type { FramedQuark } from "./connections.ts";
 import { swapped } from "./window-layout.ts";
 import { floatingHalf } from "./window-places.ts";
 
-export { EMPTY_AREA, quarkWindowId, type WindowArea, type WindowId };
+export { EMPTY_AREA, quarkWindowId, type WindowArea, type WindowId, type WindowPage };
 
 /** A quark's window as it opens: on the computer whose quark it shows. */
 export interface QuarkWindowOpening extends QuarkWindow {
@@ -44,7 +45,7 @@ export function started(
   windows: readonly (MatterWindow | QuarkWindowOpening)[],
   area: WindowArea = EMPTY_AREA,
 ): WindowArea {
-  return windows.reduce(opened, area);
+  return windows.reduce((now, which) => opened(now, which), area);
 }
 
 /** With its sidebar put away, or brought back. */
@@ -83,6 +84,15 @@ export function withEndPanelWidth(
 ): WindowArea {
   const { [id]: _, ...others } = area.endPanelWidths;
   return { ...area, endPanelWidths: width === undefined ? others : { ...others, [id]: width } };
+}
+
+/** The page a window shows in the hand: its item where none is kept, as in an
+ * area saved before windows had pages. */
+export const pageOf = (area: WindowArea, id: WindowId): WindowPage => area.pages[id] ?? "item";
+
+/** At its list, or at its item. */
+export function withPage(area: WindowArea, id: WindowId, page: WindowPage): WindowArea {
+  return { ...area, pages: { ...area.pages, [id]: page } };
 }
 
 /** The quark a window is of, on its computer, among those `reached` with a UI now. */
@@ -146,10 +156,16 @@ export function raised(area: WindowArea, id: WindowId): WindowArea {
   };
 }
 
-/** Opened, or raised when it is open. A quark's window is opened with what
- * it is and its computer, so its quark is always the one that opened it. */
-export function opened(area: WindowArea, which: MatterWindow | QuarkWindowOpening): WindowArea {
+/** Opened, or raised when it is open, at its list, or at the `item` it was
+ * asked for. A quark's window is opened with what it is and its computer, so
+ * its quark is always the one that opened it. */
+export function opened(
+  before: WindowArea,
+  which: MatterWindow | QuarkWindowOpening,
+  page: WindowPage = "list",
+): WindowArea {
   const id = idOf(which);
+  const area = withPage(before, id, page);
   if (area.open.includes(id)) return raised(area, id);
   if (typeof which === "string") return raised({ ...area, open: [...area.open, id] }, id);
   const { computer, ...window } = which;
@@ -196,6 +212,7 @@ export function closed(
   const next = nextAfter(area, id, shown);
   const floating = area.arrangement === "floating";
   const { [id]: _closed, ...quarks } = area.quarks;
+  const { [id]: _page, ...pages } = area.pages;
   return {
     ...area,
     open: without(area.open, id),
@@ -208,6 +225,7 @@ export function closed(
     away: area.away && without(area.away, id),
     mini: area.mini?.id === id ? null : area.mini,
     quarks,
+    pages,
   };
 }
 

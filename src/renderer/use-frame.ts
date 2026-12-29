@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { Device } from "./bridges.ts";
 import { usePours } from "./Pour.tsx";
 import { heardWaitingAtom } from "./shell/facts.ts";
@@ -10,9 +10,9 @@ import { fullHeight, isCompact } from "./window-layout.ts";
 
 /**
  * The frame the page draws in: the viewport (its full height kept as a
- * keyboard covers part of it), whether it is touched and compact, the hand
- * that answers a touch, the title row with the mark in it, and what pours
- * into the mark.
+ * keyboard covers part of it), whether it is touched and compact, and so in
+ * the hand (`inHand`), what answers a touch (`hand`), the title row with the
+ * mark in it, and what pours into the mark.
  */
 export function useFrame({
   device,
@@ -45,6 +45,12 @@ export function useFrame({
   // A card that waits for the person, arriving while Matter is in front, answers in the hand.
   useAskTouch(useAtomValue(heardWaitingAtom), hand);
   const compact = isCompact({ width: viewport.width, height: viewport.full }, coarse);
+  // The one place that says so; on <html> too, for what is drawn outside the page's root.
+  const inHand = compact && coarse;
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-hand", inHand);
+    return () => document.documentElement.removeAttribute("data-hand");
+  }, [inHand]);
   const titleRow = useTitleRow({
     width: viewport.width,
     bridge: device,
@@ -53,5 +59,5 @@ export function useFrame({
     compact,
   });
   const { pours, pour, pourHome, done: poured } = usePours(titleRow.middle);
-  return { viewport, coarse, hand, compact, titleRow, pours, pour, pourHome, poured };
+  return { viewport, coarse, hand, compact, inHand, titleRow, pours, pour, pourHome, poured };
 }

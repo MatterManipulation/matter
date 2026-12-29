@@ -179,6 +179,8 @@ function draw(
               {frames.map(({ id, rect, tile, onScreen, inSight }) => (
                 <ShownWindow
                   compact={false}
+                  hand={false}
+                  page="item"
                   keys={{}}
                   key={id}
                   id={id}

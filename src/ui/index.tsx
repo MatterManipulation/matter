@@ -72,7 +72,7 @@ export { type NamingRan, type RenameEntry, RenameField, useRename } from "./rena
 export { SettingRow, SettingsAdvanced, SettingsCard, SettingsGroup } from "./settings.tsx";
 export { type Sidebar, SidebarLayout, useSidebar } from "./sidebar.tsx";
 export { Tooltip, type TooltipSide } from "./Tooltip.tsx";
-export { useCompact } from "./use-compact.ts";
+export { useCompact, useInHand } from "./use-compact.ts";
 export {
   useWindowInSight,
   type WindowActionList,

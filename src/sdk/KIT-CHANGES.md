@@ -6,9 +6,16 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.28.22
+## Kit 2026.12.29.21
 
-The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.28.11:
+The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.28.22, nothing to change:
+
+- `useInHand()` (`@matter/ui`) says whether the page is a phone's, compact and under a finger.
+- `TYPE_AND_SHAPE_VARIABLES` has the sizes: `--matter-size-*`, `--matter-row`, `--matter-row-tall`, `--matter-gutter`, `--matter-target`, `--matter-bar` and `--matter-bar-room`, each with a value on a computer and one on a phone. A size of the quark's own for a phone can go.
+- `defineUi` takes `layout` (`LayoutProps`), which stays mounted while the view inside it changes.
+- `WindowLead` may say `quiet: true`.
+
+Since 2026.12.28.11:
 
 - `window.matter.updates.apply` is gone: a quark that calls it no longer type-checks, and one already built fails at that call. A quark has nothing to call in its place. The person takes Matter's update from **Updates** in Matter's menu; `window.matter.updates.snapshot` and `subscribe` still say when one is ready.
 - `window.matter.devices.unpairOthers` is gone the same way: call `window.matter.devices.unpair(id)` for each device but the one its page is on (`window.matter.devices.here`).

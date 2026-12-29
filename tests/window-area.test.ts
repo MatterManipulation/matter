@@ -12,6 +12,7 @@ import {
   moved,
   navigated,
   opened,
+  pageOf,
   placed,
   quarkWindowId,
   raised,
@@ -22,6 +23,7 @@ import {
   withEndPanel,
   withEndPanelWidth,
   withoutQuarkWindows,
+  withPage,
   withSidebar,
   withSidebarWidth,
 } from "../src/renderer/window-area.ts";
@@ -92,6 +94,24 @@ test("a window's sidebar keeps the width the person dragged it to, until reset",
   expect(withSidebarWidth(wide, "settings", undefined).sidebarWidths).toEqual({});
 });
 
+test("a window opens at its list or where asked, is raised as it was, and closed keeps no page", () => {
+  const list = opened(area(), one("e"));
+  expect(list.pages["quark:e"]).toBe("list");
+  const item = opened(list, one("e"), "item");
+  expect(item.pages["quark:e"]).toBe("item");
+  const back = raised(raised(item, "quark:a"), "quark:e");
+  expect(back.pages).toEqual(item.pages);
+  expect(awayToggled(awayToggled(item, item.open), item.open).pages).toEqual(item.pages);
+  expect(closed(item, "quark:e", { shown: item.open }).pages["quark:e"]).toBeUndefined();
+});
+
+test("a window saved before it had a page shows its item", () => {
+  const { pages: _, ...before } = { ...EMPTY_AREA, endPanelCollapsed: {} };
+  const old = restoredArea(before);
+  expect(old).toEqual(EMPTY_AREA);
+  expect(pageOf(old, "settings")).toBe("item");
+});
+
 test("an area saved and read back is the area it was", () => {
   const shown = ["quark:a", "quark:b", "quark:c", "quark:d"] as const;
   let left = opened(area(), quarkWindow("a", 2));
@@ -103,6 +123,7 @@ test("an area saved and read back is the area it was", () => {
   left = navigated(left, "quark:a", { view: "place", params: { name: "north" } });
   left = divided(rearranged(left, "columns"), { columns: 0.4 });
   left = withSidebar(left, "settings", true);
+  left = withPage(left, "quark:a", "item");
   left = withSidebarWidth(left, "quark:a", 260);
   left = withEndPanel(withEndPanelWidth(left, "quark:a", 330), "quark:a", true);
   let stored = "";

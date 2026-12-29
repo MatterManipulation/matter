@@ -36,5 +36,8 @@ declare global {
     /** Back from the app's shell: true when the page took it, false when
      * the app may leave (`back`). */
     matterBack?: () => boolean;
+    /** The shell's Back gesture as it moves, from 0 to 1, or null once it is
+     * called off: true when the page follows it. Its end is `matterBack`. */
+    matterBackPreview?: (progress: number | null) => boolean;
   }
 }

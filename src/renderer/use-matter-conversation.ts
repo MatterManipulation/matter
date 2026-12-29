@@ -72,8 +72,9 @@ export function useConversationOpens({
     const { computer } = owner;
     const at = conversations.placeOf(conversation);
     // As a notification takes the person: the quark's window they are in goes there.
-    let plan = openQuarkWindow({ action: "open", quark, computer, ...at }, planReusing);
-    if (!plan.ok && at) plan = openQuarkWindow({ action: "open", quark, computer }, planReusing);
+    let plan = openQuarkWindow({ action: "open", quark, computer, item: true, ...at }, planReusing);
+    if (!plan.ok && at)
+      plan = openQuarkWindow({ action: "open", quark, computer, item: true }, planReusing);
     openedForPerson(plan);
     if (!plan.ok) toast.error(plan.failure.message);
   };

@@ -20,6 +20,9 @@ export type WindowLead = (MenuAction<Signed> | MenuAction) & {
   /** It waits for the person (something to commit, a review to hand over): a
    * compact page's title has a dot. An act that is merely there doesn't. */
   readonly waiting?: boolean | undefined;
+  /** An act for now and then, not the page's next step: a dock in the hand
+   * draws it without the accent's fill. */
+  readonly quiet?: true | undefined;
 };
 
 /** Whether the person can see the window this view is drawn in: false while

@@ -86,6 +86,8 @@ async function drawPaneTabs(layout: WindowLayout, count: number) {
     return (
       <WindowFrame
         compact={false}
+        hand={false}
+        page="item"
         id={id}
         title={titleText(titleOf(id))}
         titleOf={titleOf}
@@ -104,6 +106,7 @@ async function drawPaneTabs(layout: WindowLayout, count: number) {
         sidebarWidth={undefined}
         endPanelCollapsed={false}
         endPanelWidth={undefined}
+        onPage={noop}
         onGeometry={noop}
         onFocus={noop}
         onFocusEnter={noop}

@@ -48,6 +48,12 @@ export interface WindowFrame {
   inSight: boolean;
   /** The page is compact: this window fills it (`isCompact`, window-layout.ts). */
   compact?: boolean;
+  /** The page is in the hand: compact, under a finger (`useInHand`). */
+  hand?: boolean;
+  /** Which page of the window shows in the hand, its list or the item over
+   * it, and the way to the other. Kept with the window, at the desk too,
+   * where nothing drawn reads it. */
+  page?: { readonly at: "list" | "item"; go(to: "list" | "item"): void };
   /** Registers a window command until its lease is released. */
   command(key: string, run: () => void): () => void;
   /** The keys that run the window's command `key` here (the person's own

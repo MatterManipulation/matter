@@ -286,11 +286,12 @@ export function MatterWorkspace({
   });
   const first = useFirstOpen({ ownId, conversation, windows });
   const { workspaceShows, toastsMounted } = first;
-  const { viewport, coarse, hand, compact, titleRow, pours, pour, pourHome, poured } = useFrame({
-    device,
-    workspaceShows,
-    markSize: appearance.mark.size,
-  });
+  const { viewport, coarse, hand, compact, inHand, titleRow, pours, pour, pourHome, poured } =
+    useFrame({
+      device,
+      workspaceShows,
+      markSize: appearance.mark.size,
+    });
   const cards = useMarkCards({
     registry,
     held,
@@ -403,6 +404,7 @@ export function MatterWorkspace({
       className="app-root"
       data-intro={first.markHidden || undefined}
       data-compact={compact || undefined}
+      data-hand={inHand || undefined}
       style={
         {
           "--app-status-height": `${WINDOW_STATUS_HEIGHT}px`,
@@ -437,6 +439,7 @@ export function MatterWorkspace({
         own={own}
         viewport={viewport}
         compact={compact}
+        hand={inHand}
         row={row}
         workspaceShows={workspaceShows}
         buttonsFirst={buttonsFirst}

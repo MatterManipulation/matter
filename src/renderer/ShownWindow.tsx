@@ -12,6 +12,7 @@ import {
   type WindowId,
   withEndPanel,
   withEndPanelWidth,
+  withPage,
   withSidebar,
   withSidebarWidth,
 } from "./window-area.ts";
@@ -109,6 +110,7 @@ export const ShownWindow = memo(function ShownWindow({
           spansQuark ? (computer) => actions.openThere?.(spansQuark, computer) : undefined
         }
         titleOf={(tab) => titles[tab] ?? { quark: "" }}
+        onPage={(page) => actions.change((current) => withPage(current, id, page))}
         onGeometry={(next) => actions.change((current) => moved(current, id, next))}
         onFocus={() => actions.raise(id)}
         onFocusEnter={() => actions.focusEntered(id)}

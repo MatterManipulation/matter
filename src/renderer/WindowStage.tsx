@@ -21,7 +21,7 @@ import { WebPages } from "./WebPages.tsx";
 import { TitleIcon, WindowDivider } from "./WindowFrame.tsx";
 import { WindowMotion } from "./WindowMotion.tsx";
 import type { webPages } from "./web-pages-engine.ts";
-import type { WindowId } from "./window-area.ts";
+import { pageOf, type WindowId } from "./window-area.ts";
 
 /** Matter's own windows run no quark's commands. */
 const NO_KEYS: Readonly<Record<string, CommandKeys>> = {};
@@ -65,6 +65,7 @@ export function WindowStage({
   own,
   viewport,
   compact,
+  hand,
   row,
   workspaceShows,
   buttonsFirst,
@@ -86,6 +87,8 @@ export function WindowStage({
   own: DesktopBridge | undefined;
   viewport: Parameters<typeof BackgroundLayer>[0]["viewport"];
   compact: boolean;
+  /** The page is in the hand (`useFrame`). */
+  hand: boolean;
   /** The title row as the windows' placing fits it. */
   row: ReturnType<ReturnType<typeof useTitleRow>["withFit"]>;
   /** Whether the first open is over and the windows show. */
@@ -142,6 +145,8 @@ export function WindowStage({
                 tiled={tiled && id !== mini}
                 mini={id === mini}
                 compact={compact}
+                hand={hand}
+                page={pageOf(area, id)}
                 buttonsFirst={buttonsFirst}
                 zoomed={zoomedId === id}
                 hidden={!onScreen}

@@ -47,6 +47,8 @@ createRoot(page).render(
     <WindowContents.Provider value={() => <p>A note</p>}>
       <ShownWindow
         compact
+        hand
+        page="item"
         keys={{}}
         id="quark:notes"
         title="Notes · Trip to Lisbon"
