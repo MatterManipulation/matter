@@ -1,0 +1,135 @@
+/* ━━ The folder and file chooser in the hand (HandChooser.tsx) ━━
+   The one sheet (sheet.css) at its full height from the start: only its rows
+   scroll, so nothing moves as folders hold more or fewer. */
+:root[data-hand] .matter-modal-backdrop > .hand-chooser {
+  gap: 0;
+  height: var(--sheet-tallest);
+  overflow: hidden;
+}
+.hand-chooser > :not(.hand-chooser-rows) {
+  flex: none;
+}
+/* The way up, the folder's name and its more, 44 px each at the ends, their
+   glyphs on the sheet's 20 px; its path under the name. */
+:root[data-hand] .hand-chooser > .matter-sheet-head {
+  display: grid;
+  grid-template-columns: var(--matter-target) minmax(0, 1fr) var(--matter-target);
+  align-items: center;
+  gap: 0 4px;
+  padding: 8px 8px 12px;
+}
+.hand-chooser > .matter-sheet-head > .matter-button {
+  grid-area: 1 / 1 / span 2;
+  border-color: transparent;
+  background: none;
+}
+.hand-chooser > .matter-sheet-head > .matter-sheet-name ~ .matter-button {
+  grid-column: 3;
+}
+.hand-chooser > .matter-sheet-head > .matter-sheet-name {
+  display: block;
+  grid-area: 1 / 2;
+  min-height: 1.3em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hand-chooser > .matter-sheet-head > .matter-sheet-detail {
+  display: flex;
+  grid-area: 2 / 2;
+  min-height: 1.4em;
+  margin: 0;
+}
+.hand-chooser .matter-sheet-detail > :not(.hand-chooser-path) {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hand-chooser .matter-sheet-detail > :not(.hand-chooser-path)::after {
+  content: "·";
+  margin-inline: 6px;
+}
+/* A long path loses its start: its end is where the person is. */
+.hand-chooser-path {
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
+}
+:root[data-hand] .hand-chooser > .matter-search {
+  height: var(--matter-target);
+  margin-bottom: 8px;
+  padding-inline-start: 14px;
+  border-radius: var(--matter-radius-pill);
+}
+.hand-chooser-rows {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--sheet-side));
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+/* Files alone have no answer under them: the rows reach the sheet's end. */
+.hand-chooser-rows:nth-last-child(1) {
+  margin-bottom: -12px;
+  padding-bottom: 12px;
+}
+.hand-chooser-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: var(--matter-row);
+  padding: 8px var(--sheet-side);
+  border: 0;
+  background: none;
+  color: var(--matter-text);
+  font: var(--matter-size-body) / 1.35 var(--matter-font);
+  text-align: start;
+}
+.hand-chooser-row > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--matter-text-secondary);
+}
+.hand-chooser-row > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.hand-chooser-row:is([aria-pressed="true"], [aria-current="true"]) {
+  background: var(--matter-hover);
+}
+.hand-chooser-row:active {
+  background: var(--matter-press);
+}
+.hand-chooser-row:focus-visible {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: -2px;
+}
+.hand-chooser-said {
+  display: flex;
+  align-items: center;
+  min-height: var(--matter-row);
+  padding: 8px var(--sheet-side);
+  color: var(--matter-text-secondary);
+  font: var(--matter-size-small) / 1.4 var(--matter-font);
+}
+.hand-chooser > .chooser-save {
+  padding-top: 8px;
+}
+/* What it answers with is cut short, never what it does. */
+.hand-chooser-says {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A folder read at once dims nothing on the way. */
+.hand-chooser .matter-button:disabled {
+  transition: opacity 0s 400ms;
+}
