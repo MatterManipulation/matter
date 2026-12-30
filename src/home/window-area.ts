@@ -85,6 +85,10 @@ const toFormat = (area: WindowArea): Format => ({
   quarks: definedEntries(area.quarks),
   geometry: definedEntries(area.geometry),
   endPanelCollapsed: Object.fromEntries(area.endPanelCollapsed.map((id) => [id, true])),
+  // The end panel is shut as the page starts: its item shows.
+  pages: Object.fromEntries(
+    Object.entries(area.pages).map(([id, page]) => [id, page === "end" ? "item" : page]),
+  ),
 });
 
 function fromFormat(value: Format): WindowArea {

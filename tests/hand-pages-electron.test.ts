@@ -26,12 +26,14 @@ describe.skipIf(!drawable)("the pages of the hand in Electron", () => {
     folder = await mkdtemp(join(tmpdir(), "matter-hand-pages-"));
     await Promise.all([
       bundleShellPage("tests/fixtures/hand-pages/page.tsx", join(folder, "page.js")),
+      bundleShellPage("tests/fixtures/hand-alone/page.tsx", join(folder, "alone.js")),
       bundleMain("tests/fixtures/hand-pages/main.ts", join(folder, "main.cjs")),
     ]);
-    await writeFile(
-      join(folder, "page.html"),
-      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="page.css"><body style="${themeStyle().replaceAll('"', "'")}"><script defer src="page.js"></script>`,
-    );
+    for (const name of ["page", "alone"])
+      await writeFile(
+        join(folder, `${name}.html`),
+        `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="${name}.css"><body style="${themeStyle().replaceAll('"', "'")}"><script defer src="${name}.js"></script>`,
+      );
     const output = await runElectron(
       [join(folder, "main.cjs"), join(folder, "page.html")],
       {},
@@ -105,5 +107,23 @@ describe.skipIf(!drawable)("the pages of the hand in Electron", () => {
     expect(bare.view).toEqual(full.view);
     expect(bare.head).toMatchObject({ bottom: 0, shown: false });
     expect(bare.foot).toMatchObject({ top: 800, shown: false });
+  });
+
+  test("a window of one page keeps its head clear of the system's sides", () => {
+    const { right, left } = seen.alone;
+    expect(right.more).toMatchObject({ width: 44, right: 800 - 48 - 4 });
+    expect(left.name.left).toBeGreaterThanOrEqual(48);
+    expect(left.more.right).toBe(800 - 4);
+  });
+
+  test("a view over the whole of a window of one page runs under its head, which leaves with nothing moving", () => {
+    const { left, full, bare } = seen.alone;
+    expect(left.view.top).toBe(56);
+    expect(full.view).toMatchObject({ top: 0, height: 360 });
+    expect(full.head).toMatchObject({ top: 0, left: 0, right: 800, height: 56, shown: true });
+    expect(full.room).toContain("56px");
+    expect(full.name.left).toBeGreaterThanOrEqual(48);
+    expect(bare.view).toEqual(full.view);
+    expect(bare.head).toMatchObject({ bottom: 0, shown: false });
   });
 });

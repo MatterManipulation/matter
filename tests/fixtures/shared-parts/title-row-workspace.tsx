@@ -119,6 +119,7 @@ export async function drawRowWorkspace(
     close: () => pressed("close"),
     navigate: () => pressed("back"),
     about: () => pressed("about"),
+    openWindows: noop,
     showOn: () => {},
     swap: { start: noop, move: noop, finish: noop, cancel: noop, keyDown: noop },
     showAsks: () => noop,

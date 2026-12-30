@@ -20,7 +20,7 @@ import { underTheMark } from "./under-the-mark.ts";
 import type { useConversationOpens } from "./use-matter-conversation.ts";
 import type { usePersonOpens } from "./use-person-opens.ts";
 import type { useWindowArea } from "./use-window-area.ts";
-import type { WindowId } from "./window-area.ts";
+import { pageOf, type WindowId } from "./window-area.ts";
 import { planReusing } from "./window-requests.ts";
 
 type WindowArea = ReturnType<typeof useWindowArea>;
@@ -36,6 +36,7 @@ export function useMarkCards({
   registry,
   held,
   workspaceShows,
+  compact,
   computerOfWindow,
   conversation: { conversations },
   windows: { area, open, minimized, owner, windowed, openQuarkWindow },
@@ -46,6 +47,8 @@ export function useMarkCards({
   held: Connections;
   /** Whether the first open is over and the windows show. */
   workspaceShows: boolean;
+  /** Home fills the page, over every window, while it shows. */
+  compact: boolean;
   /** The computer a window shows. */
   computerOfWindow(id: WindowId): string | undefined;
   conversation: ReturnType<typeof useConversationOpens>;
@@ -55,9 +58,13 @@ export function useMarkCards({
   closeHome?: () => void;
 }) {
   // Main hears whose window is in front: what that quark tells the person while
-  // Matter is in front too is seen already.
+  // Matter is in front too is seen already. Under home none is.
   const frontWindow =
-    workspaceShows && area.active && open.includes(area.active) && !minimized.includes(area.active)
+    workspaceShows &&
+    !(compact && area.home) &&
+    area.active &&
+    open.includes(area.active) &&
+    !minimized.includes(area.active)
       ? area.active
       : null;
   // Each computer hears which of its quarks is in front, none when another
@@ -90,7 +97,8 @@ export function useMarkCards({
     return name ? `${from} · ${name}` : from;
   };
   // A turn that ended in another conversation while Matter is in front: its
-  // card, unless the window in front draws that very conversation.
+  // card, unless the window in front draws that very conversation, in the hand
+  // on the page it shows.
   const [finishedCard, setFinishedCard] = useState<On<FinishedCard> | null>(null);
   // A turn's card goes with its computer: one no longer held has nothing to open.
   const finished = finishedCard && connectionOf(held, finishedCard.computer) ? finishedCard : null;
@@ -100,7 +108,7 @@ export function useMarkCards({
       computerOfWindow(frontWindow) === turn.computer &&
       (turn.conversation.kind === "matter"
         ? frontWindow === "conversation"
-        : conversations.drawsIn(frontWindow, turn.conversation));
+        : conversations.drawsIn(frontWindow, turn.conversation, pageOf(area, frontWindow)));
     if (!inFront) setFinishedCard(turn);
   });
   // Every computer's turns that ended, each told by its own Matter.

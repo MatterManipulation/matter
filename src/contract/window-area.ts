@@ -22,8 +22,9 @@ export type WindowRatios = Record<WindowSplit, number>;
 type QuarkWindowId = `quark:${string}`;
 export type WindowId = QuarkWindowId | MatterWindow;
 
-/** Which page of a window shows in the hand: its list, or the item over it. */
-export type WindowPage = "list" | "item";
+/** Which page of a window shows in the hand: its list, the item over it, or
+ * its end panel over that. */
+export type WindowPage = "list" | "item" | "end";
 
 /** A quark's window, as Matter opened it: whose it is and its number among
  * the quark's windows. The area keeps it beside the window's id, which is

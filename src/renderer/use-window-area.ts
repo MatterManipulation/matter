@@ -103,7 +103,8 @@ export function openQuark(
     registry.update(windowAreaAtom, (current) => {
       const shown = typeof target === "string" ? raised(current, target) : opened(current, target);
       const there = place ? navigated(shown, id, place) : shown;
-      if (request.view !== undefined || request.item) return withPage(there, id, "item");
+      if (request.view !== undefined || request.item)
+        return withPage(there, id, request.page ?? "item");
       return request.window === undefined ? withPage(there, id, "list") : there;
     });
   }
@@ -120,6 +121,10 @@ export const windowAreaAtom = Atom.keepAlive(Atom.make<WindowArea>(EMPTY_AREA));
  * keys go to it and never to the window or page they were in. An agent's
  * window never sets it: the person's focus stays where it was. */
 export const personOpenedAtom = Atom.keepAlive(Atom.make<WindowId | null>(null));
+
+/** Whether the sheet of the open windows shows (`OpenWindows`), which holding
+ * the mark and a page's … open in the hand. */
+export const openWindowsShownAtom = Atom.keepAlive(Atom.make(false));
 
 /**
  * Matter's window area as the page draws and changes it, saved once it

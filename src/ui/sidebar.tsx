@@ -14,12 +14,14 @@ import {
   useRef,
   useState,
 } from "react";
+import type { QuarkConversationTarget } from "../sdk/conversations.ts";
 import { useFinger } from "./conversation/use-finger.ts";
 import { DockSide } from "./dock-foot.tsx";
 import { useEscapeLayer } from "./escape-core.ts";
 import { useEscapeToClose } from "./escape-stack.ts";
 import { holdFocus } from "./focus-back.ts";
 import { type LeadRow, type PageName, type WindowActs, WindowFrameContext } from "./frame.tsx";
+import { WindowRouteContext } from "./location.tsx";
 import { pageMotion } from "./page-motion.ts";
 import { QuarkScopeContext } from "./scope.tsx";
 import {
@@ -87,7 +89,8 @@ const isSeen = (element: Element | null) =>
   element?.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) ?? true;
 
 /** What a page of the hand reads as its window's frame: in sight only while
- * the page is, and its acts said as its own. Elsewhere the frame as it is. */
+ * the page is, and its acts and the conversations it draws said as its own.
+ * Elsewhere the frame as it is. */
 function PageFrame({
   page,
   shown,
@@ -114,7 +117,23 @@ function PageFrame({
     () => (frame && said ? { ...frame, ...said, inSight: frame.inSight && shown } : frame),
     [frame, said, shown],
   );
-  return <WindowFrameContext.Provider value={value}>{children}</WindowFrameContext.Provider>;
+  const route = useContext(WindowRouteContext);
+  const routed = useMemo(
+    () =>
+      route?.drawn && page
+        ? {
+            ...route,
+            drawn: (conversation: QuarkConversationTarget) =>
+              route.drawn?.(conversation, page) ?? (() => {}),
+          }
+        : route,
+    [route, page],
+  );
+  return (
+    <WindowFrameContext.Provider value={value}>
+      <WindowRouteContext.Provider value={routed}>{children}</WindowRouteContext.Provider>
+    </WindowFrameContext.Provider>
+  );
 }
 
 /**
@@ -434,9 +453,6 @@ export function SidebarLayout({
     finger,
     go,
   });
-  // The list is under the item alone: the next one picked shows itself first.
-  const closeOver = hand && at === 0 && endShown ? frame?.endPanel.close : undefined;
-  useLayoutEffect(() => closeOver?.(), [closeOver]);
   const listHead = useRef<HTMLDivElement>(null);
   const itemHead = useRef<HTMLDivElement>(null);
   const endHead = useRef<HTMLDivElement>(null);
@@ -485,10 +501,7 @@ export function SidebarLayout({
     collapsed: hand ? at !== 0 : collapsed || railed,
     endPanelCollapsed: !hasEndPanel || endCollapsed,
     showEndPanel: () => {
-      if (!hasEndPanel) return;
-      // Over the item, wherever it was asked for.
-      if (hand) frame?.page?.go("item");
-      frame?.endPanel.show?.();
+      if (hasEndPanel) frame?.endPanel.show?.();
     },
     picked: () => {
       if (hand) go(1);

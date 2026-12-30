@@ -1,6 +1,7 @@
+import { useAtom } from "@effect/atom-react/Hooks";
 import { useHand } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 import type { ThemePalette } from "../sdk/appearance.ts";
 import type { DesktopBridge } from "../sdk/desktop.ts";
@@ -28,7 +29,7 @@ import { useBarSwipe } from "./use-bar-touch.ts";
 import type { useAskMatter, useConversationOpens } from "./use-matter-conversation.ts";
 import type { usePersonOpens } from "./use-person-opens.ts";
 import type { useTitleRow } from "./use-title-row.ts";
-import { personOpenedAtom, type useWindowArea } from "./use-window-area.ts";
+import { openWindowsShownAtom, personOpenedAtom, type useWindowArea } from "./use-window-area.ts";
 import type { useWaitingAsks } from "./WaitingCard.tsx";
 import { TitleIcon } from "./WindowFrame.tsx";
 import { farAskOf, type WaitingItem } from "./waiting.ts";
@@ -143,7 +144,7 @@ export function WorkspaceMark({
   const asking = waiting.length > 0 && onboarding.step === "done";
   const hand = useHand();
   const inHand = mark.at === "bar";
-  const [windowsShown, setWindowsShown] = useState(false);
+  const [windowsShown, setWindowsShown] = useAtom(openWindowsShownAtom);
   /** Brings an open window forward, over home too. */
   const goTo = (id: WindowId) => {
     setWindowsShown(false);

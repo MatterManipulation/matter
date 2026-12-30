@@ -1,5 +1,6 @@
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import {
+  type PageName,
   type QuarkPeers,
   QuarkPeersContext,
   useComputerAway,
@@ -31,7 +32,12 @@ interface QuarkWindowViewProps {
   /** `ui` is the quark's UI as loaded that names the window. */
   name(id: WindowId, given: string | null, at: WindowLocation, ui: object): void;
   /** The view draws `conversation` at `at`, until the answer is called. */
-  drawn(id: WindowId, conversation: QuarkConversationTarget, at: WindowLocation | null): () => void;
+  drawn(
+    id: WindowId,
+    conversation: QuarkConversationTarget,
+    at: WindowLocation | null,
+    page?: PageName,
+  ): () => void;
   /** The view of the quark's installation failed to render at `at`, or,
    * with null, no longer stands failed there. */
   onViewFailure(
@@ -91,7 +97,8 @@ export const QuarkWindowView = memo(function QuarkWindowView({
         open(id, next, options),
       close: () => close(id),
       name: (given: string | null, at: WindowLocation) => ui && name(id, given, at, ui),
-      drawn: (conversation: QuarkConversationTarget) => drawn(id, conversation, location),
+      drawn: (conversation: QuarkConversationTarget, page?: PageName) =>
+        drawn(id, conversation, location, page),
     }),
     [id, quarkId, installation, location, navigate, open, close, name, drawn, ui],
   );

@@ -2,7 +2,14 @@
 // A quark's window in the hand: its list and its item as pages, one motion
 // for them (a tap's, a finger's from the edge, the system's Back as it moves),
 // the head of each, and what Back does there.
-import { ConfirmModal, SidebarLayout, useFullPage, useSidebar, WindowActions } from "@matter/ui";
+import {
+  AgentConversation,
+  ConfirmModal,
+  SidebarLayout,
+  useFullPage,
+  useSidebar,
+  WindowActions,
+} from "@matter/ui";
 import * as Schema from "effect/Schema";
 import { act, useState } from "react";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
@@ -20,10 +27,13 @@ import {
   withPage,
 } from "../src/renderer/window-area.ts";
 import type { QuarkUiModule } from "../src/sdk/contracts.ts";
+import type { DesktopBridge, FinishedCard } from "../src/sdk/desktop.ts";
+import { KIT } from "../src/sdk/kit-version.ts";
+import type { UnseenNotification } from "../src/sdk/notifications.ts";
 import { defineUi, type LayoutProps, type PlaceProps, useWindowName } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { useNavigate } from "../src/sdk/window/everywhere.tsx";
-import { desktopBridge } from "./bridge-fixture.ts";
+import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 import { type FakeMotions, fakeMotions } from "./fake-motions.ts";
 import { buttonIn, press, typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
@@ -37,9 +47,12 @@ const views = defineViews({
   parts: { title: "Parts", params: Schema.Struct({}) },
   piece: { title: "Piece", params: Schema.Struct({}), parent: "parts" },
   paper: { title: "Paper", params: Schema.Struct({}) },
+  thread: { title: "Thread", params: Schema.Struct({ id: Schema.String }) },
 });
 const ROWS = ["north", "south", "west"];
 const did: string[] = [];
+/** The end panel draws a conversation, `side`, as a review's might. */
+let aside = false;
 
 function Rows({ at }: { at: string | undefined }) {
   const navigate = useNavigate<typeof views>();
@@ -71,7 +84,13 @@ function Layout({ place, children }: LayoutProps<typeof views>) {
   return (
     <SidebarLayout
       sidebar={<Rows at={at} />}
-      endPanel={<button type="button">A change</button>}
+      endPanel={
+        aside ? (
+          <AgentConversation agent={{ key: "side", name: "Ada" }} onOpenLink={() => {}} />
+        ) : (
+          <button type="button">A change</button>
+        )
+      }
       endPanelLabel="Changes"
     >
       {children}
@@ -123,21 +142,26 @@ const ui: QuarkUiModule = {
       parts: () => <p>Every part</p>,
       piece: () => <p>A piece</p>,
       paper: Paper,
+      thread: ({ params }) => (
+        <AgentConversation agent={{ key: params.id, name: "Ada" }} onOpenLink={() => {}} />
+      ),
     },
     layout: Layout,
   }),
 };
-const atlas = quarkOf(
-  "atlas",
-  { ...WITH_WINDOW, title: "Atlas", views: viewsManifest(views) },
-  { run: 1, rendererUrl: "app://matter/quarks/atlas/ui.js" },
-);
+const atlasOf = (kit: string) =>
+  quarkOf(
+    "atlas",
+    { ...WITH_WINDOW, title: "Atlas", kit, views: viewsManifest(views) },
+    { run: 1, rendererUrl: "app://matter/quarks/atlas/ui.js" },
+  );
 
 let motions: FakeMotions;
 let still = false;
 beforeEach(() => {
   localStorage.clear();
   did.length = 0;
+  aside = false;
   still = false;
   motions = fakeMotions();
 });
@@ -169,11 +193,24 @@ const atNorth = withPage(
   ATLAS,
   "item",
 );
-async function start(area: WindowArea = opened, at = { width: 390, coarse: true }) {
-  device(at.width, at.coarse);
+async function start(
+  area: WindowArea = opened,
+  {
+    width = 390,
+    coarse = true,
+    kit = KIT,
+    ...told
+  }: { width?: number; coarse?: boolean; kit?: string } & Partial<DesktopBridge> = {},
+) {
+  device(width, coarse);
   saveArea(area);
-  const bridge = desktopBridge({ platform: "darwin", state: async () => stateOf(atlas) });
-  await act(async () => root.render(<MatterApp bridge={bridge} loadQuark={async () => ui} />));
+  const state = async () => stateOf(atlasOf(kit));
+  const bridge = desktopBridge({ platform: "darwin", state, ...told });
+  await act(async () =>
+    root.render(
+      <MatterApp bridge={bridge} agentBridge={agentBridge({})} loadQuark={async () => ui} />,
+    ),
+  );
   await act(async () => {});
 }
 
@@ -470,22 +507,38 @@ test("under reduced motion the pages fade across and nothing slides", async () =
   expect(motions.of(list().parentElement)?.to).toEqual({ opacity: "0" });
 });
 
+const labels = () =>
+  [...document.querySelectorAll(".matter-sheets:not([data-leaving]) .matter-action")].map((each) =>
+    each.textContent?.trim(),
+  );
+/** Presses a row of the sheet that shows. */
+const choose = (label: string) =>
+  press(
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        ".matter-sheets:not([data-leaving]) .matter-action",
+      ),
+    ].find((each) => each.textContent?.trim() === label),
+  );
+
 test("each page's … holds its own acts, and the item's head has one glyph", async () => {
   await start(atNorth);
-  const labels = () =>
-    [...document.querySelectorAll(".matter-sheets:not([data-leaving]) .matter-action")].map(
-      (each) => each.textContent?.trim(),
-    );
   // The end panel's glyph goes before the view's own act.
   expect(buttonIn(item(), "Changes")).not.toBeNull();
   expect(buttonIn(item(), "Share")).toBeNull();
   await press(buttonIn(item(), "More for The north"));
-  expect(labels()).toEqual(["Share", "Changes", "About this quark", "Close window"]);
+  expect(labels()).toEqual([
+    "Share",
+    "Changes",
+    "About this quark",
+    "Open windows",
+    "Close window",
+  ]);
   await back();
   expect(shown()).toBe("item");
   await back();
   await press(buttonIn(list(), "More for Atlas"));
-  expect(labels()).toEqual(["New entry", "About this quark", "Close window"]);
+  expect(labels()).toEqual(["New entry", "About this quark", "Open windows", "Close window"]);
 });
 
 test.each([
@@ -522,6 +575,10 @@ test("a press on the title scrolls the page to its top, and the head draws its l
     });
   await scroll(120);
   expect(head.hasAttribute("data-scrolled")).toBe(true);
+  // Known by now, the page's scroller is measured no more.
+  const measured = vi.mocked(HTMLElement.prototype.getBoundingClientRect).mock.calls.length;
+  await scroll(240);
+  expect(HTMLElement.prototype.getBoundingClientRect).toHaveBeenCalledTimes(measured);
   expect(one(".matter-sidebar .hand-head").hasAttribute("data-scrolled")).toBe(false);
   await press(one(".matter-sidebar-main .hand-head-name"));
   expect(went).toEqual([{ top: 0, behavior: "smooth" }]);
@@ -554,4 +611,153 @@ test("the phone's shell hears as Back comes to leave the app, and as it no longe
   );
   expect(home()).toBe(false);
   expect(said).toEqual([true, false]);
+});
+
+/** The page's front window, to the desktop's eye. */
+const front = () => one('.floating-window[aria-current="true"]').getAttribute("aria-label");
+const openWindows = () => document.querySelector('[role="dialog"][aria-label="Open windows"]');
+const goHome = () => press(container.querySelector(".nucleus-mark"));
+/** Whether the windows are out of reach (jsdom draws no `inert` of its own). */
+const outOfReach = () => one(".matter-workspace").inert === true;
+
+test("Open windows, just over Close window in every page's …, goes from one to another; the page a window was left at is kept", async () => {
+  await start(startedAt(atNorth, "settings"));
+  while (!container.querySelector('[data-window-id="settings"] .hand-head'))
+    await act(() => new Promise<void>((done) => setTimeout(done, 20)));
+  const atlasPage = (selector: string) => one(`[data-window-id="${ATLAS}"] ${selector}`);
+  await press(one('[data-window-id="settings"] .hand-head [aria-label^="More for"]'));
+  expect(labels().slice(-2)).toEqual(["Open windows", "Close window"]);
+  await choose("Open windows");
+  expect(openWindows()).not.toBeNull();
+  await press(buttonIn(openWindows(), "Atlas · The north"));
+  expect(front()).toBe("Atlas · The north");
+  await press(buttonIn(atlasPage(".matter-sidebar-main"), "Changes"));
+  await press(atlasPage('.matter-end-panel [aria-label^="More for"]'));
+  await choose("Open windows");
+  await press(buttonIn(openWindows(), "Settings"));
+  await press(one('[data-window-id="settings"] .hand-head [aria-label^="More for"]'));
+  await choose("Open windows");
+  await press(buttonIn(openWindows(), "Atlas · The north"));
+  // Only come back to, it is as it was left.
+  expect(atlasPage(".matter-end-panel").hasAttribute("inert")).toBe(false);
+});
+
+test("a notification's place shows over whatever page its window was at", async () => {
+  let tell = (_: UnseenNotification) => {};
+  const ready: UnseenNotification = {
+    id: "n1",
+    at: 1,
+    quark: { id: "atlas", title: "Atlas", installation: "atlas" },
+    notification: { title: "South is ready", place: { view: "entry", params: { id: "south" } } },
+  };
+  await start(atNorth, {
+    notifications: {
+      ...desktopBridge().notifications,
+      snapshot: async () => ({ unseen: [ready], allowed: {} }),
+      onShow: (listener) => {
+        tell = listener;
+        return () => {};
+      },
+    },
+  });
+  await press(buttonIn(item(), "Changes"));
+  expect(shown()).toBe("end");
+  await act(async () => tell(ready));
+  await press(document.querySelector<HTMLElement>(".notification-card .matter-button"));
+  expect(shown()).toBe("item");
+  expect(item().textContent).toContain("Words of south");
+});
+
+test("a quark made before the hand has its page in its list's …, named as the page is", async () => {
+  await start(withPage(atNorth, ATLAS, "list"), { kit: "2026.12.28.22" });
+  await press(buttonIn(list(), "More for Atlas"));
+  expect(labels()).toContain("The north");
+  await choose("The north");
+  expect(shown()).toBe("item");
+  await press(buttonIn(item(), "More for The north"));
+  expect(labels()).not.toContain("The north");
+});
+
+test("a turn that ended says so while its conversation isn't on the page that shows, or is under home", async () => {
+  let tell = (_: FinishedCard) => {};
+  const onThread = withPage(
+    navigated(opened, ATLAS, { view: "thread", params: { id: "north" } }),
+    ATLAS,
+    "item",
+  );
+  await start(onThread, {
+    onFinished: (listener) => {
+      tell = listener;
+      return () => {};
+    },
+  });
+  let turns = 0;
+  const said = async () => {
+    turns += 1;
+    const line = `Turn ${turns} ended`;
+    const conversation = { kind: "quark", installation: "atlas", key: "north" } as const;
+    await act(async () => tell({ id: `f${turns}`, from: "Atlas", line, conversation }));
+    return document.body.textContent?.includes(line);
+  };
+  expect(await said()).toBe(false);
+  await press(buttonIn(item(), "Changes"));
+  expect(await said()).toBe(true);
+  await back();
+  expect(await said()).toBe(false);
+  await back();
+  expect(shown()).toBe("list");
+  expect(await said()).toBe(true);
+});
+
+test("a card's Open comes back to the page its conversation was drawn on", async () => {
+  aside = true;
+  let tell = (_: FinishedCard) => {};
+  await start(atNorth, {
+    onFinished: (listener) => {
+      tell = listener;
+      return () => {};
+    },
+  });
+  const conversation = { kind: "quark", installation: "atlas", key: "side" } as const;
+  await act(async () => tell({ id: "f", from: "Atlas", line: "Reviewed", conversation }));
+  const card = [...document.querySelectorAll<HTMLElement>(".notification-card")].find((each) =>
+    each.textContent?.includes("Reviewed"),
+  );
+  await press(card?.querySelector(".matter-button"));
+  expect(shown()).toBe("end");
+});
+
+test("home over a finished conversation doesn't keep it quiet", async () => {
+  let tell = (_: FinishedCard) => {};
+  await start(startedAt(EMPTY_AREA, "conversation"), {
+    onFinished: (listener) => {
+      tell = listener;
+      return () => {};
+    },
+  });
+  const finished = { from: "Matter", conversation: { kind: "matter" } } as const;
+  await act(async () => tell({ ...finished, id: "f1", line: "Seen as it ended" }));
+  expect(document.body.textContent).not.toContain("Seen as it ended");
+  await goHome();
+  await act(async () => tell({ ...finished, id: "f2", line: "Ended under home" }));
+  expect(document.body.textContent).toContain("Ended under home");
+});
+
+test("home over a window takes it out of reach in the hand, and gives it back as the window shows", async () => {
+  await start(atNorth);
+  expect(outOfReach()).toBe(false);
+  await goHome();
+  expect(home()).toBe(true);
+  expect(outOfReach()).toBe(true);
+  expect(one(".matter-workspace").contains(document.activeElement)).toBe(false);
+  await goHome();
+  expect(home()).toBe(false);
+  expect(outOfReach()).toBe(false);
+});
+
+test("home in a narrow desktop window leaves the window as it was", async () => {
+  await start(atNorth, { coarse: false });
+  await goHome();
+  expect(home()).toBe(true);
+  expect(outOfReach()).toBe(false);
 });

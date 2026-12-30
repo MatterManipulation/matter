@@ -31,6 +31,8 @@ export interface WindowActions {
   navigate(id: WindowId, next: WindowLocation): void;
   /** Opens a quark's overview in Settings. */
   about(quark: string): void;
+  /** Shows the open windows, as holding the mark does. */
+  openWindows(): void;
   /** Shows another computer's Matter conversation in Matter's conversation's window. */
   showOn(id: WindowId, computer: string): void;
   /** Opens a quark's own window on another computer (from a multi-computer spans badge). */
@@ -120,6 +122,7 @@ export const ShownWindow = memo(function ShownWindow({
         onClose={() => actions.close(id)}
         onCloseTab={actions.close}
         onAbout={quark ? () => actions.about(quark) : undefined}
+        onOpenWindows={actions.openWindows}
         {...(computers
           ? {
               computer: {

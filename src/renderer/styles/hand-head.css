@@ -1,12 +1,13 @@
 /* ━━ A page's head in the hand (HandHead) ━━
    Its own row at the page's top, on the page's own ground: the page starts
    under it. A list's says where the person is, large; an item's has the way
-   back. The window's header is only where a window of one page has it. */
+   back. The window's header is only where a window of one page has it,
+   and keeps clear of the system's sides as the body round the pages does. */
 .app-root[data-hand] .floating-window-header {
   display: block;
   height: auto;
   min-height: 0;
-  padding: 0;
+  padding: 0 var(--compact-right) 0 var(--compact-left);
 }
 .hand-head {
   --head-row: 48px;
@@ -156,14 +157,22 @@
 }
 /* ── A view over the whole of its page (`useFullPage`) ──
    Head and bar lie over it, the head on glass as the bar's shapes are; bare,
-   both leave by their own edge, and nothing under them moves. */
+   both leave by their own edge, and nothing under them moves. A window of one
+   page has its head beside the body, not in it. */
 .app-root[data-hand] [data-full] {
   --matter-head-room: calc(48px + var(--compact-top, 0px));
+}
+.app-root[data-hand] .floating-window-header:has(.hand-head[data-large]) + [data-full] {
+  --matter-head-room: calc(56px + var(--compact-top, 0px));
 }
 .app-root[data-hand] :is(.matter-sidebar-main, .floating-window-body)[data-full] {
   position: relative;
 }
-.app-root[data-hand] [data-full] > :is(.matter-page-head, .matter-dock-foot) {
+.app-root[data-hand]
+  :is(
+    [data-full] > :is(.matter-page-head, .matter-dock-foot),
+    .floating-window-header:has(+ [data-full])
+  ) {
   position: absolute;
   z-index: 3;
   right: 0;
@@ -172,14 +181,19 @@
     translate var(--matter-motion-arrive) var(--matter-ease-out),
     visibility var(--matter-motion-arrive);
 }
-.app-root[data-hand] [data-full] > .matter-page-head {
+.app-root[data-hand]
+  :is([data-full] > .matter-page-head, .floating-window-header:has(+ [data-full])) {
   top: 0;
   background: var(--compact-glass);
 }
 .app-root[data-hand] [data-full] > .matter-dock-foot {
   bottom: 0;
 }
-.app-root[data-hand] [data-bare] > :is(.matter-page-head, .matter-dock-foot) {
+.app-root[data-hand]
+  :is(
+    [data-bare] > :is(.matter-page-head, .matter-dock-foot),
+    .floating-window-header:has(+ [data-bare])
+  ) {
   translate: 0 -100%;
   visibility: hidden;
 }

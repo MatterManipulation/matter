@@ -296,6 +296,7 @@ export function MatterWorkspace({
     registry,
     held,
     workspaceShows,
+    compact,
     // Read as a turn ends, from the draw that placed the windows (below).
     computerOfWindow: (id) => computerOfWindow(id),
     conversation,

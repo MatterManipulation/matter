@@ -77,6 +77,7 @@ const actions: WindowActions = {
   close() {},
   navigate() {},
   about() {},
+  openWindows() {},
   showOn() {},
   swap: { start() {}, move() {}, finish() {}, cancel() {}, keyDown() {} },
   showAsks: () => () => {},
