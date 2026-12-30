@@ -133,3 +133,60 @@
 .hand-chooser .matter-button:disabled {
   transition: opacity 0s 400ms;
 }
+
+/* On its side the sheet scrolls as one (sheet.css): a lower head, and a saved
+   file's name on one line with its answer. */
+@media (orientation: landscape) and (max-height: 480px) {
+  :root[data-hand] .matter-modal-backdrop > .hand-chooser {
+    overflow-y: auto;
+    scroll-padding: 60px 0 72px;
+  }
+  :root[data-hand] .hand-chooser > .matter-sheet-head {
+    position: sticky;
+    z-index: 1;
+    top: 9px;
+    padding-block: 4px 0;
+    background: var(--sheet-fill);
+  }
+  .hand-chooser > .matter-search {
+    margin-top: 4px;
+    scroll-margin-block-end: 60px;
+  }
+  .hand-chooser > .chooser-save {
+    position: sticky;
+    z-index: 1;
+    bottom: -12px;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    margin: 0 calc(-1 * var(--sheet-side)) -12px;
+    padding: 0 var(--sheet-side) 12px;
+    background: var(--sheet-fill);
+  }
+  /* Why a save failed, over the answer pressed, wherever the rows are. */
+  .hand-chooser > .matter-problem {
+    position: sticky;
+    z-index: 1;
+    bottom: 60px;
+    margin-inline: calc(-1 * var(--sheet-side));
+    padding: 8px var(--sheet-side) 0;
+    background: var(--sheet-fill);
+  }
+  /* Over the ground its answer has round it. */
+  .hand-chooser > .chooser-save > .matter-field {
+    position: relative;
+    z-index: 2;
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: 8px;
+  }
+  .hand-chooser > .chooser-save .hand-chooser-says {
+    max-width: 160px;
+  }
+  /* While a name is looked for, what it finds has the answer's room. */
+  :root[data-hand]
+    .hand-chooser:has(> .matter-search :focus)
+    > :is(.chooser-save, .hand-chooser-foot:last-child) {
+    position: static;
+  }
+}

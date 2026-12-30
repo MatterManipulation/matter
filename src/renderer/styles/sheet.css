@@ -675,6 +675,74 @@
   overscroll-behavior: contain;
 }
 
+/* ── A phone on its side, its keyboard up or not ──
+   A part that scrolls by itself is what gives way there, down to nothing: each
+   part has its own height and the sheet scrolls as one, what is typed to find a
+   row and its answers staying. */
+@media (orientation: landscape) and (max-height: 480px) {
+  :root[data-hand] :is(.matter-modal-backdrop > .matter-modal-content, .matter-sheet-body) {
+    overflow-y: auto;
+  }
+  /* But a picture shown whole, which has the room there is. */
+  :root[data-hand]
+    :is(.matter-modal-content, .matter-sheet-body)
+    > :not(.marketplace-picture-full) {
+    flex-basis: auto;
+    flex-shrink: 0;
+  }
+  /* A finger on any part of it scrolls the sheet: a part that contained its own
+     scroll would keep it, with nothing left to scroll. */
+  :root[data-hand]
+    :is(.matter-modal-backdrop > .matter-modal-content, .matter-sheet > .matter-sheet-body)
+    * {
+    overscroll-behavior-y: auto;
+  }
+  :root[data-hand] .matter-modal-content > .confirm-form > .confirm-rows {
+    overflow: visible;
+  }
+  /* A request's answers, which have more than buttons in their row. */
+  :root[data-hand] .matter-modal-content > .confirm-form > .confirm-answers {
+    position: sticky;
+    z-index: 1;
+    bottom: -12px;
+    margin: 0 calc(-1 * var(--sheet-side)) -12px;
+    padding: 8px var(--sheet-side) 12px;
+    background: var(--sheet-fill);
+  }
+  :root[data-hand] .matter-sheet :is(.matter-sheet-search, .conversation-picker-search) {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--sheet-fill);
+    /* Brought into sight, it brings the first of what it finds. */
+    scroll-margin-block-end: 74px;
+  }
+  /* Its ground reaches the sheet's sides, over the stars that pass under it. */
+  :root[data-hand] .matter-sheet .conversation-picker-search {
+    background: color-mix(in srgb, var(--matter-text) 4%, var(--sheet-fill));
+    box-shadow: 0 0 0 var(--sheet-side) var(--sheet-fill);
+    clip-path: inset(0 calc(-1 * var(--sheet-side)) -8px);
+  }
+  /* What its search stays over scrolls with the sheet, however tall the picker
+     was held (AgentPicker.tsx). */
+  :root[data-hand]
+    .matter-sheet
+    :is(
+      .conversation-picker-menu,
+      .conversation-picker-main,
+      .conversation-picker-pane,
+      .conversation-picker-columns
+    ) {
+    min-height: max-content;
+    overflow: visible;
+  }
+  /* One line at its end, as upright: the wide page's is a column beside. */
+  :root[data-hand] .matter-sheet .conversation-picker-foot {
+    flex: none;
+    flex-direction: row;
+  }
+}
+
 /* A finger resting on what it may open selects none of its words. */
 [data-holding],
 [data-holding] * {
