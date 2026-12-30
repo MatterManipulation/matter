@@ -200,7 +200,7 @@ overrides:
   hono: 4.13.28
   cross-spawn@>=7.0.0 <7.1.0: 7.1.2
   ws@>=8.0.0 <8.23.0: 8.23.1
-  tar@<8.0.2: 8.1.3
+  tar@<8.0.2: 8.1.12
   plist@<5.0.1: 5.2.2
   parse5@<8.1.1: 8.1.1
   semver@<5.7.3: 5.7.3
@@ -231,8 +231,8 @@ importers:
         specifier: 3.6.2
         version: 3.6.2
       tar:
-        specifier: 8.1.3
-        version: 8.1.3
+        specifier: 8.1.12
+        version: 8.1.12
       transcribe-cpp:
         specifier: 0.4.1
         version: 0.4.1
@@ -4782,8 +4782,8 @@ packages:
     engines: {node: '>=16'}
     hasBin: true
 
-  tar@8.1.3:
-    resolution: {integrity: sha512-fHIMw03Uyq1N9ZKZhNjz3lEgr/vvZ8FtkVMxkXVSNFnNGZiSeEelLsP3RkVEq8kZbyT7u8schJSKAuMZpyOIEg==}
+  tar@8.1.12:
+    resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
     engines: {node: '>=22'}
 
   temp-file@3.4.0:
@@ -7012,7 +7012,7 @@ snapshots:
       proper-lockfile: 4.1.2
       resedit: 1.7.2
       semver: 7.8.6
-      tar: 8.1.3
+      tar: 8.1.12
       temp-file: 3.4.0
       tiny-async-pool: 1.3.0
       unzipper: 0.12.5
@@ -9241,7 +9241,7 @@ snapshots:
       nopt: 9.0.0
       proc-log: 6.1.0
       semver: 7.8.6
-      tar: 8.1.3
+      tar: 8.1.12
       tinyglobby: 0.2.17
       undici: 6.29.1
       which: 6.0.1
@@ -10066,7 +10066,7 @@ snapshots:
       picocolors: 1.1.1
       sax: 1.6.1
 
-  tar@8.1.3: {}
+  tar@8.1.12: {}
 
   temp-file@3.4.0:
     dependencies:

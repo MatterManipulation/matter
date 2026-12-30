@@ -54,7 +54,7 @@ overrides:
   # tar before 8.0.2 has twenty-one advisories (links that leave the folder,
   # memory, stalls). electron-builder and node-gyp, in packaging, still allow
   # 7; they call create and extract, which 8 keeps, as electron-builder 27 does.
-  tar@<8.0.2: 8.1.3
+  tar@<8.0.2: 8.1.12
   # plist before 5.0.1 runs out of memory on a small binary file
   # (GHSA-rwwr-mcmf-whxp). electron-builder and Electron's signing tools still
   # ask for 3; they call parse and build, which 5 keeps.
