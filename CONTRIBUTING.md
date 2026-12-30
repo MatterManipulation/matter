@@ -19,7 +19,6 @@ Bugs in Matter or in any official quark go to [`MatterManipulation/matter`](http
 - What changed, and why.
 - What you ran and what you saw: the commands, at least those [before a pull request](#before-a-pull-request), and the part of their output that matters. "Tests pass" on its own is not evidence.
 - Before and after pictures for anything a person sees, and a short recording when it moves.
-- Whether an AI model wrote any of it. If one did, name the model and the tool, and the human accountable for the change, who has read all of it and answers for it.
 
 The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) asks for each of these.
 
