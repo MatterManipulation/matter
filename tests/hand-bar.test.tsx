@@ -306,38 +306,62 @@ test("with five quarks home has no All", async () => {
   expect(buttonIn(container, "All 5 quarks")).toBeNull();
 });
 
+test("All quarks lists them by name", async () => {
+  await start({ quarks: 12 });
+  await press(buttonIn(container, "All 12 quarks"));
+  const names = [...(sheet("All quarks")?.querySelectorAll(".nucleus-tile-name") ?? [])].map(
+    (each) => each.textContent ?? "",
+  );
+  expect(names).toHaveLength(12);
+  expect(names).toEqual(names.toSorted((a, b) => a.localeCompare(b)));
+});
+
 test("what is Matter's own is behind home's dots, with the open windows while there are any", async () => {
   await start();
   const own = () =>
-    [...document.querySelectorAll('[role="menuitem"] .matter-action-label')].map(
+    [...(sheet("Matter")?.querySelectorAll('[role="menuitem"]') ?? [])].map(
       (each) => each.textContent,
     );
   await press(buttonIn(container, "More for Matter"));
-  expect(own()).toEqual(["Settings", "Marketplace", "Ask Matter to make a quark"]);
-  await press(
-    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) =>
-      each.textContent?.includes("Settings"),
-    ),
-  );
+  expect(own()).toEqual(["New quark", "Marketplace", "Settings"]);
+  await press(buttonIn(sheet("Matter"), "Settings"));
+  expect(sheet("Matter")).toBeNull();
   expect(front()).toBe("Settings");
   await press(mark());
   await press(buttonIn(container, "More for Matter"));
-  expect(own()).toContain("Open windows");
+  expect(own()).toEqual(["Windows", "New quark", "Marketplace", "Settings"]);
+  await press(buttonIn(sheet("Matter"), "Windows"));
+  expect(buttonIn(sheet("Open windows"), "Settings")).not.toBeNull();
 });
 
-test("home says what needs the person, failed ones after, then what works, three of each", async () => {
+test("home says how many need the person and how many work, and lists every one", async () => {
   await start({
-    agents: [...some(2, "approval"), ...some(4, "failed"), ...some(5, "working")],
+    agents: [...some(2, "approval"), ...some(4, "failed"), ...some(15, "working")],
   });
-  expect(lines("Needs you")).toEqual(["approval 2", "approval 1", "failed 4"]);
-  expect(lines("Working")).toEqual(["working 5", "working 4", "working 3"]);
-  const group = container.querySelector('[role="group"][aria-label="Needs you"]');
-  await press(buttonIn(group, "3 more"));
-  expect(lines("Needs you")).toHaveLength(6);
-  expect(lines("Working")).toHaveLength(3);
-  expect(buttonIn(container, "2 more")).not.toBeNull();
+  expect(container.querySelector(".hand-home-sum")?.textContent).toBe("6 need you15 working");
+  expect(lines("Needs you")).toEqual([
+    "approval 2",
+    "approval 1",
+    "failed 4",
+    "failed 3",
+    "failed 2",
+    "failed 1",
+  ]);
+  expect(lines("Working")).toHaveLength(15);
+  expect(row("Needs you")?.getAttribute("aria-label")).toContain("Pending approval");
+  expect(row("Working")?.getAttribute("aria-label")).toBe("working 15, Working, Quark 1");
   // Its open windows are behind the mark's hold.
   expect(container.querySelector('[role="group"][aria-label="Open"]')).toBeNull();
+});
+
+test("with nothing going on home counts nothing", async () => {
+  await start();
+  expect(container.querySelector(".hand-home-sum")).toBeNull();
+});
+
+test("one alone needs the person", async () => {
+  await start({ agents: some(1, "input") });
+  expect(container.querySelector(".hand-home-sum")?.textContent).toBe("1 needs you");
 });
 
 /** A conversation of Quark 1's that asks to push, never shown on this page. */

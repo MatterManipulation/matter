@@ -1,15 +1,15 @@
 /* ━━ The sheet ━━
    In the hand every menu, choice and dialog is one sheet that rises from the
    page's foot (src/ui/sheet.tsx; sheet-motion.ts moves it): 8 px from the
-   sides and from the system's bar, in the menu's own fill and edge, as tall as
+   sides and from the system's bar, in the bar's own fill and edge, as tall as
    what it holds up to 85% of the page, then scrolling inside. The desk draws
    none of this. */
 :root[data-hand] {
   --sheet-gap: 8px;
   --sheet-side: 20px;
   --sheet-radius: 28px;
-  /* The menu's own (action-menu.css). */
-  --sheet-fill: color-mix(in srgb, var(--matter-text) 4%, var(--matter-raised));
+  /* The bar's own (compact.css): it is the bar, risen. */
+  --sheet-fill: var(--matter-raised);
   --sheet-dim: color-mix(in srgb, var(--matter-shadow-color) 50%, transparent);
   --sheet-tallest: min(
     85dvh,

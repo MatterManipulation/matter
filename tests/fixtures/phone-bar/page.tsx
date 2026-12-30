@@ -314,7 +314,8 @@ Object.assign(window, {
       field: box(find(".nucleus-home-dock > .palette-dock")),
       tiles: all(".hand-home .nucleus-tile").map((tile) => box(tile)),
       activity: box(find(".hand-home-activity")),
-      heading: box(find(".hand-home-heading")),
+      heading: box(find(".hand-home-sum")),
+      dots: box(find(".hand-home-own")),
       search: await search("s", 300),
     };
     return { page, insets, bars, said, typing, writing, home };

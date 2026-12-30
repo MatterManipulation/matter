@@ -1,30 +1,50 @@
-import { ActionMenu, ComputerMark, ModalBackdrop, ModalPanel, useActionMenu } from "@matter/ui";
+import { AgentIcon, ComputerMark, ModalBackdrop, ModalPanel } from "@matter/ui";
 import { byFinger, useHand } from "@matter/ui/host";
 import { type ReactNode, useState } from "react";
-import { Icon } from "../ui/icons.tsx";
+import { AGENT_STANDING_WORDS, type AgentStanding } from "../sdk/agent-state.ts";
+import { Icon, type IconName } from "../ui/icons.tsx";
 import { Elapsed, type RowsComputer } from "./ConversationActivity.tsx";
 import type { HomeRow } from "./home-activity.ts";
 import { NavIcon } from "./nav-icon.tsx";
 import type { WindowId } from "./window-area.ts";
 
-/** How many lines a group of home's shows before "more". */
-const LINES = 3;
 /** Tiles to a row, as the arrows move through them. */
 const PER_ROW = 5;
+const TONES: Partial<Record<AgentStanding, "warn" | "info" | "danger">> = {
+  approval: "warn",
+  setup: "warn",
+  input: "info",
+  plan: "info",
+  failed: "danger",
+};
 
-/** What a line of home says: what it is and since when, what it asks or does, and how it stands. */
+/** Whose line it is, ringed by how it stands: in the colour of what it needs,
+ * or, while it works, with a light going round it. */
+function Agent({ row: { engine, state } }: { row: HomeRow }) {
+  return (
+    <span className="hand-home-agent" data-state={state} data-tone={TONES[state]}>
+      {engine ? (
+        <AgentIcon engine={engine} size="md" />
+      ) : (
+        <Icon name={state === "input" ? "question" : "allowed"} />
+      )}
+    </span>
+  );
+}
+
+/** What a line of home says: whose it is, what it is and since when, and what it asks. */
 function RowWords({ row, computer }: { row: HomeRow; computer: RowsComputer | undefined }) {
   return (
     <>
-      <span className="hand-home-title">{row.title}</span>
-      <span className="hand-home-time">
-        <Elapsed since={row.since} />
+      <Agent row={row} />
+      <span className="hand-home-words">
+        <span className="hand-home-title">{row.title}</span>
+        {row.says && (
+          <span className="hand-home-says" data-tone={TONES[row.state]}>
+            {row.says}
+          </span>
+        )}
       </span>
-      {row.says && (
-        <span className="hand-home-says" data-tone={row.sign?.tone}>
-          {row.says}
-        </span>
-      )}
       <span className="hand-home-end">
         {computer &&
           (computer.icon ? (
@@ -32,18 +52,15 @@ function RowWords({ row, computer }: { row: HomeRow; computer: RowsComputer | un
           ) : (
             <span className="hand-home-computer">{computer.name}</span>
           ))}
-        {row.sign && (
-          <span className="hand-home-sign" data-tone={row.sign.tone}>
-            <Icon name={row.sign.icon} />
-          </span>
-        )}
+        <span className="hand-home-time">
+          <Elapsed since={row.since} />
+        </span>
       </span>
     </>
   );
 }
 
-/** One group of home's lines: its name, its first lines, and the rest once the
- * person asks. */
+/** One group of home's lines, all of them: home scrolls. */
 function Group({
   heading,
   rows,
@@ -55,22 +72,24 @@ function Group({
   computerOf(id: string): RowsComputer | undefined;
   onOpen(row: HomeRow): void;
 }) {
-  const [whole, setWhole] = useState(false);
   if (rows.length === 0) return null;
-  const more = rows.length - LINES;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a menu groups its items with ARIA groups
     <div className="hand-home-group" role="group" aria-label={heading}>
-      <span className="hand-home-heading" aria-hidden="true">
-        {heading}
-      </span>
-      {(whole ? rows : rows.slice(0, LINES)).map((row) => {
+      {rows.map((row) => {
         const computer = computerOf(row.computer);
         const said = {
           role: "menuitem",
           className: "hand-home-row",
           "data-menu-row": "",
-          "aria-label": [row.title, row.says, computer?.name].filter(Boolean).join(", "),
+          "aria-label": [
+            row.title,
+            row.says ?? AGENT_STANDING_WORDS[row.state],
+            row.quark,
+            computer?.name,
+          ]
+            .filter(Boolean)
+            .join(", "),
         } as const;
         return row.opens ? (
           <button key={row.key} {...said} type="button" onClick={() => onOpen(row)}>
@@ -82,23 +101,12 @@ function Group({
           </div>
         );
       })}
-      {more > 0 && (
-        <button
-          type="button"
-          role="menuitem"
-          className="hand-home-more"
-          data-menu-row=""
-          aria-expanded={whole}
-          onClick={() => setWhole((now) => !now)}
-        >
-          {whole ? "Show less" : `${more} more`}
-        </button>
-      )}
     </div>
   );
 }
 
-/** What is Matter's own and no quark, behind the dots every page has there. */
+/** What is Matter's own and no quark, behind the dots every page has there: a
+ * row of its own shapes, low over the bar. */
 function MattersOwn({
   onSettings,
   onMarketplace,
@@ -110,32 +118,57 @@ function MattersOwn({
   onAddQuarks(): void;
   onWindows: (() => void) | undefined;
 }) {
-  const menu = useActionMenu();
+  const [shown, setShown] = useState(false);
+  const acts: readonly (readonly [string, IconName, () => void])[] = [
+    ...(onWindows ? [["Windows", "openWindows", onWindows] as const] : []),
+    ["New quark", "add", onAddQuarks],
+    ["Marketplace", "marketplace", onMarketplace],
+    ["Settings", "settings", onSettings],
+  ];
   return (
     <>
       <button
-        {...menu.button}
         type="button"
         role="menuitem"
         className="hand-head-control hand-home-own"
         data-menu-row=""
         aria-label="More for Matter"
+        aria-haspopup="menu"
+        aria-expanded={shown}
+        onClick={() => setShown(true)}
       >
         <Icon name="more" />
       </button>
-      <ActionMenu
-        menu={menu}
-        label="More for Matter"
-        name="Matter"
-        groups={[
-          [
-            { label: "Settings", icon: "settings", onSelect: onSettings },
-            { label: "Marketplace", icon: "marketplace", onSelect: onMarketplace },
-            { label: "Ask Matter to make a quark", icon: "quarks", onSelect: onAddQuarks },
-          ],
-          onWindows ? [{ label: "Open windows", icon: "openWindows", onSelect: onWindows }] : [],
-        ]}
-      />
+      {shown && (
+        <ModalBackdrop onClose={() => setShown(false)}>
+          <ModalPanel
+            width="narrow"
+            className="hand-sheet"
+            aria-label="Matter"
+            onKeyDown={(event) => event.key !== "Escape" && event.stopPropagation()}
+          >
+            <div className="hand-own" role="menu" aria-label="Matter">
+              {acts.map(([label, icon, act]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="menuitem"
+                  className="hand-own-act"
+                  onClick={() => {
+                    setShown(false);
+                    act();
+                  }}
+                >
+                  <span className="hand-own-disc">
+                    <Icon name={icon} />
+                  </span>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </ModalPanel>
+        </ModalBackdrop>
+      )}
     </>
   );
 }
@@ -197,6 +230,16 @@ export function HandHome<Quark>({
   const [all, setAll] = useState(false);
   return (
     <>
+      {needs.length + works.length > 0 && (
+        <div className="hand-home-sum" aria-hidden="true">
+          {needs.length > 0 && (
+            <span className="hand-home-sum-needs">
+              {needs.length} {needs.length === 1 ? "needs" : "need"} you
+            </span>
+          )}
+          {works.length > 0 && <span>{works.length} working</span>}
+        </div>
+      )}
       <div className="hand-home-activity" role="none">
         <Group heading="Needs you" rows={needs} computerOf={computerOf} onOpen={onOpen} />
         <Group heading="Working" rows={works} computerOf={computerOf} onOpen={onOpen} />

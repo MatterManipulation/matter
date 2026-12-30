@@ -370,6 +370,9 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
     expect(home.tiles[9].bottom).toBeLessThanOrEqual(home.mark.top);
     expect(home.activity.bottom).toBeLessThanOrEqual(home.tiles[0].top);
     expect(home.heading.top).toBeGreaterThanOrEqual(insets.top);
+    // Its counts are on the dots' line, over the first of what they count.
+    expect(home.heading.top + home.heading.bottom).toBe(home.dots.top + home.dots.bottom);
+    expect(home.activity.top).toBeGreaterThanOrEqual(home.heading.bottom);
     const [turned] = sized;
     expect(turned.home.mark).toMatchObject({ height: 44, bottom: turned.page.height - 8 });
     expect(new Set(turned.home.tiles.map((tile: { top: number }) => tile.top)).size).toBe(1);

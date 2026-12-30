@@ -1,27 +1,31 @@
+import type { EngineId } from "../agent/engines.ts";
 import { questionTitle } from "../sdk/agent-questions.ts";
-import { AGENT_STANDING_WORDS } from "../sdk/agent-state.ts";
+import { AGENT_STANDING_WORDS, type AgentStanding } from "../sdk/agent-state.ts";
 import { askedIn } from "../sdk/confirmations.ts";
 import { sameConversation, sameTree } from "../sdk/conversations.ts";
 import { askedWhat } from "../ui/conversation/asked-what.ts";
-import type { IconName } from "../ui/icons.tsx";
 import {
   type ActiveConversation,
+  atWork,
   groupOf,
   type OpensConversation,
 } from "./conversation-activity.ts";
 import type { On } from "./shell/notices.ts";
 import { conversationOf, lineWho, type WaitingItem } from "./waiting.ts";
 
-/** One line of home in the hand: what it is, then what it asks or does. */
+/** One line of home in the hand: what it is, and what it asks of the person. */
 export interface HomeRow {
   readonly key: string;
   readonly title: string;
-  /** Nothing where it would only say the title again. */
+  /** The quark it is in, where its title isn't that already. */
+  readonly quark?: string;
+  /** What it asks; nothing for work, whose agent's ring says it. */
   readonly says?: string;
+  readonly state: AgentStanding;
+  /** Whose work it is; none where Matter or a quark asks by itself. */
+  readonly engine?: EngineId;
   readonly since: number;
   readonly computer: string;
-  /** How it stands, by a glyph: none for work. */
-  readonly sign?: { readonly icon: IconName; readonly tone: "warn" | "info" | "danger" };
   /** What a press opens: its conversation, with what it asks there, or that
    * alone. Nothing for work with no conversation here, a helper's that another
    * computer started. */
@@ -51,9 +55,9 @@ function asks(item: WaitingItem): string {
   return `Asks to ${lowerFirst(what.title)}${about ? `: ${firstLine(about)}` : ""}`;
 }
 
-const APPROVES = { icon: "allowed", tone: "warn" } as const;
-const ASKS = { icon: "question", tone: "info" } as const;
-const FAILED = { icon: "caution", tone: "danger" } as const;
+/** Whether it stands still until the person comes: a finished plan does too,
+ * though no card asks about it. */
+const standsOnPerson = (state: AgentStanding) => groupOf(state) === 0 || state === "plan";
 
 /** Whether `item` waits in `conversation`: its own ask, one in a call of its or
  * of its helpers', or, for a tree another computer started, any of that tree's. */
@@ -69,18 +73,16 @@ function waitsIn(item: WaitingItem, { owner, computer }: On<ActiveConversation>)
 }
 
 /** Home's lines in the hand: what needs the person, longest waiting first and
- * what failed after them, and what works. What waits for them in no
- * conversation listed, as Matter's own card, is a line of its own. */
+ * what failed after them, and what works, in the menu's own order. What waits
+ * for them in no conversation listed, as Matter's own card, is a line of its own. */
 export function homeActivity(
   active: readonly On<ActiveConversation>[],
   waiting: readonly WaitingItem[],
 ): { readonly needs: readonly HomeRow[]; readonly works: readonly HomeRow[] } {
   const rowOf = (conversation: On<ActiveConversation>): HomeRow => {
-    const { owner, computer, thing, title, state, since } = conversation;
+    const { owner, computer, thing, title, state, since, engine } = conversation;
     const item = waiting.find((each) => waitsIn(each, conversation));
     const group = groupOf(state);
-    const words = AGENT_STANDING_WORDS[state];
-    const says = group === 0 && item ? asks(item) : state === "working" ? title.quark : words;
     const opens: HomeRow["opens"] =
       owner.kind !== "helper"
         ? { kind: "conversation", owner, ...(item ? { item } : {}) }
@@ -88,14 +90,16 @@ export function homeActivity(
     return {
       key: JSON.stringify([computer, owner]),
       title: thing,
-      ...(says === thing ? {} : { says }),
+      ...(title.quark === thing ? {} : { quark: title.quark }),
+      ...(group === 0 && item
+        ? { says: asks(item) }
+        : atWork(state) && !standsOnPerson(state)
+          ? {}
+          : { says: AGENT_STANDING_WORDS[state] }),
+      state,
+      engine,
       since,
       computer,
-      ...(group === 1
-        ? { sign: FAILED }
-        : group === 0
-          ? { sign: state === "input" ? ASKS : APPROVES }
-          : {}),
       ...(opens ? { opens } : {}),
     };
   };
@@ -109,14 +113,17 @@ export function homeActivity(
         says: asks(item),
         since: item.askedAt,
         computer: item.computer,
-        sign: item.kind === "question" ? ASKS : APPROVES,
+        state: item.kind === "question" ? "input" : "approval",
         opens: { kind: "item", item },
       };
     });
-  const inGroup = (group: number) =>
-    active.filter((each) => groupOf(each.state) === group).map(rowOf);
+  const rowsOf = (kept: (state: AgentStanding) => boolean) =>
+    active.filter(({ state }) => kept(state)).map(rowOf);
   return {
-    needs: [...[...inGroup(0), ...loose].sort((a, b) => a.since - b.since), ...inGroup(1)],
-    works: inGroup(2),
+    needs: [
+      ...[...rowsOf(standsOnPerson), ...loose].sort((a, b) => a.since - b.since),
+      ...rowsOf((state) => state === "failed"),
+    ],
+    works: rowsOf((state) => atWork(state) && !standsOnPerson(state)),
   };
 }

@@ -529,7 +529,8 @@ export function MatterMenu({
                 <AwayComputers close={close} />
               </>
             }
-            quarks={quarks}
+            // All of them are found by their names; home's few keep their places.
+            quarks={quarks.toSorted((a, b) => nameOf(a).localeCompare(nameOf(b)))}
             shown={shown}
             more={more}
             tileOf={tileOf}
