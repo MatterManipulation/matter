@@ -233,6 +233,48 @@ test("a quark's secret an agent asks for shows under the quark's name, and Save 
   expect(answers).toEqual([{ id: "secret", decision: "confirmed", inputValue: " ghp_typed " }]);
 });
 
+test("in the hand a request the person started is the one sheet, and a drag cancels it as Escape does; an agent's stays the card", async () => {
+  const { bridge, answers, push } = desktop();
+  vi.stubGlobal("innerWidth", 360);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: coarse)",
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  onTestFinished(() => void vi.unstubAllGlobals());
+  await start(bridge);
+  await push([request("theirs", "Deploy the board?", 2)]);
+  expect(dialog()?.classList.contains("waiting-card")).toBe(true);
+  await push([
+    request("theirs", "Deploy the board?", 2),
+    request("mine", "Delete Alpha?", 0, { caller: { kind: "person" }, confirmLabel: "Delete" }),
+  ]);
+  const own = () => document.querySelector<HTMLElement>(".matter-modal-content");
+  expect(dialog()).toBeNull();
+  expect(own()?.querySelector(".matter-sheet-name")?.textContent).toBe("Delete Alpha?");
+  expect(own()?.querySelector(".matter-sheet-detail")?.textContent).toBe("Board");
+  expect(buttonIn(own(), "Later")).toBeNull();
+  const handle = own()?.querySelector(".matter-sheet-handle") as Element;
+  for (const [type, y, at] of [
+    ["touchstart", 0, 0],
+    ["touchmove", 1, 16],
+    ["touchmove", 60, 32],
+    ["touchend", 60, 48],
+  ] as const) {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "timeStamp", { value: at });
+    const touches = type === "touchend" ? [] : [{ clientX: 9, clientY: y }];
+    Object.defineProperty(event, "touches", { value: touches });
+    Object.defineProperty(event, "changedTouches", { value: [{ clientX: 9, clientY: y }] });
+    await act(async () => void handle.dispatchEvent(event));
+  }
+  expect(answers).toEqual([{ id: "mine", decision: "cancelled" }]);
+  // Gone while its cancel is on the way, not back for a moment.
+  expect(own()).toBeNull();
+  await push([request("theirs", "Deploy the board?", 2)]);
+  expect(dialog()?.classList.contains("waiting-card")).toBe(true);
+});
+
 test("a request the person started has no Later and no note, and Escape cancels it", async () => {
   const { bridge, answers, push } = desktop();
   await start(bridge);

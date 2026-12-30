@@ -475,6 +475,23 @@ test("a choice in a dialog over all of Matter keeps the focus in its own sheet",
   }
 });
 
+test("a line most of a long list shares is said once in the hand, one of a few on each, all of them at the desk", async () => {
+  const themes = FONTS.map((each, at) => ({
+    ...each,
+    description: at === 0 ? undefined : at > 11 ? "Couldn't load" : "Matter's themes",
+  }));
+  const field = <MenuField label="Theme" value="f0" options={themes} onChange={() => {}} />;
+  const lines = (scope: Element) =>
+    [...scope.querySelectorAll(".matter-menu-description")].map((each) => each.textContent);
+  await draw(field);
+  await press(container.querySelector('[aria-haspopup="listbox"]'));
+  expect(lines(layer)).toEqual(["Matter's themes", "Couldn't load", "Couldn't load"]);
+  await pressKey("Escape");
+  await draw(field, false);
+  await press(container.querySelector('[aria-haspopup="listbox"]'));
+  expect(lines(container)).toHaveLength(13);
+});
+
 /** An `Element.animate` that ends only when told, with what it was asked. */
 function scriptedMotion(still: boolean) {
   const asked: { frames: Keyframe[]; on: Element; end(): void }[] = [];

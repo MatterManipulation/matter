@@ -266,6 +266,21 @@ function grouped<Option extends { group?: string | undefined }>(options: readonl
 /** A list longer than this has a search over it in the hand. */
 const SEARCH_OVER = 12;
 
+/** A long list's options, a line most of them share said once, by the first
+ * that has it; one that tells a few apart (a failure, a quark) stays on each. */
+function saidOnce<Option extends MenuOption<string>>(options: readonly Option[]): Option[] {
+  const same = (line: string | undefined) =>
+    options.filter(({ description }) => description === line).length;
+  const shared = options.find(
+    ({ description }) => description && same(description) > options.length / 2,
+  );
+  return options.map((option) =>
+    option !== shared && option.description === shared?.description
+      ? { ...option, description: undefined }
+      : option,
+  );
+}
+
 /** `MenuOptions` in the hand: a long list's search stands over it. */
 function RisenOptions<const Value extends string>(
   props: ComponentProps<typeof MenuOptions<Value>>,
@@ -302,7 +317,7 @@ function RisenOptions<const Value extends string>(
       </div>
       <div ref={list} className="matter-sheet-found">
         {found.length > 0 ? (
-          <MenuOptions {...props} options={found} />
+          <MenuOptions {...props} options={saidOnce(found)} />
         ) : (
           <p className="matter-sheet-none" role="status">
             Nothing matches

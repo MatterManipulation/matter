@@ -89,7 +89,7 @@ export {
 } from "./scope.tsx";
 export { SegmentedControl } from "./segmented.tsx";
 // The one sheet, for what Matter's own page opens outside a window's view.
-export { Sheet } from "./sheet.tsx";
+export { Sheet, useSheets } from "./sheet.tsx";
 export {
   LoopbackContext,
   type LoopbackHost,

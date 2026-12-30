@@ -209,6 +209,7 @@ export function HandHome<Quark>({
             // Its keys are its own, not those of home's menu under it.
             onKeyDown={(event) => event.stopPropagation()}
           >
+            <h2 className="matter-confirm-title">All quarks</h2>
             <div role="menu" aria-label="All quarks">
               <Tiles>{[...quarks.map(tileOf), settings]}</Tiles>
               <button
@@ -266,6 +267,7 @@ export function OpenWindows({
   return (
     <ModalBackdrop onClose={onClose}>
       <ModalPanel width="narrow" className="hand-sheet" aria-label="Open windows">
+        <h2 className="matter-confirm-title">Open windows</h2>
         {windows.map((window) => (
           <div key={window.id} className="hand-window" data-front={window.front || undefined}>
             <button

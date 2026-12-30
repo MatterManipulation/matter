@@ -1,12 +1,21 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, ModalBackdrop, relativeTime, Tooltip, useEscapeToClose, useNow } from "@matter/ui";
-import { ComputerAwayContext, type ShownAsk } from "@matter/ui/host";
+import {
+  Button,
+  ModalBackdrop,
+  ModalPanel,
+  relativeTime,
+  Tooltip,
+  useEscapeToClose,
+  useNow,
+} from "@matter/ui";
+import { ComputerAwayContext, type ShownAsk, useSheets } from "@matter/ui/host";
 import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -59,7 +68,8 @@ import {
  * queue over trusted IPC, or Matter's agent), and answering one shows the
  * next oldest. Later or Escape puts the card away; the items keep waiting.
  * Agent work leaves the window usable. A person's own confirmation holds
- * the window with the shared modal scrim, focus and Escape handling.
+ * the window with the shared modal scrim, focus and Escape handling; in the
+ * hand it is the one sheet, as every confirm of theirs is.
  * Nothing typed lands in an agent's card by accident:
  * it opens with the focus on the item, Enter there moves into the item (a
  * question's first option, or its field), Left and Right there or on the
@@ -126,6 +136,11 @@ export function WaitingDialog({
     if (pick) setChosen(pick.id);
   }, [pick]);
   const now = useNow();
+  const sheets = useSheets();
+  const heading = useId();
+  /** The person's own request they put away in the hand, whose cancel is on
+   * its way: its sheet is gone, and back should the cancel not be taken. */
+  const [leaving, setLeaving] = useState<string>();
   const detail = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const item =
@@ -348,6 +363,38 @@ export function WaitingDialog({
   // the computer's name is never cut, and nothing is said twice.
   const [who, about] = whoAsks(item);
   const asker = [who, on, about].filter(Boolean).join(" · ");
+  if (sheets && started && item.kind === "confirmation") {
+    if (leaving === started && !itemAway) return null;
+    const cancel = () => {
+      setLeaving(started);
+      const back = () => setLeaving(undefined);
+      answer(item, { id: started, decision: "cancelled" }).then(({ ok }) => {
+        if (!ok) back();
+      }, back);
+    };
+    return scope(
+      item.computer,
+      <ModalBackdrop onClose={itemAway ? later : cancel} label={`Close ${item.request.title}`}>
+        <ModalPanel className="matter-confirm-modal" width="medium" aria-labelledby={heading}>
+          <ConfirmationDetail
+            key={item.id}
+            request={item.request}
+            head={
+              <div className="matter-sheet-head">
+                <h2 id={heading} className="matter-sheet-name">
+                  {item.request.title}
+                </h2>
+                <span className="matter-sheet-detail">{asker}</span>
+              </div>
+            }
+            held={unpicked}
+            answer={(resolution) => answer(item, resolution)}
+            onLater={later}
+          />
+        </ModalPanel>
+      </ModalBackdrop>,
+    );
+  }
   const drawn = (
     <section
       ref={card}
@@ -491,11 +538,14 @@ function Glyph({
  * with too, and Later when it can wait. */
 function ConfirmationDetail({
   request,
+  head = !request.notification && <h2 className="waiting-title">{request.title}</h2>,
   held,
   answer,
   onLater,
 }: {
   request: ConfirmationRequest;
+  /** What says its title: a sheet's own head, or the card's line. */
+  head?: ReactNode;
   held: boolean;
   answer(resolution: ConfirmationResolution): Promise<RequestAnswered>;
   onLater(): void;
@@ -516,7 +566,7 @@ function ConfirmationDetail({
   const openLink = (url: string) => device?.openExternal(url);
   return (
     <>
-      {!request.notification && <h2 className="waiting-title">{request.title}</h2>}
+      {head}
       <ConfirmationForm
         request={request}
         answer={answer}

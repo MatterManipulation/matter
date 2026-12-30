@@ -605,6 +605,73 @@
   font-weight: 500;
 }
 
+/* A short page (the keyboard up, or the phone on its side): its answers are
+   one row, the main one last and wider, so what they answer keeps its room. */
+@media (max-height: 560px) {
+  :root[data-hand] .matter-modal-backdrop > .matter-modal-content {
+    scroll-padding-bottom: 84px;
+  }
+  :root[data-hand]
+    .matter-modal-content
+    :is(
+      .matter-confirm-actions,
+      :is(div, footer):last-child:has(> .matter-button):not(:has(> :not(.matter-button)))
+    ) {
+    flex-flow: row wrap;
+    gap: 8px;
+  }
+  :root[data-hand]
+    .matter-modal-content
+    :is(
+      .matter-confirm-actions,
+      :is(div, footer):last-child:has(> .matter-button):not(:has(> :not(.matter-button)))
+    )
+    > .matter-button {
+    flex: 1 1 0;
+    width: auto;
+    min-width: max-content;
+  }
+  :root[data-hand]
+    .matter-modal-content
+    :is(
+      .matter-confirm-actions,
+      :is(div, footer):last-child:has(> .matter-button):not(:has(> :not(.matter-button)))
+    )
+    > .matter-button:last-child:not(:only-child) {
+    flex-grow: 2;
+  }
+}
+
+/* What Matter asks of the person's own doing (WaitingDialog.tsx): its facts
+   scroll, its answers stay. */
+:root[data-hand] .matter-modal-content > .matter-sheet-head {
+  margin-inline: calc(-1 * var(--sheet-side));
+  padding-block-end: 0;
+}
+.matter-sheet-head > h2.matter-sheet-name {
+  margin: 0;
+}
+:root[data-hand] .matter-modal-content > .confirm-form {
+  flex: 0 1 auto;
+  gap: 14px;
+  min-height: 0;
+  font-size: var(--matter-size-body);
+}
+:root[data-hand] .matter-modal-content > .confirm-form .confirm-rows-summary {
+  font-size: var(--matter-size-body);
+}
+:root[data-hand]
+  .matter-modal-content
+  > .confirm-form
+  :is(.confirm-row-label, .confirm-row-value, .confirm-details, .confirm-note-label) {
+  font-size: var(--matter-size-small);
+}
+:root[data-hand] .matter-modal-content > .confirm-form > .confirm-rows {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 /* A finger resting on what it may open selects none of its words. */
 [data-holding],
 [data-holding] * {
