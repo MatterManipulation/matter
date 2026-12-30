@@ -146,8 +146,16 @@ export function ScheduleRow({
           {...menu.button}
           icon={reads[0]?.icon ?? <Icon name="clock" />}
           name={name}
-          line={[rule, when].filter(Boolean).join(" · ")}
-          note={wrong && <span data-tone="danger">{wrong}</span>}
+          line={
+            <>
+              {[rule, when].filter(Boolean).join(" · ")}
+              {wrong && (
+                <span className="matter-hand-row-wrong" data-tone="danger">
+                  {wrong}
+                </span>
+              )}
+            </>
+          }
           problem={problem && <ProblemNotice problem={problem} />}
           aria-label={`More for ${name}`}
           disabled={asked !== undefined}

@@ -5,10 +5,9 @@ type HandRowProps = Omit<ComponentProps<"button">, "name" | "type" | "children" 
   /** Its glyph, 20 px, before its name. */
   icon?: ReactNode;
   name: ReactNode;
-  /** One short line under the name. */
+  /** What must be known of it, under the name: why it failed, what it needs,
+   * where it stands. Read whole, never cut, so nothing that runs long. */
   line?: ReactNode;
-  /** What must be read whole under it: why it failed, or what it needs. */
-  note?: ReactNode;
   /** A failure of what was asked of it, under the row: it may hold an act of its own. */
   problem?: ReactNode;
   /** Its value now, at its end. */
@@ -31,7 +30,6 @@ export function HandRow({
   icon,
   name,
   line,
-  note,
   problem,
   value,
   needs,
@@ -42,13 +40,8 @@ export function HandRow({
 }: HandRowProps) {
   const pressed = press.onClick !== undefined;
   const id = useId();
-  const says = { line: `${id}line`, note: `${id}note`, value: `${id}value`, needs: `${id}needs` };
-  const described = [
-    line && says.line,
-    note && says.note,
-    value && says.value,
-    needs && says.needs,
-  ].filter(Boolean);
+  const says = { line: `${id}line`, value: `${id}value`, needs: `${id}needs` };
+  const described = [line && says.line, value && says.value, needs && says.needs].filter(Boolean);
   const words = (
     <>
       {icon && (
@@ -61,11 +54,6 @@ export function HandRow({
         {line && (
           <span className="matter-hand-row-line" id={says.line}>
             {line}
-          </span>
-        )}
-        {note && (
-          <span className="matter-hand-row-note" id={says.note}>
-            {note}
           </span>
         )}
       </span>

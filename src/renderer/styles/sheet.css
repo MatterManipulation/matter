@@ -83,7 +83,7 @@
   border-radius: 2px;
   background: color-mix(in srgb, var(--matter-text) 22%, transparent);
 }
-/* The thing's name, two lines at most, and one quiet line about it. */
+/* The thing's name, two lines at most, and a few quiet ones about it. */
 .matter-sheet-head {
   display: flex;
   flex: none;
@@ -108,9 +108,12 @@
   color: var(--matter-text-secondary);
   font: var(--matter-size-small) / 1.4 var(--matter-font);
 }
+/* What a thing is, read before an act on it. Some descriptions run to pages. */
 .matter-sheet-detail {
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
 }
 .matter-sheet-head > .window-sheet-head {
   padding: 0;

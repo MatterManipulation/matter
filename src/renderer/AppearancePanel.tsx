@@ -289,6 +289,7 @@ function AppearanceQuarks({
   onOpen(id: string): void;
 }) {
   const computer = useAtomValue(connectionsAtom).here?.computer.id ?? NOWHERE;
+  const hand = useInHand();
   const setEnabled = useRequest(setQuarkEnabledAtom(computer));
   const asked = useAtomValue(quarkAskedAtom);
   const refused = useAtomValue(quarkRefusedAtom);
@@ -308,7 +309,7 @@ function AppearanceQuarks({
               quark.error ? (
                 <span className="quarks-problem">{quark.error}</span>
               ) : (
-                <span className="quarks-summary">{quark.manifest.description}</span>
+                !hand && <span className="quarks-summary">{quark.manifest.description}</span>
               )
             }
             actions={

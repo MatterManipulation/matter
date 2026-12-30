@@ -231,8 +231,7 @@ export function ComputerCard({
               name
             )
           }
-          // What to check is read whole; where it stands is one line.
-          {...(lets || (shown && shown.standing.kind !== "connected") ? { note: said } : { line })}
+          line={lets || (shown && shown.standing.kind !== "connected") ? said : line}
         />
         <ActionMenu
           menu={more}

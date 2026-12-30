@@ -508,14 +508,6 @@
 [data-hand] :is(.connections-this, .connections-computers, .connections-phones) .matter-setting {
   align-items: center;
 }
-[data-hand] .connections-add {
-  gap: 8px;
-  padding-inline: 0;
-}
-[data-hand] .connections-add > .matter-confirm-title {
-  padding-inline: var(--matter-gutter);
-  font-size: var(--matter-size-title);
-}
 [data-hand] .computers-none {
   padding-block: 8px;
   font-size: var(--matter-size-small);
