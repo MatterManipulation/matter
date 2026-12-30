@@ -8,6 +8,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act, useContext } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
+import type { SkillsBridge } from "../src/contract/skills.ts";
 import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
 import { connections } from "../src/renderer/connections.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
@@ -59,7 +60,11 @@ function Registry() {
 }
 
 /** Settings on a phone holding Studio and Mini, at Studio, on `target`. */
-async function settings(target: SettingsTarget, hand = true) {
+async function settings(
+  target: SettingsTarget,
+  hand = true,
+  yours: Awaited<ReturnType<SkillsBridge["yours"]>> = [],
+) {
   const held = [STUDIO, MINI].map(({ id, name }) =>
     heldAs(
       desktopBridge({
@@ -87,10 +92,39 @@ async function settings(target: SettingsTarget, hand = true) {
           }),
         },
         skills: {
-          yours: async () => [],
-          quarks: async () => [],
+          yours: async () => yours,
+          quarks: async () => [
+            {
+              installation: "board",
+              name: "board-notes",
+              description: "Use when the person wants notes on a board.",
+              fromMatter: true,
+            },
+          ],
           sync: async () => ({ ok: true, enabled: false, heldBack: [], unshared: [] }),
           onSync: () => () => {},
+        },
+        integrations: {
+          list: async () => ({
+            accountEmail: "alex@example.com",
+            items: [
+              {
+                id: "gmail",
+                name: "Gmail",
+                description: "Search and draft mail, and read whole conversations.",
+                state: "ready",
+              },
+              {
+                id: "calendar",
+                name: "Google Calendar",
+                description: "See and plan your days.",
+                state: "needs-auth",
+              },
+              { id: "drive", name: "Google Drive", description: "Read files.", state: "failed" },
+            ],
+          }),
+          icon: async () => null,
+          change: async () => {},
         },
         updates: {
           ...(desktopBridge() as unknown as { updates: object }).updates,
@@ -274,4 +308,77 @@ test("a schedule's failed change is said under its row, not inside its press", a
   const said = container.querySelector(".matter-hand-row [role=alert]");
   expect(said).not.toBeNull();
   expect(said?.closest("button")).toBeNull();
+});
+
+test("a quark's row is its name and switch, its description left to its page", async () => {
+  await settings({ page: "quarks" });
+  const row = rowNamed("Board");
+  expect(row?.textContent).toBe("Board");
+  expect(row?.parentElement?.querySelector('[role="switch"]')).not.toBeNull();
+});
+
+const skill = { revision: "r1", files: "/skills", linked: false, claudeHasOwn: false };
+const reports = {
+  ...skill,
+  name: "weekly-report",
+  state: "ready",
+  description: "Use when the weekly report is due.",
+  onlyHere: false,
+} as const;
+const broken = { ...skill, name: "torn-page", state: "unreadable", onlyHere: false } as const;
+
+test("a skill's row is its name, with a line only for what is wrong", async () => {
+  await settings({ page: "skills" }, true, [reports, broken]);
+  expect(rowNamed("Weekly report")?.textContent).toBe("Weekly report");
+  expect(rowNamed("Board notes")?.textContent).toBe("Board notes");
+  expect(rowNamed("Building quarks")?.textContent).toBe("Building quarksGuide");
+  expect(rowNamed("Torn page")?.textContent).toBe("Torn pageMatter can't read this skill.");
+  expect(container.textContent).not.toContain("Instructions for one kind of work");
+});
+
+test("with no skill yet, Skills says what one is", async () => {
+  await settings({ page: "skills" });
+  expect(container.textContent).toContain("Instructions for one kind of work");
+});
+
+test("New skill asks who writes it, and is the page's only way to one", async () => {
+  await settings({ page: "skills" }, true, [reports]);
+  expect(container.textContent).not.toContain("Teach a skill");
+  await press(buttonIn(dock("Skills") as HTMLElement, "New skill"));
+  const sheet = document.querySelector<HTMLElement>('[role="dialog"]');
+  if (!sheet) throw new Error("No sheet");
+  expect(
+    [...sheet.querySelectorAll(".matter-hand-row-name")].map((each) => each.textContent),
+  ).toEqual(["Ask an agent to write it", "Write it yourself"]);
+  await press(sheet.querySelectorAll<HTMLElement>(".matter-hand-row-press")[1] ?? null);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("When to use");
+});
+
+test("an agent's page says where it stands in a row, with the program it runs", async () => {
+  await settings({ page: "agent", part: "claude" });
+  const row = container.querySelector(".settings-pane .matter-setting");
+  expect(row?.querySelector(".matter-setting-name")?.textContent).toContain("Claude");
+  expect(row?.querySelector(".matter-setting-control")?.textContent).toBe("Ready");
+  expect(row?.querySelector(".settings-engine-program")?.textContent).toContain("/");
+});
+
+test("a connector's row is its name and state, and a press reads what it is", async () => {
+  await settings({ page: "agent", part: "claude" });
+  const row = rowNamed("Gmail");
+  expect(row?.querySelector(".matter-hand-row-line")).toBeNull();
+  expect(row?.parentElement?.textContent).toContain("Ready");
+  await press(row ?? null);
+  expect(rowNamed("Gmail")?.textContent).toContain("read whole conversations.");
+  // The agent's own row says whose account, once.
+  expect(container.querySelector(".settings-engine-line")?.textContent).toBe("alex@example.com");
+  expect(container.textContent?.split("alex@example.com")).toHaveLength(2);
+});
+
+test("a connector with acts says what it is over them, in its menu", async () => {
+  await settings({ page: "agent", part: "claude" });
+  await press(rowNamed("Google Calendar") ?? null);
+  expect(menuItems()).toEqual(["Sign in at claude.ai"]);
+  expect(document.querySelector(".matter-sheet-detail")?.textContent).toBe(
+    "See and plan your days.",
+  );
 });

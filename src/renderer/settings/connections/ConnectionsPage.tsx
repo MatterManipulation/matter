@@ -4,17 +4,15 @@ import {
   ConfirmModal,
   Icon,
   ListState,
-  ModalBackdrop,
-  ModalPanel,
   ProblemNotice,
   SettingsCard,
   useInHand,
   useNow,
   WindowDock,
 } from "@matter/ui";
-import { HandRow, waitingBack, waitingOn } from "@matter/ui/host";
+import { waitingBack, waitingOn } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   type ReachedComputer,
   removeAsk,
@@ -44,6 +42,7 @@ import { settingsTargetAtom } from "../../shell/settings.ts";
 import { waitingWords } from "../../shell/waiting-back.ts";
 import { deviceLine } from "../device-line.ts";
 import { HeldWhileAway } from "../Setting.tsx";
+import { WhichSheet } from "../WhichSheet.tsx";
 import { AddComputerSheet, type Knocked } from "./AddComputerSheet.tsx";
 import { type Access, ComputerCard, type Turned } from "./ComputerCard.tsx";
 import { type ComputerEntry, joined, latest } from "./cards.ts";
@@ -580,12 +579,26 @@ function Connections({
         />
       )}
       {choosing && (
-        <AddWhich
-          onComputer={roster.kind === "none" ? undefined : add}
-          onPhone={side ? () => side.link.pair("Pair a phone") : undefined}
-          phoneOff={
-            side?.view?.ok && side.reached.forwarding ? undefined : "Turn on Remote access first."
-          }
+        <WhichSheet
+          title="Add a computer or phone"
+          ways={[
+            ...(roster.kind === "none"
+              ? []
+              : [{ icon: <Icon name="laptop" />, name: "Add a computer", onSelect: add }]),
+            ...(side
+              ? [
+                  {
+                    icon: <Icon name="devices" />,
+                    name: "Pair a phone",
+                    off:
+                      side.view?.ok && side.reached.forwarding
+                        ? undefined
+                        : "Turn on Remote access first.",
+                    onSelect: () => side.link.pair("Pair a phone"),
+                  },
+                ]
+              : []),
+          ]}
           onClose={() => setChoosing(false)}
         />
       )}
@@ -619,53 +632,6 @@ function Connections({
       )}
       {side?.link.sheets}
     </>
-  );
-}
-
-/** In the hand, what Add a computer or phone asks first: which of the two. */
-function AddWhich({
-  onComputer,
-  onPhone,
-  phoneOff,
-  onClose,
-}: {
-  onComputer: (() => void) | undefined;
-  onPhone: (() => void) | undefined;
-  /** Why a phone can't be paired now. */
-  phoneOff: string | undefined;
-  onClose(): void;
-}) {
-  const title = useId();
-  const then = (act: () => void) => () => {
-    onClose();
-    act();
-  };
-  return (
-    <ModalBackdrop label="Close Add a computer or phone" onClose={onClose}>
-      <ModalPanel width="medium" className="connections-add" aria-labelledby={title}>
-        <h2 id={title} className="matter-confirm-title">
-          Add a computer or phone
-        </h2>
-        <div className="matter-hand-rows">
-          {onComputer && (
-            <HandRow
-              icon={<Icon name="laptop" />}
-              name="Add a computer"
-              onClick={then(onComputer)}
-            />
-          )}
-          {onPhone && (
-            <HandRow
-              icon={<Icon name="devices" />}
-              name="Pair a phone"
-              line={phoneOff}
-              disabled={phoneOff !== undefined}
-              onClick={then(onPhone)}
-            />
-          )}
-        </div>
-      </ModalPanel>
-    </ModalBackdrop>
   );
 }
 

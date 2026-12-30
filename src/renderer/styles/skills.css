@@ -765,51 +765,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
-[data-hand] .skills-tile {
-  justify-content: center;
-  gap: 2px;
-  min-height: var(--matter-row-tall);
-  padding: 8px var(--matter-gutter);
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-[data-hand] .skills-tile:active {
-  background: var(--matter-press);
-}
-[data-hand] .skills-tile:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--matter-accent);
-}
-[data-hand] .skills-tile-title {
-  display: flex;
-  gap: 14px;
-  width: 100%;
-  font: 500 var(--matter-size-body) / 1.3 var(--matter-font);
-}
-[data-hand] .skills-tile-title > :is(.matter-nav-icon, .matter-quark-icon) {
-  width: 20px;
-  height: 20px;
-  color: var(--matter-text-secondary);
-}
-[data-hand] .skills-tile-title > span:not([class]) {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-[data-hand] .skills-tile:not(.skills-teach) > .skills-tile-text {
-  display: block;
-  max-width: 100%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* A line starts where its name does, past the icon. */
-[data-hand]
-  .skills-tile:has(.skills-tile-title > :is(.matter-nav-icon, .matter-quark-icon))
-  > .skills-tile-text {
-  padding-inline-start: 34px;
-}
 [data-hand] .skills-section > div:has(> .skills-section-title) {
   padding-inline: var(--matter-gutter);
 }
@@ -835,6 +790,16 @@
 [data-hand] .skills-only-tick > input {
   width: 20px;
   height: 20px;
+}
+/* Only what is wrong with one is said: its page has its description. */
+[data-hand] .skills-only-row:not(:has(.skills-only-text[data-tone])) {
+  min-height: var(--matter-row);
+}
+[data-hand] .skills-only-text:not([data-tone]) {
+  display: none;
+}
+[data-hand] .skills-only-text[data-tone] {
+  white-space: normal;
 }
 [data-hand] .skills-only-name {
   font-size: var(--matter-size-body);

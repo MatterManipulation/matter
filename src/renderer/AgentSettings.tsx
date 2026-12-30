@@ -12,6 +12,7 @@ import {
   TextField,
   Tooltip,
   useEscapeToClose,
+  useInHand,
 } from "@matter/ui";
 import { formatCompactTarget, HandRow, parseCompactTarget } from "@matter/ui/host";
 import * as Atom from "effect/reactivity/Atom";
@@ -614,6 +615,7 @@ function AgentRow({
   openExternal(url: string): void;
 }) {
   const engine = choice.id;
+  const hand = useInHand();
   const computer = useComputer();
   // Where it stands, in its state's room: the computer's name is left to the
   // head where the head says it.
@@ -686,7 +688,17 @@ function AgentRow({
   );
   // A search's pick of it lights its whole row.
   const picked = found?.setting === engine;
-  if (alone && !picked && !step && !status.problem && !after && !update?.line && !update?.control) {
+  // In the hand it stays the row it is while something needs doing.
+  if (
+    alone &&
+    !hand &&
+    !picked &&
+    !step &&
+    !status.problem &&
+    !after &&
+    !update?.line &&
+    !update?.control
+  ) {
     const { account, manage } = alone;
     const version = here?.program.by === "person" ? here.program.version : undefined;
     return (
@@ -708,13 +720,15 @@ function AgentRow({
       </div>
     );
   }
+  // Whose account, whole under the name in the hand, its end saying it is ready.
+  const who = hand && standing.kind === "ready" ? (alone?.account ?? standing.as) : undefined;
   const row = (
     <SettingRow
       name={choice.name}
-      icon={<AgentIcon engine={engine} />}
+      icon={<AgentIcon engine={engine} {...(hand ? { size: "md" } : {})} />}
       description={
         <>
-          <span className="settings-engine-line">{engineAccountLine(choice)}</span>
+          <span className="settings-engine-line">{who ?? engineAccountLine(choice)}</span>
           <MiddleCut
             className="settings-engine-program"
             text={status.line}
@@ -815,8 +829,8 @@ function AgentRow({
             setupControl
           ) : (
             <>
-              {standing.kind === "ready" && <StatusDot tone="ok" />}
-              {standing.kind === "ready" && standing.as ? (
+              {!hand && standing.kind === "ready" && <StatusDot tone="ok" />}
+              {!hand && standing.kind === "ready" && standing.as ? (
                 <Tooltip label={standing.as}>
                   <span className="settings-engine-account">{standing.as}</span>
                 </Tooltip>
@@ -843,7 +857,7 @@ function AgentRow({
       <SettingsCard>{row}</SettingsCard>
       {manage && (
         <div className="integrations-account">
-          {account && <bdi>{account}</bdi>}
+          {account && !who && <bdi>{account}</bdi>}
           {manage}
         </div>
       )}

@@ -42,8 +42,8 @@ import { updatesLine, waitingUpdates } from "./update-plan.ts";
 /** One installed quark on the page: its icon and title, a line about it, and
  * what can be done with it. Its version shows only where
  * it changes what happens, in an update's review. In the hand the row goes to
- * its page, which has all of it, and keeps only its switch (`actions` is
- * the caller's to cut down). */
+ * its page, which has all of it, and keeps its switch and a `detail` only
+ * for what went wrong or waits (both the caller's to cut down). */
 export function QuarkRow({
   title,
   icon,
@@ -69,7 +69,7 @@ export function QuarkRow({
         <HandRow
           icon={mark}
           name={title}
-          note={detail}
+          line={detail}
           needs={needs}
           end={actions}
           {...(onOpen ? { "aria-label": `Open ${title}`, onClick: onOpen } : {})}
@@ -342,6 +342,47 @@ export function QuarksPanel({
                 quark.upstreamUpdate &&
                 !bringing &&
                 `${quark.title} has an update. ${BRING_IN_LINE}`;
+              const why = quark.problem ?? down[quark.id];
+              const refused = refusedAt.get(`enable:${quark.installation}`)?.message;
+              const says = quark.enabled ? (changed ?? quark.summary) : "Off";
+              // In the hand its page says what it is, and its switch that it is off.
+              const lines = [
+                why ? (
+                  <span key="why" className="quarks-problem">
+                    {why}
+                  </span>
+                ) : (
+                  !hand && (
+                    <span
+                      key="says"
+                      className="quarks-summary"
+                      title={quark.enabled ? says : undefined}
+                    >
+                      {says}
+                    </span>
+                  )
+                ),
+                refused && (
+                  <span key="refused" className="quarks-problem" role="alert">
+                    {refused}
+                  </span>
+                ),
+                quark.updateProblem && (
+                  <span key="unchecked" className="quarks-problem">
+                    {quark.updateProblem.message}
+                  </span>
+                ),
+                quark.updateNeedsNewerMatter && (
+                  <span key="newer" className="quarks-summary">
+                    Update needs a newer Matter
+                  </span>
+                ),
+                update && (
+                  <span key="update" className="quarks-summary" title={update}>
+                    {update}
+                  </span>
+                ),
+              ].filter(Boolean);
               return (
                 <QuarkRow
                   key={quark.id}
@@ -349,41 +390,7 @@ export function QuarksPanel({
                   icon={quark.icon}
                   needs={quark.update ? `${quark.title} has an update` : undefined}
                   onOpen={openable.includes(quark.id) ? () => onOpen(quark.id) : undefined}
-                  detail={
-                    <>
-                      {quark.problem ? (
-                        <span className="quarks-problem">{quark.problem}</span>
-                      ) : down[quark.id] ? (
-                        <span className="quarks-problem">{down[quark.id]}</span>
-                      ) : !quark.enabled ? (
-                        <span className="quarks-summary">Off</span>
-                      ) : changed ? (
-                        <span className="quarks-summary" title={changed}>
-                          {changed}
-                        </span>
-                      ) : (
-                        <span className="quarks-summary" title={quark.summary}>
-                          {quark.summary}
-                        </span>
-                      )}
-                      {refusedAt.get(`enable:${quark.installation}`) && (
-                        <span className="quarks-problem" role="alert">
-                          {refusedAt.get(`enable:${quark.installation}`)?.message}
-                        </span>
-                      )}
-                      {quark.updateProblem && (
-                        <span className="quarks-problem">{quark.updateProblem.message}</span>
-                      )}
-                      {quark.updateNeedsNewerMatter && (
-                        <span className="quarks-summary">Update needs a newer Matter</span>
-                      )}
-                      {update && (
-                        <span className="quarks-summary" title={update}>
-                          {update}
-                        </span>
-                      )}
-                    </>
-                  }
+                  detail={lines.length > 0 && lines}
                   actions={
                     <>
                       {quark.update && !hand && (

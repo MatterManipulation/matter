@@ -1761,6 +1761,14 @@
   .matter-menu-button:focus-visible {
   box-shadow: none;
 }
+/* Its value is read whole, on a second line where it must. */
+[data-hand]
+  .matter-setting-control
+  > .matter-menu-field:only-child
+  :is(.matter-menu-value, .matter-menu-value .matter-menu-name) {
+  white-space: normal;
+  text-align: end;
+}
 [data-hand] .matter-setting-control > .matter-menu-field:only-child .matter-menu-button::after {
   position: absolute;
   inset: 0;

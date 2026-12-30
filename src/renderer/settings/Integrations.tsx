@@ -382,8 +382,8 @@ function Description({ item }: { item: Connector }) {
   );
 }
 
-/** A connector or plugin in the hand: one press, which opens its menu, or,
- * with nothing to do, reads its description whole. */
+/** A connector or plugin in the hand: one press, which opens its menu, saying
+ * what it is over its acts, or, with nothing to do, reads that in its row. */
 function ConnectorRow({
   item,
   icon,
@@ -396,7 +396,7 @@ function ConnectorRow({
   item: Connector;
   icon: ReactNode;
   acts: readonly MenuAction<{ icon: IconName }>[];
-  /** What it must say now, whole, in its description's place. */
+  /** What it must say now, under its name. */
   said: ReactNode;
   /** The change asked of it that failed. */
   problem: ReactNode;
@@ -405,21 +405,25 @@ function ConnectorRow({
 }) {
   const menu = useActionMenu();
   const [open, setOpen] = useState(false);
-  const line = item.description ?? item.marketplace;
+  const whole = item.description ?? item.marketplace;
   return (
     <>
       <HandRow
         {...(acts.length > 0
           ? menu.button
-          : { "aria-expanded": open, onClick: () => setOpen(!open) })}
+          : whole
+            ? { "aria-expanded": open, onClick: () => setOpen(!open) }
+            : {})}
         icon={icon}
         name={item.name}
-        {...(said || open ? { note: said ?? line } : { line })}
+        line={said ?? (open && whole)}
         problem={problem}
         value={state}
         end={end && <span className="integrations-end">{end}</span>}
       />
-      {acts.length > 0 && <ActionMenu menu={menu} label={item.name} groups={[acts]} />}
+      {acts.length > 0 && (
+        <ActionMenu menu={menu} label={item.name} name={item.name} detail={whole} groups={[acts]} />
+      )}
     </>
   );
 }
@@ -661,7 +665,7 @@ function Results({
     if (account && (state === "available" || state === "needs-auth"))
       return [
         {
-          label: `${state === "needs-auth" ? "Sign in" : "Connect"} in ${account.provider}`,
+          label: `${state === "needs-auth" ? "Sign in at" : "Connect in"} ${account.provider}`,
           icon,
           onSelect: () => open(item.url ?? account.url, id),
         },

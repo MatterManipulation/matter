@@ -455,7 +455,7 @@ button.away-chrome-badge--warn:focus-visible,
   font: 500 var(--matter-size-body) / 1.3 var(--matter-font);
   text-align: start;
 }
-.matter-hand-row-press:has(.matter-hand-row-line, .matter-hand-row-note) {
+.matter-hand-row-press:has(.matter-hand-row-line) {
   min-height: var(--matter-row-tall);
 }
 button.matter-hand-row-press {
@@ -501,8 +501,7 @@ button.matter-hand-row-press:disabled {
   gap: 2px;
   min-width: 0;
 }
-.matter-hand-row-name,
-.matter-hand-row-line {
+.matter-hand-row-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -511,14 +510,16 @@ button.matter-hand-row-press:disabled {
   color: var(--matter-text-strong);
 }
 .matter-hand-row-line,
-.matter-hand-row-note,
 .matter-hand-row-value {
   color: var(--matter-text-secondary);
   font-size: var(--matter-size-small);
   font-weight: 400;
 }
-.matter-hand-row-note {
+.matter-hand-row-line {
   overflow-wrap: anywhere;
+}
+.matter-hand-row-wrong {
+  display: block;
 }
 .matter-hand-row [data-tone="danger"] {
   color: var(--matter-danger);

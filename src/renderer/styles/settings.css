@@ -1881,6 +1881,20 @@ button.quarks-open:focus-visible {
   border-top: 0;
 }
 
+/* Whose account and which program are read whole, under the name as in any
+   row, past the agent's mark. */
+[data-hand] .matter-setting:has(.settings-engine-line) .matter-setting-description {
+  padding-inline-start: 32px;
+}
+[data-hand] :is(.settings-engine-line, .settings-engine-program) {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+[data-hand] .settings-engine-program-line {
+  display: inline;
+}
+
 /* Themes as themselves, in a grid that fills the width. */
 .appearance-themes {
   display: grid;
@@ -1954,20 +1968,26 @@ button.quarks-open:focus-visible {
   gap: 16px;
 }
 
-/* Quarks: a row each, its line cut short, what went wrong whole. */
+/* What the bar's act asks first: its rows reach the sheet's edges, their
+   words in line with its title. */
+[data-hand] .settings-which > .matter-hand-rows {
+  --matter-gutter: var(--sheet-side);
+  margin: 4px calc(-1 * var(--sheet-side)) 0;
+}
+
+/* Quarks: a row each, with a line only for what went wrong or waits. */
 [data-hand] .quarks-panel {
   gap: 16px;
 }
 [data-hand] .quarks-list {
   border: 0;
 }
-[data-hand] .matter-hand-row-note .quarks-summary {
+[data-hand] .matter-hand-row-line > :is(.quarks-summary, .quarks-problem) {
   display: block;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  white-space: normal;
 }
-[data-hand] .matter-hand-row-note > * + * {
-  display: block;
+[data-hand] .matter-hand-row-line > * + * {
   margin-top: 2px;
 }
 [data-hand] .quarks-building {
