@@ -169,8 +169,11 @@ describe.skipIf(!drawable)("phone conversation and subagents in Electron", () =>
       const size = `${folded.page.width}x${folded.page.height}`;
       expect(rests.before, size).toMatchObject({ room: 0, under: 0, scrolls: true });
       for (const after of [rests.pressed, rests.swiped]) expect(after, size).toEqual(rests.before);
-      for (const during of [rests.open, rests.ended])
-        expect(during, size).toMatchObject({ room: 0, under: 0, above: rests.before.above });
+      for (const during of [rests.open, rests.ended]) {
+        expect(during, size).toMatchObject({ room: 0, under: 0 });
+        // The open list's top may stand on a half pixel, which a scroll can't.
+        expect(Math.abs(during.above - rests.before.above), size).toBeLessThanOrEqual(1);
+      }
       expect(readUp.before.under, size).toBeGreaterThan(400);
       for (const after of [readUp.pressed, readUp.open, readUp.swiped, readUp.ended])
         expect(after, size).toMatchObject({ room: 0, at: readUp.before.at });

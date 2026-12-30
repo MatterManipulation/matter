@@ -1647,6 +1647,24 @@
   padding: 1px 6px;
   font-size: var(--matter-size-caption);
 }
+/* A status's sign is read beside words of these sizes. */
+:where([data-hand]) .matter-status-dot:is([data-tone="ok"], [data-tone="warn"]) {
+  font-size: 13px;
+}
+:where([data-hand]) .matter-status-dot[data-tone][data-size="sm"] {
+  font-size: 12px;
+}
+/* A Copy alone on a page is as any glyph button there. */
+[data-hand] .matter-conversation.conversation-icon-button:not(.matter-conversation *) {
+  min-width: var(--matter-target);
+  min-height: var(--matter-target);
+}
+[data-hand]
+  .matter-conversation.conversation-icon-button:not(.matter-conversation *)
+  > .conversation-action-icon {
+  width: 20px;
+  height: 20px;
+}
 :where([data-hand]) .matter-checkbox {
   width: 20px;
   height: 20px;
@@ -1790,7 +1808,7 @@
   width: 16px;
   height: 16px;
 }
-:where([data-hand]) .matter-settings-advanced-toggle {
+[data-hand] .matter-settings-advanced-toggle {
   min-height: var(--matter-row);
   padding: 8px var(--matter-gutter);
   font-size: var(--matter-size-small);

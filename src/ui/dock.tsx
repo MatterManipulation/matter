@@ -16,8 +16,9 @@ import type { WindowLead } from "./window-actions.tsx";
  * icon where it has one and in words where it has none. It stands at the foot
  * of the side that draws it (the sidebar, the page or the end panel of a
  * `SidebarLayout`, else the window), over nothing. In the hand it is the bar,
- * beside Matter's mark: what it holds is its field and `lead` a round button
- * after it, or in words and as wide as the bar where there is no field. Off a compact page, and
+ * beside Matter's mark: what it holds is its field (a `textarea` in it grows
+ * upwards with its lines, to five) and `lead` a round button after it, or in
+ * words and as wide as the bar where there is no field. Off a compact page, and
  * outside Matter's window, it draws nothing. `label` names it aloud. One for a
  * side; a conversation has its own, the message box. Its state is the view's. */
 export function WindowDock({

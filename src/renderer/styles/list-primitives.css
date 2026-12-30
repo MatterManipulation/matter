@@ -58,6 +58,12 @@
 .matter-computer-line:has(> .matter-computer-beside:not(:empty)) > .matter-computer-name::after {
   clip-path: inset(-1px 32px -1px 0);
 }
+/* In the hand it is a group's heading over its rows, whose names are the large words. */
+[data-hand] .matter-computer-name {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-caption);
+  line-height: 1.4;
+}
 @media (pointer: coarse) {
   .matter-computer-line:has(> .matter-computer-beside:not(:empty)) > .matter-computer-name::after {
     clip-path: inset(-1px 48px -1px 0);
