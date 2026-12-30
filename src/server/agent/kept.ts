@@ -81,8 +81,8 @@ const waitingOf = (
 
 /** Each quark agent and its activity. A place in a quark's window shows one
  * conversation: once another agent was opened at it (Code's Edit from here),
- * what the one before left there, a plan or a failed turn, is over. What is
- * under way is said whatever place it has. */
+ * what the one before left there, a plan or a failed turn, is over. What it
+ * still has under way, a schedule's turn, is said, at no place of its own. */
 const activityOf = (quarks: Iterable<QuarkView>): QuarkAgentActivity[] => {
   const all = [...quarks];
   const at = ({ owner, about }: QuarkView) =>
@@ -90,10 +90,13 @@ const activityOf = (quarks: Iterable<QuarkView>): QuarkAgentActivity[] => {
   const newest = new Map(all.map((each) => [at(each), each]));
   return all.map((each) => {
     const { activity } = each.view;
-    const stands = activity && (UNDER_WAY.has(activity.state) || newest.get(at(each)) === each);
+    const { opens, ...about } = each.about;
+    const there = newest.get(at(each)) === each;
+    const stands = activity && (there || UNDER_WAY.has(activity.state));
     return {
       owner: each.owner,
-      ...each.about,
+      ...about,
+      ...(opens && there ? { opens } : {}),
       engine: each.view.engine,
       ...(stands ? { activity } : {}),
     };
@@ -256,6 +259,11 @@ export const makeKept = Effect.fn("Agent.kept")(function* () {
         yield* Ref.update(ownViews, (now) => without(now, (each) => each === key));
         yield* changed;
       }),
+    /** A quark's agent deleted: it says nothing more. */
+    forgetAgent: (owner: QuarkAgentKey) =>
+      Ref.update(quarkViews, (now) => without(now, (key) => key === ownerName(owner))).pipe(
+        Effect.andThen(changed),
+      ),
     /** An installation's agents closed: nothing of theirs waits for the person. */
     forgetQuark: (installation: string) =>
       Ref.update(quarkViews, (now) =>

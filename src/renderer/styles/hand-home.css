@@ -47,6 +47,13 @@
   animation-timeline: scroll(self);
   animation-range: calc(100% - 24px) 100%;
 }
+/* One line of what goes on always shows: past that, home scrolls whole. */
+.app-root[data-hand] .nucleus-panel[data-fills] > .hand-home {
+  overflow-y: auto;
+}
+.hand-home-activity:has(.hand-home-row) {
+  min-height: 72px;
+}
 /* Matter's own, where every page has its dots. */
 .hand-home > .hand-home-own {
   position: absolute;
@@ -468,13 +475,6 @@
   }
   .hand-home > .hand-home-tiles .nucleus-tile-row {
     display: contents;
-  }
-  /* One line of what goes on always shows: past that, home scrolls whole. */
-  .app-root[data-hand] .nucleus-panel[data-fills] > .hand-home {
-    overflow-y: auto;
-  }
-  .hand-home-activity:has(.hand-home-row) {
-    min-height: 72px;
   }
   .hand-home > .hand-home-all {
     position: absolute;

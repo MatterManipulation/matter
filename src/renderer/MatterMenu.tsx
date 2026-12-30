@@ -467,7 +467,7 @@ export function MatterMenu({
           )}
         </div>
       )}
-      {details && <StatusDetails items={summary.items} act={act} />}
+      {details && (status || !inHand) && <StatusDetails items={summary.items} act={act} />}
     </>
   );
   /* Quarks made from a folder that need changes, on a line of their own

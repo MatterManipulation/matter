@@ -1,4 +1,3 @@
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
   EMPTY_AREA,
@@ -17,6 +16,10 @@ const widths = Schema.Record(Schema.String, positive);
 // Browser storage is scoped to this Matter home; its format has the same
 // owner as the files in the home, and accepts only the current shape.
 const KEY = "matter:ui:window-area:v1";
+/** Each window's page in the hand, apart: a phone's pages come from more than
+ * one computer, and an older Matter's refuses an area with a key it doesn't know. */
+const PAGES_KEY = "matter:ui:window-pages:v1";
+const pagesSchema = Schema.Record(Schema.String, Schema.Literals(["list", "item"]));
 const formatSchema = Schema.Struct({
   open: strings,
   active: Schema.NullOr(Schema.String),
@@ -56,10 +59,6 @@ const formatSchema = Schema.Struct({
   sidebarWidths: widths,
   endPanelCollapsed: Schema.Record(Schema.String, Schema.Boolean),
   endPanelWidths: widths,
-  // An area saved before windows had pages has none: each shows its item.
-  pages: Schema.Record(Schema.String, Schema.Literals(["list", "item"])).pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed({})),
-  ),
   away: Schema.NullOr(strings),
   // Whether home showed, where home is the page's root.
   home: Schema.Boolean,
@@ -80,16 +79,22 @@ function definedEntries<T>(table: Readonly<Record<string, T | undefined>>): Reco
   );
 }
 
-const toFormat = (area: WindowArea): Format => ({
+const toFormat = ({ pages: _pages, ...area }: WindowArea): Format => ({
   ...area,
   quarks: definedEntries(area.quarks),
   geometry: definedEntries(area.geometry),
   endPanelCollapsed: Object.fromEntries(area.endPanelCollapsed.map((id) => [id, true])),
-  // The end panel is shut as the page starts: its item shows.
-  pages: Object.fromEntries(
-    Object.entries(area.pages).map(([id, page]) => [id, page === "end" ? "item" : page]),
-  ),
 });
+
+/** The pages of `open`'s windows as saved: none, or none that reads, is each at its item. */
+function savedPages(text: string | null, open: readonly string[]): WindowArea["pages"] {
+  try {
+    const pages = Schema.decodeUnknownSync(pagesSchema)(JSON.parse(text ?? "{}"));
+    return Object.fromEntries(Object.entries(pages).filter(([id]) => open.includes(id)));
+  } catch {
+    return {};
+  }
+}
 
 function fromFormat(value: Format): WindowArea {
   const known = new Map<string, WindowId>(
@@ -116,6 +121,7 @@ function fromFormat(value: Format): WindowArea {
   };
   return {
     ...value,
+    pages: {},
     open,
     active: value.active === null ? null : readOpen(value.active),
     recent: value.recent.map(readOpen),
@@ -161,7 +167,9 @@ export function savedArea(
 ): WindowArea {
   try {
     const text = storage.getItem(KEY);
-    return text === null ? first : restoredArea(JSON.parse(text));
+    if (text === null) return first;
+    const area = restoredArea(JSON.parse(text));
+    return { ...area, pages: savedPages(storage.getItem(PAGES_KEY), area.open) };
   } catch (error) {
     throw unreadable(error);
   }
@@ -175,6 +183,12 @@ export function saveArea(area: WindowArea, storage: Pick<Storage, "setItem"> = l
         Schema.decodeUnknownSync(formatSchema)(toFormat(area), { onExcessProperty: "error" }),
       ),
     );
+    // The end panel is shut as the page starts: its item shows.
+    const pages = Object.entries(area.pages).map(([id, page]) => [
+      id,
+      page === "end" ? "item" : page,
+    ]);
+    storage.setItem(PAGES_KEY, JSON.stringify(Object.fromEntries(pages)));
   } catch (error) {
     throw new WindowAreaWriteFailed({ report: problemText(error) });
   }

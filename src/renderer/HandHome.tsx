@@ -1,6 +1,6 @@
 import { AgentIcon, ComputerMark, ModalBackdrop, ModalPanel } from "@matter/ui";
 import { byFinger, useHand } from "@matter/ui/host";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { engineSpec } from "../agent/engines.ts";
 import { AGENT_STANDING_WORDS, type AgentStanding } from "../sdk/agent-state.ts";
 import { Icon, type IconName } from "../ui/icons.tsx";
@@ -320,6 +320,14 @@ export function OpenWindows({
   onClose(): void;
 }) {
   const hand = useHand();
+  // The last one closed, it goes too: home, which is there then, is under it.
+  const none = windows.length === 0;
+  const hadSome = useRef(!none);
+  const closed = useEffectEvent(onClose);
+  useEffect(() => {
+    if (none && hadSome.current) closed();
+    hadSome.current = !none;
+  }, [none]);
   return (
     <ModalBackdrop onClose={onClose}>
       <ModalPanel width="narrow" className="hand-sheet" aria-label="Open windows">

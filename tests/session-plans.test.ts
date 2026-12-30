@@ -41,6 +41,30 @@ it.effect("a finished plan stands from its turn's end until the person writes ag
   }),
 );
 
+it.effect("a plan answered in its own turn, or before one that failed, waits no more", () =>
+  Effect.gen(function* () {
+    const h = yield* sessionHarness(
+      {
+        session: () => Effect.succeed({ steer: () => Effect.succeed({ kind: "joined" as const }) }),
+      },
+      { saved: { mode: "plan" } },
+    );
+    const { connection, prompt } = yield* propose(h, true);
+    yield* h.session.send({ text: "Add a changelog line too." });
+    yield* h.whenView((view) => view.queued.length === 0);
+    yield* h.finish(connection, prompt.turn);
+    expect((yield* h.whenView((view) => !view.running)).activity).toBeUndefined();
+    yield* h.session.send({ text: "And the docs?" });
+    const next = yield* Queue.take(connection.prompts);
+    yield* connection.emit({
+      kind: "turn-ended",
+      turn: next.turn,
+      end: { outcome: "failed", report: "Lost the engine" },
+    });
+    expect((yield* h.whenView((view) => !view.running)).activity?.state).toBe("failed");
+  }),
+);
+
 it.effect(
   "Implement leaves plan mode for how the person chose agents work and sends the plan; a plan carried out can't be again",
   () =>

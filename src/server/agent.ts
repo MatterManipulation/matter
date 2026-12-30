@@ -591,6 +591,7 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
     }
     if (request.op === "delete") {
       yield* Ref.update(openAgents, (now) => withoutKey(now, ownerName(owner)));
+      yield* kept.forgetAgent(owner);
       yield* dropReports((report) => sameAgent(report.owner, owner));
     }
     return value;
