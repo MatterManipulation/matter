@@ -1,5 +1,13 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, MenuField, ProblemNotice, SettingRow, SettingsCard, Switch } from "@matter/ui";
+import {
+  Button,
+  MenuField,
+  ProblemNotice,
+  SettingRow,
+  SettingsCard,
+  Switch,
+  useInHand,
+} from "@matter/ui";
 import { forgetConversationsOf } from "@matter/ui/host";
 import { useContext, useSyncExternalStore } from "react";
 import { TOOL_CALLS, type ToolCalls } from "../../sdk/agents.ts";
@@ -36,6 +44,7 @@ export function ChatSettings({
 }) {
   const state = useContext(SettingsStateContext);
   const kept = useAtomValue(deviceAtom)?.kept;
+  const hand = useInHand();
   if (!state) return null;
   const { values, apply } = state;
   const preferences = values.view ?? {};
@@ -51,10 +60,13 @@ export function ChatSettings({
     "mod-enter-multiline": "Enter sends a single line.",
     "mod-enter": "Enter starts a new line.",
   };
-  const onTouch = "On a phone or tablet, Return starts a new line and the Send button sends.";
+  // In the hand it is another device's matter, said in a line.
+  const sending = hand
+    ? "On a computer. Here the Send button sends."
+    : `${sendHelp[preference(preferences, "send")]} On a phone or tablet, Return starts a new line and the Send button sends.`;
   return (
     <SettingsCard>
-      <Setting id="send" description={`${sendHelp[preference(preferences, "send")]} ${onTouch}`}>
+      <Setting id="send" description={sending}>
         {(name) => (
           <MenuField
             label={name}

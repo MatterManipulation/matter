@@ -172,6 +172,8 @@ const GLYPHS = {
   // Files, folders and what a message carries.
   file: <path d={`${FILE_BODY}M14 2v5a1 1 0 0 0 1 1h5`} />,
   read: <path d={`${FILE_BODY}M14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8`} />,
+  /** What changed in files (Lucide's file-diff). */
+  fileDiff: <path d={`${FILE_BODY}M9 10h6M12 13V7M9 17h6`} />,
   folder: <path d={FOLDER_BODY} />,
   folderAdd: <path d={`M12 10v6M9 13h6${FOLDER_BODY}`} />,
   attach: (

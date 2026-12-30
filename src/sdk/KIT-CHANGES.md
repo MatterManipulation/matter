@@ -6,7 +6,7 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.30.02
+## Kit 2026.12.30.03
 
 The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.28.22, nothing to change:
 
@@ -16,12 +16,11 @@ The kit as Matter's first release has it. Nothing to change from: a quark is wri
 - `defineUi` takes `layout` (`LayoutProps`), which stays mounted while the view inside it changes.
 - `WindowLead` may say `quiet: true`.
 - `useFullPage(bare, onBack)` lets a view run under its page's head and bar on a phone, and takes both away while `bare`; `--matter-head-room` is what it leaves free under the head.
-
 - `useSidebar().showList()` returns to the list on a phone, as Back does: for a view whose item was closed or deleted under it.
 - `SidebarLayout` takes `endPanelIcon`, the glyph an item's head has for the end panel's page on a phone.
 - `HandRow` (`@matter/ui`) is a list's row on a phone, for a quark with none of its own to restyle.
 - `testFrame({ hand: true })` (`@matter/testing`) draws a view as on a phone: `useInHand`, a `SidebarLayout`'s pages, the bar.
-- `IconName` has `paste`, `selectAll` and `clear` (Lucide's `clipboard-paste`, `text-select` and `eraser`), and `openWindows`, two windows one over the other.
+- `IconName` has `paste`, `selectAll`, `clear` and `fileDiff` (Lucide's `clipboard-paste`, `text-select`, `eraser` and `file-diff`), and `openWindows`, two windows one over the other.
 - `AgentConversation` takes `after`, one thing the quark says of the turn that ended, drawn after the last answer and scrolled with it.
 - The build refuses `[data-hand] .x`, which a quark's `@scope` keeps from matching: write `[data-hand] :scope .x`.
 
