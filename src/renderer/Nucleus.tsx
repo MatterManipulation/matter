@@ -16,6 +16,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type ThemePalette, themeVariables } from "../sdk/appearance.ts";
+import { moveFocus } from "../ui/focus-back.ts";
 import { tabStops } from "../ui/tab-stops.ts";
 import { markNow, onFrames } from "./clock.ts";
 import type { CommandKey } from "./command-key.ts";
@@ -508,7 +509,7 @@ export function Nucleus({
   const close = useCallback(() => {
     if (barred) focusBack.current = true;
     setOpen(false);
-    if (!barred) button.current?.focus();
+    if (!barred) moveFocus(button.current);
   }, [barred, focusBack]);
   const handOver = useCallback(() => {
     if (!barred) return close();
@@ -580,7 +581,7 @@ export function Nucleus({
     if (!open || barred) return;
     const held = document.activeElement;
     if (!automatic.current || !held || held === document.body)
-      panel.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+      moveFocus(panel.current?.querySelector<HTMLElement>('[role="menuitem"]'));
   }, [open, barred]);
   // Every arrow moves: the menu is rows, an item alone or the items a
   // `data-menu-row` holds side by side.

@@ -2,6 +2,7 @@ import { useAtom, useAtomValue } from "@effect/atom-react/Hooks";
 import {
   Button,
   ConfirmModal,
+  HandRow,
   Icon,
   ListState,
   ModalBackdrop,
@@ -12,7 +13,7 @@ import {
   useNow,
   WindowDock,
 } from "@matter/ui";
-import { HandRow, waitingBack, waitingOn } from "@matter/ui/host";
+import { waitingBack, waitingOn } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import {

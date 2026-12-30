@@ -1,5 +1,5 @@
-import { ListState, SearchField, WindowDock } from "@matter/ui";
-import { HandRow } from "@matter/ui/host";
+import { HandRow, ListState, SearchField, WindowDock } from "@matter/ui";
+
 import { useId, useState } from "react";
 import { useKeyless } from "../use-media.ts";
 import {

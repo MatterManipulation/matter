@@ -21,6 +21,7 @@ drawBoard(() => {
 });
 
 Object.assign(window, {
+  home: () => find(".nucleus-panel[data-fills]") !== null,
   ready: async () => {
     while (!find("[data-view]") || !find(".hand-head")) await frame();
   },

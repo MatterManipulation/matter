@@ -1,4 +1,11 @@
-import { dismissTop, onLayers, type PageGrip, peekTop, windowList } from "@matter/ui/host";
+import {
+  dismissTop,
+  onLayers,
+  type PageGrip,
+  pageInHand,
+  peekTop,
+  windowList,
+} from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { viewsOf } from "../sdk/views.ts";
@@ -92,13 +99,17 @@ export function useBack({
   });
   const front = useEffectEvent(() => {
     const { scope, list } = here();
-    return scope && list?.pages ? { frame: scope, pages: list.pages } : undefined;
+    return pageInHand() && scope ? { frame: scope, pages: list?.pages } : undefined;
   });
   const returns = useEffectEvent(() => returning() !== undefined);
   useEffect(() => {
     window.matterBack = () => backNow();
     window.matterBackPreview = (progress) => previewNow(progress);
-    const stop = followEdge({ front: () => front(), returns: () => returns() });
+    const stop = followEdge({
+      front: () => front(),
+      returns: () => returns(),
+      back: () => void backNow(),
+    });
     return () => {
       delete window.matterBack;
       delete window.matterBackPreview;

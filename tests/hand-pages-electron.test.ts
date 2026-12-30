@@ -89,6 +89,14 @@ describe.skipIf(!drawable)("the pages of the hand in Electron", () => {
     expect(seen.short.scrolled.slice(0, 2)).toEqual([true, true]);
   });
 
+  test("Back after typing gives the row the focus with no ring round it", () => {
+    expect(seen.typed).toMatchObject({
+      shown: ["list"],
+      focus: expect.stringMatching(/^row \d/),
+      ring: false,
+    });
+  });
+
   test("the system's Back is followed as it moves, called off or done; the end panel's page returns to the item", () => {
     expect(seen.previewed.item).toBeCloseTo(0.5, 1);
     expect(seen.calledOff).toMatchObject({ shown: ["item"], styled: false });
@@ -114,6 +122,10 @@ describe.skipIf(!drawable)("the pages of the hand in Electron", () => {
     expect(right.more).toMatchObject({ width: 44, right: 800 - 48 - 4 });
     expect(left.name.left).toBeGreaterThanOrEqual(48);
     expect(left.more.right).toBe(800 - 4);
+  });
+
+  test("a finger from the edge of a window of one page goes home, past the middle alone", () => {
+    expect(seen.edge).toEqual({ short: false, long: true });
   });
 
   test("a view over the whole of a window of one page runs under its head, which leaves with nothing moving", () => {

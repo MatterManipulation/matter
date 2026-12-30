@@ -5,6 +5,7 @@
 import {
   AgentConversation,
   ConfirmModal,
+  Icon,
   SidebarLayout,
   useFullPage,
   useSidebar,
@@ -12,6 +13,7 @@ import {
 } from "@matter/ui";
 import * as Schema from "effect/Schema";
 import { act, useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp, MatterWorkspace } from "../src/renderer/App.tsx";
@@ -92,6 +94,7 @@ function Layout({ place, children }: LayoutProps<typeof views>) {
         )
       }
       endPanelLabel="Changes"
+      endPanelIcon="history"
     >
       {children}
     </SidebarLayout>
@@ -99,6 +102,7 @@ function Layout({ place, children }: LayoutProps<typeof views>) {
 }
 function Entry({ params }: PlaceProps<typeof views, "entry">) {
   const [asking, setAsking] = useState(false);
+  const { showList } = useSidebar();
   useWindowName(`The ${params.id}`);
   return (
     <article>
@@ -107,6 +111,9 @@ function Entry({ params }: PlaceProps<typeof views, "entry">) {
       />
       <h2 tabIndex={-1}>Words of {params.id}</h2>
       <input aria-label="Note" />
+      <button type="button" onClick={showList}>
+        End it
+      </button>
       <button type="button" onClick={() => setAsking(true)}>
         Delete
       </button>
@@ -354,6 +361,14 @@ test("Back takes what is on top, then a page over the item, the list, home, and 
   expect(await back()).toBe(false);
 });
 
+test("a view whose item is gone returns to the list, as Back does", async () => {
+  await start(atNorth);
+  await press(buttonIn(item(), "End it"));
+  expect(shown()).toBe("list");
+  expect(motions.of(item().parentElement)?.to.transform).toBe("translate3d(100%,0,0)");
+  expect(home()).toBe(false);
+});
+
 test("the end panel asked for from the list shows, over the item Back returns to", async () => {
   await start();
   await press(row("What changed"));
@@ -485,6 +500,30 @@ test("a finger that goes down the page, or starts inside it, moves nothing", asy
   expect(shown()).toBe("item");
 });
 
+test("a finger from the edge does what Back does where no page returns: once, and only past the point a page would", async () => {
+  await start(atView("piece"));
+  const across = async (to: number, from: number) => {
+    await finger("pointerdown", 10, 300, from);
+    await finger("pointermove", 30, 302, from + 100);
+    await finger("pointermove", to, 302, from + 1000);
+    expect(moving()).toBe(false);
+    await finger("pointerup", to, 302, from + 2000);
+  };
+  // Its parent isn't the list: short of the middle nothing, past it the parent.
+  await across(150, 0);
+  expect(item().textContent).toContain("A piece");
+  await across(290, 3000);
+  expect(item().textContent).toContain("Every part");
+  expect(shown()).toBe("item");
+  // At the list, home.
+  await back();
+  await act(async () => motions.finish());
+  expect(shown()).toBe("list");
+  expect(home()).toBe(false);
+  await across(290, 6000);
+  expect(home()).toBe(true);
+});
+
 test("a page on its way is caught where it is, and goes back", async () => {
   await start();
   await press(row("north"));
@@ -524,7 +563,8 @@ const choose = (label: string) =>
 test("each page's … holds its own acts, and the item's head has one glyph", async () => {
   await start(atNorth);
   // The end panel's glyph goes before the view's own act.
-  expect(buttonIn(item(), "Changes")).not.toBeNull();
+  const changes = buttonIn(item(), "Changes")?.querySelector("svg")?.innerHTML;
+  expect(renderToStaticMarkup(<Icon name="history" />)).toContain(changes);
   expect(buttonIn(item(), "Share")).toBeNull();
   await press(buttonIn(item(), "More for The north"));
   expect(labels()).toEqual([

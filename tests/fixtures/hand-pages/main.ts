@@ -101,6 +101,17 @@ void drawn({ width: WIDTH, height: HEIGHT, useContentSize: true }, async (window
   seen.end = await read();
   await run("matterBack()");
   seen.endBack = await read();
+  // Typed in the item, then Back: the last the person did was a key.
+  await run("write()");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", text: "a" });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a" });
+  // The box's own Back first, which puts the keyboard away.
+  await run("matterBack()");
+  await read();
+  await run("matterBack()");
+  seen.typed = await read();
+  await tap(180, 400);
+  await read();
   seen.full = await run("full()");
 
   const timed = async (act: () => Promise<unknown>) => {
@@ -139,5 +150,14 @@ void drawn({ width: WIDTH, height: HEIGHT, useContentSize: true }, async (window
   await inset("left", 48);
   const left = await look(false, false);
   seen.alone = { right, left, full: await look(true, false), bare: await look(true, true) };
+  // From its edge a finger does what Back does: nothing short of the middle, else home.
+  await look(false, false);
+  await drag(across(10, 300, 12, 200), 30, false);
+  await wait(200);
+  await touch("touchEnd");
+  const short = await run("home()");
+  await drag(across(10, 600, 12, 200), 30);
+  await wait(300);
+  seen.edge = { short, long: await run("home()") };
   process.stdout.write(`PAGES ${JSON.stringify(seen)}\n`);
 });

@@ -4,6 +4,7 @@ import {
   ActionMenu,
   Button,
   ConfirmModal,
+  HandRow,
   type MenuAction,
   RenameField,
   SettingRow,
@@ -12,7 +13,7 @@ import {
   useInHand,
   usePopoverMenu,
 } from "@matter/ui";
-import { ComputerGlyph, HandRow } from "@matter/ui/host";
+import { ComputerGlyph } from "@matter/ui/host";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import {
   type Behind,

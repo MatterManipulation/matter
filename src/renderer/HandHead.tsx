@@ -20,7 +20,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "../ui/icons.tsx";
+import { Icon, type IconName } from "../ui/icons.tsx";
 import { WorkingDots } from "../ui/waiting.tsx";
 import { type AwayDisplay, AwayLiveRegion, TryNowWords, useAwayStatus } from "./AwayWindow.tsx";
 import { goBack } from "./back.ts";
@@ -110,7 +110,7 @@ function Heads({
               {...said("item")}
               parts={parts}
               back={back ?? `Back to ${parts.quark}`}
-              end={pages.end && { label: pages.end.label, show: onEnd }}
+              end={pages.end && { label: pages.end.label, icon: pages.end.icon, show: onEnd }}
             />,
             pages.item,
           )}
@@ -157,7 +157,7 @@ function HandHead({
   /** Where the chevron goes; a page with none is a list, its name large. */
   back?: string | undefined;
   /** The page beside it, whose glyph the head has. */
-  end?: { label: string; show(): void } | undefined;
+  end?: { label: string; icon: IconName; show(): void } | undefined;
   /** The page over it, which its … goes to by the page's own name. */
   item?: { label: string; show(): void } | undefined;
   acts: WindowActs;
@@ -173,7 +173,7 @@ function HandHead({
     acts,
     own: [
       ...(item ? [{ label: item.label, icon: "chevronRight" as const, onSelect: item.show }] : []),
-      ...(end ? [{ label: end.label, icon: "endPanel" as const, onSelect: end.show }] : []),
+      ...(end ? [{ label: end.label, icon: end.icon, onSelect: end.show }] : []),
     ],
     open: open !== undefined,
     computer,
@@ -215,7 +215,7 @@ function HandHead({
           aria-label={end.label}
           onClick={end.show}
         >
-          <Icon name="endPanel" />
+          <Icon name={end.icon} />
         </button>
       ) : (
         back !== undefined && first && <HeadAct act={first} />

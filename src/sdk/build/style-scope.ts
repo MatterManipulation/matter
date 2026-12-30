@@ -5,7 +5,7 @@
  * quark's author writes plain CSS; what no scope holds is refused, each at its
  * file and line: an at-rule that acts on the whole window, a @keyframes name
  * Matter or another quark could also use, and a selector of :root, html or
- * body, which would match nothing there.
+ * body, or of [data-hand] with no :scope, which would match nothing there.
  */
 import { scopeSelector } from "../quark-scope.ts";
 
@@ -113,6 +113,31 @@ function matterClasses(selector: Token[]): Token[] {
   });
 }
 
+/** Each `[data-hand]` in the selector that means Matter's page, which its scope
+ * keeps it from reaching: with `:scope` or `&` after it, it does. */
+function strayHands(selector: Token[]): Token[] {
+  let depth = 0;
+  const each: Token[][] = [[]];
+  for (const token of selector) {
+    if (token.kind === "function" || token.text === "(") depth++;
+    else if (token.text === ")") depth--;
+    if (token.text === "," && depth === 0) each.push([]);
+    else each.at(-1)?.push(token);
+  }
+  return each.flatMap((one) => {
+    const reaches = one.some(
+      ({ text }, at) => text === "&" || (text === "scope" && one[at - 1]?.text === ":"),
+    );
+    if (reaches) return [];
+    return one.filter(({ text }, at) => {
+      const before = one[at - 2];
+      const alone = !before || before.kind === "space" || before.kind === "function";
+      const bare = one[at - 1]?.text === "[" && one[at + 1]?.text === "]";
+      return text === "data-hand" && bare && alone;
+    });
+  });
+}
+
 /** Everything in one CSS file that the quark's scope can't hold, as `file:line: problem`. */
 export function scopeProblems(css: string, file: string, quark: string): string[] {
   const problems: string[] = [];
@@ -166,6 +191,10 @@ export function scopeProblems(css: string, file: string, quark: string): string[
             `${where(root)}: ${root.text.toLowerCase() === "root" ? ":root" : root.text} is Matter's, outside the quark's UI, where its CSS applies; select the quark's own elements, such as its view's outermost one`,
           );
         for (const own of matterClasses(current.prelude)) matterClass(own);
+        for (const hand of strayHands(current.prelude))
+          problems.push(
+            `${where(hand)}: [data-hand] is on Matter's page, outside the quark's UI, so this matches nothing: write [data-hand] :scope before the quark's own selector`,
+          );
       }
       current.prelude = [];
       stack.push({ block, prelude: [] });

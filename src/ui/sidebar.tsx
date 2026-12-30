@@ -19,8 +19,9 @@ import { useFinger } from "./conversation/use-finger.ts";
 import { DockSide } from "./dock-foot.tsx";
 import { useEscapeLayer } from "./escape-core.ts";
 import { useEscapeToClose } from "./escape-stack.ts";
-import { holdFocus } from "./focus-back.ts";
+import { holdFocus, moveFocus } from "./focus-back.ts";
 import { type LeadRow, type PageName, type WindowActs, WindowFrameContext } from "./frame.tsx";
+import type { IconName } from "./icons.tsx";
 import { WindowRouteContext } from "./location.tsx";
 import { pageMotion } from "./page-motion.ts";
 import { QuarkScopeContext } from "./scope.tsx";
@@ -52,7 +53,7 @@ function focusPage(page: HTMLElement | null, finger: boolean) {
   const found =
     page?.querySelector<HTMLElement>(PAGE_HEADING) ?? page?.querySelector<HTMLElement>(FOCUSABLE);
   if (!found || (finger && found.matches("input, textarea"))) holdFocus(page);
-  else found.focus({ preventScroll: true });
+  else moveFocus(found, { preventScroll: true });
 }
 
 /** Width of an element, following it as it resizes, and measured before
@@ -209,7 +210,7 @@ function useHandPages({
     if (at > from) return focusPage(page, finger);
     const was = left.current[at];
     const back = was?.isConnected ? was : page.querySelector<HTMLElement>(MARKED);
-    if (back) back.focus({ preventScroll: true });
+    if (back) moveFocus(back, { preventScroll: true });
     else holdFocus(page);
   });
   useLayoutEffect(() => {
@@ -239,6 +240,9 @@ export interface Sidebar {
    * hand the item's page comes over the list. Beside the page it does nothing.
    * A pick that never says so leaves a drawer open, and the list. */
   readonly picked: () => void;
+  /** In the hand, returns to the list, as Back does: for a view whose item
+   * was closed or deleted under it. At the list, and elsewhere, it does nothing. */
+  readonly showList: () => void;
 }
 
 const SidebarContext = createContext<Sidebar>({
@@ -246,6 +250,7 @@ const SidebarContext = createContext<Sidebar>({
   endPanelCollapsed: true,
   showEndPanel: () => {},
   picked: () => {},
+  showList: () => {},
 });
 
 /** The nearest `SidebarLayout`'s sides and actions. Outside one, the sidebar
@@ -258,7 +263,10 @@ type SidebarLayoutProps = {
   width?: number;
   endPanelWidth?: number;
   children: ReactNode;
-} & ({ endPanel: ReactNode; endPanelLabel: string } | { endPanel?: never; endPanelLabel?: never });
+} & (
+  | { endPanel: ReactNode; endPanelLabel: string; endPanelIcon?: IconName }
+  | { endPanel?: never; endPanelLabel?: never; endPanelIcon?: never }
+);
 
 /**
  * A sidebar before `children` and, given an `endPanel`, an inspector after
@@ -282,7 +290,7 @@ type SidebarLayoutProps = {
  * reach the content again. In the hand there are no drawers, whatever the
  * room: the sidebar, the content and the end panel are pages, each filling
  * the window, one pushed over the other (`useHandPages`), and Back returns
- * from each. When the window shows the same quark on another
+ * from each; `endPanelIcon` is the glyph the item's head has for the end panel. When the window shows the same quark on another
  * computer, at the same source, the sidebar stays as it was (its scroll, what
  * it folded, what is typed in it) and the content and the end panel are drawn
  * anew for that computer. Each waits on what it reads by itself, so the
@@ -295,6 +303,7 @@ export function SidebarLayout({
   width = 180,
   endPanel,
   endPanelLabel,
+  endPanelIcon = "endPanel",
   endPanelWidth = 280,
   children,
 }: SidebarLayoutProps) {
@@ -464,10 +473,10 @@ export function SidebarLayout({
       item: itemHead.current,
       end:
         endLabel !== undefined && endHead.current
-          ? { at: endHead.current, label: endLabel }
+          ? { at: endHead.current, label: endLabel, icon: endPanelIcon }
           : undefined,
     });
-  }, [hand, showPages, endLabel]);
+  }, [hand, showPages, endLabel, endPanelIcon]);
   // Covering the page it is the window's root for Back, shown or put away.
   useWindowList(
     () => layout.current,
@@ -506,6 +515,9 @@ export function SidebarLayout({
     picked: () => {
       if (hand) go(1);
       else if (close) putAway();
+    },
+    showList: () => {
+      if (hand && at !== 0) go(0);
     },
   };
   useLayoutEffect(() => {
