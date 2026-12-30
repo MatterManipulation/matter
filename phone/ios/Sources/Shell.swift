@@ -370,13 +370,21 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         keyboardFrames?.add(to: .main, forMode: .common)
     }
 
+    /// Core Animation gives a motion its start as it commits it. On a clock moved before that, it starts later by as much.
+    private var keyboardBegun: Bool {
+        let layer = keyboardTop.layer
+        return (layer.animationKeys() ?? []).allSatisfy { layer.animation(forKey: $0)?.beginTime != 0 }
+    }
+
     @objc private func keyboardFrame(_ link: CADisplayLink) {
         // The page draws what it hears two frames later: its layer's clock says where the keyboard will be then.
-        keyboardTop.layer.timeOffset = 2 * link.duration
+        keyboardTop.layer.timeOffset = keyboardBegun ? 2 * link.duration : 0
         tellKeyboard((keyboardTop.layer.presentation() ?? keyboardTop.layer).frame.minY, moving: true)
     }
 
     @objc private func keyboardSettled() {
+        // Turned back midway, the motion before says it is done as the next is made.
+        guard keyboardBegun else { return }
         keyboardFrames?.invalidate()
         keyboardFrames = nil
         keyboardTop.layer.timeOffset = 0
