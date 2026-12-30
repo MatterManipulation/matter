@@ -262,7 +262,7 @@ const itemAway = () => {
 const moving = () => layout().hasAttribute("data-page-moving");
 const home = () => container.querySelector(".nucleus-panel[data-fills]") !== null;
 
-const finger = (type: string, x: number, y = 300, at = 0) =>
+const finger = (type: string, x: number, y = 300, at = 0, on: Element = item()) =>
   act(async () => {
     const event = new PointerEvent(type, {
       bubbles: true,
@@ -274,7 +274,7 @@ const finger = (type: string, x: number, y = 300, at = 0) =>
       clientY: y,
     });
     Object.defineProperty(event, "timeStamp", { value: at });
-    item().dispatchEvent(event);
+    on.dispatchEvent(event);
   });
 
 test("a window opened plainly fills the page with its list, named by its quark; a pick pushes the item over it", async () => {
@@ -566,6 +566,38 @@ test("a page on its way is caught where it is, and goes back", async () => {
   expect(itemAway()).toBeCloseTo(0.8);
   await finger("pointerup", 278, 300, 600);
   expect(shown()).toBe("list");
+});
+
+test("a finger on what lies over the window leaves a page on its way alone", async () => {
+  await start();
+  await press(row("north"));
+  motions.play(0.4);
+  await finger("pointerdown", 38, 760, 0, one(".nucleus-mark"));
+  await finger("pointerup", 38, 760, 100, one(".nucleus-mark"));
+  expect(shown()).toBe("item");
+  expect(motions.of(item().parentElement)).toMatchObject({
+    to: { transform: "translate3d(0%,0,0)" },
+  });
+});
+
+test("from the edge, what was scrolled across takes the finger back first", async () => {
+  await start(atNorth);
+  const table = document.createElement("div");
+  table.style.overflowX = "auto";
+  item().append(table);
+  const across = async () => {
+    await finger("pointerdown", 10, 300, 0, table);
+    await finger("pointermove", 30, 302, 100, table);
+    await finger("pointermove", 108, 302, 700, table);
+  };
+  table.scrollLeft = 80;
+  await across();
+  expect(moving()).toBe(false);
+  await finger("pointerup", 108, 302, 1500, table);
+  table.scrollLeft = 0;
+  await across();
+  expect(moving()).toBe(true);
+  await finger("pointerup", 108, 302, 1500, table);
 });
 
 test("under reduced motion the pages fade across and nothing slides", async () => {

@@ -752,6 +752,7 @@ export function MarketplaceWindow({
         }
       >
         <div className="marketplace-content">
+          {quarkPage && notices}
           {quarkPage ?? <ListState>Choose a quark from the list.</ListState>}
         </div>
         {dialogs}

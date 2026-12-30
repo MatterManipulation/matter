@@ -19,7 +19,12 @@ import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fi
 const STUDIO = computerNamed("studio", 1);
 rootPerTest();
 
-async function onPhone({ hand = true, holds = true, own = [] as InstalledQuarkSummary[] } = {}) {
+async function onPhone({
+  hand = true,
+  holds = true,
+  own = [] as InstalledQuarkSummary[],
+  problem = undefined as string | undefined,
+} = {}) {
   const prepare = vi.fn();
   const bridge = desktopBridge({
     computer: { id: STUDIO.id, name: STUDIO.name, icon: "desktop" },
@@ -32,7 +37,7 @@ async function onPhone({ hand = true, holds = true, own = [] as InstalledQuarkSu
     },
     quarks: {
       ...desktopBridge().quarks,
-      snapshot: async () => ({ installed: own, building: [], failed: [] }),
+      snapshot: async () => ({ installed: own, building: [], failed: [], problem }),
     },
   } as never);
   await act(async () =>
@@ -68,6 +73,13 @@ test("a phone lists the quarks, and a quark's page says where it is installed", 
   );
   expect(container.querySelector('[aria-label^="Install "]')).toBeNull();
   expect(prepare).not.toHaveBeenCalled();
+});
+
+test("a quark's page says what the list does of its computer's quarks", async () => {
+  await onPhone({ problem: "Matter couldn't read its quarks." });
+  await press(container.querySelector('.marketplace-tile [aria-label^="About "]'));
+  const page = container.querySelector(".marketplace-page")?.parentElement;
+  expect(page?.textContent).toContain("Matter couldn't read its quarks.");
 });
 
 test("with no computer held it says so, and a browser under a mouse keeps its line", async () => {

@@ -160,7 +160,7 @@
   gap: 5px;
 }
 .hand-home-time {
-  min-width: 26px;
+  min-width: 32px;
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
