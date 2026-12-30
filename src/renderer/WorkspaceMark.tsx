@@ -288,7 +288,11 @@ export function WorkspaceMark({
             home={
               compact
                 ? {
-                    windows: open.map((id) => ({
+                    // In the hand the last used leads: home shows only the first few.
+                    windows: (inHand
+                      ? open.toSorted((a, b) => area.recent.indexOf(b) - area.recent.indexOf(a))
+                      : open
+                    ).map((id) => ({
                       id,
                       title: titleParts(id),
                       front: id === drawnFront,

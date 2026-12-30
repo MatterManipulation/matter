@@ -27,6 +27,7 @@ import {
   statusColor,
 } from "./matter-status.tsx";
 import { NavIcon } from "./nav-icon.tsx";
+import { QuarkMark } from "./quark-mark.tsx";
 
 import {
   addedAtom,
@@ -387,6 +388,8 @@ export function MatterMenu({
     ) : (
       rows
     );
+  const glyphOf = (quark: FramedQuark | undefined) =>
+    quark?.iconUrl ? <QuarkIcon url={quark.iconUrl} /> : <NavIcon name="quarks" />;
   const tileOf = (quark: FramedQuark) => {
     const id = quark.manifest.id;
     const need = needs[id];
@@ -409,7 +412,7 @@ export function MatterMenu({
           data-tone={failed ? "danger" : need || notified ? "warn" : undefined}
           onClick={act(() => onQuark(id))}
         >
-          {quark.iconUrl ? <QuarkIcon url={quark.iconUrl} /> : <NavIcon name="quarks" />}
+          {inHand ? <QuarkMark of={name}>{glyphOf(quark)}</QuarkMark> : glyphOf(quark)}
           <span className="nucleus-tile-name">{name}</span>
         </button>
       </Tooltip>
@@ -513,6 +516,16 @@ export function MatterMenu({
         <div className="nucleus-menu hand-home" role="menu" aria-label="Matter" data-home="">
           <HandHome
             {...homeActivity(active, inHand.waiting)}
+            windows={home.windows.map(({ id, title }) => ({
+              id,
+              title,
+              icon: title.icon && <TitleIcon icon={title.icon} />,
+            }))}
+            markOf={(name) => {
+              const quark = quarks.find((each) => nameOf(each) === name);
+              return quark ? glyphOf(quark) : <NavIcon name="conversation" />;
+            }}
+            onWindow={(id) => act(() => home.onWindow(id))()}
             computerOf={(id) =>
               held.all.length > 1 ? connectionOf(held, id)?.computer : undefined
             }

@@ -322,8 +322,20 @@ test("home says what needs the person, failed ones after, then what works, three
   expect(lines("Needs you")).toHaveLength(6);
   expect(lines("Working")).toHaveLength(3);
   expect(buttonIn(container, "2 more")).not.toBeNull();
-  // Its open windows are behind the mark's hold.
+  // They fill it: the open windows are behind the mark's hold.
   expect(container.querySelector('[role="group"][aria-label="Open"]')).toBeNull();
+});
+
+test("with room left home lists the open windows, the last used first, and a press goes back to one", async () => {
+  await start({ area: started([quarkWindow("q1"), quarkWindow("q2"), quarkWindow("q3")]) });
+  await press(mark());
+  const [last, ...before] = lines("Open");
+  expect([last, ...before].toSorted()).toEqual(["Quark 1", "Quark 2", "Quark 3"]);
+  const group = container.querySelector('[role="group"][aria-label="Open"]');
+  await press(buttonIn(group, before.at(-1) ?? ""));
+  expect(front()).toBe(before.at(-1));
+  await press(mark());
+  expect(lines("Open")).toEqual([before.at(-1), last, ...before.slice(0, -1)]);
 });
 
 /** A conversation of Quark 1's that asks to push, never shown on this page. */
@@ -421,7 +433,7 @@ test("home opens on the first line that can be pressed", async () => {
   await press(mark());
   expect(row("Working")?.getAttribute("aria-disabled")).toBe("true");
   expect(document.activeElement?.closest(".hand-home")).not.toBeNull();
-  expect(document.activeElement?.className).toBe("nucleus-tile");
+  expect(row("Open")).toBe(document.activeElement);
 });
 
 const pressEscape = (on: Element | null | undefined) =>
