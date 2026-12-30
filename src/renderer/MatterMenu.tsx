@@ -388,8 +388,6 @@ export function MatterMenu({
     ) : (
       rows
     );
-  const glyphOf = (quark: FramedQuark | undefined) =>
-    quark?.iconUrl ? <QuarkIcon url={quark.iconUrl} /> : <NavIcon name="quarks" />;
   const tileOf = (quark: FramedQuark) => {
     const id = quark.manifest.id;
     const need = needs[id];
@@ -397,6 +395,7 @@ export function MatterMenu({
     const name = nameOf(quark);
     const notified = notificationOf(quark);
     const said = failed ?? need?.label ?? notified;
+    const glyph = quark.iconUrl ? <QuarkIcon url={quark.iconUrl} /> : <NavIcon name="quarks" />;
     // Said as Matter's own tooltips are, its computer only while there are several.
     const told = [said ? `${name}: ${said}` : name, onComputer(quark) && `on ${onComputer(quark)}`]
       .filter(Boolean)
@@ -412,7 +411,7 @@ export function MatterMenu({
           data-tone={failed ? "danger" : need || notified ? "warn" : undefined}
           onClick={act(() => onQuark(id))}
         >
-          {inHand ? <QuarkMark of={name}>{glyphOf(quark)}</QuarkMark> : glyphOf(quark)}
+          {inHand ? <QuarkMark of={name}>{glyph}</QuarkMark> : glyph}
           <span className="nucleus-tile-name">{name}</span>
         </button>
       </Tooltip>
@@ -516,17 +515,6 @@ export function MatterMenu({
         <div className="nucleus-menu hand-home" role="menu" aria-label="Matter" data-home="">
           <HandHome
             {...homeActivity(active, inHand.waiting)}
-            windows={home.windows.map(({ id, title, computer }) => ({
-              id,
-              title,
-              computer,
-              icon: title.icon && <TitleIcon icon={title.icon} />,
-            }))}
-            markOf={(name) => {
-              const quark = quarks.find((each) => nameOf(each) === name);
-              return quark ? glyphOf(quark) : <NavIcon name="conversation" />;
-            }}
-            onWindow={(id) => act(() => home.onWindow(id))()}
             computerOf={(id) =>
               held.all.length > 1 ? connectionOf(held, id)?.computer : undefined
             }

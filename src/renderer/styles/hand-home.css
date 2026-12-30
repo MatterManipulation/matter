@@ -59,7 +59,7 @@
 }
 .hand-home-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-content: center;
   align-items: center;
   gap: 1px 12px;
@@ -70,36 +70,8 @@
 }
 /* With nothing to say under its title it is one line, its computer after its time. */
 .hand-home-row:not(:has(.hand-home-says)) {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-}
-/* A quark's glyph on a tint of its colour, as Projects' agents have theirs:
-   beside a line's words, and over a tile's. */
-.quark-mark {
-  --ink: var(--quark-hue, var(--matter-text-secondary));
-  display: grid;
-  flex: none;
-  place-items: center;
-  box-sizing: border-box;
-  width: 40px;
-  height: 40px;
-  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--ink) 15%, var(--matter-window));
-  color: var(--ink);
-}
-.quark-mark > :is(.matter-nav-icon, .matter-quark-icon) {
-  width: 21px;
-  height: 21px;
-  color: inherit;
-}
-.hand-home-row > .quark-mark {
-  grid-row: 1 / -1;
-}
-.hand-home-row:has(.hand-home-says) > .quark-mark {
-  grid-row: 1 / span 2;
-}
-.hand-home-says {
-  grid-column: 2;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: var(--matter-row);
 }
 .hand-home-end:empty {
   display: none;
@@ -310,19 +282,23 @@
   color: var(--matter-text);
   font-size: var(--matter-size-caption);
 }
-.hand-home-tiles .nucleus-tile .quark-mark {
+/* A quark's glyph on a tint of its colour, as Projects' agents have theirs. */
+.quark-mark {
+  --ink: var(--quark-hue, var(--matter-text-secondary));
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
   width: 50px;
   height: 50px;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
   border-radius: 15px;
+  background: color-mix(in srgb, var(--ink) 15%, var(--matter-window));
 }
-.hand-home-tiles
-  .nucleus-tile-row
-  .nucleus-tile
-  .quark-mark
-  > :is(.matter-nav-icon, .matter-quark-icon) {
+.hand-home-tiles .nucleus-tile-row .nucleus-tile .quark-mark > * {
   width: 25px;
   height: 25px;
-  color: inherit;
+  color: var(--ink);
 }
 /* Cut short past its ground's edge, not at its letters'. */
 .hand-home-tiles .nucleus-tile-name {

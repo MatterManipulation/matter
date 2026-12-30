@@ -7,37 +7,16 @@ import type { HomeRow } from "./home-activity.ts";
 import { NavIcon } from "./nav-icon.tsx";
 import { QuarkMark } from "./quark-mark.tsx";
 import type { WindowId } from "./window-area.ts";
-import type { WindowTitle } from "./window-places.ts";
 
 /** How many lines a group of home's shows before "more". */
 const LINES = 3;
-/** How many lines home fills with open windows, beside what needs the person and works. */
-const FILLED = 5;
 /** Tiles to a row, as the arrows move through them. */
 const PER_ROW = 4;
 
-/** An open window as home lists it. */
-export interface HomeOpenWindow {
-  readonly id: WindowId;
-  readonly title: WindowTitle;
-  readonly icon: ReactNode;
-  /** The computer whose quark it shows, by ID, where the page knows it. */
-  readonly computer?: string | undefined;
-}
-
 /** What a line of home says: what it is and since when, what it asks or does, and how it stands. */
-function RowWords({
-  row,
-  mark,
-  computer,
-}: {
-  row: HomeRow;
-  mark: ReactNode;
-  computer: RowsComputer | undefined;
-}) {
+function RowWords({ row, computer }: { row: HomeRow; computer: RowsComputer | undefined }) {
   return (
     <>
-      <QuarkMark of={row.quark}>{mark}</QuarkMark>
       <span className="hand-home-title">{row.title}</span>
       <span className="hand-home-time">
         <Elapsed since={row.since} />
@@ -69,13 +48,11 @@ function RowWords({
 function Group({
   heading,
   rows,
-  markOf,
   computerOf,
   onOpen,
 }: {
   heading: string;
   rows: readonly HomeRow[];
-  markOf(quark: string): ReactNode;
   computerOf(id: string): RowsComputer | undefined;
   onOpen(row: HomeRow): void;
 }) {
@@ -98,11 +75,11 @@ function Group({
         } as const;
         return row.opens ? (
           <button key={row.key} {...said} type="button" onClick={() => onOpen(row)}>
-            <RowWords row={row} mark={markOf(row.quark)} computer={computer} />
+            <RowWords row={row} computer={computer} />
           </button>
         ) : (
           <div key={row.key} {...said} aria-disabled="true">
-            <RowWords row={row} mark={markOf(row.quark)} computer={computer} />
+            <RowWords row={row} computer={computer} />
           </div>
         );
       })}
@@ -118,45 +95,6 @@ function Group({
           {whole ? "Show less" : `${more} more`}
         </button>
       )}
-    </div>
-  );
-}
-
-/** The windows still open, to go on in: what each shows, and whose it is. */
-function Open({
-  windows,
-  onWindow,
-}: {
-  windows: readonly HomeOpenWindow[];
-  onWindow(id: WindowId): void;
-}) {
-  if (windows.length === 0) return null;
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a menu groups its items with ARIA groups
-    <div className="hand-home-group" role="group" aria-label="Open">
-      <span className="hand-home-heading" aria-hidden="true">
-        Open
-      </span>
-      {windows.map(({ id, title, icon }) => (
-        <button
-          key={id}
-          type="button"
-          role="menuitem"
-          className="hand-home-row"
-          data-menu-row=""
-          aria-label={[title.place, title.quark, title.computer?.name].filter(Boolean).join(", ")}
-          onClick={() => onWindow(id)}
-        >
-          <QuarkMark of={title.icon?.kind === "quark" ? title.quark : undefined}>{icon}</QuarkMark>
-          <span className="hand-home-title">{title.place ?? title.quark}</span>
-          {title.place && <span className="hand-home-says">{title.quark}</span>}
-          <span className="hand-home-end">
-            {title.computer?.icon && (
-              <ComputerMark computer={{ name: title.computer.name, icon: title.computer.icon }} />
-            )}
-          </span>
-        </button>
-      ))}
     </div>
   );
 }
@@ -205,19 +143,15 @@ function Tiles({ children }: { children: readonly ReactNode[] }) {
 
 /**
  * Home in the hand, which hugs the thumb: what needs the person and what works
- * from the top, scrolling where there is more than the room, and with room left
- * the windows last used, but one whose thing is listed; just over the bar
+ * from the top, scrolling where there is more than the room; just over the bar
  * what Matter says of itself (`lines`) and two rows of tiles, the last "All"
  * where there are more, which opens every one, the Marketplace and a new quark.
  */
 export function HandHome<Quark>({
   needs,
   works,
-  windows,
-  markOf,
   computerOf,
   onOpen,
-  onWindow,
   lines,
   quarks,
   shown,
@@ -230,14 +164,9 @@ export function HandHome<Quark>({
 }: {
   needs: readonly HomeRow[];
   works: readonly HomeRow[];
-  /** The open windows, the last used first. */
-  windows: readonly HomeOpenWindow[];
-  /** The glyph of a quark, by its name. */
-  markOf(quark: string): ReactNode;
   /** A row's computer, while there are several. */
   computerOf(id: string): RowsComputer | undefined;
   onOpen(row: HomeRow): void;
-  onWindow(id: WindowId): void;
   lines: ReactNode;
   /** Every quark, and those with a tile here (`homeTiles`). */
   quarks: readonly Quark[];
@@ -250,17 +179,6 @@ export function HandHome<Quark>({
   onAddQuarks(): void;
 }) {
   const [all, setAll] = useState(false);
-  const rows = [...needs, ...works];
-  /** Whether a line above already says what the window shows. */
-  const isListed = ({ title, computer }: HomeOpenWindow) =>
-    rows.some(
-      (row) =>
-        row.quark === title.quark &&
-        row.title === (title.place ?? title.quark) &&
-        (computer === undefined || computer === row.computer),
-    );
-  const room = Math.max(0, FILLED - Math.min(needs.length, LINES) - Math.min(works.length, LINES));
-  const open = windows.filter((window) => !isListed(window)).slice(0, room);
   const settings = (
     <OwnTile
       key=":settings"
@@ -273,9 +191,8 @@ export function HandHome<Quark>({
   return (
     <>
       <div className="hand-home-activity" role="none">
-        <Group heading="Needs you" rows={needs} {...{ markOf, computerOf, onOpen }} />
-        <Group heading="Working" rows={works} {...{ markOf, computerOf, onOpen }} />
-        <Open windows={open} onWindow={onWindow} />
+        <Group heading="Needs you" rows={needs} computerOf={computerOf} onOpen={onOpen} />
+        <Group heading="Working" rows={works} computerOf={computerOf} onOpen={onOpen} />
       </div>
       <div className="hand-home-lines" role="none">
         {lines}

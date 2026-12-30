@@ -15,9 +15,6 @@ import { conversationOf, lineWho, type WaitingItem } from "./waiting.ts";
 /** One line of home in the hand: what it is, then what it asks or does. */
 export interface HomeRow {
   readonly key: string;
-  /** Whose it is: its quark by name, "Matter", or the engine another
-   * computer's helper runs on. */
-  readonly quark: string;
   readonly title: string;
   /** Nothing where it would only say the title again. */
   readonly says?: string;
@@ -90,7 +87,6 @@ export function homeActivity(
         : item && { kind: "item", item };
     return {
       key: JSON.stringify([computer, owner]),
-      quark: title.quark,
       title: thing,
       ...(says === thing ? {} : { says }),
       since,
@@ -109,7 +105,6 @@ export function homeActivity(
       const { who, conversation } = lineWho(item);
       return {
         key: item.id,
-        quark: who,
         title: conversation ?? who,
         says: asks(item),
         since: item.askedAt,

@@ -9,8 +9,8 @@ export function quarkHue(name: string): string {
   return `var(--matter-hue-${((hash >>> 0) % 6) + 1})`;
 }
 
-/** A glyph on a tint of its quark's colour, as home in the hand shows each;
- * what isn't a quark's stands on a plain one. Its words are beside it. */
+/** A glyph on a tint of its quark's colour, as a tile of home in the hand has it;
+ * what isn't a quark's stands on a plain one. Its name is under it. */
 export function QuarkMark({ of, children }: { of?: string | undefined; children: ReactNode }) {
   return (
     <span

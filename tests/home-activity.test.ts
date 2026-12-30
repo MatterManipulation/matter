@@ -77,8 +77,6 @@ test("each line says the thing, then what it asks or does; failed ones follow wh
     ["Release", "Waiting"],
   ]);
   expect(works.every(({ sign }) => sign === undefined)).toBe(true);
-  // Whose each is, for its mark.
-  expect([...needs, ...works].map(({ quark }) => quark)).toEqual(Array(5).fill("Code"));
 });
 
 test("Matter's own work says its name once", () => {
