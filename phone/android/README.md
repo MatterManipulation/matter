@@ -38,6 +38,8 @@ The host frame pads for the keyboard alone and consumes `WindowInsets` so WebVie
 
 From Android 11 on, the shell tells Matter's page how the keyboard moves as it starts to: `window.matterKeyboard?.(heights, page, ms, start)`, the heights of its top over the page's foot, evenly spread over `ms` from `start`, and the page's height without it, in CSS pixels. With no `ms` it is the height the keyboard rests at. The page answers `true` while the field with the focus stands at its foot, as the bar's and a conversation's do: it then moves the field itself and makes the keyboard's room itself, and its height never changes. For any other answer the shell takes the room off the page's height at once, as on older Android versions and for older pages. Insets are sent with the height they go with, and `bridge.js` applies them in the frame that has it.
 
+While a view has its whole page bare (`window.matterDevice.bare(true)`) the system's bars go with the page's own, from Android 11 on; a swipe from an edge shows them for a moment. The insets the page is told are those with the bars there, so nothing under them moves.
+
 Touch feedback follows Android settings and uses at most one pulse per 100 ms. Pairing gives feedback when a computer is added or refused. External links answer whether Android could open them.
 
 The Android Sharesheet accepts text, links and files read from Matter's three served origins. Android gives the receiving app time to open the copy, which expires after ten minutes. Matter receives no completion signal from that app.

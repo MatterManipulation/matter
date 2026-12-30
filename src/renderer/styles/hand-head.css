@@ -206,6 +206,11 @@
 .app-root[data-hand] [data-bare] > .matter-dock-foot {
   translate: 0 calc(100% + var(--compact-bottom));
 }
+/* Bare, the page is whole to the screen's edges: nothing fades out for a bar that has left (compact.css). */
+.app-root[data-hand] [data-bare] :is([data-over-dock], [data-under-row]) {
+  animation: none;
+  mask-image: none;
+}
 /* The page's words start under the head: none fade out beneath it. */
 .app-root[data-hand] .conversation-transcript {
   --conversation-top: 0px;

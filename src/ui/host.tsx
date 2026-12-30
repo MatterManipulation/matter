@@ -44,7 +44,14 @@ export { sendFromAfar } from "./conversation/send-from-afar.ts";
 export { ConversationMarkdown, ConversationTranscript } from "./conversation/Transcript.tsx";
 export { formatCompactTarget, parseCompactTarget } from "./conversation/Usage.tsx";
 export { DockSide } from "./dock-foot.tsx";
-export { type Dismissed, dismissTop, onLayers, peekTop, useEscapeLayer } from "./escape-core.ts";
+export {
+  type Dismissed,
+  dismissTop,
+  onLayers,
+  peekTop,
+  topWithin,
+  useEscapeLayer,
+} from "./escape-core.ts";
 export {
   type LeadRow,
   type PageHeads,

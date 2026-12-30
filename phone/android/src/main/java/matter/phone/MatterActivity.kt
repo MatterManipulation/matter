@@ -123,6 +123,7 @@ internal class MatterActivity : Activity() {
     private var lastMissingHandlerDocument: Int? = null
     private var backGesture: BackGesture? = null
     private var backLeaves = false
+    private var bare = false
     private var keyboardFollowed = false
     private var keyboardMoves = false
     private val bridgeSource by lazy { assetText("bridge.js") }
@@ -706,6 +707,12 @@ internal class MatterActivity : Activity() {
                 result(reply, id, null)
                 return
             }
+            "bare" -> {
+                bare = message.optBoolean("on")
+                syncBare()
+                result(reply, id, null)
+                return
+            }
             "share" -> {
                 share(message.optJSONObject("what"), reply, id)
                 return
@@ -856,6 +863,7 @@ internal class MatterActivity : Activity() {
         view.destroy()
         browser.visibility = View.VISIBLE
         syncBack()
+        syncBare()
         syncInsets()
         paint(null)
         pairingReplies.forEach { it() }
@@ -885,6 +893,7 @@ internal class MatterActivity : Activity() {
             val view = webView(pairingScreen = true)
             pairingView = view
             syncBack()
+            syncBare()
             browser.visibility = View.INVISIBLE
             frame.addView(view, FrameLayout.LayoutParams(-1, -1))
             if (startupMark.showing) startupMarkView.bringToFront()
@@ -1216,6 +1225,15 @@ internal class MatterActivity : Activity() {
         backGesture?.take(!systemTakesBack(backLeaves, pairing = pairingView != null))
     }
 
+    /** The system's bars go while a view has its whole page bare, from Android 11 on. A swipe from an edge shows them for a moment. */
+    private fun syncBare() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val controller = window.insetsController ?: return
+        controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (bare && pairingView == null) controller.hide(WindowInsets.Type.systemBars())
+        else controller.show(WindowInsets.Type.systemBars())
+    }
+
     private fun onScreen(action: () -> Unit) = runOnUiThread {
         if (!destroyed) action()
     }
@@ -1239,6 +1257,8 @@ internal class MatterActivity : Activity() {
         insetsObserver = null
         backLeaves = false
         syncBack()
+        bare = false
+        syncBare()
         filePicker.pageChanged()
     }
 
@@ -1496,7 +1516,10 @@ internal class MatterActivity : Activity() {
         frame.setOnApplyWindowInsetsListener { _, insets ->
             val density = resources.displayMetrics.density
             lastInsets = if (Build.VERSION.SDK_INT >= 30) {
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                // As they are with the bars there: nothing under them moves as they go.
+                val bars = insets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+                )
                 val ime = insets.getInsets(WindowInsets.Type.ime())
                 RawInsets(
                     bars = EdgeInsets(bars.left, bars.top, bars.right, bars.bottom),

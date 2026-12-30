@@ -219,6 +219,18 @@ test("android passes on whether Back would leave the app, each time the page say
   );
 });
 
+for (const platform of ["android", "ios"]) {
+  test(`${platform} passes on whether a view has its whole page bare`, () => {
+    const { device, requests } = bridge(platform, true);
+    device.bare(true);
+    device.bare(false);
+    assert.deepEqual(
+      requests.filter(({ op }) => op === "bare").map(({ on }) => on),
+      [true, false],
+    );
+  });
+}
+
 test("the pairing screen preserves failure state across paste -> Back and falls back on unknown codes", async () => {
   const nodes = new Map();
   const node = (key) => {

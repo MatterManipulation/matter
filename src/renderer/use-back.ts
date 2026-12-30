@@ -4,6 +4,7 @@ import {
   type PageGrip,
   pageInHand,
   peekTop,
+  topWithin,
   windowList,
 } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -24,7 +25,8 @@ import type { WindowId } from "./window-area.ts";
  * `window.matterBack`, and each quark window's own back arrow, while its
  * view names a parent. In the hand the pages follow it as it moves, the
  * system's (`window.matterBackPreview`) and a finger's from the left edge,
- * and the shell hears whether Back would leave the app now (`backLeaves`).
+ * and the shell hears whether Back would leave the app now (`backLeaves`)
+ * and whether the page in front is bare (`bare`), with nothing over it.
  * The page tells it which window it drew in front (`drewFront`) once it has
  * placed them.
  */
@@ -35,7 +37,7 @@ export function useBack({
   windows: { area, owner, locationOf, navigate: navigateWindow },
 }: {
   registry: AtomRegistry.AtomRegistry;
-  device: Pick<Device, "backLeaves">;
+  device: Pick<Device, "backLeaves" | "bare">;
   held: Connections;
   windows: ReturnType<typeof useWindowArea>;
 }) {
@@ -118,12 +120,14 @@ export function useBack({
   }, []);
   // Home is a layer of the one stack, as what opens over it is: whether Back
   // would leave changes only as one comes or goes.
-  const leaves = useRef(false);
-  const sayLeaves = useEffectEvent(() => {
-    const now = nextStep() === "leave";
-    if (now === leaves.current) return;
-    leaves.current = now;
-    device.backLeaves?.(now);
+  const told = useRef({ leaves: false, bare: false });
+  const tell = useEffectEvent(() => {
+    const was = told.current;
+    const leaves = nextStep() === "leave";
+    const bare = topWithin(here().scope)?.hasAttribute("data-bare") === true;
+    told.current = { leaves, bare };
+    if (leaves !== was.leaves) device.backLeaves?.(leaves);
+    if (bare !== was.bare) device.bare?.(bare);
   });
   useEffect(() => {
     let asked = false;
@@ -133,12 +137,13 @@ export function useBack({
       // Once every layer of this change has come or gone.
       queueMicrotask(() => {
         asked = false;
-        sayLeaves();
+        tell();
       });
     };
-    soon();
     return onLayers(soon);
   }, []);
+  // Another window in front brings no layer of its own.
+  useEffect(() => tell());
   /** A quark window's back arrow, while its view names a parent: to that view. */
   const backOf = (id: WindowId) => {
     const quark = owner(id);

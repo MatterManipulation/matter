@@ -155,6 +155,8 @@
       haptic: (kind) => { call("haptic", { kind }).catch(() => {}); },
       // Whether Back would leave the app now: the system then plays its own way home.
       backLeaves: (leaves) => { call("backLeaves", { leaves }).catch(() => {}); },
+      // Whether a view has its whole page bare: the system's bars go with the page's own.
+      bare: (on) => { call("bare", { on }).catch(() => {}); },
       share: (what) => call("share", { what }).catch(() => false),
       openExternal: (url) => call("openExternal", { url }).catch(() => false),
     }),

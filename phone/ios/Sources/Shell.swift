@@ -156,6 +156,16 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
     private let keyboardTop = UIView()
     private var matterFoot: NSLayoutConstraint?
     private var keyboardEnd: CGFloat = 0
+    /// A view has its whole page bare: the system's bars go with the page's own.
+    private var bare = false {
+        didSet {
+            topWithBars = bare ? view.safeAreaInsets.top : 0
+            if !bare { additionalSafeAreaInsets.top = 0 }
+            setNeedsStatusBarAppearanceUpdate()
+            setNeedsUpdateOfHomeIndicatorAutoHidden()
+        }
+    }
+    private var topWithBars: CGFloat = 0
     private var keyboardFrames: CADisplayLink?
     #if DEBUG
     private let preview = Preview(argument("--pairing-preview"))
@@ -197,6 +207,17 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         ])
         paint()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Shell, _) in self.paint() }
+    }
+
+    override var prefersStatusBarHidden: Bool { bare && pairing == nil }
+    override var prefersHomeIndicatorAutoHidden: Bool { bare && pairing == nil }
+
+    /// Where the status bar has room of its own, that stays: nothing under it moves as it goes.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        if view.safeAreaInsets.top < topWithBars {
+            additionalSafeAreaInsets.top += topWithBars - view.safeAreaInsets.top
+        }
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -517,6 +538,7 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         let browser = matter ?? makeMatter()
         matter = browser
         matterPainted = false
+        bare = false
         browser.stopLoading()
         paint()
         installBridge(browser)
@@ -1088,6 +1110,9 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         case "network": ok(phonePath.online)
         case "haptic":
             if let raw = request["kind"] as? String, let kind = Haptic(rawValue: raw) { haptic(kind) }
+            ok()
+        case "bare":
+            bare = request["on"] as? Bool == true
             ok()
         case "share":
             guard let fields = request["what"] as? [String: Any], let item = ShareItem(fields) else { ok(false); return }

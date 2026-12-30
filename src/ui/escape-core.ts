@@ -120,6 +120,10 @@ export function peekTop(scope: Element | null): Dismissed {
   return top.held() ? "held" : "closed";
 }
 
+/** What the layer on top is held to, as `peekTop` finds it: none for one held to nothing. */
+export const topWithin = (scope: Element | null): Element | null =>
+  onTop(scope)?.within?.() ?? null;
+
 /** Dismisses what is on top for the page's Back: a layer at work stays and
  * answers `held`; a root, or nothing open, `none`. */
 export function dismissTop(scope: Element | null): Dismissed {

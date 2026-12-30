@@ -18,7 +18,7 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp, MatterWorkspace } from "../src/renderer/App.tsx";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
-import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
+import { pageStart, ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import {
   EMPTY_AREA,
@@ -427,6 +427,38 @@ test("a view over its whole page takes its head and bar away, and Back brings th
   // Another view in its place has the page's head over it, not on it.
   await press(row("north"));
   expect(item().dataset.full).toBeUndefined();
+});
+
+test("the phone's shell hears as the page in front is bare, and no longer is under home", async () => {
+  const said: boolean[] = [];
+  device(390, true);
+  const state = async () => stateOf(atlasOf(KIT));
+  const page = pageStart({
+    bridge: desktopBridge({ platform: "darwin", state }),
+    agent: agentBridge({}),
+  });
+  const on = { ...page.device, bare: (bare: boolean) => void said.push(bare) };
+  await act(async () =>
+    root.render(
+      <ShellAtoms device={on} held={page.held} starting={[[windowAreaAtom, atView("paper")]]}>
+        <MatterWorkspace device={on} loadQuark={async () => ui} />
+      </ShellAtoms>,
+    ),
+  );
+  await act(async () => {});
+  await press(buttonIn(item(), "Page 1"));
+  expect(said).toEqual([true]);
+  await act(async () =>
+    container.querySelector<HTMLElement>(".nucleus-mark")?.closest("button")?.click(),
+  );
+  expect(home()).toBe(true);
+  expect(said).toEqual([true, false]);
+  await act(async () =>
+    container.querySelector<HTMLElement>(".nucleus-mark")?.closest("button")?.click(),
+  );
+  expect(said).toEqual([true, false, true]);
+  await back();
+  expect(said).toEqual([true, false, true, false]);
 });
 
 test("off a phone a view over its whole page changes nothing", async () => {
