@@ -68,6 +68,14 @@
   min-height: calc(var(--matter-row-tall) + 4px);
   padding: 8px var(--matter-gutter);
 }
+/* With nothing to say under its title it is one line, its computer after its time. */
+.hand-home-row:not(:has(.hand-home-says)) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: var(--matter-row);
+}
+.hand-home-end:empty {
+  display: none;
+}
 :is(.hand-home-row, .hand-home-more, .hand-sheet-row, .hand-window-close) {
   border: 0;
   background: transparent;

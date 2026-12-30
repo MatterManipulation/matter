@@ -309,7 +309,7 @@ export function WorkspaceMark({
                                 : openConversation(SHOWN_NOW),
                             isPlaced: (conversation) =>
                               conversation.kind === "matter" ||
-                              conversations.placeOf(conversation) !== undefined,
+                              conversations.whereIs(conversation) !== undefined,
                             used: usedQuarks(area, paletteUses.uses),
                           },
                         }

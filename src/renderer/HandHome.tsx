@@ -20,9 +20,11 @@ function RowWords({ row, computer }: { row: HomeRow; computer: RowsComputer | un
       <span className="hand-home-time">
         <Elapsed since={row.since} />
       </span>
-      <span className="hand-home-says" data-tone={row.sign?.tone}>
-        {row.says}
-      </span>
+      {row.says && (
+        <span className="hand-home-says" data-tone={row.sign?.tone}>
+          {row.says}
+        </span>
+      )}
       <span className="hand-home-end">
         {computer &&
           (computer.icon ? (
