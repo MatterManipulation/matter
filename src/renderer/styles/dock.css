@@ -210,9 +210,50 @@
   margin-inline-start: -42px;
   padding-inline-start: 42px;
 }
-/* The act: a circle after the field, or in words, as wide as the bar, alone. */
+/* Words that may run on: the pill grows upwards with their lines, to five, and
+   then they scroll. The room over and under them is the border's, so no line
+   shows cut there and a press on it types; a web view without field-sizing
+   keeps to one line. */
+.app-root[data-hand] .matter-dock-field:has(> textarea) {
+  height: auto;
+  min-height: var(--matter-bar);
+}
+.app-root[data-hand] .matter-dock-field:has(> textarea:focus) {
+  box-shadow: var(--matter-focus-ring), var(--matter-shadow-small);
+}
+.app-root[data-hand] .matter-dock-field > textarea {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: calc(1lh + 28px);
+  min-height: 0;
+  max-height: calc(5lh + 28px);
+  margin: 0;
+  padding: 0 11px;
+  border: 0 solid transparent;
+  border-block-width: 14px;
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  box-shadow: none;
+  color: var(--matter-text);
+  font: var(--matter-size-body) / 22px var(--matter-font);
+}
+.app-root[data-hand] .matter-dock-field > textarea::placeholder {
+  color: var(--matter-text-faint);
+}
+@supports (field-sizing: content) {
+  .app-root[data-hand] .matter-dock-field > textarea {
+    height: auto;
+    field-sizing: content;
+  }
+}
+/* The act: a circle after the field, or in words, as wide as the bar, alone. It
+   stays at the foot of a field that has grown. */
 .app-root[data-hand] .matter-dock:not(.palette-dock) > .matter-dock-lead {
   display: flex;
+  align-items: flex-end;
 }
 .app-root[data-hand] .matter-dock-lead:only-child {
   flex: 1;
