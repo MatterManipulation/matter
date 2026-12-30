@@ -576,14 +576,19 @@ export function Nucleus({
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [open, fills, close, barred]);
-  // Opened, its first item takes the focus; shown for an empty screen, only
-  // a focus nothing holds, so one a card gave back to the mark stays there.
+  // Opened, its first item that can be pressed takes the focus; shown for an
+  // empty screen, only a focus nothing holds, so one a card gave back to the
+  // mark stays there.
   useEffect(() => {
     // The bar's field takes it as it opens.
     if (!open || barred) return;
     const held = document.activeElement;
     if (!automatic.current || !held || held === document.body)
-      moveFocus(panel.current?.querySelector<HTMLElement>('[role="menuitem"]'));
+      moveFocus(
+        panel.current?.querySelector<HTMLElement>(
+          '[role="menuitem"]:not(:disabled, [aria-disabled="true"])',
+        ),
+      );
   }, [open, barred]);
   // Every arrow moves: the menu is rows, an item alone or the items a
   // `data-menu-row` holds side by side.

@@ -245,8 +245,9 @@ const read = async (name: PageName) => {
   return measure(name);
 };
 
-/** What home's search finds for `words`, best first, then home as it was. */
-async function search(words: string) {
+/** What home's search finds for `words`, best first, then with a keyboard
+ * `keyboard` high half up and up, then home as it was. */
+async function search(words: string, keyboard = 0) {
   const input = find(".nucleus-home-dock input");
   if (!(input instanceof HTMLInputElement)) throw new Error("No search at home");
   const type = async (text: string) => {
@@ -262,9 +263,26 @@ async function search(words: string) {
     field: box(find(".palette-dock")),
     homeShows: find(".hand-home")?.checkVisibility({ visibilityProperty: true }) ?? false,
   };
+  const at = () => ({ list: box(find(".palette-list")), field: box(find(".palette-dock")) });
+  let risen: Record<"halfUp" | "up", ReturnType<typeof at>> | undefined;
+  if (keyboard) {
+    const page = innerHeight;
+    const ms = 60_000;
+    window.matterKeyboard?.([0, keyboard], page, ms, Date.now() - ms / 2);
+    await frame();
+    const halfUp = at();
+    window.matterKeyboard?.([keyboard], page);
+    await frame();
+    risen = { halfUp, up: at() };
+    window.matterKeyboard?.([0], page);
+  }
   await type("");
   input.blur();
-  return { ...found, homeAfter: find(".hand-home")?.checkVisibility({ visibilityProperty: true }) };
+  return {
+    ...found,
+    risen,
+    homeAfter: find(".hand-home")?.checkVisibility({ visibilityProperty: true }),
+  };
 }
 
 Object.assign(window, {
@@ -297,7 +315,7 @@ Object.assign(window, {
       tiles: all(".hand-home .nucleus-tile").map((tile) => box(tile)),
       activity: box(find(".hand-home-activity")),
       heading: box(find(".hand-home-heading")),
-      search: await search("s"),
+      search: await search("s", 300),
     };
     return { page, insets, bars, said, typing, writing, home };
   },

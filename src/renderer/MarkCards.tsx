@@ -36,7 +36,7 @@ export function useMarkCards({
   registry,
   held,
   workspaceShows,
-  compact,
+  inHand,
   computerOfWindow,
   conversation: { conversations },
   windows: { area, open, minimized, owner, windowed, openQuarkWindow },
@@ -47,8 +47,9 @@ export function useMarkCards({
   held: Connections;
   /** Whether the first open is over and the windows show. */
   workspaceShows: boolean;
-  /** Home fills the page, over every window, while it shows. */
-  compact: boolean;
+  /** Home covers every window while it shows: a narrow window with a mouse has
+   * the one behind it in front still. */
+  inHand: boolean;
   /** The computer a window shows. */
   computerOfWindow(id: WindowId): string | undefined;
   conversation: ReturnType<typeof useConversationOpens>;
@@ -58,10 +59,10 @@ export function useMarkCards({
   closeHome?: () => void;
 }) {
   // Main hears whose window is in front: what that quark tells the person while
-  // Matter is in front too is seen already. Under home none is.
+  // Matter is in front too is seen already. Under home in the hand none is.
   const frontWindow =
     workspaceShows &&
-    !(compact && area.home) &&
+    !(inHand && area.home) &&
     area.active &&
     open.includes(area.active) &&
     !minimized.includes(area.active)

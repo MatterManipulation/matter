@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import { Button, MenuField, Tooltip, useEscapeToClose, usePopover } from "@matter/ui";
-import { ComputerGlyph } from "@matter/ui/host";
+import { byFinger, ComputerGlyph } from "@matter/ui/host";
 import {
   Fragment,
   type KeyboardEvent,
@@ -186,6 +186,7 @@ export function Palette({
   /** The row whose actions show, by its entry's ID. */
   const [opened, setOpened] = useState<string>();
   const panel = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const name = dock ? "Search or ask Matter" : "Open or find anything";
   const field = useRef<HTMLInputElement>(null);
   const ids = useId();
@@ -200,7 +201,7 @@ export function Palette({
   // The dock's list goes away at a press beside it; the bar's mark sees to the bar's.
   const docked = dock !== undefined;
   const inHand = dock?.hand === true;
-  usePopover([panel], docked && listed, close, escaped);
+  usePopover([panel, list], docked && listed, close, escaped);
   useEscapeToClose(escaped, !docked);
   // The bar's field takes the focus as the bar opens.
   useLayoutEffect(() => {
@@ -396,6 +397,9 @@ export function Palette({
           type="button"
           className="palette-crumb"
           aria-label={`Back from ${owner.title}`}
+          // The field keeps the focus: without it the bar makes room for the
+          // mark, and this moves from under the finger.
+          onMouseDown={(event) => event.preventDefault()}
           onClick={back}
         >
           <span>{owner.title}</span>
@@ -428,6 +432,7 @@ export function Palette({
   const results = (
     <>
       <div
+        ref={list}
         id={listId}
         className="palette-list"
         role="listbox"
@@ -482,20 +487,26 @@ export function Palette({
   );
   if (dock)
     return (
-      <search ref={panel} aria-label={name} className="matter-dock palette-dock">
-        {input}
-        <div className="matter-dock-lead">
-          <Tooltip label="Ask Matter">
-            <Button
-              aria-label="Ask Matter"
-              variant={query.trim() ? "primary" : undefined}
-              icon={<Icon name="arrowUp" />}
-              onClick={() => dock.onAsk(query.trim())}
-            />
-          </Tooltip>
+      <>
+        <div className="matter-dock-foot nucleus-home-dock" data-menu-row="">
+          <search ref={panel} aria-label={name} className="matter-dock palette-dock">
+            {input}
+            <div className="matter-dock-lead">
+              <Tooltip label="Ask Matter">
+                <Button
+                  aria-label="Ask Matter"
+                  variant={query.trim() ? "primary" : undefined}
+                  icon={<Icon name="arrowUp" />}
+                  onClick={() => dock.onAsk(query.trim())}
+                />
+              </Tooltip>
+            </div>
+            {listed && !inHand && results}
+          </search>
         </div>
-        {listed && results}
-      </search>
+        {/* Beside the foot, which a phone's keyboard moves: what moves would place it. */}
+        {listed && inHand && results}
+      </>
     );
   // The bar's dialog is the mark's: this is what is in it.
   return (
@@ -572,7 +583,8 @@ const lit = (text: string, positions: readonly number[]) =>
 /** One row: its icon, its title with the matched characters lit, where it
  * lives, and what it is or why it is dimmed, the words typed lit there too. A row with several actions
  * shows a chevron that opens them. In the hand all of that is under the title
- * (`Under`), and nothing is at the row's end. */
+ * (`Under`), and only a row with several actions has anything at its end: a …
+ * that opens them. */
 function Row({
   id,
   row,
@@ -615,8 +627,9 @@ function Row({
       aria-selected={selected}
       {...(more ? { "aria-describedby": described } : {})}
       data-unavailable={!action && entry.unavailable ? "" : undefined}
-      // Only a pointer that moves selects: rows sliding under a still one don't.
-      onPointerMove={onPoint}
+      // Only a pointer that moves selects: rows sliding under a still one don't,
+      // nor those a finger crosses as it scrolls.
+      onPointerMove={(event) => !byFinger(event) && onPoint()}
       onMouseDown={(event) => event.preventDefault()}
       onClick={(event) =>
         (event.target as Element).closest(".palette-more") && more ? onOpen() : onRun()
@@ -624,10 +637,13 @@ function Row({
     >
       {action ? <span className="palette-icon" /> : icon}
       {inHand ? (
-        <span className="palette-words">
-          {title}
-          {!action && <Under row={row} />}
-        </span>
+        <>
+          <span className="palette-words">
+            {title}
+            {!action && <Under row={row} />}
+          </span>
+          {more && <More icon="more" />}
+        </>
       ) : (
         <>
           {title}
@@ -685,14 +701,17 @@ function AtEnd({
         </span>
       )}
       {entry.shortcut && <kbd className="palette-shortcut">{entry.shortcut}</kbd>}
-      {more && (
-        <span className="palette-more" aria-hidden="true">
-          <Icon name="chevronRight" />
-        </span>
-      )}
+      {more && <More icon="chevronRight" />}
     </>
   );
 }
+
+/** At a row's end, what a press opens its actions by. */
+const More = ({ icon }: { icon: IconName }) => (
+  <span className="palette-more" aria-hidden="true">
+    <Icon name={icon} />
+  </span>
+);
 
 /** Matter's glyph for what a row of Matter's own does: each its own, so
  * unrelated rows never share one. */

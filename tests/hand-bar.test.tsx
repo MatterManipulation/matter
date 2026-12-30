@@ -391,29 +391,37 @@ test("a conversation its window draws, at no place of its own, opens in that win
   await vi.waitFor(() => expect(page()).toBe("item"));
 });
 
+const FAR_HELPER: NonNullable<AgentView["linked"]>[number] = {
+  helper: {
+    kind: "helper",
+    parent: { kind: "computer", device: "laptop", tree: "t1" },
+    helper: "h1",
+  },
+  from: "laptop",
+  description: "Read the logs",
+  engine: "codex",
+  asks: [],
+  standing: { state: "working", since: 1 },
+};
+
 test("a helper of another computer's at work says so and is nothing to press", async () => {
   await start({
     area: three(),
-    linked: [
-      {
-        helper: {
-          kind: "helper",
-          parent: { kind: "computer", device: "laptop", tree: "t1" },
-          helper: "h1",
-        },
-        from: "laptop",
-        description: "Read the logs",
-        engine: "codex",
-        asks: [],
-        standing: { state: "working", since: 1 },
-      },
-    ],
+    linked: [FAR_HELPER],
   });
   await press(mark());
   expect(row("Working")?.textContent).toContain("from laptop");
   expect(row("Working")?.getAttribute("aria-disabled")).toBe("true");
   await press(row("Working"));
   expect(home()).not.toBeNull();
+});
+
+test("home opens on the first line that can be pressed", async () => {
+  await start({ area: three(), linked: [FAR_HELPER] });
+  await press(mark());
+  expect(row("Working")?.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement?.closest(".hand-home")).not.toBeNull();
+  expect(document.activeElement?.className).toBe("nucleus-tile");
 });
 
 const pressEscape = (on: Element | null | undefined) =>
@@ -456,7 +464,7 @@ const DECKS: PaletteIndex = {
   })),
 };
 const field = () => container.querySelector('input[aria-label="Search or ask Matter"]');
-const found = () => [...container.querySelectorAll('.palette-dock [role="option"]')];
+const found = () => [...container.querySelectorAll<HTMLElement>('.palette-list [role="option"]')];
 const titleOf = (row: Element | null | undefined) =>
   row?.querySelector(".palette-title")?.textContent;
 const key = (name: string) =>
@@ -465,7 +473,7 @@ const key = (name: string) =>
       new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }),
     );
   });
-const chosen = () => titleOf(container.querySelector('.palette-dock [aria-selected="true"]'));
+const chosen = () => titleOf(found().find((row) => row.getAttribute("aria-selected") === "true"));
 
 test("what home's search finds says its quark, then its place, under its title, and nothing at its end", async () => {
   await start({ published: [DECKS] });
@@ -495,6 +503,38 @@ test("the best is at the foot of the list, so up goes on to the next one", async
   expect(chosen()).toBe("Zebra crossing");
 });
 
+test.each([
+  [
+    "a finger scrolling what home's search finds leaves the one Go opens",
+    "touch",
+    "Zebra crossing",
+  ],
+  ["a mouse over what home's search finds picks it", "mouse", "Two zebras"],
+])("%s", async (_, pointerType, picked) => {
+  await start({ published: [DECKS] });
+  await typeInto(field(), "zeb");
+  await act(async () => {
+    found()[1]?.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType }));
+  });
+  expect(chosen()).toBe(picked);
+});
+
+test("a result with more than one act has them at its end in the hand", async () => {
+  await start();
+  await typeInto(field(), "Quark 2");
+  const row = found().find((each) => titleOf(each) === "Quark 2");
+  await press(row?.querySelector<HTMLElement>(".palette-more"));
+  expect(front()).toBeUndefined();
+  expect(found().map(titleOf)).toEqual(["Open", "Open its settings"]);
+  const back = buttonIn(container, "Back from Quark 2");
+  // The field keeps its focus, or the bar would move Back from under the finger.
+  const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+  back?.dispatchEvent(down);
+  expect(down.defaultPrevented).toBe(true);
+  await press(back);
+  expect(chosen()).toBe("Quark 2");
+});
+
 test("a narrow window with a mouse keeps its search's rows and keys", async () => {
   await start({ published: [DECKS], coarse: false });
   await typeInto(field(), "zeb");
@@ -507,9 +547,7 @@ test("a narrow window with a mouse keeps its search's rows and keys", async () =
 test("home's field searches, its results over the page", async () => {
   await start();
   await typeInto(field(), "Quark 2");
-  expect(container.querySelector('.palette-dock [role="listbox"]')?.textContent).toContain(
-    "Quark 2",
-  );
+  expect(found().map(titleOf)).toContain("Quark 2");
 });
 
 test("in the hand a keyboard's change of the page's height draws no window again", async () => {
