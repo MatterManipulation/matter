@@ -2,7 +2,7 @@
 // Which page a window shows in the hand, its list or its item: as each way
 // into it opens it, kept and restored with the area; what the hand is; and a
 // quark's layout, which stays while the view inside it changes.
-import { useInHand } from "@matter/ui";
+import { useInHand, useWindowInSight } from "@matter/ui";
 import { WindowFrameContext } from "@matter/ui/host";
 import * as Schema from "effect/Schema";
 import { act, type ReactNode, useContext, useState } from "react";
@@ -27,10 +27,16 @@ const views = defineViews({
 const north = { view: "entry", params: { id: "north" } };
 
 /** The frame the last drawn view is in, as the view reads it. */
-let frame: { at: string | undefined; go(to: "list" | "item"): void; inHand: boolean };
+let frame: {
+  at: string | undefined;
+  go(to: "list" | "item"): void;
+  inHand: boolean;
+  inSight: boolean;
+};
 function Reads({ children }: { children?: ReactNode }) {
   const page = useContext(WindowFrameContext)?.page;
-  frame = { at: page?.at, go: (to) => page?.go(to), inHand: useInHand() };
+  const inSight = useWindowInSight();
+  frame = { at: page?.at, go: (to) => page?.go(to), inHand: useInHand(), inSight };
   return <p>{children}</p>;
 }
 const plain: QuarkUiModule = {
@@ -178,6 +184,22 @@ test.each([
   expect(document.documentElement.hasAttribute("data-hand")).toBe(inHand);
   expect(container.querySelector(".app-root")?.hasAttribute("data-hand")).toBe(inHand);
   expect(frame.inHand).toBe(inHand);
+});
+
+test.each([
+  ["a phone", 390, true, false],
+  ["a computer", 1024, false, true],
+])("the page of %s put away has its window in sight: %s", async (_, width, coarse, inSight) => {
+  device(width, coarse);
+  await start(atNorth);
+  expect(frame.inSight).toBe(true);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  onTestFinished(() => hidden.mockRestore());
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  expect(frame.inSight).toBe(inSight);
+  hidden.mockReturnValue(false);
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  expect(frame.inSight).toBe(true);
 });
 
 test("at the desk the page is kept and draws nothing else", async () => {

@@ -586,10 +586,10 @@ export function Nucleus({
     if (!automatic.current || !held || held === document.body)
       moveFocus(
         panel.current?.querySelector<HTMLElement>(
-          '[role="menuitem"]:not(:disabled, [aria-disabled="true"])',
+          inHand ? '[role="menuitem"]:not(:disabled, [aria-disabled="true"])' : '[role="menuitem"]',
         ),
       );
-  }, [open, barred]);
+  }, [open, barred, inHand]);
   // Every arrow moves: the menu is rows, an item alone or the items a
   // `data-menu-row` holds side by side.
   const onMenuKey = (event: KeyboardEvent<HTMLElement>) => {

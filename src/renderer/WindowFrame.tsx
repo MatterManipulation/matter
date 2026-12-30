@@ -32,6 +32,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { WindowRect } from "../sdk/windows.ts";
 import { holdFocus } from "../ui/focus-back.ts";
@@ -379,6 +380,12 @@ function useFramePanel(
   return { panel, present: count > 0, shut, showOrHide: () => setShown(shut) };
 }
 
+const pageHidden = (): boolean => document.hidden;
+const watchPage = (changed: () => void) => {
+  document.addEventListener("visibilitychange", changed);
+  return () => document.removeEventListener("visibilitychange", changed);
+};
+
 export function WindowFrame({
   id,
   title,
@@ -551,10 +558,12 @@ export function WindowFrame({
     }),
     [pageAt],
   );
+  // A phone locked, or in another app, shows no window.
+  const away = useSyncExternalStore(watchPage, pageHidden) && hand;
   const frame = useMemo<Frame>(
     () => ({
       active,
-      inSight,
+      inSight: inSight && !away,
       compact,
       hand,
       page,
@@ -571,6 +580,7 @@ export function WindowFrame({
     [
       active,
       inSight,
+      away,
       compact,
       hand,
       page,

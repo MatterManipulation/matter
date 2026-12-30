@@ -27,9 +27,10 @@ export type WindowLead = (MenuAction<Signed> | MenuAction) & {
 
 /** Whether the person can see the window this view is drawn in: false while
  * it is minimized, behind another tab of its pane, or overlapped by a window
- * in front of it, and while the first open has the screen. Work only a
- * person reading it needs can pause while it is false. Outside Matter's
- * window, as in a quark's own tests, it is in sight. */
+ * in front of it, while the first open has the screen, and on a phone locked
+ * or in another app. Work only a person reading it needs can pause while it
+ * is false. Outside Matter's window, as in a quark's own tests, it is in
+ * sight. */
 export function useWindowInSight(): boolean {
   return useContext(WindowFrameContext)?.inSight ?? true;
 }

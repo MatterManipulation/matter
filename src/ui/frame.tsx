@@ -58,7 +58,8 @@ export interface WindowFrame {
   /** Whether it is the window the person is in. */
   active: boolean;
   /** Whether what it shows is seen: on screen, in front in its pane, and
-   * with no window in front of it overlapping it (`useWindowInSight`). */
+   * with no window in front of it overlapping it, on a phone that is not
+   * locked or in another app (`useWindowInSight`). */
   inSight: boolean;
   /** The page is compact: this window fills it (`isCompact`, window-layout.ts). */
   compact?: boolean;

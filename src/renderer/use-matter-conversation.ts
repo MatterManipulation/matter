@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import type { QuarkAgentActivity } from "../agent/bridge.ts";
 import { type QuarkConversationTarget, targetKey } from "../sdk/conversations.ts";
 import type { DesktopBridge, ShownConversation } from "../sdk/desktop.ts";
+import { viewsOf } from "../sdk/views.ts";
 import type { Device } from "./bridges.ts";
 import { connectionOf, type PlacedQuark } from "./connections.ts";
 import { engineReadinessOn } from "./conversation-host.tsx";
@@ -70,10 +71,17 @@ export function useConversationOpens({
     if (computer !== undefined) device.kept?.placed(computer, conversation, window, at);
   });
   /** Where a quark's conversation on computer `on` opens: where this page drew
-   * it last, else where its quark says it is; nowhere known when neither does. */
-  const placeOf = (conversation: QuarkConversationTarget, on: string) =>
-    conversations.whereIs(conversation) ??
-    saidPlace(registry.get(quarkActivityAtom(on)), conversation);
+   * it last, else where its quark says it is; nowhere known when neither does,
+   * or once its quark no longer has that view. */
+  const placeOf = (conversation: QuarkConversationTarget, on: string) => {
+    const at =
+      conversations.whereIs(conversation) ??
+      saidPlace(registry.get(quarkActivityAtom(on)), conversation);
+    const quark = everyQuark.find(
+      (each) => each.installation === conversation.installation && each.computer === on,
+    );
+    return at?.view && quark && !viewsOf(quark.manifest)[at.view] ? undefined : at;
+  };
   /** A turn's conversation, as its notice, its card or its line opens it: a
    * quark's in the installation it ended in, never another under its ID, at its
    * place (`placeOf`), else, or once its quark no longer has that place, its

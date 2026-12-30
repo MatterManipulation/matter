@@ -628,8 +628,8 @@ function Row({
       {...(more ? { "aria-describedby": described } : {})}
       data-unavailable={!action && entry.unavailable ? "" : undefined}
       // Only a pointer that moves selects: rows sliding under a still one don't,
-      // nor those a finger crosses as it scrolls.
-      onPointerMove={(event) => !byFinger(event) && onPoint()}
+      // nor, in the hand, those a finger crosses as it scrolls.
+      onPointerMove={(event) => !(inHand && byFinger(event)) && onPoint()}
       onMouseDown={(event) => event.preventDefault()}
       onClick={(event) =>
         (event.target as Element).closest(".palette-more") && more ? onOpen() : onRun()

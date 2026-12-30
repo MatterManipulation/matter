@@ -14,15 +14,23 @@ interface Front {
   readonly pages: { moving(): boolean; hold(): PageGrip } | undefined;
 }
 
+/** Whether what is under a finger, up to `frame`, was scrolled across: its way
+ * back is the finger's first. */
+function scrolledAcross(from: Element, frame: Element): boolean {
+  for (let at: Element | null = from; at && at !== frame; at = at.parentElement)
+    if (at.scrollLeft > 0 && /auto|scroll/.test(getComputedStyle(at).overflowX)) return true;
+  return false;
+}
+
 /**
  * Back by a finger from the window's left edge: the page follows it across,
  * and let go, settles where its place and speed take it. Where Back's next
  * step is no page returning (a place over another, a view's parent, home) none
  * follows, and let go as far and as fast it goes `back`, once. Pages on their
- * way are caught anywhere. One that goes down the page first is a scroll's,
- * one on what lies over the window (a sheet, the mark) is that's, and where the
- * system owns the edge it takes the finger itself: all is then as it was. Ends
- * with the answer.
+ * way are caught anywhere in it. One that goes down the page first is a
+ * scroll's, as is one on what was scrolled across; one on what lies over the
+ * window (a sheet, the mark) is that's, and where the system owns the edge it
+ * takes the finger itself: all is then as it was. Ends with the answer.
  */
 export function followEdge({
   front,
@@ -41,12 +49,11 @@ export function followEdge({
     if (!at) return;
     const { left, width } = at.frame.getBoundingClientRect();
     const caught = at.pages?.moving() === true;
+    const { target } = event;
+    if (!(target instanceof Element) || !at.frame.contains(target)) return;
     // A slider at its start is under the finger there too, and is its own.
-    const inWindow =
-      event.target instanceof Element &&
-      at.frame.contains(event.target) &&
-      !event.target.closest("input[type='range']");
-    if (!caught && !(event.clientX - left <= EDGE && inWindow)) return;
+    const taker = target.closest("input[type='range']") ?? scrolledAcross(target, at.frame);
+    if (!caught && (event.clientX - left > EDGE || taker)) return;
     const pages = caught || returns() ? at.pages : undefined;
     end();
     const { pointerId } = event;

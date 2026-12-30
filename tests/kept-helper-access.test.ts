@@ -253,8 +253,12 @@ it.effect("an agent that took another's place in its quark's window ends what th
       ["other", "failed"],
       ["edited", undefined],
     ]);
-    // Work is never hidden by it.
+    // Work is never hidden by it, and is said at no place: that is the other's now.
     yield* kept.quarkView(agent("first"), about("one"), said({ state: "working", since: 3 }));
     expect((yield* standing)[0]).toEqual(["first", "working"]);
+    const places = (yield* SubscriptionRef.get(kept.activity)).map(({ opens }) => opens?.params);
+    expect(places).toEqual([undefined, { id: "two" }, { id: "one" }]);
+    yield* kept.forgetAgent(agent("other"));
+    expect((yield* standing).map(([key]) => key)).toEqual(["first", "edited"]);
   }),
 );

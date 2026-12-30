@@ -233,6 +233,7 @@ test("Close all closes every window, which leaves home", async () => {
   window.dispatchEvent(new Event("pagehide"));
   expect(savedArea().open).toEqual([]);
   expect(home()).not.toBeNull();
+  await vi.waitFor(() => expect(sheet("Open windows")).toBeNull());
 });
 
 test("a press shorter than a hold, and a finger that moves on, open no windows", async () => {
@@ -449,6 +450,19 @@ test("what it asks is answered in its conversation, where its quark says that is
   await vi.waitFor(() => expect(page()).toBe("item"));
 });
 
+test("what it asks opens as its card where its quark no longer has that place", async () => {
+  const opens = { kind: "place", view: "gone" } as const;
+  await start({
+    area: started([quarkWindow("q1")]),
+    agents: [{ ...PUSH, opens }],
+    waiting: [{ ...ASKS, opens }],
+  });
+  await press(buttonIn(card(), "Later"));
+  await press(mark());
+  await press(row("you"));
+  expect(card()?.textContent).toContain("git push");
+});
+
 test("a clicked notice of a conversation with no place known here opens the list too", async () => {
   let show: (conversation: ShownConversation) => void = () => {};
   await start({ area: atItem(), onShow: (given) => (show = given) });
@@ -617,6 +631,12 @@ test("a narrow window with a mouse keeps its search's rows and keys", async () =
   expect(found().map(titleOf)).not.toContain("Ask Matter “zeb”");
   await key("ArrowDown");
   expect(chosen()).toBe("Two zebras");
+  // A computer's touch screen picks as it always did.
+  await act(async () => {
+    const touch = { bubbles: true, pointerType: "touch" };
+    found()[0]?.dispatchEvent(new PointerEvent("pointermove", touch));
+  });
+  expect(chosen()).toBe("Zebra crossing");
 });
 test("home's field searches, its results over the page", async () => {
   await start();

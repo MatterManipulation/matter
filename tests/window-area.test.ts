@@ -28,7 +28,11 @@ import {
   withSidebarWidth,
 } from "../src/renderer/window-area.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
+import { storage as mapStorage } from "./map-storage.ts";
 import { HERE, quarkWindow, reached } from "./window-fixture.ts";
+
+const AREA_KEY = "matter:ui:window-area:v1";
+const PAGES_KEY = "matter:ui:window-pages:v1";
 
 const bounds = { x: 0, y: 40, width: 1000, height: 600 };
 const one = (quarkId: string) => quarkWindow(quarkId);
@@ -105,11 +109,18 @@ test("a window opens at its list or where asked, is raised as it was, and closed
   expect(closed(item, "quark:e", { shown: item.open }).pages["quark:e"]).toBeUndefined();
 });
 
-test("a window saved before it had a page shows its item", () => {
-  const { pages: _, ...before } = { ...EMPTY_AREA, endPanelCollapsed: {} };
-  const old = restoredArea(before);
-  expect(old).toEqual(EMPTY_AREA);
-  expect(pageOf(old, "settings")).toBe("item");
+test("a window's page is saved apart, so a Matter that knows no pages still reads the area", () => {
+  const storage = mapStorage();
+  saveArea(withPage(area(), "quark:a", "list"), storage);
+  expect(JSON.parse(storage.getItem(AREA_KEY) ?? "")).not.toHaveProperty("pages");
+  expect(savedArea(storage).pages["quark:a"]).toBe("list");
+  // Saved by such a Matter, or with pages that can't be read: each shows its item.
+  for (const pages of [undefined, "{", '{"quark:a":"nowhere"}', '{"quark:gone":"list"}']) {
+    if (pages === undefined) storage.removeItem(PAGES_KEY);
+    else storage.setItem(PAGES_KEY, pages);
+    expect(savedArea(storage).pages).toEqual({});
+    expect(pageOf(savedArea(storage), "quark:a")).toBe("item");
+  }
 });
 
 test("an area saved and read back is the area it was", () => {
@@ -126,17 +137,14 @@ test("an area saved and read back is the area it was", () => {
   left = withPage(left, "quark:a", "item");
   left = withSidebarWidth(left, "quark:a", 260);
   left = withEndPanel(withEndPanelWidth(left, "quark:a", 330), "quark:a", true);
-  let stored = "";
-  saveArea(left, {
-    setItem: (_key, text) => {
-      stored = text;
-    },
-  });
-  expect(savedArea({ getItem: () => stored })).toEqual(left);
+  const storage = mapStorage();
+  saveArea(left, storage);
+  expect(savedArea(storage)).toEqual(left);
 });
 
 test("only the current window-area format is accepted", () => {
-  const current = { ...EMPTY_AREA, endPanelCollapsed: {} };
+  const { pages: _pages, ...shape } = EMPTY_AREA;
+  const current = { ...shape, endPanelCollapsed: {} };
   const { sidebarWidths: _, ...missingRequired } = current;
   expect(restoredArea(current)).toEqual(EMPTY_AREA);
   expect(restoredArea({ ...current, arrangement: "floating" }).arrangement).toBe("floating");
@@ -246,13 +254,9 @@ test("with nothing it sent that can come back, as while their quark is off, the 
 test("windows sent away are still remembered once Matter starts again", () => {
   const shown = ["quark:a", "quark:b", "quark:c", "quark:d"] as const;
   const cleared = awayToggled(raised(area(), "quark:b"), shown);
-  let stored = "";
-  saveArea(cleared, {
-    setItem: (_key, text) => {
-      stored = text;
-    },
-  });
-  const read = savedArea({ getItem: () => stored });
+  const storage = mapStorage();
+  saveArea(cleared, storage);
+  const read = savedArea(storage);
   expect(read.away).toEqual(cleared.away);
   expect(awayToggled(read, shown)).toMatchObject({ minimized: [], active: "quark:b" });
 });
