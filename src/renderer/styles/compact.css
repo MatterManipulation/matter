@@ -97,6 +97,13 @@
 .app-root[data-compact] .floating-window-body {
   padding: 0 var(--compact-right) var(--compact-bottom) var(--compact-left);
 }
+/* A layout's pages keep clear of them each by itself (sidebar.css), and a view
+   over the whole of its page doesn't (hand-head.css). */
+.app-root[data-hand]
+  .floating-window-body:is([data-full], :has(.matter-sidebar-layout[data-pages])) {
+  padding-inline: 0;
+  padding-bottom: 0;
+}
 
 /* The pill. */
 .window-pill {

@@ -673,7 +673,10 @@ export function WindowFrame({
     after,
   });
   const zoomVerb = zoomed ? "Restore" : "Focus";
-  const box = { left: geometry.x, top: geometry.y, width: geometry.width, height: geometry.height };
+  // In the hand it fills the page, whatever height a keyboard leaves that.
+  const box = hand
+    ? { inset: 0 }
+    : { left: geometry.x, top: geometry.y, width: geometry.width, height: geometry.height };
   const overId = useId();
   const glassRef = useRef<HTMLDivElement>(null);
   const shownTitle = titleOf(id);

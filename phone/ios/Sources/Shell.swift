@@ -327,8 +327,8 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
                            name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
     }
 
-    /// Matter's page has its height back before the keyboard goes, and gives it up once it is there: until
-    /// then it moves its field itself.
+    /// Matter's page makes the keyboard's room itself, and moves its field with it. Where it doesn't, the
+    /// room comes off its height at once (`tellKeyboard`), and is back before the keyboard goes.
     @objc private func keyboardMoves(_ note: Notification) {
         guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         keyboardEnd = max(0, view.bounds.maxY - view.convert(end, from: nil).minY)
@@ -344,7 +344,7 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
     @objc private func keyboardFrame(_ link: CADisplayLink) {
         // The page draws what it hears two frames later: its layer's clock says where the keyboard will be then.
         keyboardTop.layer.timeOffset = 2 * link.duration
-        tellKeyboard((keyboardTop.layer.presentation() ?? keyboardTop.layer).frame.minY)
+        tellKeyboard((keyboardTop.layer.presentation() ?? keyboardTop.layer).frame.minY, moving: true)
     }
 
     @objc private func keyboardSettled() {
@@ -352,22 +352,20 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         keyboardFrames = nil
         keyboardTop.layer.timeOffset = 0
         view.layoutIfNeeded()
-        matterFoot?.constant = keyboardTop.frame.minY - view.bounds.maxY
-        tellKeyboard(keyboardTop.frame.minY)
+        tellKeyboard(keyboardTop.frame.minY, moving: false)
     }
 
-    private func tellKeyboard(_ top: CGFloat) {
-        let script = keyboardAt(height: max(0, view.bounds.maxY - top), page: view.bounds.height)
+    private func tellKeyboard(_ top: CGFloat, moving: Bool) {
+        let script = keyboardAt(height: max(0, view.bounds.maxY - top), page: view.bounds.height, moving: moving)
         matter?.evaluateJavaScript(script) { [weak self] follows, _ in
-            guard let self, keyboardFrames != nil, follows as? Bool != true, let matterFoot else { return }
-            // Its field stands elsewhere: it has its room at once.
+            guard let self, pairing == nil, follows as? Bool != true, let matterFoot else { return }
             matterFoot.constant = min(matterFoot.constant, -keyboardEnd)
         }
     }
 
-    /// Under a keyboard still on its way, WebKit scrolls the web view to show the field. The page moves it itself.
+    /// WebKit scrolls a web view under the keyboard to show the field. The page keeps it in sight itself.
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        if keyboardFrames != nil, scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
+        if keyboardEnd > 0, scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
     }
 
     private func browser(_ handler: SchemeHandler) -> WKWebView {

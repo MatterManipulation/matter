@@ -60,6 +60,7 @@ async function start({
   published = [],
   waiting = [],
   linked = [],
+  View: Shown = View,
 }: {
   area?: WindowArea;
   quarks?: number;
@@ -69,6 +70,7 @@ async function start({
   published?: PaletteIndex[];
   waiting?: AgentWaiting[];
   linked?: AgentView["linked"];
+  View?: typeof View;
 } = {}) {
   const was = window.innerWidth;
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
@@ -99,7 +101,7 @@ async function start({
           quarkAgents: { snapshot: async () => waiting, subscribe: () => () => {} },
           quarkActivity: { snapshot: async () => agents, subscribe: () => () => {} },
         })}
-        loadQuark={async () => ({ default: oneScreen({ View }) })}
+        loadQuark={async () => ({ default: oneScreen({ View: Shown }) })}
       />,
     ),
   );
@@ -457,4 +459,40 @@ test("home's field searches, its results over the page", async () => {
   expect(container.querySelector('.palette-dock [role="listbox"]')?.textContent).toContain(
     "Quark 2",
   );
+});
+
+test("in the hand a keyboard's change of the page's height draws no window again", async () => {
+  const drawn = vi.fn();
+  function Counted() {
+    drawn();
+    return <View />;
+  }
+  const was = window.innerHeight;
+  const height = (value: number) =>
+    act(async () => {
+      Object.defineProperty(window, "innerHeight", { configurable: true, value });
+      window.dispatchEvent(new Event("resize"));
+    });
+  onTestFinished(() => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: was });
+  });
+  await height(800);
+  await start({ area: three(), View: Counted });
+  const box = () => container.querySelector<HTMLElement>(".floating-window:not([hidden])")?.style;
+  expect(box()).toMatchObject({ inset: "0px", height: "" });
+  drawn.mockClear();
+  const commits = vi.fn();
+  const watch = new MutationObserver(commits);
+  watch.observe(container, { subtree: true, attributes: true, childList: true });
+  await height(480);
+  await height(800);
+  watch.disconnect();
+  expect(drawn).not.toHaveBeenCalled();
+  expect(commits).not.toHaveBeenCalled();
+});
+
+test("a narrow window with a mouse still has its windows as tall as it is", async () => {
+  await start({ area: three(), coarse: false });
+  const box = container.querySelector<HTMLElement>(".floating-window:not([hidden])")?.style;
+  expect(box?.height).toBe(`${window.innerHeight}px`);
 });
