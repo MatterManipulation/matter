@@ -158,7 +158,17 @@
   font-size: var(--matter-size-caption);
 }
 
-/* ━━ Its sheets: every quark, and the open windows ━━ */
+/* ━━ Its sheets: every quark, and the open windows ━━
+   The one sheet (sheet.css); its rows reach its edges, their words at its 20 px. */
+.hand-sheet.matter-modal-content {
+  gap: 0;
+}
+.hand-sheet > .matter-confirm-title {
+  margin: 14px 0 6px;
+}
+.hand-sheet > :not(.matter-sheet-handle, .matter-confirm-title) {
+  margin-inline: calc(-1 * var(--sheet-side));
+}
 .hand-sheet-row {
   display: flex;
   align-items: center;
@@ -169,6 +179,14 @@
   border-radius: var(--matter-radius);
   font-size: var(--matter-size-body);
 }
+.hand-sheet .hand-sheet-row {
+  gap: 16px;
+  padding-inline: var(--sheet-side);
+  border-radius: 0;
+}
+.hand-sheet > .hand-sheet-row {
+  width: auto;
+}
 .hand-sheet-row :is(.matter-nav-icon, .matter-quark-icon) {
   flex: none;
   width: 20px;
@@ -178,6 +196,8 @@
 .hand-window {
   display: flex;
   align-items: center;
+  /* Its × ends at the words' own edge: 44 px round a glyph of 18. */
+  padding-inline-end: 7px;
 }
 .hand-window > .hand-sheet-row {
   flex: 1;
@@ -210,8 +230,8 @@
   height: 18px;
 }
 .hand-sheet-none {
-  margin: 0;
-  padding: 16px;
+  margin-block: 0;
+  padding: 14px var(--sheet-side);
   color: var(--matter-text-secondary);
   font-size: var(--matter-size-body);
 }
@@ -220,6 +240,9 @@
 .hand-home-tiles {
   flex: none;
   gap: 0;
+}
+.hand-sheet .hand-home-tiles {
+  padding: 0 8px 8px;
 }
 .app-root[data-hand] .hand-home > .hand-home-tiles {
   padding: 4px 8px 0;

@@ -51,8 +51,8 @@ export type PlaceProps<
 };
 
 /** What a window's `layout` receives: the window's place, typed by its view,
- * and the view drawn at it. */
-export type LayoutProps<Views extends ViewDefinitions> = {
+ * the view drawn at it, and what the view itself gets of Matter's (`client`). */
+export type LayoutProps<Views extends ViewDefinitions> = QuarkViewProps & {
   place: {
     [Name in WindowViewName<Views>]: { view: Name; params: PlaceProps<Views, Name>["params"] };
   }[WindowViewName<Views>];
@@ -155,7 +155,7 @@ export function defineUi<const Views extends ViewDefinitions | undefined = undef
 }
 
 /** A quark's `layout` as Matter draws it, its place no longer typed by the view. */
-type Layout = ComponentType<{ place: WindowLocation; children: ReactNode }>;
+type Layout = ComponentType<QuarkViewProps & { place: WindowLocation; children: ReactNode }>;
 
 function drawViews(
   views: ViewDefinitions,
@@ -340,8 +340,8 @@ function drawPlaces(
       { value: places },
       layout
         ? createElement(
-            layout as ComponentType<{ place: WindowLocation }>,
-            { place: { view: current.view, params: parsed.value } },
+            layout as ComponentType<QuarkViewProps & { place: WindowLocation }>,
+            { ...props, place: { view: current.view, params: parsed.value } },
             drawn,
           )
         : drawn,

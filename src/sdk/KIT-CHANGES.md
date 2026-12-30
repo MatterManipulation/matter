@@ -6,7 +6,7 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.29.22
+## Kit 2026.12.29.23
 
 The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.28.22, nothing to change:
 
@@ -15,6 +15,7 @@ The kit as Matter's first release has it. Nothing to change from: a quark is wri
 - `TYPE_AND_SHAPE_VARIABLES` has the sizes: `--matter-size-*`, `--matter-row`, `--matter-row-tall`, `--matter-gutter`, `--matter-target`, `--matter-bar` and `--matter-bar-room`, each with a value on a computer and one on a phone. A size of the quark's own for a phone can go.
 - `defineUi` takes `layout` (`LayoutProps`), which stays mounted while the view inside it changes.
 - `WindowLead` may say `quiet: true`.
+- `useFullPage(bare, onBack)` lets a view run under its page's head and bar on a phone, and takes both away while `bare`; `--matter-head-room` is what it leaves free under the head.
 
 Since 2026.12.28.11:
 

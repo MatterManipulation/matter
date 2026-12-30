@@ -101,6 +101,7 @@ void drawn({ width: WIDTH, height: HEIGHT, useContentSize: true }, async (window
   seen.end = await read();
   await run("matterBack()");
   seen.endBack = await read();
+  seen.full = await run("full()");
 
   const timed = async (act: () => Promise<unknown>) => {
     await run("watch()");

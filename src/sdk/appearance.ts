@@ -181,7 +181,9 @@ export type ColorRole = (typeof COLOR_ROLES)[number];
  * `--matter-size-*` are text sizes, `--matter-row` and `-tall` a row's least
  * height with one line and with two, `--matter-gutter` the room at a page's
  * sides, `--matter-target` what a press needs, `--matter-bar` the height of the
- * bar at the foot, and `--matter-bar-room` what a scroller leaves free over it. */
+ * bar at the foot, `--matter-bar-room` what a scroller leaves free over it, and
+ * `--matter-head-room` what a view over its whole page leaves free under its
+ * head (`useFullPage`). */
 export const TYPE_AND_SHAPE_VARIABLES = [
   "--matter-font",
   "--matter-font-display",
@@ -201,6 +203,7 @@ export const TYPE_AND_SHAPE_VARIABLES = [
   "--matter-target",
   "--matter-bar",
   "--matter-bar-room",
+  "--matter-head-room",
 ] as const;
 
 /** How things move, the same for Matter and every quark (set in

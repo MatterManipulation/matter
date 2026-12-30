@@ -32,7 +32,7 @@ import { WindowSheet } from "./WindowSheet.tsx";
 import { awayState, leadState, NO_AWAY, SheetHead, windowGroups } from "./window-menu.tsx";
 import type { WindowTitle } from "./window-places.ts";
 
-/** How near a scroller's top is to the head's foot to be the page's. */
+/** How near a scroller's top is to the head's to be the page's. */
 const UNDER_HEAD = 2;
 
 interface HandHeadsProps {
@@ -329,8 +329,10 @@ function usePageTop(head: RefObject<HTMLElement | null>): () => void {
     if (!own || !page) return;
     const scrolled = ({ target }: Event) => {
       if (!(target instanceof HTMLElement)) return;
-      const under = target.getBoundingClientRect().top - own.getBoundingClientRect().bottom;
-      if (Math.abs(under) > UNDER_HEAD) return;
+      const { top, bottom } = own.getBoundingClientRect();
+      const starts = target.getBoundingClientRect().top;
+      // At the head's top where the view runs under it (`useFullPage`).
+      if (Math.min(Math.abs(starts - bottom), Math.abs(starts - top)) > UNDER_HEAD) return;
       scroller.current = target;
       own.toggleAttribute("data-scrolled", target.scrollTop > 0);
     };

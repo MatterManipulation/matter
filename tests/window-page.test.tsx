@@ -189,12 +189,13 @@ test("at the desk the page is kept and draws nothing else", async () => {
 });
 
 test("a quark's layout stays mounted, with what it holds, while the view inside it changes", async () => {
-  function Layout({ place, children }: LayoutProps<typeof views>) {
+  function Layout({ client, place, children }: LayoutProps<typeof views>) {
     const navigate = useNavigate<typeof views>();
     const [count, setCount] = useState(0);
     return (
-      <section aria-label="Layout">
+      <section aria-label="Layout" data-client={typeof client.pickFile}>
         <output>{place.view === "entry" ? place.params.id : "all"}</output>
+
         <button type="button" onClick={() => setCount(count + 1)}>
           Count {count}
         </button>
@@ -212,6 +213,7 @@ test("a quark's layout stays mounted, with what it holds, while the view inside 
   });
   const layout = container.querySelector('[aria-label="Layout"]');
   expect(layout?.querySelector("em")?.textContent).toBe("every entry");
+  expect(layout?.getAttribute("data-client")).toBe("function");
   await press(buttonIn(container, "Count 0"));
   await press(buttonIn(container, "Go south"));
   expect(container.querySelector('[aria-label="Layout"]')).toBe(layout);
