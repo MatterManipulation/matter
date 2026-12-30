@@ -1,6 +1,7 @@
 import { AgentIcon, ComputerMark, ModalBackdrop, ModalPanel } from "@matter/ui";
 import { byFinger, useHand } from "@matter/ui/host";
 import { type ReactNode, useState } from "react";
+import { engineSpec } from "../agent/engines.ts";
 import { AGENT_STANDING_WORDS, type AgentStanding } from "../sdk/agent-state.ts";
 import { Icon, type IconName } from "../ui/icons.tsx";
 import { Elapsed, type RowsComputer } from "./ConversationActivity.tsx";
@@ -14,7 +15,6 @@ const TONES: Partial<Record<AgentStanding, "warn" | "info" | "danger">> = {
   approval: "warn",
   setup: "warn",
   input: "info",
-  plan: "info",
   failed: "danger",
 };
 
@@ -60,14 +60,18 @@ function RowWords({ row, computer }: { row: HomeRow; computer: RowsComputer | un
   );
 }
 
-/** One group of home's lines, all of them: home scrolls. */
+const needsYou = (count: number) => `${count} ${count === 1 ? "needs" : "need"} you`;
+const working = (count: number) => `${count} working`;
+
+/** One group of home's lines, all of them: home scrolls. `name` is what its
+ * head says of it. */
 function Group({
-  heading,
+  name,
   rows,
   computerOf,
   onOpen,
 }: {
-  heading: string;
+  name: (count: number) => string;
   rows: readonly HomeRow[];
   computerOf(id: string): RowsComputer | undefined;
   onOpen(row: HomeRow): void;
@@ -75,7 +79,7 @@ function Group({
   if (rows.length === 0) return null;
   return (
     // biome-ignore lint/a11y/useSemanticElements: a menu groups its items with ARIA groups
-    <div className="hand-home-group" role="group" aria-label={heading}>
+    <div className="hand-home-group" role="group" aria-label={name(rows.length)}>
       {rows.map((row) => {
         const computer = computerOf(row.computer);
         const said = {
@@ -85,6 +89,7 @@ function Group({
           "aria-label": [
             row.title,
             row.says ?? AGENT_STANDING_WORDS[row.state],
+            row.engine && engineSpec(row.engine).title,
             row.quark,
             computer?.name,
           ]
@@ -133,7 +138,7 @@ function MattersOwn({
         className="hand-head-control hand-home-own"
         data-menu-row=""
         aria-label="More for Matter"
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={shown}
         onClick={() => setShown(true)}
       >
@@ -147,12 +152,11 @@ function MattersOwn({
             aria-label="Matter"
             onKeyDown={(event) => event.key !== "Escape" && event.stopPropagation()}
           >
-            <div className="hand-own" role="menu" aria-label="Matter">
+            <div className="hand-own">
               {acts.map(([label, icon, act]) => (
                 <button
                   key={label}
                   type="button"
-                  role="menuitem"
                   className="hand-own-act"
                   onClick={() => {
                     setShown(false);
@@ -233,16 +237,14 @@ export function HandHome<Quark>({
       {needs.length + works.length > 0 && (
         <div className="hand-home-sum" aria-hidden="true">
           {needs.length > 0 && (
-            <span className="hand-home-sum-needs">
-              {needs.length} {needs.length === 1 ? "needs" : "need"} you
-            </span>
+            <span className="hand-home-sum-needs">{needsYou(needs.length)}</span>
           )}
-          {works.length > 0 && <span>{works.length} working</span>}
+          {works.length > 0 && <span>{working(works.length)}</span>}
         </div>
       )}
       <div className="hand-home-activity" role="none">
-        <Group heading="Needs you" rows={needs} computerOf={computerOf} onOpen={onOpen} />
-        <Group heading="Working" rows={works} computerOf={computerOf} onOpen={onOpen} />
+        <Group name={needsYou} rows={needs} computerOf={computerOf} onOpen={onOpen} />
+        <Group name={working} rows={works} computerOf={computerOf} onOpen={onOpen} />
       </div>
       <div className="hand-home-lines" role="none">
         {lines}

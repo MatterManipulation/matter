@@ -137,10 +137,11 @@ const front = () =>
   container.querySelector('.floating-window[aria-current="true"]')?.getAttribute("aria-label");
 const tiles = () =>
   [...container.querySelectorAll(".hand-home .nucleus-tile-name")].map((each) => each.textContent);
-const lines = (heading: string) =>
-  [...container.querySelectorAll(`[role="group"][aria-label="${heading}"] .hand-home-title`)].map(
-    (each) => each.textContent,
-  );
+/** Home's group of lines whose name, as "3 need you", ends in `name`. */
+const group = (name: "you" | "working") =>
+  container.querySelector(`.hand-home [role="group"][aria-label$="${name}"]`);
+const lines = (name: "you" | "working") =>
+  [...(group(name)?.querySelectorAll(".hand-home-title") ?? [])].map((each) => each.textContent);
 /** The open sheet, over all of Matter. */
 const sheet = (name: string) => document.querySelector(`[role="dialog"][aria-label="${name}"]`);
 
@@ -319,9 +320,7 @@ test("All quarks lists them by name", async () => {
 test("what is Matter's own is behind home's dots, with the open windows while there are any", async () => {
   await start();
   const own = () =>
-    [...(sheet("Matter")?.querySelectorAll('[role="menuitem"]') ?? [])].map(
-      (each) => each.textContent,
-    );
+    [...(sheet("Matter")?.querySelectorAll(".hand-own-act") ?? [])].map((each) => each.textContent);
   await press(buttonIn(container, "More for Matter"));
   expect(own()).toEqual(["New quark", "Marketplace", "Settings"]);
   await press(buttonIn(sheet("Matter"), "Settings"));
@@ -339,7 +338,9 @@ test("home says how many need the person and how many work, and lists every one"
     agents: [...some(2, "approval"), ...some(4, "failed"), ...some(15, "working")],
   });
   expect(container.querySelector(".hand-home-sum")?.textContent).toBe("6 need you15 working");
-  expect(lines("Needs you")).toEqual([
+  expect(group("you")?.getAttribute("aria-label")).toBe("6 need you");
+  expect(group("working")?.getAttribute("aria-label")).toBe("15 working");
+  expect(lines("you")).toEqual([
     "approval 2",
     "approval 1",
     "failed 4",
@@ -347,9 +348,9 @@ test("home says how many need the person and how many work, and lists every one"
     "failed 2",
     "failed 1",
   ]);
-  expect(lines("Working")).toHaveLength(15);
-  expect(row("Needs you")?.getAttribute("aria-label")).toContain("Pending approval");
-  expect(row("Working")?.getAttribute("aria-label")).toBe("working 15, Working, Quark 1");
+  expect(lines("working")).toHaveLength(15);
+  expect(row("you")?.getAttribute("aria-label")).toContain("Pending approval");
+  expect(row("working")?.getAttribute("aria-label")).toBe("working 15, Working, Codex, Quark 1");
   // Its open windows are behind the mark's hold.
   expect(container.querySelector('[role="group"][aria-label="Open"]')).toBeNull();
 });
@@ -385,8 +386,8 @@ const ASKS: AgentWaiting = {
   ],
   questions: [],
 };
-const row = (heading: string) =>
-  container.querySelector<HTMLElement>(`[role="group"][aria-label="${heading}"] .hand-home-row`);
+const row = (name: "you" | "working") =>
+  group(name)?.querySelector<HTMLElement>(".hand-home-row") ?? null;
 const card = () => document.querySelector(".waiting-card");
 
 test("put away for later, an ask of a conversation with no place known here opens its card, not what is there", async () => {
@@ -395,7 +396,7 @@ test("put away for later, an ask of a conversation with no place known here open
   await press(buttonIn(card(), "Later"));
   expect(card()).toBeNull();
   await press(mark());
-  await press(row("Needs you"));
+  await press(row("you"));
   expect(card()?.textContent).toContain("git push");
 });
 
@@ -407,7 +408,7 @@ test.each(["failed", "working"] as const)(
   async (state) => {
     await start({ area: atItem(), agents: [activity(1, state)] });
     await press(mark());
-    await press(row(state === "failed" ? "Needs you" : "Working"));
+    await press(row(state === "failed" ? "you" : "working"));
     expect(front()).toBe("Quark 1");
     await vi.waitFor(() => expect(page()).toBe("list"));
   },
@@ -425,7 +426,7 @@ test("a conversation its window draws, at no place of its own, opens in that win
   const area = withPage(started([quarkWindow("q1")]), "quark:q1", "list");
   await start({ area, agents: [working], draws: working.owner });
   await press(mark());
-  await press(row("Working"));
+  await press(row("working"));
   await vi.waitFor(() => expect(page()).toBe("item"));
 });
 
@@ -448,16 +449,16 @@ test("a helper of another computer's at work says so and is nothing to press", a
     linked: [FAR_HELPER],
   });
   await press(mark());
-  expect(row("Working")?.textContent).toContain("from laptop");
-  expect(row("Working")?.getAttribute("aria-disabled")).toBe("true");
-  await press(row("Working"));
+  expect(row("working")?.textContent).toContain("from laptop");
+  expect(row("working")?.getAttribute("aria-disabled")).toBe("true");
+  await press(row("working"));
   expect(home()).not.toBeNull();
 });
 
 test("home opens on the first line that can be pressed", async () => {
   await start({ area: three(), linked: [FAR_HELPER] });
   await press(mark());
-  expect(row("Working")?.getAttribute("aria-disabled")).toBe("true");
+  expect(row("working")?.getAttribute("aria-disabled")).toBe("true");
   expect(document.activeElement?.closest(".hand-home")).not.toBeNull();
   expect(document.activeElement?.className).toBe("nucleus-tile");
 });

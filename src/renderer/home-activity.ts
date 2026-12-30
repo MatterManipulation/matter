@@ -55,10 +55,6 @@ function asks(item: WaitingItem): string {
   return `Asks to ${lowerFirst(what.title)}${about ? `: ${firstLine(about)}` : ""}`;
 }
 
-/** Whether it stands still until the person comes: a finished plan does too,
- * though no card asks about it. */
-const standsOnPerson = (state: AgentStanding) => groupOf(state) === 0 || state === "plan";
-
 /** Whether `item` waits in `conversation`: its own ask, one in a call of its or
  * of its helpers', or, for a tree another computer started, any of that tree's. */
 function waitsIn(item: WaitingItem, { owner, computer }: On<ActiveConversation>): boolean {
@@ -91,11 +87,9 @@ export function homeActivity(
       key: JSON.stringify([computer, owner]),
       title: thing,
       ...(title.quark === thing ? {} : { quark: title.quark }),
-      ...(group === 0 && item
-        ? { says: asks(item) }
-        : atWork(state) && !standsOnPerson(state)
-          ? {}
-          : { says: AGENT_STANDING_WORDS[state] }),
+      ...(atWork(state)
+        ? {}
+        : { says: group === 0 && item ? asks(item) : AGENT_STANDING_WORDS[state] }),
       state,
       engine,
       since,
@@ -117,13 +111,10 @@ export function homeActivity(
         opens: { kind: "item", item },
       };
     });
-  const rowsOf = (kept: (state: AgentStanding) => boolean) =>
-    active.filter(({ state }) => kept(state)).map(rowOf);
+  const inGroup = (group: number) =>
+    active.filter((each) => groupOf(each.state) === group).map(rowOf);
   return {
-    needs: [
-      ...[...rowsOf(standsOnPerson), ...loose].sort((a, b) => a.since - b.since),
-      ...rowsOf((state) => state === "failed"),
-    ],
-    works: rowsOf((state) => atWork(state) && !standsOnPerson(state)),
+    needs: [...[...inGroup(0), ...loose].sort((a, b) => a.since - b.since), ...inGroup(1)],
+    works: inGroup(2),
   };
 }

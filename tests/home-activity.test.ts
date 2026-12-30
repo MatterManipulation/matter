@@ -56,7 +56,6 @@ test("a line says the thing and what it asks; failed ones follow what waits, the
       conversation("Image library", "failed", 5),
       conversation("Search index", "working", 30),
       conversation("Release", "waiting", 40),
-      conversation("Booking", "plan", 15),
     ],
     waitingItems("studio", [], null, [
       asked("Passkeys", {
@@ -67,18 +66,11 @@ test("a line says the thing and what it asks; failed ones follow what waits, the
   );
   expect(words(needs)).toEqual([
     ["Passkeys", "Asks to run git push"],
-    // A finished plan stands until the person reads it, as a question does.
-    ["Booking", "Plan ready"],
     ["Prices", "Euro only, or each harbour's own?"],
     ["Image library", "Failed"],
   ]);
   // Each keeps what it asks, for its card where its conversation has no place here.
-  expect(needs.map(({ opens }) => opens?.item?.kind)).toEqual([
-    "approval",
-    undefined,
-    "question",
-    undefined,
-  ]);
+  expect(needs.map(({ opens }) => opens?.item?.kind)).toEqual(["approval", "question", undefined]);
   // Work says only what it is: how it stands is its agent's ring.
   expect(works.map(({ title, says, state, engine }) => [title, says, state, engine])).toEqual([
     ["Search index", undefined, "working", "codex"],
