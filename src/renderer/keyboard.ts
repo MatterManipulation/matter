@@ -19,6 +19,8 @@ declare global {
 
 /** What stands at the page's foot in the hand, and so on the keyboard. */
 const AT_FOOT = '.matter-dock-foot, .conversation-dock, .nucleus[data-place="bar"]';
+/** Of those, what a window or a page out of sight has isn't moved. */
+const IN_SIGHT = `:is(${AT_FOOT}):not([hidden], [hidden] *, [inert], [inert] *)`;
 /** What answers a tap itself, and the bar and the box, which the field is part of. */
 const OWN_TAP =
   'a, button, input, textarea, select, label, summary, [contenteditable], [role="button"], [role="tab"], [role="option"], [role="switch"], [role="slider"], [role^="menuitem"], canvas, .matter-dock, .conversation-dock';
@@ -51,7 +53,9 @@ export function followKeyboard(): () => void {
     place = () => {
       stop();
       // The shell may have taken the room off the page's height.
-      const over = heights.map((height) => height - Math.max(0, page - window.innerHeight));
+      const taken = Math.max(0, page - window.innerHeight);
+      document.documentElement.toggleAttribute("data-keyboard-took", taken > KEYBOARD_LEAST);
+      const over = heights.map((height) => height - taken);
       if (ms === 0) {
         if (last < 1 || (over[0] ?? 0) < 1) root.removeProperty("--safe-bottom");
         else if (follows) root.setProperty("--safe-bottom", `${over[0]}px`);
@@ -62,15 +66,17 @@ export function followKeyboard(): () => void {
       const translate = over.map(
         (height) => `0 calc(var(--safe-bottom) - max(var(--system-bottom), ${height}px))`,
       );
-      moving = [...document.querySelectorAll(AT_FOOT)].map((each) => {
+      moving = [...document.querySelectorAll(IN_SIGHT)].map((each) => {
         const motion = each.animate({ translate }, { duration: ms, fill: "both" });
         if (start !== undefined) motion.startTime = start - Date.now() + performance.now();
         return motion;
       });
     };
     place();
-    // A phone that turned has another keyboard, lower on its side: that one doesn't go.
-    if (rested.page === page && rested.height - last > KEYBOARD_LEAST) {
+    // It goes by moving, or is gone, over the page it rested over: as a phone turns, one that
+    // rests lower is another one, and none is said for a moment.
+    const goes = rested.page === page && (ms > 0 || last < 1);
+    if (goes && rested.height - last > KEYBOARD_LEAST) {
       rested = { height: 0, page };
       // What the page does as it goes comes after its first step, not before.
       requestAnimationFrame(() => setTimeout(keyboardGoes));
@@ -83,6 +89,7 @@ export function followKeyboard(): () => void {
     delete window.matterKeyboard;
     stop();
     root.removeProperty("--safe-bottom");
+    document.documentElement.removeAttribute("data-keyboard-took");
   };
 }
 

@@ -156,6 +156,11 @@
   > .matter-dock-foot:empty {
   display: none;
 }
+/* Over a keyboard that took of the page's height the mark has stepped aside: no
+   room is kept for it alone. */
+:root[data-keyboard-took] .app-root[data-hand] .matter-dock-foot:empty {
+  display: none;
+}
 .app-root[data-hand] .matter-dock:not(.palette-dock) {
   align-items: stretch;
   gap: 8px;

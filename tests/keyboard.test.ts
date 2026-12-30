@@ -38,10 +38,11 @@ beforeEach(() => {
   };
   stop = [followKeyboard(), closesKeyboardByTap()];
 });
+/** What was put off to after a step has gone by. */
+const putOff = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
 afterEach(async () => {
   vi.restoreAllMocks();
-  // What was put off to after a step has gone by.
-  await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  await putOff();
   for (const each of stop) each();
 });
 
@@ -62,6 +63,16 @@ test("what stands at the foot rises by the keyboard's own curve, from the system
       startTime: 700 - 16,
     });
   expect(room()).toBe("");
+});
+
+test("what a window or a page out of sight has at its foot stays where it is", () => {
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    `<div hidden><div class="matter-dock-foot"></div></div><div inert><div class="conversation-dock"></div></div>`,
+  );
+  one("#near").focus();
+  window.matterKeyboard?.([0, KEYBOARD], FULL, 285, Date.now());
+  expect(motions.size).toBe(3);
 });
 
 test("once the keyboard rests its room is the page's own inset, with nothing left to move", () => {
@@ -88,10 +99,16 @@ test("as the keyboard goes the room stays until it is gone, whatever has the foc
 test("where the shell takes the room off the page's height, the page makes none and moves nothing", () => {
   one("#near").focus();
   window.matterKeyboard?.([KEYBOARD], FULL);
+  const shortened = () => document.documentElement.hasAttribute("data-keyboard-took");
+  expect(shortened()).toBe(false);
   height(FULL - KEYBOARD);
   expect(room()).toBe("");
+  // A foot with nothing in it gives its room (dock.css).
+  expect(shortened()).toBe(true);
   window.matterKeyboard?.([KEYBOARD, KEYBOARD - 40], FULL, 285, Date.now());
   expect(moved()).toEqual(NONE);
+  height(FULL);
+  expect(shortened()).toBe(false);
 });
 
 test("a page that has grown since, with no keyboard, moves nothing", () => {
@@ -119,7 +136,12 @@ test("what goes with the keyboard hears it once, after its first step", async ()
   window.matterKeyboard?.([KEYBOARD - 40], FULL);
   // On its side a phone's keyboard is lower.
   window.matterKeyboard?.([120], KEYBOARD);
+  window.matterKeyboard?.([0], KEYBOARD + 1);
+  // Back upright it may be said too tall before it is said right.
+  window.matterKeyboard?.([2 * KEYBOARD], FULL);
   window.matterKeyboard?.([KEYBOARD], FULL);
+  await putOff();
+  expect(gone).not.toHaveBeenCalled();
   window.matterKeyboard?.([KEYBOARD, 0], FULL, 285, Date.now());
   expect(gone).not.toHaveBeenCalled();
   window.matterKeyboard?.([0], FULL);
