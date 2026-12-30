@@ -12,6 +12,34 @@ const LINES = 3;
 /** Tiles to a row, as the arrows move through them. */
 const PER_ROW = 4;
 
+/** What a line of home says: what it is and since when, what it asks or does, and how it stands. */
+function RowWords({ row, computer }: { row: HomeRow; computer: RowsComputer | undefined }) {
+  return (
+    <>
+      <span className="hand-home-title">{row.title}</span>
+      <span className="hand-home-time">
+        <Elapsed since={row.since} />
+      </span>
+      <span className="hand-home-says" data-tone={row.sign?.tone}>
+        {row.says}
+      </span>
+      <span className="hand-home-end">
+        {computer &&
+          (computer.icon ? (
+            <ComputerMark computer={{ name: computer.name, icon: computer.icon }} />
+          ) : (
+            <span className="hand-home-computer">{computer.name}</span>
+          ))}
+        {row.sign && (
+          <span className="hand-home-sign" data-tone={row.sign.tone}>
+            <Icon name={row.sign.icon} />
+          </span>
+        )}
+      </span>
+    </>
+  );
+}
+
 /** One group of home's lines: its name, its first lines, and the rest once the
  * person asks. */
 function Group({
@@ -36,37 +64,20 @@ function Group({
       </span>
       {(whole ? rows : rows.slice(0, LINES)).map((row) => {
         const computer = computerOf(row.computer);
-        return (
-          <button
-            key={row.key}
-            type="button"
-            role="menuitem"
-            className="hand-home-row"
-            data-menu-row=""
-            aria-label={[row.title, row.says, computer?.name].filter(Boolean).join(", ")}
-            onClick={() => onOpen(row)}
-          >
-            <span className="hand-home-title">{row.title}</span>
-            <span className="hand-home-time">
-              <Elapsed since={row.since} />
-            </span>
-            <span className="hand-home-says" data-tone={row.sign?.tone}>
-              {row.says}
-            </span>
-            <span className="hand-home-end">
-              {computer &&
-                (computer.icon ? (
-                  <ComputerMark computer={{ name: computer.name, icon: computer.icon }} />
-                ) : (
-                  <span className="hand-home-computer">{computer.name}</span>
-                ))}
-              {row.sign && (
-                <span className="hand-home-sign" data-tone={row.sign.tone}>
-                  <Icon name={row.sign.icon} />
-                </span>
-              )}
-            </span>
+        const said = {
+          role: "menuitem",
+          className: "hand-home-row",
+          "data-menu-row": "",
+          "aria-label": [row.title, row.says, computer?.name].filter(Boolean).join(", "),
+        } as const;
+        return row.opens ? (
+          <button key={row.key} {...said} type="button" onClick={() => onOpen(row)}>
+            <RowWords row={row} computer={computer} />
           </button>
+        ) : (
+          <div key={row.key} {...said} aria-disabled="true">
+            <RowWords row={row} computer={computer} />
+          </div>
         );
       })}
       {more > 0 && (
@@ -206,8 +217,9 @@ export function HandHome<Quark>({
             width="narrow"
             className="hand-sheet"
             aria-label="All quarks"
-            // Its keys are its own, not those of home's menu under it.
-            onKeyDown={(event) => event.stopPropagation()}
+            // Its keys are its own, not those of home's menu under it. Escape is
+            // the page's, which closes what is on top.
+            onKeyDown={(event) => event.key !== "Escape" && event.stopPropagation()}
           >
             <h2 className="matter-confirm-title">All quarks</h2>
             <div role="menu" aria-label="All quarks">

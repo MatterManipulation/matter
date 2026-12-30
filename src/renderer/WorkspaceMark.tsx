@@ -306,6 +306,9 @@ export function WorkspaceMark({
                               dialogItems.some(({ id }) => id === item.id)
                                 ? dialog.pick(item.id)
                                 : openConversation(SHOWN_NOW),
+                            isPlaced: (conversation) =>
+                              conversation.kind === "matter" ||
+                              conversations.placeOf(conversation) !== undefined,
                             used: usedQuarks(area, paletteUses.uses),
                           },
                         }

@@ -81,6 +81,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.hand-home-row[aria-disabled] {
+  cursor: default;
+}
 .hand-home-title {
   font-size: var(--matter-size-body);
   font-weight: 500;
@@ -285,7 +288,7 @@
   right: calc(50% - 18px);
 }
 :is(
-  .hand-home-row,
+  .hand-home-row:not([aria-disabled]),
   .hand-home-more,
   .hand-sheet-row,
   .hand-window-close,

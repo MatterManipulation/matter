@@ -4,7 +4,11 @@ import { askedIn } from "../sdk/confirmations.ts";
 import { sameConversation, sameTree } from "../sdk/conversations.ts";
 import { askedWhat } from "../ui/conversation/asked-what.ts";
 import type { IconName } from "../ui/icons.tsx";
-import { type ActiveConversation, groupOf } from "./conversation-activity.ts";
+import {
+  type ActiveConversation,
+  groupOf,
+  type OpensConversation,
+} from "./conversation-activity.ts";
 import type { On } from "./shell/notices.ts";
 import { conversationOf, lineWho, type WaitingItem } from "./waiting.ts";
 
@@ -17,9 +21,15 @@ export interface HomeRow {
   readonly computer: string;
   /** How it stands, by a glyph: none for work. */
   readonly sign?: { readonly icon: IconName; readonly tone: "warn" | "info" | "danger" };
-  /** What a press opens: its conversation, or what it asks. */
-  readonly opens:
-    | { readonly kind: "conversation"; readonly conversation: On<ActiveConversation> }
+  /** What a press opens: its conversation, with what it asks there, or that
+   * alone. Nothing for work with no conversation here, a helper's that another
+   * computer started. */
+  readonly opens?:
+    | {
+        readonly kind: "conversation";
+        readonly owner: OpensConversation;
+        readonly item?: WaitingItem;
+      }
     | { readonly kind: "item"; readonly item: WaitingItem };
 }
 
@@ -69,6 +79,10 @@ export function homeActivity(
     const item = waiting.find((each) => waitsIn(each, conversation));
     const group = groupOf(state);
     const words = AGENT_STANDING_WORDS[state];
+    const opens: HomeRow["opens"] =
+      owner.kind !== "helper"
+        ? { kind: "conversation", owner, ...(item ? { item } : {}) }
+        : item && { kind: "item", item };
     return {
       key: JSON.stringify([computer, owner]),
       title: thing,
@@ -80,7 +94,7 @@ export function homeActivity(
         : group === 0
           ? { sign: state === "input" ? ASKS : APPROVES }
           : {}),
-      opens: { kind: "conversation", conversation },
+      ...(opens ? { opens } : {}),
     };
   };
   const loose = waiting

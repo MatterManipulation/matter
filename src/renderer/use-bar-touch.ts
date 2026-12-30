@@ -1,56 +1,9 @@
-import { type TouchEvent as ReactTouchEvent, useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 
-/** How long a finger rests on the mark before the open windows show. */
-const HOLD_MS = 450;
-/** A finger that moved this far is no longer holding. */
-const HOLD_SLOP = 10;
 /** How far along the bar a finger goes to switch windows, and how much more
  * across than up or down. */
 const SWIPE_LEAST = 48;
 const SWIPE_LEVEL = 2;
-
-/** What a finger holding the mark does: `hold`, once, its release then pressing
- * nothing. Nothing without `hold`. */
-export function useHold(hold: (() => void) | undefined) {
-  const down = useRef<{ x: number; y: number; timer: number; fired: boolean }>(undefined);
-  const end = () => {
-    window.clearTimeout(down.current?.timer);
-    down.current = undefined;
-  };
-  useEffect(() => () => window.clearTimeout(down.current?.timer), []);
-  if (!hold) return {};
-  return {
-    onTouchStart: (event: ReactTouchEvent) => {
-      const touch = event.touches[0];
-      end();
-      if (!touch || event.touches.length > 1) return;
-      const started = {
-        x: touch.clientX,
-        y: touch.clientY,
-        fired: false,
-        timer: window.setTimeout(() => {
-          started.fired = true;
-          hold();
-        }, HOLD_MS),
-      };
-      down.current = started;
-    },
-    onTouchMove: (event: ReactTouchEvent) => {
-      const from = down.current;
-      const touch = event.touches[0];
-      if (from && touch && Math.hypot(touch.clientX - from.x, touch.clientY - from.y) > HOLD_SLOP)
-        window.clearTimeout(from.timer);
-    },
-    onTouchEnd: (event: ReactTouchEvent) => {
-      // Held, its release is no press.
-      if (down.current?.fired) event.preventDefault();
-      end();
-    },
-    onTouchCancel: end,
-    // A phone's own answer to a long press, which would come over the windows.
-    onContextMenu: (event: { preventDefault(): void }) => event.preventDefault(),
-  };
-}
 
 /** The bar's parts a swipe starts on: the mark, a page's field and act, home's,
  * and a conversation's box at rest. */

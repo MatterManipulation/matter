@@ -5,12 +5,14 @@
 import { WindowDock } from "@matter/ui";
 import { act } from "react";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import type { QuarkAgentActivity } from "../src/agent/bridge.ts";
+import type { AgentWaiting, QuarkAgentActivity } from "../src/agent/bridge.ts";
+import type { AgentView } from "../src/agent/view.ts";
 import { saveArea, savedArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started, type WindowArea } from "../src/renderer/window-area.ts";
 import type { AgentStanding } from "../src/sdk/agent-state.ts";
 import type { PaletteIndex } from "../src/sdk/palette.ts";
+import { viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { buttonIn, press, typeInto } from "./page-controls.ts";
@@ -56,6 +58,8 @@ async function start({
   width = 360,
   coarse = true,
   published = [],
+  waiting = [],
+  linked = [],
 }: {
   area?: WindowArea;
   quarks?: number;
@@ -63,6 +67,8 @@ async function start({
   width?: number;
   coarse?: boolean;
   published?: PaletteIndex[];
+  waiting?: AgentWaiting[];
+  linked?: AgentView["linked"];
 } = {}) {
   const was = window.innerWidth;
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
@@ -89,6 +95,8 @@ async function start({
           },
         })}
         agentBridge={agentBridge({
+          view: async () => viewOf({ session: null, linked }),
+          quarkAgents: { snapshot: async () => waiting, subscribe: () => () => {} },
           quarkActivity: { snapshot: async () => agents, subscribe: () => () => {} },
         })}
         loadQuark={async () => ({ default: oneScreen({ View }) })}
@@ -293,6 +301,90 @@ test("home says what needs the person, failed ones after, then what works, three
   expect(buttonIn(container, "2 more")).not.toBeNull();
   // Its open windows are behind the mark's hold.
   expect(container.querySelector('[role="group"][aria-label="Open"]')).toBeNull();
+});
+
+/** A conversation of Quark 1's that asks to push, never shown on this page. */
+const PUSH = activity(1, "approval");
+const ASKS: AgentWaiting = {
+  owner: PUSH.owner,
+  quark: PUSH.quark,
+  name: PUSH.name,
+  approvals: [
+    {
+      id: "push",
+      askedAt: 1,
+      title: "git push",
+      toolKind: "execute",
+      input: "git push",
+      options: [
+        { id: "allow", name: "Allow", kind: "allow_once" },
+        { id: "decline", name: "Decline", kind: "reject_once" },
+      ],
+    },
+  ],
+  questions: [],
+};
+const row = (heading: string) =>
+  container.querySelector<HTMLElement>(`[role="group"][aria-label="${heading}"] .hand-home-row`);
+const card = () => document.querySelector(".waiting-card");
+
+test("put away for later, an ask of a conversation with no place known here opens its card, not what is there", async () => {
+  await start({ area: started([quarkWindow("q1")]), agents: [PUSH], waiting: [ASKS] });
+  expect(card()?.textContent).toContain("git push");
+  await press(buttonIn(card(), "Later"));
+  expect(card()).toBeNull();
+  await press(mark());
+  await press(row("Needs you"));
+  expect(card()?.textContent).toContain("git push");
+});
+
+test("a helper of another computer's at work says so and is nothing to press", async () => {
+  await start({
+    area: three(),
+    linked: [
+      {
+        helper: {
+          kind: "helper",
+          parent: { kind: "computer", device: "laptop", tree: "t1" },
+          helper: "h1",
+        },
+        from: "laptop",
+        description: "Read the logs",
+        engine: "codex",
+        asks: [],
+        standing: { state: "working", since: 1 },
+      },
+    ],
+  });
+  await press(mark());
+  expect(row("Working")?.textContent).toContain("from laptop");
+  expect(row("Working")?.getAttribute("aria-disabled")).toBe("true");
+  await press(row("Working"));
+  expect(home()).not.toBeNull();
+});
+
+const pressEscape = (on: Element | null | undefined) =>
+  act(async () => {
+    on?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+  });
+
+test("Escape closes All quarks and leaves home; home itself goes only to a window", async () => {
+  await start({ quarks: 18 });
+  await press(buttonIn(container, "All 18"));
+  await pressEscape(buttonIn(sheet("All quarks"), "Marketplace"));
+  expect(sheet("All quarks")).toBeNull();
+  expect(home()).not.toBeNull();
+  await pressEscape(container.querySelector(".hand-home .nucleus-tile"));
+  expect(home()).not.toBeNull();
+});
+
+test("with a window open, Escape at home goes back to it", async () => {
+  await start({ area: three() });
+  await press(mark());
+  await pressEscape(container.querySelector(".hand-home .nucleus-tile"));
+  expect(home()).toBeNull();
 });
 
 /** Two decks of Quark 2's, and its own search. */

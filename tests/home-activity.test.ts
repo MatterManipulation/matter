@@ -69,6 +69,8 @@ test("each line says the thing, then what it asks or does; failed ones follow wh
     ["Prices", "Euro only, or each harbour's own?"],
     ["Image library", "Failed"],
   ]);
+  // Each keeps what it asks, for its card where its conversation has no place here.
+  expect(needs.map(({ opens }) => opens?.item?.kind)).toEqual(["approval", "question", undefined]);
   expect(needs.map(({ sign }) => sign?.tone)).toEqual(["warn", "info", "danger"]);
   expect(words(works)).toEqual([
     ["Search index", "Code"],

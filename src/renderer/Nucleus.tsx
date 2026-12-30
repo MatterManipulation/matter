@@ -1,9 +1,10 @@
 import { Tooltip } from "@matter/ui";
-import { useEscapeLayer } from "@matter/ui/host";
+import { holdFrom, useEscapeLayer } from "@matter/ui/host";
 import {
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
+  type TouchEvent as ReactTouchEvent,
   type RefObject,
   useCallback,
   useEffect,
@@ -40,7 +41,6 @@ import {
   turnTo,
 } from "./nucleus-streams.ts";
 import { heldByDialog } from "./shortcuts/listener.ts";
-import { useHold } from "./use-bar-touch.ts";
 import { useStill } from "./use-media.ts";
 
 /** The most frames a second the mark paints: every other refresh of a 60 Hz
@@ -539,7 +539,9 @@ export function Nucleus({
   // while nothing opened over it.
   // Filling the page it is home, the page's root: Escape closes it, the page's Back never does.
   // The bar's field takes Escape itself: it goes back from a row's actions first.
-  useEscapeLayer(close, open && !barred, undefined, { root: fills });
+  // In the hand with no window to go back to, home stays.
+  const leave = () => (inHand && empty ? undefined : close());
+  useEscapeLayer(leave, open && !barred, undefined, { root: fills });
   useEffect(() => {
     // Home is the page: what lies over it, a card that arrived, is no press elsewhere.
     if (!open || fills) return;
@@ -627,7 +629,13 @@ export function Nucleus({
     );
     rows[to.row]?.[to.col]?.focus();
   };
-  const held = useHold(inHand && menu ? onHold : undefined);
+  const held = inHand &&
+    menu &&
+    onHold && {
+      onTouchStart: (event: ReactTouchEvent<HTMLElement>) => holdFrom(event, onHold),
+      // A phone's own answer to a long press, which would come over the windows.
+      onContextMenu: (event: { preventDefault(): void }) => event.preventDefault(),
+    };
   // The bar closes only as it is put away: a press on what takes no focus in
   // it (its padding, a heading) gives the focus back to its field, and
   // another app taking the keyboard leaves it as it was.
@@ -720,8 +728,7 @@ export function Nucleus({
             onClick={() => {
               automatic.current = false;
               if (!menu) return;
-              // With no window to go back to, home stays.
-              if (open) return inHand && empty ? undefined : close();
+              if (open) return leave();
               noteFocus();
               setOpen(true);
             }}

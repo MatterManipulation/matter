@@ -256,11 +256,13 @@ export function MatterMenu({
         readonly search: ReactNode;
         /** In the hand it hugs the thumb instead (`HandHome`), its open windows
          * behind the mark's hold: everything that waits, what a press on one
-         * that no conversation holds does, and the quarks used last. */
+         * that no conversation holds does, whether a conversation's place is
+         * known here, and the quarks used last. */
         readonly hand?:
           | {
               readonly waiting: readonly WaitingItem[];
               onItem(item: WaitingItem): void;
+              isPlaced(conversation: OpensConversation): boolean;
               readonly used: readonly string[];
             }
           | undefined;
@@ -499,10 +501,12 @@ export function MatterMenu({
   if (home && inHand) {
     const { shown, more } = homeTiles(quarks, (quark) => quark.manifest.id, inHand.used);
     const openRow = (row: HomeRow) => {
-      if (row.opens.kind === "item") return inHand.onItem(row.opens.item);
-      const { owner, computer } = row.opens.conversation;
-      if (owner.kind === "helper") onFarAsk(owner, computer);
-      else onActiveConversation(owner, computer);
+      const { opens } = row;
+      if (!opens) return;
+      // Its quark's window would show what was there last: the card asks it.
+      if (opens.item && !(opens.kind === "conversation" && inHand.isPlaced(opens.owner)))
+        return inHand.onItem(opens.item);
+      if (opens.kind === "conversation") onActiveConversation(opens.owner, row.computer);
     };
     return (
       <>
