@@ -623,7 +623,7 @@ internal class MatterActivity : Activity() {
         if (operation == "welcome" && pairingScreen) {
             welcome = reply
             result(reply, id, screen)
-            post(reply, JSONObject().put("insets", pageInsets?.json() ?: JSONObject.NULL))
+            post(reply, insetsMessage())
             return
         }
         if (pairingScreen) {
@@ -1627,11 +1627,15 @@ internal class MatterActivity : Activity() {
                 pairingScript = installBridge(it, pairingScreen = true)
             }
         }
-        val message = JSONObject().put("insets", pageInsets?.json() ?: JSONObject.NULL)
-            .put("height", (frame.height - frame.paddingTop - frame.paddingBottom) / resources.displayMetrics.density)
+        val message = insetsMessage()
         post(insetsObserver, message)
         post(welcome, message)
     }
+
+    /** The insets with the height they go with: `bridge.js` applies them only at that height. */
+    private fun insetsMessage(): JSONObject =
+        JSONObject().put("insets", pageInsets?.json() ?: JSONObject.NULL)
+            .put("height", (frame.height - frame.paddingTop - frame.paddingBottom) / resources.displayMetrics.density)
 
     override fun onDestroy() {
         destroyed = true

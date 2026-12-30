@@ -292,6 +292,7 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
     }
 
     func backgrounded() {
+        if keyboardFrames != nil { settleKeyboard() }
         if scan != nil || wantsScanner { cancelScan(); present(.pair()) }
     }
 
@@ -365,7 +366,8 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         matterFoot?.constant = -keyboardRoom(given: given, next: keyboardEnd, followed: pairing == nil)
         // A motion that begins starts on the layer's own clock.
         keyboardTop.layer.timeOffset = 0
-        guard keyboardFrames == nil else { return }
+        // Under pairing, the keyboard is pairing's own: Matter's page follows none.
+        guard pairing == nil, keyboardFrames == nil else { return }
         keyboardFrames = CADisplayLink(target: self, selector: #selector(keyboardFrame))
         keyboardFrames?.add(to: .main, forMode: .common)
     }
@@ -385,11 +387,16 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
     @objc private func keyboardSettled() {
         // Turned back midway, the motion before says it is done as the next is made.
         guard keyboardBegun else { return }
+        settleKeyboard()
+    }
+
+    /// Asks for no more frames, and tells the page where the keyboard comes to rest: gone, under pairing.
+    private func settleKeyboard() {
         keyboardFrames?.invalidate()
         keyboardFrames = nil
         keyboardTop.layer.timeOffset = 0
         view.layoutIfNeeded()
-        tellKeyboard(keyboardTop.frame.minY, moving: false)
+        tellKeyboard(pairing == nil ? keyboardTop.frame.minY : view.bounds.maxY, moving: false)
     }
 
     private func tellKeyboard(_ top: CGFloat, moving: Bool) {
@@ -460,6 +467,7 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
             let browser = browser(SchemeHandler(.pairing(resources.appendingPathComponent("pairing"))))
             browser.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor).isActive = true
             pairing = browser
+            settleKeyboard()
             matter?.accessibilityElementsHidden = true
             paint()
             installBridge(browser)
