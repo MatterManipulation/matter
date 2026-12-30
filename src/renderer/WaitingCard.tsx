@@ -82,6 +82,7 @@ export function WaitingCard({
   scopeOf,
   showConversation,
   shows,
+  atHome,
   beside,
   top,
 }: {
@@ -95,12 +96,15 @@ export function WaitingCard({
   showConversation(conversation: ShownConversation, on: string): void;
   /** Whether a window of the conversation's own on its computer is in sight. */
   shows(conversation: ShownConversation, computer: string): boolean;
+  /** Home shows in the hand, which lists what waits itself. */
+  atHome: boolean;
   beside: HTMLElement | null;
   top: number;
 }) {
   return (
     <WaitingDialog
       beside={beside}
+      atHome={atHome}
       items={items}
       iconOf={(computer, quarkId) =>
         everyQuark.find((quark) => quark.computer === computer && quark.manifest.id === quarkId)

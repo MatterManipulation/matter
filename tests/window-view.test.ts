@@ -203,11 +203,3 @@ test("a published title keeps its whole name for layout to fit, including past 8
   const endless = namedWindow({}, "quark:browser", "🪐".repeat(400), at, ui);
   expect(nameAt(endless, "quark:browser", at, ui)).toBe("🪐".repeat(256));
 });
-
-test("under home in the hand a window stays on screen and is out of sight", () => {
-  const seen = (underHome: boolean) =>
-    viewOf({ compact: true, underHome }).frames.map(({ onScreen, inSight }) => [onScreen, inSight]);
-  expect(seen(false)).toContainEqual([true, true]);
-  expect(seen(true)).toContainEqual([true, false]);
-  expect(seen(true)).not.toContainEqual([true, true]);
-});

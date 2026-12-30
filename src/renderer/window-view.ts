@@ -18,8 +18,7 @@ export interface WindowFrame {
   tile?: { selected: WindowId; tabs: WindowId[]; rect: WindowRect };
   /** Shown, not minimized, in front in its pane, and not under the first open. */
   onScreen: boolean;
-  /** On screen with no window in front of it overlapping it, nor home in the
-   * hand: what it shows is seen. */
+  /** On screen with no window in front of it overlapping it: what it shows is seen. */
   inSight: boolean;
 }
 
@@ -37,7 +36,6 @@ export function windowView({
   compact,
   row,
   workspaceShows,
-  underHome = false,
   buttonsFirst = false,
   sizeOf,
   describe,
@@ -55,8 +53,6 @@ export function windowView({
   row: RowEnds;
   /** False while the first open has the screen to itself. */
   workspaceShows: boolean;
-  /** Home is over every window, as in the hand. */
-  underHome?: boolean;
   /** Each window's own buttons lead its header, off a Mac (`WindowFrame`). */
   buttonsFirst?: boolean;
   /** The size a window opens at. */
@@ -144,7 +140,6 @@ export function windowView({
       ...frame,
       inSight:
         frame.onScreen &&
-        !underHome &&
         !drawn.some(
           (other) =>
             other.onScreen &&

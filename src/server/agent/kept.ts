@@ -96,7 +96,7 @@ const activityOf = (quarks: Iterable<QuarkView>): QuarkAgentActivity[] => {
     return {
       owner: each.owner,
       ...about,
-      ...(opens && there ? { opens } : {}),
+      ...(there ? (opens ? { opens } : {}) : { replaced: true as const }),
       engine: each.view.engine,
       ...(stands ? { activity } : {}),
     };

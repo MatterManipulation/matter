@@ -1,5 +1,4 @@
 import { useAtomSet } from "@effect/atom-react/Hooks";
-import { pageInHand } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { useMemo, useRef } from "react";
 import type { Appearance } from "../sdk/appearance.ts";
@@ -184,7 +183,6 @@ export function placedStage({
     compact,
     row,
     workspaceShows,
-    underHome: area.home && pageInHand(),
     buttonsFirst,
     sizeOf: dimensions,
     describe,

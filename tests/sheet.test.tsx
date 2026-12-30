@@ -435,8 +435,10 @@ test("Tab goes round in a sheet, never to the page behind it", async () => {
     <>
       <button type="button">Send</button>
       <Sheet name="Add to the message" onClose={() => {}}>
-        <button type="button">Attach file</button>
-        <button type="button">Schedule…</button>
+        <fieldset tabIndex={-1}>
+          <button type="button">Attach file</button>
+          <button type="button">Schedule…</button>
+        </fieldset>
       </Sheet>
     </>,
   );
@@ -461,6 +463,11 @@ test("Tab goes round in a sheet, never to the page behind it", async () => {
   expect(await tab(true)).toBe(true);
   expect(await tab()).toBe(false);
   expect(document.activeElement).toBe(first);
+  expect(await tab()).toBe(true);
+  expect(await tab(true)).toBe(false);
+  expect(document.activeElement).toBe(last);
+  // From a part that holds the focus and is no stop, as Usage's panel.
+  first?.parentElement?.focus();
   expect(await tab()).toBe(true);
   expect(await tab(true)).toBe(false);
   expect(document.activeElement).toBe(last);

@@ -87,6 +87,7 @@ export function WaitingDialog({
   shows,
   pick,
   top,
+  atHome = false,
   beside = null,
   computerOf = () => undefined,
   scope = (_computer, part) => part,
@@ -123,6 +124,8 @@ export function WaitingDialog({
   /** A request the person picked outside the dialog, from a notification. */
   pick?: { id: string | null } | null;
   top: number;
+  /** Home shows in the hand, whose own line for it hides the one beside the mark. */
+  atHome?: boolean;
   /** The row's budgeted chip host; full cards still hang below the mark. */
   beside?: HTMLElement | null;
 }) {
@@ -159,7 +162,12 @@ export function WaitingDialog({
   // own included: the card's way out is to be put away, by Escape too.
   const held = useAtomValue(connectionsAtom);
   const itemAway = item !== undefined && connectionOf(held, item.computer)?.state.kind === "away";
-  useEscapeToClose(later, item !== undefined && (!started || itemAway));
+  // What a conversation out of sight asks is one line here: whose it is and
+  // what it asks, and a press that goes there, where its panel answers it.
+  const asked = item && !started ? answeredIn(item) : undefined;
+  const where = item && asked && !shows(asked, item.computer) ? asked : undefined;
+  const hidden = where !== undefined && atHome && Boolean(beside);
+  useEscapeToClose(later, item !== undefined && (!started || itemAway) && !hidden);
   // The item shown changed (the one before was answered, or the card just
   // opened): a focus left on nothing goes to the item.
   const shownId = item?.id;
@@ -267,10 +275,6 @@ export function WaitingDialog({
       />,
     );
   }
-  // What a conversation out of sight asks is one line here: whose it is and
-  // what it asks, and a press that goes there, where its panel answers it.
-  const asked = started ? undefined : answeredIn(item);
-  const where = asked && !shows(asked, item.computer) ? asked : undefined;
   if (where) {
     const { who, conversation } = lineWho(item);
     const what = item.kind === "approval" ? askedWhat(item.approval, undefined) : undefined;

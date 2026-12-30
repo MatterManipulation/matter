@@ -71,6 +71,7 @@ async function start({
   linked = [],
   draws,
   onShow = () => {},
+  onWaiting = () => {},
   View: Shown = View,
 }: {
   area?: WindowArea;
@@ -85,6 +86,8 @@ async function start({
   draws?: QuarkConversationTarget;
   /** Given what a clicked notice calls. */
   onShow?: (show: (conversation: ShownConversation) => void) => void;
+  /** Given what an agent's ask that arrives later calls. */
+  onWaiting?: (hear: (waiting: AgentWaiting[]) => void) => void;
   View?: typeof View;
 } = {}) {
   const was = window.innerWidth;
@@ -117,7 +120,13 @@ async function start({
         })}
         agentBridge={agentBridge({
           view: async () => viewOf({ session: null, linked }),
-          quarkAgents: { snapshot: async () => waiting, subscribe: () => () => {} },
+          quarkAgents: {
+            snapshot: async () => waiting,
+            subscribe: (listener) => {
+              onWaiting(listener);
+              return () => {};
+            },
+          },
           quarkActivity: { snapshot: async () => agents, subscribe: () => () => {} },
         })}
         loadQuark={async () => ({
@@ -461,6 +470,53 @@ test("what it asks opens as its card where its quark no longer has that place", 
   await press(mark());
   await press(row("you"));
   expect(card()?.textContent).toContain("git push");
+});
+
+test("what one asks that another took the place of opens as its card, though it was drawn there", async () => {
+  await start({
+    area: atItem(),
+    agents: [{ ...PUSH, replaced: true }],
+    waiting: [ASKS],
+    draws: PUSH.owner,
+  });
+  await press(buttonIn(card(), "Later"));
+  await press(mark());
+  await press(row("you"));
+  expect(card()?.textContent).toContain("git push");
+});
+
+test("an answer being typed on a card is there still after a look at home", async () => {
+  const theme = { id: "q", kind: "agent" as const, askedAt: 1, message: "Which theme?" };
+  await start({
+    area: atItem(),
+    agents: [activity(1, "input")],
+    waiting: [
+      {
+        ...ASKS,
+        owner: activity(1, "input").owner,
+        approvals: [],
+        questions: [
+          { ...theme, fields: [{ key: "a", kind: "text", title: "Name", required: true }] },
+        ],
+      },
+    ],
+  });
+  const answer = () => card()?.querySelector<HTMLInputElement>("input, textarea");
+  await typeInto(answer(), "Harbour");
+  await press(mark());
+  await press(mark());
+  expect(answer()?.value).toBe("Harbour");
+});
+
+test("at home Back puts away nothing that home hides", async () => {
+  let ask: (waiting: AgentWaiting[]) => void = () => {};
+  await start({ area: three(), agents: [PUSH], onWaiting: (listener) => (ask = listener) });
+  const line = () => document.querySelector(".title-row-beside .waiting-line");
+  await press(mark());
+  await act(async () => ask([ASKS]));
+  expect(line()).not.toBeNull();
+  await act(async () => void window.matterBack?.());
+  expect(line()).not.toBeNull();
 });
 
 test("a clicked notice of a conversation with no place known here opens the list too", async () => {

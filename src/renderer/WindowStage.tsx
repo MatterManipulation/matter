@@ -143,7 +143,8 @@ export function WindowStage({
                 tabs={tabs}
                 titles={Object.fromEntries(tabs.map((tab) => [tab, titleParts(tab)]))}
                 active={active === id}
-                inSight={inSight}
+                // Home in the hand is over them all.
+                inSight={inSight && !(hand && area.home)}
                 band={band}
                 // The small window floats in every layout: it moves as a floating one.
                 tiled={tiled && id !== mini}

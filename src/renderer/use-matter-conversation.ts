@@ -28,13 +28,10 @@ type WindowArea = ReturnType<typeof useWindowArea>;
 
 const MATTER = { kind: "matter" } as const;
 
-/** Where its quark says its window shows `conversation` (`AgentDescriptor.opens`),
- * as a request to open that window asks for it. */
-function saidPlace(agents: readonly QuarkAgentActivity[], conversation: QuarkConversationTarget) {
-  const key = targetKey(conversation);
-  const opens = agents.find(({ owner }) => targetKey(owner) === key)?.opens;
-  return opens && { view: opens.view, params: opens.params ?? {}, item: true as const };
-}
+/** Where its quark says its window shows an agent's conversation
+ * (`AgentDescriptor.opens`), as a request to open that window asks for it. */
+const saidPlace = (opens: QuarkAgentActivity["opens"]) =>
+  opens && { view: opens.view, params: opens.params ?? {}, item: true as const };
 
 /**
  * Matter's conversation and the quarks' conversations as the person is
@@ -72,11 +69,12 @@ export function useConversationOpens({
   });
   /** Where a quark's conversation on computer `on` opens: where this page drew
    * it last, else where its quark says it is; nowhere known when neither does,
-   * or once its quark no longer has that view. */
+   * once its quark no longer has that view, or shows another conversation there. */
   const placeOf = (conversation: QuarkConversationTarget, on: string) => {
-    const at =
-      conversations.whereIs(conversation) ??
-      saidPlace(registry.get(quarkActivityAtom(on)), conversation);
+    const key = targetKey(conversation);
+    const said = registry.get(quarkActivityAtom(on)).find(({ owner }) => targetKey(owner) === key);
+    if (said?.replaced) return undefined;
+    const at = conversations.whereIs(conversation) ?? saidPlace(said?.opens);
     const quark = everyQuark.find(
       (each) => each.installation === conversation.installation && each.computer === on,
     );

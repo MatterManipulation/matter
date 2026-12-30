@@ -45,17 +45,18 @@ export function useSheetMotion(
 
 const kept = (event: SyntheticEvent) => event.stopPropagation();
 
-/** Tab past a sheet's last stop goes to its first, and back past its first to
+/** Tab with no stop left ahead of it in a sheet goes to its first, and back to
  * its last: the page behind it is out of reach. */
 function tabRound(event: KeyboardEvent<HTMLElement>) {
   if (event.key !== "Tab" || event.defaultPrevented) return;
-  const sheet = event.currentTarget;
-  const stops = tabStops(sheet);
-  const [end, start] = event.shiftKey ? [stops[0], stops.at(-1)] : [stops.at(-1), stops[0]];
+  const stops = tabStops(event.currentTarget);
   const at = document.activeElement;
-  if (at !== end && !(at === sheet && (event.shiftKey || !end))) return;
+  const ahead = event.shiftKey
+    ? Node.DOCUMENT_POSITION_PRECEDING
+    : Node.DOCUMENT_POSITION_FOLLOWING;
+  if (at && stops.some((stop) => stop !== at && at.compareDocumentPosition(stop) & ahead)) return;
   event.preventDefault();
-  start?.focus();
+  (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
 }
 
 /** The sheet itself: its handle, `name` and a quiet `detail` under it (or a

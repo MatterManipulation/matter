@@ -202,6 +202,16 @@ test.each([
   expect(frame.inSight).toBe(true);
 });
 
+test("a phone unfolded at home has its window in sight", async () => {
+  device(390, true);
+  await start(atNorth);
+  await press(container.querySelector(".nucleus-mark"));
+  expect(frame.inSight).toBe(false);
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+  await act(async () => window.dispatchEvent(new Event("resize")));
+  expect(frame.inSight).toBe(true);
+});
+
 test("at the desk the page is kept and draws nothing else", async () => {
   await start(withPage(atNorth, "quark:atlas", "item"));
   const drawn = container.innerHTML;

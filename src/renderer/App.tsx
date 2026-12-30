@@ -517,6 +517,7 @@ export function MatterWorkspace({
             scopeOf={parts.scopeOf}
             showConversation={conversation.showConversation}
             shows={placed.showsConversation}
+            atHome={inHand && windows.area.home}
             beside={row.beside.element}
             top={row.mark.drop}
           />
