@@ -195,6 +195,18 @@
   bottom: var(--compact-bottom);
   left: var(--compact-left);
 }
+/* The system's own buttons are drawn for the theme, not for what the page shows
+   there: its ground fades in behind them, as the head has it behind the clock. */
+.app-root[data-hand] [data-full] > .matter-dock-foot::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: calc(-1 * var(--compact-right));
+  bottom: calc(-1 * var(--compact-bottom));
+  left: calc(-1 * var(--compact-left));
+  height: calc(var(--compact-bottom) + 28px);
+  background: linear-gradient(to top, var(--compact-glass) var(--compact-bottom), transparent);
+}
 .app-root[data-hand]
   :is(
     [data-bare] > :is(.matter-page-head, .matter-dock-foot),
