@@ -264,6 +264,8 @@ export function MatterMenu({
               readonly waiting: readonly WaitingItem[];
               onItem(item: WaitingItem): void;
               isPlaced(conversation: OpensConversation): boolean;
+              /** Shows the open windows, over home. */
+              onWindows(): void;
               readonly used: readonly string[];
             }
           | undefined;
@@ -531,10 +533,10 @@ export function MatterMenu({
             shown={shown}
             more={more}
             tileOf={tileOf}
-            settingsOpen={homeOpen("settings")}
             onSettings={act(onSettings)}
             onMarketplace={act(onMarketplace)}
             onAddQuarks={act(onAddQuarks)}
+            onWindows={home.windows.length > 0 ? inHand.onWindows : undefined}
           />
         </div>
         {home.search}

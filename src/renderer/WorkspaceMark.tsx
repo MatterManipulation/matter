@@ -310,6 +310,7 @@ export function WorkspaceMark({
                             isPlaced: (conversation) =>
                               conversation.kind === "matter" ||
                               conversations.whereIs(conversation) !== undefined,
+                            onWindows: () => setWindowsShown(true),
                             used: usedQuarks(area, paletteUses.uses),
                           },
                         }

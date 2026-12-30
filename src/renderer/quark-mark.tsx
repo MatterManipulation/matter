@@ -9,13 +9,13 @@ export function quarkHue(name: string): string {
   return `var(--matter-hue-${((hash >>> 0) % 6) + 1})`;
 }
 
-/** A glyph on a tint of its quark's colour, as a tile of home in the hand has it;
- * what isn't a quark's stands on a plain one. Its name is under it. */
-export function QuarkMark({ of, children }: { of?: string | undefined; children: ReactNode }) {
+/** A quark's glyph on a tint of its colour, as its tile on home in the hand has
+ * it. Its name is under it. */
+export function QuarkMark({ of, children }: { of: string; children: ReactNode }) {
   return (
     <span
       className="quark-mark"
-      style={of ? ({ "--quark-hue": quarkHue(of) } as CSSProperties) : undefined}
+      style={{ "--quark-hue": quarkHue(of) } as CSSProperties}
       aria-hidden="true"
     >
       {children}

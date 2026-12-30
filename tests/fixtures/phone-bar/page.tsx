@@ -220,7 +220,7 @@ const mark = () => find(".nucleus-mark");
 async function open(name: PageName) {
   if (!find(".hand-home")) mark()?.click();
   await settle();
-  all(".hand-home .nucleus-tile").at(-1)?.click();
+  find(".hand-home-all")?.click();
   await settle();
   all('[role="dialog"][aria-label="All quarks"] .nucleus-tile')
     .find((tile) => tile.textContent === name)

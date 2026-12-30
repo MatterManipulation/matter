@@ -7,32 +7,21 @@ const quarks = (count: number) => Array.from({ length: count }, (_, at) => `q${a
 const tiles = (count: number, used: readonly string[] = []) =>
   homeTiles(quarks(count), (id) => id, used);
 
-test("five quarks all have a tile beside Settings, with no All", () => {
+test("up to ten quarks all have a tile; an eleventh leaves the rest to All", () => {
   expect(tiles(5, ["q4"])).toEqual({ shown: quarks(5), more: false });
-});
-
-test("seven quarks and Settings fill the two rows; an eighth quark brings All", () => {
-  expect(tiles(7)).toEqual({ shown: quarks(7), more: false });
-  // Eight tiles: six quarks, Settings and All.
-  expect(tiles(8)).toEqual({ shown: quarks(6), more: true });
+  expect(tiles(10)).toEqual({ shown: quarks(10), more: false });
+  expect(tiles(11)).toEqual({ shown: quarks(10), more: true });
 });
 
 test("of eighteen, those used last have a tile, each where it stands among them all", () => {
-  expect(tiles(18)).toEqual({ shown: quarks(6), more: true });
+  expect(tiles(18)).toEqual({ shown: quarks(10), more: true });
   // One use takes one place; the first ones fill the rest.
-  expect(tiles(18, ["q12"]).shown).toEqual(["q1", "q2", "q3", "q4", "q5", "q12"]);
-  expect(tiles(18, ["q18", "q2", "q9", "q4", "q16", "q7", "q1"]).shown).toEqual([
-    "q2",
-    "q4",
-    "q7",
-    "q9",
-    "q16",
-    "q18",
-  ]);
+  expect(tiles(18, ["q14"]).shown).toEqual([...quarks(9), "q14"]);
+  expect(tiles(18, ["q18", "q2", "q16"]).shown).toEqual([...quarks(8), "q16", "q18"]);
 });
 
 test("a quark used once and gone since takes no tile", () => {
-  expect(tiles(18, ["gone", "q10"]).shown).toEqual(["q1", "q2", "q3", "q4", "q5", "q10"]);
+  expect(tiles(18, ["gone", "q15"]).shown).toEqual([...quarks(9), "q15"]);
 });
 
 test("open windows lead by when each was raised, then what was picked, by when", () => {

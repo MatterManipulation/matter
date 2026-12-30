@@ -285,30 +285,44 @@ test("while the person types in the bar, a way along it is the field's", async (
   expect(front()).toBe("Quark 3");
 });
 
-test("home has two rows of tiles: all of them where they fit, else All, which opens the rest", async () => {
+test("home's tiles are the quarks alone; past ten, All opens the rest", async () => {
   await start({ quarks: 18 });
-  expect(tiles()).toEqual([
-    ...["Quark 1", "Quark 2", "Quark 3", "Quark 4", "Quark 5", "Quark 6"],
-    "Settings",
-    "All 18",
-  ]);
-  await press(buttonIn(container, "All 18"));
+  expect(tiles()).toEqual(Array.from({ length: 10 }, (_, at) => `Quark ${at + 1}`));
+  await press(buttonIn(container, "All 18 quarks"));
   const all = sheet("All quarks");
-  expect(all?.querySelectorAll(".nucleus-tile")).toHaveLength(19);
-  expect(buttonIn(all, "Marketplace")).not.toBeNull();
-  expect(buttonIn(all, "Ask Matter to make a quark")).not.toBeNull();
-  await press(buttonIn(all, "Quark 12"));
+  expect(all?.querySelectorAll('[role="menuitem"]')).toHaveLength(18);
+  await press(buttonIn(all, "Quark 14"));
   expect(sheet("All quarks")).toBeNull();
-  expect(front()).toBe("Quark 12");
+  expect(front()).toBe("Quark 14");
   // Used, it has a tile, which says its window is open.
   await press(mark());
-  expect(tiles()).toContain("Quark 12");
-  expect(buttonIn(container, "Quark 12, open")?.hasAttribute("data-open")).toBe(true);
+  expect(tiles()).toContain("Quark 14");
+  expect(buttonIn(container, "Quark 14, open")?.hasAttribute("data-open")).toBe(true);
 });
 
 test("with five quarks home has no All", async () => {
   await start();
-  expect(tiles()).toEqual(["Quark 1", "Quark 2", "Quark 3", "Quark 4", "Quark 5", "Settings"]);
+  expect(tiles()).toEqual(["Quark 1", "Quark 2", "Quark 3", "Quark 4", "Quark 5"]);
+  expect(buttonIn(container, "All 5 quarks")).toBeNull();
+});
+
+test("what is Matter's own is behind home's dots, with the open windows while there are any", async () => {
+  await start();
+  const own = () =>
+    [...document.querySelectorAll('[role="menuitem"] .matter-action-label')].map(
+      (each) => each.textContent,
+    );
+  await press(buttonIn(container, "More for Matter"));
+  expect(own()).toEqual(["Settings", "Marketplace", "Ask Matter to make a quark"]);
+  await press(
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) =>
+      each.textContent?.includes("Settings"),
+    ),
+  );
+  expect(front()).toBe("Settings");
+  await press(mark());
+  await press(buttonIn(container, "More for Matter"));
+  expect(own()).toContain("Open windows");
 });
 
 test("home says what needs the person, failed ones after, then what works, three of each", async () => {
@@ -433,8 +447,8 @@ const pressEscape = (on: Element | null | undefined) =>
 
 test("Escape closes All quarks and leaves home; home itself goes only to a window", async () => {
   await start({ quarks: 18 });
-  await press(buttonIn(container, "All 18"));
-  await pressEscape(buttonIn(sheet("All quarks"), "Marketplace"));
+  await press(buttonIn(container, "All 18 quarks"));
+  await pressEscape(buttonIn(sheet("All quarks"), "Quark 14"));
   expect(sheet("All quarks")).toBeNull();
   expect(home()).not.toBeNull();
   await pressEscape(container.querySelector(".hand-home .nucleus-tile"));

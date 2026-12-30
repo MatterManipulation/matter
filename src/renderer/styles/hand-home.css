@@ -34,7 +34,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-block: 12px;
+  padding-block: 15px 12px;
   scroll-padding-block: 12px;
   mask-image: linear-gradient(
     to bottom,
@@ -46,6 +46,13 @@
   animation: page-more linear both;
   animation-timeline: scroll(self);
   animation-range: calc(100% - 24px) 100%;
+}
+/* Matter's own, where every page has its dots. */
+.hand-home > .hand-home-own {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--compact-top) + 4px);
+  right: calc(var(--compact-right) + 4px);
 }
 .hand-home-group + .hand-home-group {
   margin-top: 8px;
@@ -270,8 +277,8 @@
 .app-root[data-hand] .hand-home > .hand-home-tiles {
   padding: 4px 8px 0;
 }
-.hand-home-tiles .nucleus-tile-row {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+:is(.app-root[data-hand], .hand-sheet) .hand-home-tiles .nucleus-tile-row {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0;
 }
 .hand-home-tiles .nucleus-tile-row .nucleus-tile {
@@ -284,7 +291,7 @@
 }
 /* A quark's glyph on a tint of its colour, as Projects' agents have theirs. */
 .quark-mark {
-  --ink: var(--quark-hue, var(--matter-text-secondary));
+  --ink: var(--quark-hue);
   display: grid;
   flex: none;
   place-items: center;
@@ -341,11 +348,15 @@
   outline-offset: -2px;
 }
 
+.hand-home > .hand-home-all {
+  align-self: center;
+}
+
 /* On its side the tiles are one row. */
 @media (orientation: landscape) and (max-height: 480px) {
   .app-root[data-hand] .hand-home > .hand-home-tiles {
     display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(10, minmax(0, 1fr));
   }
   .hand-home > .hand-home-tiles .nucleus-tile-row {
     display: contents;

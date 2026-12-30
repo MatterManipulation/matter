@@ -1,10 +1,8 @@
 import type { Use } from "./palette/rank.ts";
 import type { WindowArea } from "./window-area.ts";
 
-/** Home's tiles in the hand: two rows of four. */
-const HOME_TILES = 8;
-/** With more quarks than fit, those beside Settings and "All". */
-const USED_LAST = HOME_TILES - 2;
+/** Home's tiles in the hand: two rows of five. */
+const HOME_TILES = 10;
 
 /** The quarks in the order the person used them, the last first: those whose
  * windows are open by when each was raised, then those picked in a search or on
@@ -21,21 +19,21 @@ export function usedQuarks(
   return [...new Set([...open, ...picked])];
 }
 
-/** The quarks home shows as tiles beside Settings, which always has one: all of
+/** The quarks home shows as tiles, nothing of Matter's own among them: all of
  * them where they fit, else those used last, or the first until there is a
  * history. They keep their order, so a tile moves only as another takes a
- * place. `more` says the last tile is "All". */
+ * place. `more` says there are others. */
 export function homeTiles<Quark>(
   quarks: readonly Quark[],
   idOf: (quark: Quark) => string,
   used: readonly string[],
 ): { readonly shown: readonly Quark[]; readonly more: boolean } {
-  if (quarks.length + 1 <= HOME_TILES) return { shown: quarks, more: false };
+  if (quarks.length <= HOME_TILES) return { shown: quarks, more: false };
   const ids = quarks.map(idOf);
   const first = new Set(
     [...used.filter((id) => ids.includes(id)), ...ids.filter((id) => !used.includes(id))].slice(
       0,
-      USED_LAST,
+      HOME_TILES,
     ),
   );
   return { shown: quarks.filter((quark) => first.has(idOf(quark))), more: true };

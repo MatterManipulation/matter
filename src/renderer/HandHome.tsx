@@ -1,17 +1,16 @@
-import { ComputerMark, ModalBackdrop, ModalPanel } from "@matter/ui";
+import { ActionMenu, ComputerMark, ModalBackdrop, ModalPanel, useActionMenu } from "@matter/ui";
 import { byFinger, useHand } from "@matter/ui/host";
 import { type ReactNode, useState } from "react";
 import { Icon } from "../ui/icons.tsx";
 import { Elapsed, type RowsComputer } from "./ConversationActivity.tsx";
 import type { HomeRow } from "./home-activity.ts";
 import { NavIcon } from "./nav-icon.tsx";
-import { QuarkMark } from "./quark-mark.tsx";
 import type { WindowId } from "./window-area.ts";
 
 /** How many lines a group of home's shows before "more". */
 const LINES = 3;
 /** Tiles to a row, as the arrows move through them. */
-const PER_ROW = 4;
+const PER_ROW = 5;
 
 /** What a line of home says: what it is and since when, what it asks or does, and how it stands. */
 function RowWords({ row, computer }: { row: HomeRow; computer: RowsComputer | undefined }) {
@@ -99,30 +98,45 @@ function Group({
   );
 }
 
-/** A tile of Matter's own, drawn as a quark's (`nucleus-tile`). */
-function OwnTile({
-  icon,
-  name,
-  open = false,
-  onPress,
+/** What is Matter's own and no quark, behind the dots every page has there. */
+function MattersOwn({
+  onSettings,
+  onMarketplace,
+  onAddQuarks,
+  onWindows,
 }: {
-  icon: ReactNode;
-  name: string;
-  open?: boolean;
-  onPress(): void;
+  onSettings(): void;
+  onMarketplace(): void;
+  onAddQuarks(): void;
+  onWindows: (() => void) | undefined;
 }) {
+  const menu = useActionMenu();
   return (
-    <button
-      type="button"
-      role="menuitem"
-      className="nucleus-tile"
-      aria-label={open ? `${name}, open` : name}
-      data-open={open || undefined}
-      onClick={onPress}
-    >
-      <QuarkMark>{icon}</QuarkMark>
-      <span className="nucleus-tile-name">{name}</span>
-    </button>
+    <>
+      <button
+        {...menu.button}
+        type="button"
+        role="menuitem"
+        className="hand-head-control hand-home-own"
+        data-menu-row=""
+        aria-label="More for Matter"
+      >
+        <Icon name="more" />
+      </button>
+      <ActionMenu
+        menu={menu}
+        label="More for Matter"
+        name="Matter"
+        groups={[
+          [
+            { label: "Settings", icon: "settings", onSelect: onSettings },
+            { label: "Marketplace", icon: "marketplace", onSelect: onMarketplace },
+            { label: "Ask Matter to make a quark", icon: "quarks", onSelect: onAddQuarks },
+          ],
+          onWindows ? [{ label: "Open windows", icon: "openWindows", onSelect: onWindows }] : [],
+        ]}
+      />
+    </>
   );
 }
 
@@ -144,8 +158,9 @@ function Tiles({ children }: { children: readonly ReactNode[] }) {
 /**
  * Home in the hand, which hugs the thumb: what needs the person and what works
  * from the top, scrolling where there is more than the room; just over the bar
- * what Matter says of itself (`lines`) and two rows of tiles, the last "All"
- * where there are more, which opens every one, the Marketplace and a new quark.
+ * what Matter says of itself (`lines`) and the quarks, theirs alone, with a line
+ * that opens the rest where they don't all fit. What is Matter's own is behind
+ * the dots at the top.
  */
 export function HandHome<Quark>({
   needs,
@@ -157,10 +172,10 @@ export function HandHome<Quark>({
   shown,
   more,
   tileOf,
-  settingsOpen,
   onSettings,
   onMarketplace,
   onAddQuarks,
+  onWindows,
 }: {
   needs: readonly HomeRow[];
   works: readonly HomeRow[];
@@ -173,21 +188,13 @@ export function HandHome<Quark>({
   shown: readonly Quark[];
   more: boolean;
   tileOf(quark: Quark): ReactNode;
-  settingsOpen: boolean;
   onSettings(): void;
   onMarketplace(): void;
   onAddQuarks(): void;
+  /** Shows the open windows, as a hold of the mark does; none while there are none. */
+  onWindows: (() => void) | undefined;
 }) {
   const [all, setAll] = useState(false);
-  const settings = (
-    <OwnTile
-      key=":settings"
-      icon={<NavIcon name="settings" />}
-      name="Settings"
-      open={settingsOpen}
-      onPress={onSettings}
-    />
-  );
   return (
     <>
       <div className="hand-home-activity" role="none">
@@ -198,22 +205,20 @@ export function HandHome<Quark>({
         {lines}
         {quarks.length === 0 && <NewQuark onPress={onAddQuarks} />}
       </div>
-      <Tiles>
-        {[
-          ...shown.map(tileOf),
-          settings,
-          ...(more
-            ? [
-                <OwnTile
-                  key=":all"
-                  icon={<Icon name="more" className="matter-nav-icon" />}
-                  name={`All ${quarks.length}`}
-                  onPress={() => setAll(true)}
-                />,
-              ]
-            : []),
-        ]}
-      </Tiles>
+      <Tiles>{shown.map(tileOf)}</Tiles>
+      {more && (
+        <button
+          type="button"
+          role="menuitem"
+          className="hand-home-more hand-home-all"
+          data-menu-row=""
+          onClick={() => setAll(true)}
+        >
+          {`All ${quarks.length} quarks`}
+        </button>
+      )}
+      {/* At the top, but last to the keys and a screen reader, which start on what is new. */}
+      <MattersOwn {...{ onSettings, onMarketplace, onAddQuarks, onWindows }} />
       {all && (
         <ModalBackdrop onClose={() => setAll(false)}>
           <ModalPanel
@@ -226,17 +231,7 @@ export function HandHome<Quark>({
           >
             <h2 className="matter-confirm-title">All quarks</h2>
             <div role="menu" aria-label="All quarks">
-              <Tiles>{[...quarks.map(tileOf), settings]}</Tiles>
-              <button
-                type="button"
-                role="menuitem"
-                className="hand-sheet-row"
-                onClick={onMarketplace}
-              >
-                <NavIcon name="marketplace" />
-                Marketplace
-              </button>
-              <NewQuark onPress={onAddQuarks} />
+              <Tiles>{quarks.map(tileOf)}</Tiles>
             </div>
           </ModalPanel>
         </ModalBackdrop>

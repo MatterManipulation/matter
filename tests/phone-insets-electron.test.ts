@@ -365,9 +365,9 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
   test("home's tiles stay over the bar as its lines scroll, on its side in one row", () => {
     const { page, insets, home, sized } = measured.phoneBar;
     expect(home.field).toMatchObject({ top: home.mark.top, left: 72, right: page.width - 12 });
-    expect(home.tiles).toHaveLength(8);
-    expect(home.tiles[0].left).toBe(home.tiles[4].left);
-    expect(home.tiles[7].bottom).toBeLessThanOrEqual(home.mark.top);
+    expect(home.tiles).toHaveLength(10);
+    expect(home.tiles[0].left).toBe(home.tiles[5].left);
+    expect(home.tiles[9].bottom).toBeLessThanOrEqual(home.mark.top);
     expect(home.activity.bottom).toBeLessThanOrEqual(home.tiles[0].top);
     expect(home.heading.top).toBeGreaterThanOrEqual(insets.top);
     const [turned] = sized;
