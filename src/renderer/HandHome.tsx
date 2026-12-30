@@ -21,6 +21,8 @@ export interface HomeOpenWindow {
   readonly id: WindowId;
   readonly title: WindowTitle;
   readonly icon: ReactNode;
+  /** The computer whose quark it shows, by ID, where the page knows it. */
+  readonly computer?: string | undefined;
 }
 
 /** What a line of home says: what it is and since when, what it asks or does, and how it stands. */
@@ -248,11 +250,17 @@ export function HandHome<Quark>({
   onAddQuarks(): void;
 }) {
   const [all, setAll] = useState(false);
-  const listed = new Set([...needs, ...works].map(({ quark, title }) => `${quark}\n${title}`));
+  const rows = [...needs, ...works];
+  /** Whether a line above already says what the window shows. */
+  const isListed = ({ title, computer }: HomeOpenWindow) =>
+    rows.some(
+      (row) =>
+        row.quark === title.quark &&
+        row.title === (title.place ?? title.quark) &&
+        (computer === undefined || computer === row.computer),
+    );
   const room = Math.max(0, FILLED - Math.min(needs.length, LINES) - Math.min(works.length, LINES));
-  const open = windows
-    .filter(({ title }) => !listed.has(`${title.quark}\n${title.place ?? title.quark}`))
-    .slice(0, room);
+  const open = windows.filter((window) => !isListed(window)).slice(0, room);
   const settings = (
     <OwnTile
       key=":settings"

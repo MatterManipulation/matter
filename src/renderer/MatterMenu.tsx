@@ -516,9 +516,10 @@ export function MatterMenu({
         <div className="nucleus-menu hand-home" role="menu" aria-label="Matter" data-home="">
           <HandHome
             {...homeActivity(active, inHand.waiting)}
-            windows={home.windows.map(({ id, title }) => ({
+            windows={home.windows.map(({ id, title, computer }) => ({
               id,
               title,
+              computer,
               icon: title.icon && <TitleIcon icon={title.icon} />,
             }))}
             markOf={(name) => {
