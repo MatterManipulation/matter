@@ -422,8 +422,8 @@ function awaitsSubagents(entries: readonly Entry[], waits: ReadonlySet<string>):
 
 /** What the mark's menu shows of an open conversation, by how it stands, from
  * when: what waits on the person since the first was asked; work since it
- * began, a wait on its helpers alone since its turn ended; a plan to read and
- * a turn that failed since its turn's end. Standings without a time Matter knows show nothing there. */
+ * began, a wait on its helpers alone since its turn ended; a plan its
+ * latest turn proposed and a turn that failed since that turn's end. Standings without a time Matter knows show nothing there. */
 function activityOf(
   view: SessionView,
   entries: readonly Entry[],
@@ -444,7 +444,10 @@ function activityOf(
     const state = atWork ? standing : view.running ? "working" : "waiting";
     return from === undefined ? undefined : { state, since: from };
   }
-  if (standing === "plan" && last?.kind === "turn") return { state: "plan", since: last.at };
+  // The turn that proposed it: a plan the person wrote on past waits no more.
+  const proposal = entries.findLast((entry) => entry.kind === "proposal");
+  if (standing === "plan" && last?.kind === "turn" && proposal?.turn === last.id)
+    return { state: "plan", since: last.at };
   if (standing === undefined && last?.kind === "turn" && last.outcome === "failed")
     return { state: "failed", since: last.at };
   return undefined;

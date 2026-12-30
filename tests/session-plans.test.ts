@@ -34,8 +34,10 @@ it.effect("a finished plan stands from its turn's end until the person writes ag
       since: ended.at,
     });
     yield* h.session.send({ text: "Leave the version alone" });
-    yield* Queue.take(connection.prompts);
+    const next = yield* Queue.take(connection.prompts);
     expect((yield* h.session.view).activity?.state).toBe("working");
+    yield* h.finish(connection, next.turn);
+    expect((yield* h.whenView((view) => !view.running)).activity).toBeUndefined();
   }),
 );
 

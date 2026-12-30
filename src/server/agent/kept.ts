@@ -8,6 +8,7 @@ import type { AgentAbout } from "../../agent/conversation-news.ts";
 import { type AgentAccess, accessOfMode, allowsNoMore } from "../../agent/engines.ts";
 import type { QuarkAgentKey, ToAgent } from "../../agent/protocol.ts";
 import type { AgentView, SessionView } from "../../agent/view.ts";
+import { UNDER_WAY } from "../../contract/computers.ts";
 import {
   type HelperConversation,
   type OwnConversation,
@@ -78,13 +79,26 @@ const waitingOf = (
   ...linkedAsking(linked),
 ];
 
-const activityOf = (quarks: Iterable<QuarkView>): QuarkAgentActivity[] =>
-  [...quarks].map(({ owner, about, view }) => ({
-    owner,
-    ...about,
-    engine: view.engine,
-    ...(view.activity ? { activity: view.activity } : {}),
-  }));
+/** Each quark agent and its activity. A place in a quark's window shows one
+ * conversation: once another agent was opened at it (Code's Edit from here),
+ * what the one before left there, a plan or a failed turn, is over. What is
+ * under way is said whatever place it has. */
+const activityOf = (quarks: Iterable<QuarkView>): QuarkAgentActivity[] => {
+  const all = [...quarks];
+  const at = ({ owner, about }: QuarkView) =>
+    about.opens ? JSON.stringify([owner.installation, about.opens]) : owner;
+  const newest = new Map(all.map((each) => [at(each), each]));
+  return all.map((each) => {
+    const { activity } = each.view;
+    const stands = activity && (UNDER_WAY.has(activity.state) || newest.get(at(each)) === each);
+    return {
+      owner: each.owner,
+      ...each.about,
+      engine: each.view.engine,
+      ...(stands ? { activity } : {}),
+    };
+  });
+};
 
 /** Effective known access of a linked helper: takes a pending/applying narrower
  * mode at once so downgrading an engine with `liveChoices: false` (e.g. Codex)
