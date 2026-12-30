@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, ListState, SettingsCard, SidebarLayout, WindowDock } from "@matter/ui";
+import { Button, ListState, SettingsCard, SidebarLayout, useInHand, WindowDock } from "@matter/ui";
 import { WindowFrameContext } from "@matter/ui/host";
 import { type ReactNode, useContext, useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import { lookOf } from "./bridges.ts";
 import type { Connection } from "./connections.ts";
 import { quarkStanding } from "./matter-status.tsx";
 import { firstNeed, QuarkPage, type QuarkStatus, toastError } from "./QuarkPage.tsx";
+import { QuarkUpdateNotice } from "./QuarkUpdate.tsx";
 import type { Runtime } from "./quark-runtime.tsx";
 import {
   DEVICE_PAGES,
@@ -32,8 +33,13 @@ import { PAGE_ICONS } from "./settings/page-icons.tsx";
 import { QuarkFacts } from "./settings/QuarkOverview.tsx";
 import { ExtraDefaults, useQuarkSettings } from "./settings/QuarkSettings.tsx";
 import { RemoveQuark } from "./settings/RemoveQuark.tsx";
-import { PageOwnerContext, SettingsPane, SettingsStateContext } from "./settings/Setting.tsx";
-import { SettingsComputer } from "./settings/SettingsComputer.tsx";
+import {
+  PageComputerContext,
+  PageOwnerContext,
+  SettingsPane,
+  SettingsStateContext,
+} from "./settings/Setting.tsx";
+import { SettingsComputer, useSettingsHeadComputer } from "./settings/SettingsComputer.tsx";
 import { SettingsList } from "./settings/SettingsList.tsx";
 import { SettingsSearch } from "./settings/SettingsSearch.tsx";
 import {
@@ -44,7 +50,7 @@ import {
 } from "./settings/skill-parts.tsx";
 import { savedAppearanceAtom } from "./shell/appearance.ts";
 import { useOnTheComputer } from "./shell/connection.tsx";
-import { dictationAtom } from "./shell/facts.ts";
+import { dictationAtom, quarkChangesAtom } from "./shell/facts.ts";
 import { matterAtom } from "./shell/matter-state.ts";
 import {
   agentPreferencesAtom,
@@ -198,6 +204,7 @@ export function SettingsView({
   };
 
   const frame = useContext(WindowFrameContext);
+  const at = useSettingsHeadComputer() ?? undefined;
   const mac = device?.platform === "darwin";
   const listed = SETTINGS_PAGES.filter(({ page }) => pageShown(page, onTheComputer));
   const bindings = useShortcutRegistry();
@@ -419,6 +426,8 @@ export function SettingsView({
           <QuarkOff
             key={quark.manifest.id}
             quark={quark}
+            connection={connection}
+            onAsk={onAsk}
             // Turns it on as Settings → Quarks does.
             onTurnOn={async () => {
               const result = await connection.matter.quarks.setEnabled(quark.manifest.id, true);
@@ -452,7 +461,8 @@ export function SettingsView({
   );
   // In the hand the search is the list's own (`SettingsList`). In a narrow
   // window it would lie over the last lines of an opened file.
-  if (frame?.hand || (skill && skill.kind !== "guide" && frame?.compact)) return layout;
+  if (frame?.hand) return <PageComputerContext value={at}>{layout}</PageComputerContext>;
+  if (skill && skill.kind !== "guide" && frame?.compact) return layout;
   return (
     <>
       {layout}
@@ -470,19 +480,29 @@ export function SettingsView({
 }
 
 /** A quark that is off, in place of its page, which draws from the quark
- * running: Turn on turns it on as Settings → Quarks does, its wait at once. */
+ * running: Turn on turns it on as Settings → Quarks does, its wait at once.
+ * In the hand it has the quark's update too, which at the desk its row has. */
 function QuarkOff({
   quark,
+  connection,
+  onAsk,
   onTurnOn,
   remove,
   onQuarks,
 }: {
   quark: QuarkDescriptor;
+  /** The computer it is on. */
+  connection: Connection;
+  /** Opens Matter's conversation on its computer, `draft` in its box. */
+  onAsk(draft: string): void;
   onTurnOn(): Promise<void>;
   remove: ReactNode;
   onQuarks(): void;
 }) {
   const { title } = quark.manifest;
+  const hand = useInHand();
+  const quarkChanges = useAtomValue(quarkChangesAtom(connection.computer.id));
+  const device = useAtomValue(deviceAtom);
   const [turning, setTurning] = useState(false);
   const turnOn = () => {
     setTurning(true);
@@ -509,6 +529,15 @@ function QuarkOff({
             Turn on
           </Button>
         </ListState>
+      )}
+      {hand && (
+        <QuarkUpdateNotice
+          quarkId={quark.manifest.id}
+          snapshot={quarkChanges}
+          quarks={connection.matter.quarks}
+          openExternal={(url) => void device?.openExternal(url)}
+          onAsk={onAsk}
+        />
       )}
       <SettingsCard>
         <QuarkFacts quark={quark} />

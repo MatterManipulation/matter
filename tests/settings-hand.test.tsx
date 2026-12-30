@@ -10,13 +10,14 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { AgentBridge } from "../src/agent/bridge.ts";
 import type { SkillsBridge } from "../src/contract/skills.ts";
 import { backgroundCatalogue } from "../src/renderer/backgrounds.tsx";
-import { connections } from "../src/renderer/connections.ts";
+import { type Connection, connections } from "../src/renderer/connections.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import type { SettingsTarget } from "../src/renderer/SettingsView.tsx";
 import { SettingsWindow } from "../src/renderer/SettingsWindow.tsx";
-import { ShellAtoms } from "../src/renderer/shell/registry.tsx";
+import { connectionsAtom, ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import { settingsChosenAtom, settingsTargetAtom } from "../src/renderer/shell/settings.ts";
 import { DEFAULT_APPEARANCE } from "../src/sdk/appearance.ts";
+import type { InstalledQuarkSummary } from "../src/sdk/desktop.ts";
 import type { ScheduleView } from "../src/sdk/schedules.ts";
 import { INSTALLED, runningSession } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, heldAs } from "./bridge-fixture.ts";
@@ -64,13 +65,18 @@ async function settings(
   target: SettingsTarget,
   hand = true,
   yours: Awaited<ReturnType<SkillsBridge["yours"]>> = [],
+  board: Partial<InstalledQuarkSummary> = {},
 ) {
   const held = [STUDIO, MINI].map(({ id, name }) =>
     heldAs(
       desktopBridge({
         computer: { id, name, icon: "desktop" },
         person: { snapshot: { name: "Alex" } },
-        state: async () => stateOf(quarkOf("board", { ...WITH_WINDOW, title: "Board" })),
+        state: async () =>
+          stateOf({
+            ...quarkOf("board", { ...WITH_WINDOW, title: "Board" }),
+            enabled: board.enabled ?? true,
+          }),
         quarks: {
           ...desktopBridge().quarks,
           snapshot: async () => ({
@@ -85,6 +91,7 @@ async function settings(
                 revision: "r1",
                 enabled: true,
                 dataFolder: "/data/board",
+                ...board,
               },
             ],
             building: [],
@@ -273,6 +280,38 @@ test.each([
   expect(main?.querySelector('.matter-button[data-variant="primary"]')).toBeNull();
 });
 
+test.each([
+  ["schedules", "Schedules", "New schedule"],
+  ["skills", "Skills", "New skill"],
+] as const)(
+  "the act of %s is off while its computer is away, and says so at a press",
+  async (page, label, name) => {
+    await settings({ page });
+    const add = () => buttonIn(dock(label) ?? document.createElement("i"), name);
+    expect(add()?.hasAttribute("aria-disabled")).toBe(false);
+    const stand = (state: Connection["state"]) =>
+      act(async () =>
+        registry.set(
+          connectionsAtom,
+          connections(
+            null,
+            registry.get(connectionsAtom).all.map((each) => ({ ...each, state })),
+          ),
+        ),
+      );
+    await stand({ kind: "away" });
+    expect(add()?.getAttribute("aria-disabled")).toBe("true");
+    await press(add() ?? null);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(dock(label)?.querySelector('[role="status"]')?.textContent).toBe(
+      "studio isn't connected.",
+    );
+    await stand({ kind: "live" });
+    await press(add() ?? null);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  },
+);
+
 test("Add a computer or phone asks which of the two", async () => {
   await settings({ page: "connections" });
   await press(buttonIn(dock("Connections") as HTMLElement, "Add a computer or phone"));
@@ -315,6 +354,18 @@ test("a quark's row is its name and switch, its description left to its page", a
   const row = rowNamed("Board");
   expect(row?.textContent).toBe("Board");
   expect(row?.parentElement?.querySelector('[role="switch"]')).not.toBeNull();
+});
+
+test("a quark that is off has its update on its page in the hand; at the desk its row has it", async () => {
+  const waiting = { enabled: false, update: { commit: "c2" } } as const;
+  await settings({ quark: "board" }, true, [], waiting);
+  const pane = () => container.querySelector<HTMLElement>(".settings-pane");
+  expect(pane()?.textContent).toContain("Board is off");
+  expect(pane()?.textContent).toContain("Board has an update");
+  expect(buttonIn(pane() as HTMLElement, "Update…")).toBeTruthy();
+  await settings({ quark: "board" }, false, [], waiting);
+  expect(pane()?.textContent).toContain("Board is off");
+  expect(pane()?.textContent).not.toContain("has an update");
 });
 
 const skill = { revision: "r1", files: "/skills", linked: false, claudeHasOwn: false };

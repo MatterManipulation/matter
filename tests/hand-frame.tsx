@@ -1,4 +1,4 @@
-import { WindowFrameContext } from "@matter/ui/host";
+import { ComputerAwayContext, WindowFrameContext } from "@matter/ui/host";
 import { type ReactNode, useState } from "react";
 import type { Connection } from "../src/renderer/connections.ts";
 import { ConnectionContext } from "../src/renderer/shell/connection.tsx";
@@ -38,17 +38,23 @@ export function HandFrame({ hand, children }: { hand: boolean; children: ReactNo
   );
 }
 
-/** What a computer's parts are drawn in: its connection, and its conversation's host. */
+/** What a computer's parts are drawn in: its connection, whether it is away, and its conversation's host. */
 export const handScope = (connection: Connection, part: ReactNode) => (
   <ConnectionContext.Provider value={connection}>
-    <ConversationHostContext.Provider
-      value={
-        {
-          connection: { agent: connection.agent, base: connection.base, confirmations: undefined },
-        } as ConversationHost
-      }
-    >
-      {part}
-    </ConversationHostContext.Provider>
+    <ComputerAwayContext value={connection.state.kind === "away"}>
+      <ConversationHostContext.Provider
+        value={
+          {
+            connection: {
+              agent: connection.agent,
+              base: connection.base,
+              confirmations: undefined,
+            },
+          } as ConversationHost
+        }
+      >
+        {part}
+      </ConversationHostContext.Provider>
+    </ComputerAwayContext>
   </ConnectionContext.Provider>
 );

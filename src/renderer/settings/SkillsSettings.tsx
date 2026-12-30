@@ -22,7 +22,7 @@ import { useOnTheComputer } from "../shell/connection.tsx";
 import { GuidePage } from "./GuidePage.tsx";
 import { OnlyHere, useOnlyHereLabel } from "./OnlyHere.tsx";
 import { NOTHING_HELD, type OnlyHeld, OnlyIn, sayGiven } from "./OnlyIn.tsx";
-import { PageActions } from "./Setting.tsx";
+import { PageActions, useAwayReason } from "./Setting.tsx";
 import { SkillForm } from "./SkillForm.tsx";
 import { QuarkSkillPage, YourSkillPage } from "./SkillPage.tsx";
 import { SkillSharing, sharingNote, useSkillSharing } from "./SkillSharing.tsx";
@@ -138,6 +138,7 @@ export function SkillsSettings({
   const [creating, setCreating] = useState(false);
   // In the hand the bar's one act asks which of the two ways first.
   const [choosing, setChoosing] = useState(false);
+  const disabled = useAwayReason();
   const onlyHereLabel = useOnlyHereLabel();
   // In the list once it matters: sharing is on, or there is a computer to
   // share with, since turning it on at either copies every other skill at once.
@@ -258,7 +259,7 @@ export function SkillsSettings({
       {hand && (
         <WindowDock
           label="Skills"
-          lead={{ label: "New skill", quiet: true, onSelect: () => setChoosing(true) }}
+          lead={{ label: "New skill", quiet: true, disabled, onSelect: () => setChoosing(true) }}
         />
       )}
       <PageActions>
