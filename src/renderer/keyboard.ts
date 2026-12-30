@@ -61,9 +61,11 @@ export function followKeyboard(): () => void {
         else if (follows) root.setProperty("--safe-bottom", `${over[0]}px`);
         return;
       }
-      if (Math.max(...over) < 1) return;
-      // The keyboard covers the system's own bar, which the foot keeps clear of.
-      const translate = over.map(
+      // Gone as it moves, it has its room until it rests.
+      if (Math.max(...over) < 1 && !root.getPropertyValue("--safe-bottom")) return;
+      // The keyboard covers the system's own bar, which the foot keeps clear of. One height
+      // is both ends of its step: alone, it would set out from the page's foot.
+      const translate = (over.length === 1 ? [...over, ...over] : over).map(
         (height) => `0 calc(var(--safe-bottom) - max(var(--system-bottom), ${height}px))`,
       );
       moving = [...document.querySelectorAll(IN_SIGHT)].map((each) => {

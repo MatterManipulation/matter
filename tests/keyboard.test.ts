@@ -128,6 +128,20 @@ test("the shell hears whether the page makes the keyboard's room: for a field at
   expect(follows("#near", KEYBOARD + 200)).toBe(false);
 });
 
+test("told one height at a time as it moves, it is at each, down to the last", () => {
+  one("#near").focus();
+  window.matterKeyboard?.([120], FULL, 1);
+  // Both ends: one alone would set out from the page's foot at every step.
+  expect(moved()[0]?.translate).toEqual([at(120), at(120)]);
+  window.matterKeyboard?.([KEYBOARD], FULL);
+  // Gone as it moves, before it is said to rest: its room is still there.
+  window.matterKeyboard?.([0], FULL, 1);
+  expect(room()).toBe(`${KEYBOARD}px`);
+  expect(moved()[0]?.translate).toEqual([at(0), at(0)]);
+  window.matterKeyboard?.([0], FULL);
+  expect([room(), ...moved()]).toEqual(["", ...NONE]);
+});
+
 test("what goes with the keyboard hears it once, after its first step", async () => {
   const gone = vi.fn();
   const stopHearing = onKeyboardGone(gone);

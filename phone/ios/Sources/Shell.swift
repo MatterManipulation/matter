@@ -220,6 +220,13 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         }
     }
 
+    /// Turned, the page has other insets: none is held over from before.
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        topWithBars = 0
+        additionalSafeAreaInsets.top = 0
+    }
+
     override var preferredStatusBarStyle: UIStatusBarStyle {
         displayedMode == "dark" ? .lightContent : .darkContent
     }
@@ -324,6 +331,7 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
             pairing.scrollView.backgroundColor = background
         }
         setNeedsStatusBarAppearanceUpdate()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
     }
 
     private static func color(_ rgb: Int) -> UIColor {
@@ -1148,7 +1156,10 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        if webView === matter, navigation !== loading { endMatterRequests() }
+        if webView === matter {
+            bare = false
+            if navigation !== loading { endMatterRequests() }
+        }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
