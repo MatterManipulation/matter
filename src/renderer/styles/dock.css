@@ -249,6 +249,26 @@
     field-sizing: content;
   }
 }
+/* One line of a quark's own words: the pill is its box and has its ring. */
+.app-root[data-hand] .matter-dock-field:has(> input:not([type="range"]):focus) {
+  box-shadow: var(--matter-focus-ring), var(--matter-shadow-small);
+}
+.app-root[data-hand] .matter-dock-field > input:not([type="range"]) {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 11px;
+  border: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  color: var(--matter-text);
+  font: var(--matter-size-body) / 22px var(--matter-font);
+}
+.app-root[data-hand] .matter-dock-field > input::placeholder {
+  color: var(--matter-text-faint);
+}
 /* The act: a circle after the field, or in words, as wide as the bar, alone. It
    stays at the foot of a field that has grown. */
 .app-root[data-hand] .matter-dock:not(.palette-dock) > .matter-dock-lead {
