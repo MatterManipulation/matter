@@ -10,6 +10,7 @@
   let receivedNetworkUpdate = false;
   let insets = initialInsets;
   let receivedInsetsUpdate = false;
+  let waitingInsets;
   function applyInsets(value) {
     insets = value;
     const root = document.documentElement;
@@ -38,7 +39,11 @@
       for (const listen of welcomeListeners) listen(message.welcome);
     } else if ("insets" in message) {
       receivedInsetsUpdate = true;
-      applyInsets(message.insets);
+      window.removeEventListener("resize", waitingInsets, { capture: true });
+      waitingInsets = () => applyInsets(message.insets);
+      // With the height they go with, in one frame: laid out apart, what stands at the foot would jump.
+      if (Math.abs(window.innerHeight - message.height) < 1) waitingInsets();
+      else window.addEventListener("resize", waitingInsets, { once: true, capture: true });
     } else if ("online" in message) {
       receivedNetworkUpdate = true;
       networkChanged(message.online, message.moved === true);

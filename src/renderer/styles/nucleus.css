@@ -103,9 +103,13 @@
   top: 9px;
   right: 9px;
 }
-/* It steps aside while the person types in the bar, whose field has its room. */
+/* It steps aside while the person types, in the bar or anywhere on the page: the bar has its room. */
 .app-root:has(
-    .matter-dock-foot :is(input:not([type="range"]), textarea):focus,
+    :is(
+        input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+        textarea,
+        [contenteditable]:not([contenteditable="false"])
+      ):focus,
     .matter-workspace:not([data-home])
       .conversation-composer[data-opened]:not([hidden] *, [inert] *)
   )
