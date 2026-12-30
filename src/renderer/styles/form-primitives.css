@@ -1584,6 +1584,11 @@
   min-width: var(--matter-target);
   min-height: var(--matter-target);
 }
+/* A quark made before the hand has rows of them drawn for the desk's 28: at 36
+   Slides' eight fit the narrowest phone, where any wider lose the last. */
+[data-hand] [data-before-hand] .matter-button[data-icon-only] {
+  min-width: 36px;
+}
 :where([data-hand]) .matter-button-icon {
   width: 18px;
   height: 18px;

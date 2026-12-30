@@ -302,7 +302,8 @@ export interface WindowFrameProps {
   /** Shows the open windows, as holding the mark does (the hand's …). */
   onOpenWindows?: () => void;
   /** Its quark was made before the hand, whose list may say no pick: the
-   * list's … has the way to the item (`HandHeads`). */
+   * list's … has the way to the item (`HandHeads`), and its content's icon
+   * buttons are narrower (form-primitives.css). */
   beforeHand?: boolean | undefined;
   /** Matter's conversation alone: the computer whose it shows, among those
    * connected, only while there is a choice: its title names it, and the name
@@ -1003,7 +1004,11 @@ export function WindowFrame({
       </header>
       <WindowFrameContext.Provider value={frame}>
         <HeadPlaceContext value={showPlace}>
-          <div ref={setBody} className="floating-window-body">
+          <div
+            ref={setBody}
+            className="floating-window-body"
+            data-before-hand={beforeHand ? "" : undefined}
+          >
             <DockSide compact={compact}>{children}</DockSide>
           </div>
         </HeadPlaceContext>
