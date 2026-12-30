@@ -1,18 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
-import type { Appearance } from "../sdk/appearance-schema.ts";
 import {
-  codeFamily,
-  FONT_FAMILIES,
-  type FontFamilyId,
-  fontStack,
-  resolveFont,
-} from "../sdk/fonts.ts";
-import { type PageFace, type PageType, SHAPE_RADIUS } from "./page-rules.ts";
-
-/** What of the person's look a page follows. */
-export type PageLook = Pick<Appearance, "font" | "shape">;
+  type PageFace,
+  type PageLook,
+  type PageType,
+  pageType,
+} from "../contract/page-document.ts";
+import { codeFamily, FONT_FAMILIES, type FontFamilyId, resolveFont } from "../sdk/fonts.ts";
 
 /** The files a page carries of a family: every weight of the text's, which a
  * page sets in all of them; of the code's only the regular (a variable file is
@@ -64,13 +59,11 @@ export const pageFaces = Effect.fnUntraced(function* (folder: string) {
       const { font } = resolveFont(look.font);
       const code = codeFamily(font);
       return {
-        sans: fontStack(font.text),
-        mono: fontStack(code),
+        ...pageType(look),
         faces: [
           ...(yield* facesOf(font.text, false)),
           ...(code === font.text ? [] : yield* facesOf(code, true)),
         ],
-        radius: SHAPE_RADIUS[look.shape],
       };
     });
 });

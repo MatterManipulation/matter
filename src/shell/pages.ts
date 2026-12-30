@@ -21,6 +21,12 @@ import {
   PageTimedOut,
 } from "../contract/desk-web.ts";
 import {
+  PAGE_POLICY,
+  type PageLook,
+  type PageType,
+  pageDocument,
+} from "../contract/page-document.ts";
+import {
   PAGE_HEIGHT_SEEN,
   PAGE_HEIGHT_SHOWN,
   PAGE_WIDTH,
@@ -30,16 +36,13 @@ import {
 import type { PagePress } from "../sdk/shortcuts.ts";
 import { withoutKey } from "../without-key.ts";
 import { watchCommandTaps } from "./command-taps.ts";
-import { type PageLook, pageFaces } from "./page-faces.ts";
+import { pageFaces } from "./page-faces.ts";
 import {
   admitPage,
   ConsoleLines,
-  PAGE_POLICY,
   PAGE_PREFERENCES,
   PAGE_PROXY,
   PAGE_SCHEME,
-  type PageType,
-  pageDocument,
   pageGoes,
   pageUrl,
   servedAddress,

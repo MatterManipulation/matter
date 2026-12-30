@@ -72,7 +72,7 @@ On a device, each of these says it is done in Matter on the computer:
 | What | Why |
 | --- | --- |
 | Choosing a file or a folder, opening one in its app | The chooser and the app are on the computer. |
-| Web pages a quark or an agent shows | Matter's window on the computer draws them. |
+| Web pages a quark shows, such as Browser's | Matter's window on the computer draws them. |
 | Dictation | It listens through the computer's microphone. |
 | Updating Matter | It happens in the app on the computer. |
 

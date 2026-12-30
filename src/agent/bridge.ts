@@ -1,4 +1,5 @@
 import { UNDER_WAY } from "../contract/computers.ts";
+import type { PageLook } from "../contract/page-document.ts";
 import type { AppServer } from "../home/app-servers.ts";
 import type { AgentControlsBridge } from "../sdk/agent-controls.ts";
 import type { AgentEntry } from "../sdk/agent-entries.ts";
@@ -10,6 +11,7 @@ import type {
 } from "../sdk/conversations.ts";
 import type { Problem } from "../sdk/errors.ts";
 import type { JsonValue } from "../sdk/json.ts";
+import type { PageTheme } from "../sdk/pages.ts";
 import type { AgentAbout } from "./conversation-news.ts";
 import type { EngineId } from "./engines.ts";
 import type { AgentReply, AgentRequest, PersonAct } from "./protocol.ts";
@@ -71,6 +73,10 @@ export interface AgentBridge extends AgentControlsBridge {
   apps: {
     /** The app of the call `call` names, in `owner`'s conversation. */
     open(owner: ConversationAddress, call: string): Promise<AppReply<AppOpened>>;
+    /** A page an agent showed, on a device: a document of its own under the
+     * pages' policy, in the device's own colours, type and corners, with no
+     * server to call. */
+    show(page: { html: string; theme: PageTheme; look: PageLook }): Promise<AppReply<string>>;
     /** One of its server's tools, for the app of `document`. */
     call(
       document: string,

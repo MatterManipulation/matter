@@ -129,6 +129,32 @@ const onDocuments = <A, E>(
 const status = (response: Response) => response.status;
 
 it.effect(
+  "a page an agent showed is served as a document no app's call is bound to, and no conversation hears it close",
+  () =>
+    onDocuments((documents) =>
+      Effect.gen(function* () {
+        const told: unknown[] = [];
+        yield* documents.closed((closed) => told.push(closed));
+        const token = yield* documents.add(undefined, {
+          html: "<p>Chart</p>",
+          policy: "default-src 'none'",
+          frames: [],
+        });
+        const url = new URL(appDocumentUrl(token));
+        const served = yield* documents.serve(url);
+        expect(yield* Effect.promise(() => served.text())).toBe("<p>Chart</p>");
+        expect(served.headers.get("content-security-policy")).toBe("default-src 'none'");
+        expect(yield* Effect.flip(documents.get(token))).toMatchObject({
+          code: "APP_DOCUMENT_CLOSED",
+        });
+        yield* documents.close(token);
+        expect(status(yield* documents.serve(url))).toBe(404);
+        expect(told).toEqual([]);
+      }).pipe(Effect.scoped),
+    ),
+);
+
+it.effect(
   "main serves an app's document under its policy while its frame has it open, by its address alone",
   () =>
     onDocuments((documents, frameMayLoad) =>

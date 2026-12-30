@@ -22,6 +22,7 @@ import {
   webContents,
 } from "electron";
 import type { DeskRaise } from "../../../src/contract/desk.ts";
+import type { PageLook } from "../../../src/contract/page-document.ts";
 import { Connections } from "../../../src/door/connections.ts";
 import type { MatterFailure } from "../../../src/sdk/coded-error.ts";
 import { PAGES_PARTITION, type PageTheme } from "../../../src/sdk/pages.ts";
@@ -31,7 +32,6 @@ import { DeskLink } from "../../../src/shell/desk-link.ts";
 import { webDesk, webPagesLayer } from "../../../src/shell/electron-web-desk.ts";
 import { LoopbackViews } from "../../../src/shell/loopback-views.ts";
 import { MainWindow } from "../../../src/shell/main-window.ts";
-import type { PageLook } from "../../../src/shell/page-faces.ts";
 import { Recorders } from "../../../src/shell/recorder.ts";
 import { partitionOf } from "../../../src/shell/web-rules.ts";
 import { WebPages } from "../../../src/shell/web-surfaces.ts";
