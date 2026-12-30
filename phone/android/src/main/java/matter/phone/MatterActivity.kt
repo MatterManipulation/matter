@@ -1,5 +1,6 @@
 package matter.phone
 
+import android.annotation.TargetApi
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
@@ -23,8 +24,10 @@ import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.animation.AnimationUtils
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -119,6 +122,7 @@ internal class MatterActivity : Activity() {
     private var lastMissingHandlerDocument: Int? = null
     private var backGesture: BackGesture? = null
     private var backLeaves = false
+    private var keyboardFollowed = false
     private val bridgeSource by lazy { assetText("bridge.js") }
     private val haptics = HapticGate()
     private var lastDefaultPath: NetworkPath? = null
@@ -1523,11 +1527,59 @@ internal class MatterActivity : Activity() {
                 if (Build.VERSION.SDK_INT >= 28) consumed.consumeDisplayCutout() else consumed
             }
         }
+        if (Build.VERSION.SDK_INT >= 30) frame.setWindowInsetsAnimationCallback(KeyboardMotion())
         frame.requestApplyInsets()
     }
 
+    /** The keyboard on its way up or down, from Android 11 on: the page hears its whole way as it starts, and has its size at the end. */
+    @TargetApi(30)
+    private inner class KeyboardMotion : WindowInsetsAnimation.Callback(DISPATCH_MODE_STOP) {
+        private var from = 0
+        private var told = false
+
+        override fun onPrepare(animation: WindowInsetsAnimation) {
+            if (animation.typeMask and WindowInsets.Type.ime() == 0) return
+            from = lastInsets?.ime?.bottom ?: 0
+            told = false
+            keyboardFollowed = pairingView == null
+            tellKeyboard(listOf(from))
+        }
+
+        override fun onProgress(insets: WindowInsets, running: List<WindowInsetsAnimation>): WindowInsets {
+            val motion = running.find { it.typeMask and WindowInsets.Type.ime() != 0 }
+            if (told || motion == null) return insets
+            // Told again once it has moved, when its clock is known. Until then it is said to go down a frame
+            // later and up at once: what stands on it is over it, never behind.
+            told = motion.fraction > 0
+            val to = lastInsets?.ime?.bottom ?: 0
+            val rest = if (told || to > from) 0f else 1000 / browser.display.refreshRate
+            val way = keyboardWay(from, to) { motion.interpolator?.getInterpolation(it) ?: it }
+            val began = System.currentTimeMillis() - SystemClock.uptimeMillis() +
+                AnimationUtils.currentAnimationTimeMillis() + (rest - motion.fraction * motion.durationMillis).toLong()
+            tellKeyboard(way, ", ${motion.durationMillis}, $began")
+            return insets
+        }
+
+        override fun onEnd(animation: WindowInsetsAnimation) {
+            if (animation.typeMask and WindowInsets.Type.ime() != 0) giveKeyboardRoom()
+        }
+    }
+
+    private fun tellKeyboard(heights: List<Int>, motion: String = "") =
+        browser.evaluateJavascript(keyboardAt(heights, frame.height, resources.displayMetrics.density, motion)) { follows ->
+            // As it goes, the page has its height already.
+            if (follows != "true" && (lastInsets?.ime?.bottom ?: 0) > frame.paddingBottom) giveKeyboardRoom()
+        }
+
+    private fun giveKeyboardRoom() {
+        if (!keyboardFollowed) return
+        keyboardFollowed = false
+        syncInsets()
+    }
+
     private fun syncInsets() {
-        val raw = lastInsets ?: return
+        val now = lastInsets ?: return
+        val raw = now.copy(ime = now.ime.copy(bottom = keyboardRoom(frame.paddingBottom, now.ime.bottom, keyboardFollowed)))
         val layout = resolveInsets(
             raw,
             pageTakesInsets = pairingView != null ||
@@ -1535,6 +1587,8 @@ internal class MatterActivity : Activity() {
         )
         frame.setPadding(layout.padding.left, layout.padding.top, layout.padding.right, layout.padding.bottom)
         applyPageInsets(layout.css)
+        // After the layout these insets bring, whose height it says.
+        frame.post { if (!destroyed && !keyboardFollowed) tellKeyboard(listOf(lastInsets?.ime?.bottom ?: 0)) }
     }
 
     private fun applyPageInsets(next: EdgeInsets?) {
@@ -1549,6 +1603,7 @@ internal class MatterActivity : Activity() {
             }
         }
         val message = JSONObject().put("insets", pageInsets?.json() ?: JSONObject.NULL)
+            .put("height", (frame.height - frame.paddingTop - frame.paddingBottom) / resources.displayMetrics.density)
         post(insetsObserver, message)
         post(welcome, message)
     }

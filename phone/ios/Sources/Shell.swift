@@ -102,7 +102,7 @@ private func argument(_ name: String) -> String? {
 #endif
 
 @MainActor
-private final class Shell: UIViewController, WKNavigationDelegate {
+private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewDelegate {
     fileprivate typealias Reply = (Any?, String?) -> Void
     private enum Haptic: String { case tap, done, ask }
 
@@ -152,6 +152,11 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     private var displayedMode: String?
     private let startupMark = UIImageView(image: UIImage(named: "MatterMark"))
     private var matterPainted = false
+    /// Where the keyboard's top is, which its layer says while it moves.
+    private let keyboardTop = UIView()
+    private var matterFoot: NSLayoutConstraint?
+    private var keyboardEnd: CGFloat = 0
+    private var keyboardFrames: CADisplayLink?
     #if DEBUG
     private let preview = Preview(argument("--pairing-preview"))
     #endif
@@ -175,6 +180,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.keyboardLayoutGuide.usesBottomSafeArea = false
+        followKeyboard()
         if let stored = UserDefaults.standard.dictionary(forKey: "lastPageAppearance"),
            let mode = stored["mode"] as? String, let rgb = stored["rgb"] as? Int {
             pageMode = mode
@@ -263,6 +269,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
 
     func stop() {
         workStopped = true
+        keyboardFrames?.invalidate()
         network.cancel()
         refreshTask?.cancel()
         pairingAttempt = nil
@@ -303,6 +310,66 @@ private final class Shell: UIViewController, WKNavigationDelegate {
                 blue: CGFloat(rgb & 255) / 255, alpha: 1)
     }
 
+    private func followKeyboard() {
+        keyboardTop.isUserInteractionEnabled = false
+        keyboardTop.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(keyboardTop)
+        NSLayoutConstraint.activate([
+            keyboardTop.topAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            keyboardTop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            keyboardTop.widthAnchor.constraint(equalToConstant: 1),
+            keyboardTop.heightAnchor.constraint(equalToConstant: 1),
+        ])
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(keyboardMoves),
+                           name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardSettled),
+                           name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
+    }
+
+    /// Matter's page has its height back before the keyboard goes, and gives it up once it is there: until
+    /// then it moves its field itself.
+    @objc private func keyboardMoves(_ note: Notification) {
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        keyboardEnd = max(0, view.bounds.maxY - view.convert(end, from: nil).minY)
+        let given = -(matterFoot?.constant ?? 0)
+        matterFoot?.constant = -keyboardRoom(given: given, next: keyboardEnd, followed: pairing == nil)
+        // A motion that begins starts on the layer's own clock.
+        keyboardTop.layer.timeOffset = 0
+        guard keyboardFrames == nil else { return }
+        keyboardFrames = CADisplayLink(target: self, selector: #selector(keyboardFrame))
+        keyboardFrames?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func keyboardFrame(_ link: CADisplayLink) {
+        // The page draws what it hears two frames later: its layer's clock says where the keyboard will be then.
+        keyboardTop.layer.timeOffset = 2 * link.duration
+        tellKeyboard((keyboardTop.layer.presentation() ?? keyboardTop.layer).frame.minY)
+    }
+
+    @objc private func keyboardSettled() {
+        keyboardFrames?.invalidate()
+        keyboardFrames = nil
+        keyboardTop.layer.timeOffset = 0
+        view.layoutIfNeeded()
+        matterFoot?.constant = keyboardTop.frame.minY - view.bounds.maxY
+        tellKeyboard(keyboardTop.frame.minY)
+    }
+
+    private func tellKeyboard(_ top: CGFloat) {
+        let script = keyboardAt(height: max(0, view.bounds.maxY - top), page: view.bounds.height)
+        matter?.evaluateJavaScript(script) { [weak self] follows, _ in
+            guard let self, keyboardFrames != nil, follows as? Bool != true, let matterFoot else { return }
+            // Its field stands elsewhere: it has its room at once.
+            matterFoot.constant = min(matterFoot.constant, -keyboardEnd)
+        }
+    }
+
+    /// Under a keyboard still on its way, WebKit scrolls the web view to show the field. The page moves it itself.
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if keyboardFrames != nil, scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
+    }
+
     private func browser(_ handler: SchemeHandler) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(handler, forURLScheme: ServedOrigin.scheme)
@@ -324,7 +391,6 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             browser.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             browser.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             browser.topAnchor.constraint(equalTo: view.topAnchor),
-            browser.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
         return browser
     }
@@ -357,6 +423,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         if pairing == nil {
             matter?.endEditing(true)
             let browser = browser(SchemeHandler(.pairing(resources.appendingPathComponent("pairing"))))
+            browser.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor).isActive = true
             pairing = browser
             matter?.accessibilityElementsHidden = true
             paint()
@@ -423,7 +490,11 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             try self?.forward(path, query: query, method: asked.httpMethod ?? "GET", headers: asked.allHTTPHeaderFields ?? [:])
         }), keeping: keptAnswers, refused: { [weak self] record in try await self?.refused(record) })
         matterHandler = handler
-        return browser(handler)
+        let browser = browser(handler)
+        browser.scrollView.delegate = self
+        matterFoot = browser.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        matterFoot?.isActive = true
+        return browser
     }
 
     private func forward(_ path: ComputerPath, query: String?, method: String,

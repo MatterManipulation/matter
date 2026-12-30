@@ -169,4 +169,18 @@ class PhoneInsetsTest {
         assertEquals(15, json.getInt("bottom"))
         assertEquals(26, json.getInt("left"))
     }
+
+    @Test fun aPageThatFollowsTheKeyboardGetsItsSizeOnceItIsUpAndBeforeItGoes() {
+        assertEquals(0, keyboardRoom(given = 0, next = 900, followed = true))
+        assertEquals(900, keyboardRoom(given = 0, next = 900, followed = false))
+        assertEquals(0, keyboardRoom(given = 900, next = 0, followed = true))
+        assertEquals(700, keyboardRoom(given = 900, next = 700, followed = true))
+    }
+
+    @Test fun thePageHearsWhereTheKeyboardIsInItsOwnPixels() {
+        assertEquals("window.matterKeyboard?.([300.0], 780.0)", keyboardAt(listOf(900), 2340, 3f))
+        assertEquals("window.matterKeyboard?.([0.0, 300.0], 780.0, 285, 7)", keyboardAt(listOf(0, 900), 2340, 3f, ", 285, 7"))
+        val down = keyboardWay(900, 0) { it * it }
+        assertEquals(listOf(900, 675, 0), listOf(down.first(), down[down.size / 2], down.last()))
+    }
 }

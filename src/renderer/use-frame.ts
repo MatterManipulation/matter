@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import { onKeyboardGone } from "@matter/ui/host";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Device } from "./bridges.ts";
+import { closesKeyboardByTap, followKeyboard, leaveField } from "./keyboard.ts";
 import { usePours } from "./Pour.tsx";
 import { heardWaitingAtom } from "./shell/facts.ts";
 import { handOf, useAskTouch } from "./touch.ts";
@@ -9,16 +11,16 @@ import { useCoarse } from "./use-media.ts";
 import { useTitleRow } from "./use-title-row.ts";
 import { fullHeight, isCompact } from "./window-layout.ts";
 
-/** In the hand, the bar's field lets the focus go as the keyboard is dismissed:
- * the mark, which stepped aside for it, is back. */
+/** In the hand, a field lets the focus go as the keyboard is dismissed: the
+ * mark, which stepped aside for it, is back, and the next tap there brings the
+ * keyboard again. A tap beside the field dismisses it, and the bar goes with it. */
 function useKeyboardGoes(inHand: boolean) {
   useEffect(() => {
     if (!inHand) return;
-    return onKeyboardGone(() => {
-      const held = document.activeElement;
-      if (held instanceof HTMLElement && held.closest(".matter-dock-foot")) held.blur();
-    });
+    return onKeyboardGone(leaveField);
   }, [inHand]);
+  useEffect(() => (inHand ? closesKeyboardByTap() : undefined), [inHand]);
+  useEffect(() => (inHand ? followKeyboard() : undefined), [inHand]);
 }
 
 /**
@@ -47,7 +49,10 @@ export function useFrame({
   useEffect(() => {
     const resize = () => {
       const page = { width: window.innerWidth, height: window.innerHeight };
-      setViewport((was) => ({ ...page, full: fullHeight(was, page) }));
+      const sized = () => setViewport((was) => ({ ...page, full: fullHeight(was, page) }));
+      // In the frame that has the size: the bar on the keyboard moves by what is left of it.
+      if (document.documentElement.hasAttribute("data-hand")) flushSync(sized);
+      else sized();
     };
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);

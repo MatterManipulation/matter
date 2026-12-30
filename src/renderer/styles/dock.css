@@ -136,8 +136,15 @@
 .app-root[data-hand] .matter-dock-foot > * {
   pointer-events: auto;
 }
-/* The mark steps aside for the words being typed, and the field has its room. */
-.app-root[data-hand] .matter-dock-foot:has(:is(input:not([type="range"]), textarea):focus) {
+/* The mark steps aside for the words being typed, in the bar or over it, and the bar has its room. */
+.app-root[data-hand]:has(
+    :is(
+        input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+        textarea,
+        [contenteditable]:not([contenteditable="false"])
+      ):focus
+  )
+  .matter-dock-foot {
   padding-inline-start: 12px;
 }
 /* A side that holds a layout has its sides' own, and a conversation has its box. */

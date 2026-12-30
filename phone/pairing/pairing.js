@@ -121,6 +121,10 @@ function paste() {
   input.focus();
 }
 
+// A tap beside the field closes the keyboard: nothing else does on an iPhone.
+main.addEventListener("click", ({ target }) => {
+  if (!target.closest("input, button, dialog")) input.blur();
+});
 byId("scan").onclick = () => bridge.scan();
 byId("paste").onclick = paste;
 byId("close").onclick = () => {

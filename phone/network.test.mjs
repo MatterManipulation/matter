@@ -296,6 +296,7 @@ test("android sets --matter-inset-* for opted-in pages and omits them for older 
     };
     const window = new EventTarget();
     window.top = window;
+    window.innerHeight = 800;
     const install = runInNewContext(
       readFileSync(new URL("android/src/main/assets/bridge.js", import.meta.url), "utf8"),
       {
@@ -321,8 +322,12 @@ test("android sets --matter-inset-* for opted-in pages and omits them for older 
       load() {
         document.dispatchEvent(new Event("DOMContentLoaded"));
       },
-      push(insets) {
-        port.onmessage({ data: JSON.stringify({ insets }) });
+      push(insets, height = 800) {
+        port.onmessage({ data: JSON.stringify({ insets, height }) });
+      },
+      size(height) {
+        window.innerHeight = height;
+        window.dispatchEvent(new Event("resize"));
       },
       answerInsets(insets) {
         const req = requests.find(({ op }) => op === "insets");
@@ -369,6 +374,18 @@ test("android sets --matter-inset-* for opted-in pages and omits them for older 
   raced.push({ top: 26, right: 0, bottom: 0, left: 0 });
   await raced.answerInsets({ top: 26, right: 0, bottom: 48, left: 0 });
   assert.equal(raced.props.get("--matter-inset-bottom"), "0px");
+
+  // Insets that go with another height, as a keyboard's, wait for the page to have it.
+  const keyboard = run(false, { top: 26, right: 0, bottom: 48, left: 0 }, true);
+  keyboard.push({ top: 26, right: 0, bottom: 0, left: 0 }, 499.6);
+  assert.equal(keyboard.props.get("--matter-inset-bottom"), "48px");
+  keyboard.size(499);
+  assert.equal(keyboard.props.get("--matter-inset-bottom"), "0px");
+  // Called off before the page had it: only the last ones count.
+  keyboard.push({ top: 26, right: 0, bottom: 48, left: 0 }, 800);
+  keyboard.push({ top: 26, right: 0, bottom: 7, left: 0 }, 499);
+  keyboard.size(800);
+  assert.equal(keyboard.props.get("--matter-inset-bottom"), "7px");
 
   // Pairing screen always receives initial insets and live updates.
   const pairing = run(true, { top: 26, right: 0, bottom: 48, left: 0 }, true);
