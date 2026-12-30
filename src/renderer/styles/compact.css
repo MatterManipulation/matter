@@ -34,14 +34,11 @@
   --compact-glass: var(--matter-raised);
 }
 
-/* In the hand the bar's shapes lie over whatever the page shows, a white slide
-   too, so its glass is nearly solid. On its side a phone has no height to give. */
+/* In the hand the bar's shapes lie over whatever the page shows, a white page's
+   words too, which any glass would let through: they are solid. On its side a
+   phone has no height to give. */
 .app-root[data-hand] {
-  --compact-glass: color-mix(
-    in srgb,
-    var(--matter-raised) max(var(--matter-glass-density), 94%),
-    transparent
-  );
+  --compact-glass: var(--matter-raised);
 }
 @media (orientation: landscape) and (max-height: 480px) {
   :root[data-hand] {
