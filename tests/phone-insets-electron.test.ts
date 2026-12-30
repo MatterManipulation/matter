@@ -307,6 +307,15 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
     expect(whole(onItsSide.home.search)).toBeGreaterThanOrEqual(1);
   });
 
+  test("what home's search finds keeps its place while the keyboard moves the bar, and ends over it after", () => {
+    const { list, field, risen } = measured.phoneBar.home.search;
+    expect(risen.halfUp.field.top).toBeLessThan(field.top - 50);
+    expect(risen.halfUp.list).toEqual(list);
+    expect(risen.up.list.top).toBe(list.top);
+    expect(risen.up.list.bottom).toBeLessThanOrEqual(risen.up.field.top);
+    expect(risen.up.list.height).toBeGreaterThan(300);
+  });
+
   test("home's tiles stay over the bar as its lines scroll, on its side in one row", () => {
     const { page, insets, home, sized } = measured.phoneBar;
     expect(home.field).toMatchObject({ top: home.mark.top, left: 72, right: page.width - 12 });

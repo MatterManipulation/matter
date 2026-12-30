@@ -535,9 +535,7 @@ export function MatterMenu({
             onAddQuarks={act(onAddQuarks)}
           />
         </div>
-        <div className="matter-dock-foot nucleus-home-dock" data-menu-row="">
-          {home.search}
-        </div>
+        {home.search}
       </>
     );
   }
@@ -728,9 +726,7 @@ export function MatterMenu({
     <>
       {menu}
       {/* A menu holds no field: home's search is beside it, at its foot. */}
-      <div className="matter-dock-foot nucleus-home-dock" data-menu-row="">
-        {home.search}
-      </div>
+      {home.search}
     </>
   );
 }
