@@ -737,6 +737,8 @@ test("a notification's place shows over whatever page its window was at", async 
 
 test("a quark made before the hand has its page in its list's …, named as the page is", async () => {
   await start(withPage(atNorth, ATLAS, "list"), { kit: "2026.12.28.22" });
+  // Its content says so to the styles, whose icon buttons are narrower there.
+  expect(list().closest("[data-before-hand]")).not.toBeNull();
   await press(buttonIn(list(), "More for Atlas"));
   expect(labels()).toContain("The north");
   await choose("The north");

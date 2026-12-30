@@ -6,6 +6,7 @@ import { type GluonHost, GluonHostContext } from "../../../src/ui/gluons/host.ts
 import {
   Button,
   GluonList,
+  Icon,
   MenuField,
   SearchField,
   Segmented,
@@ -45,6 +46,10 @@ flushSync(() =>
       <Button className="small" size="sm">
         Save
       </Button>
+      <Button className="glyph" icon={<Icon name="more" />} aria-label="More" />
+      <div data-before-hand="">
+        <Button className="older-glyph" icon={<Icon name="more" />} aria-label="More" />
+      </div>
       <TextField aria-label="Name" defaultValue="Ada" />
       <TextAreaField aria-label="Words" rows={1} />
       <SearchField label="Search" value="" onValue={noop} />
@@ -104,6 +109,7 @@ const pill = (lines: number) => {
   const { height, bottom } = field.getBoundingClientRect();
   return [height, bottom - act.getBoundingClientRect().bottom];
 };
+const wide = (selector: string) => host.querySelector(selector)?.getBoundingClientRect().width;
 const size = (selector: string) => {
   const part = host.querySelector(selector);
   if (!part) throw new Error(`No ${selector}`);
@@ -121,6 +127,7 @@ Object.assign(window, {
     return {
       regular: height(".regular"),
       small: height(".small"),
+      glyphs: [wide(".glyph"), wide(".older-glyph")],
       field: height("input.matter-field"),
       area: height("textarea.matter-field"),
       search: height(".matter-search"),

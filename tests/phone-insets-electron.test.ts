@@ -42,6 +42,7 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
       buildPhonePage("phone-menus"),
       buildPhonePage("phone-head"),
       buildPhonePage("phone-bar"),
+      buildPhonePage("phone-short-sheets"),
     ]);
     await writeFile(
       join(folder, "page.html"),
@@ -226,6 +227,51 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
       { visible: true, hasOk: true },
     ]);
     expect(remainingAfterOk).toBe(0);
+  });
+
+  test("on its side, its keyboard up too, a full sheet scrolls as one, what is typed and its answers staying", () => {
+    const { sized } = measured.shortSheets;
+    expect(sized.map(({ height }: { height: number }) => height)).toEqual([360, 188]);
+    const head = { folder: true, up: true, name: true, save: true };
+    for (const { height, ...at } of sized) {
+      // With the keyboard up its name and answer have the rows' room.
+      expect(at.saving, `saving at ${height}`).toEqual({
+        typing: head,
+        scrolled: head,
+        last: height === 360,
+        scrolling: ["sheet"],
+        reaches: true,
+      });
+      expect(at.refused, `a save that failed at ${height}`).toBe(true);
+      expect(at.answering, `a request at ${height}`).toEqual({
+        typing: { send: true, later: true },
+        scrolled: { send: true, later: true },
+        last: true,
+        scrolling: ["sheet"],
+        reaches: true,
+      });
+      expect(at.entered, `a folder gone into at ${height}`).toBe(0);
+      expect(at.searching, `searching at ${height}`).toMatchObject({
+        typing: { search: true, row: true },
+        last: true,
+        scrolling: ["sheet"],
+        reaches: true,
+      });
+      expect(at.picking, `picking at ${height}`).toMatchObject({
+        typing: { search: true, row: true },
+        scrolled: { search: true },
+        last: true,
+        scrolling: ["sheet"],
+        reaches: true,
+      });
+      expect(at.filling, `filling at ${height}`).toMatchObject({
+        typing: { field: true, create: true },
+        scrolled: { create: true },
+        last: true,
+        scrolling: ["sheet"],
+        reaches: true,
+      });
+    }
   });
 
   /** The page's own foot, over the system's bar. */

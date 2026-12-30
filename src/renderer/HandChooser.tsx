@@ -94,8 +94,11 @@ export function HandChooser({ choosing }: { choosing: Choosing }) {
 
   const rows = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
-    if (shown)
-      rows.current?.querySelector('[aria-pressed="true"], [aria-current]')?.scrollIntoView();
+    const sheet = rows.current?.parentElement;
+    if (!shown || !sheet) return;
+    // On a phone's side the rows scroll with their sheet: what is listed anew starts at its top.
+    sheet.scrollTop = 0;
+    sheet.querySelector('[aria-pressed="true"], [aria-current="true"]')?.scrollIntoView();
   }, [shown]);
 
   const tapped = (entry: FolderEntry) => {

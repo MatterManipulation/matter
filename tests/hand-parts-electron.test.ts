@@ -35,6 +35,8 @@ test.skipIf(!drawable)("the shared parts have a finger's sizes in the hand alone
   expect(hand).toEqual({
     regular: 48,
     small: 40,
+    // In what a quark made before the hand draws, eight of them fit a phone.
+    glyphs: [44, 36],
     field: 48,
     area: 48,
     search: 44,
@@ -55,6 +57,7 @@ test.skipIf(!drawable)("the shared parts have a finger's sizes in the hand alone
     ],
   });
   expect(desk).toMatchObject({
+    glyphs: [28, 28],
     search: 30,
     switch: [34, 20],
     over: false,
