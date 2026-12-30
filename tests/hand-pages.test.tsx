@@ -567,13 +567,8 @@ test("each page's … holds its own acts, and the item's head has one glyph", as
   expect(renderToStaticMarkup(<Icon name="history" />)).toContain(changes);
   expect(buttonIn(item(), "Share")).toBeNull();
   await press(buttonIn(item(), "More for The north"));
-  expect(labels()).toEqual([
-    "Share",
-    "Changes",
-    "About this quark",
-    "Open windows",
-    "Close window",
-  ]);
+  // The glyph beside it is the end panel's one way there.
+  expect(labels()).toEqual(["Share", "About this quark", "Open windows", "Close window"]);
   await back();
   expect(shown()).toBe("item");
   await back();

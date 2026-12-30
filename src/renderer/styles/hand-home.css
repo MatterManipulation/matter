@@ -169,6 +169,18 @@
 .hand-sheet > .matter-confirm-title {
   margin: 14px 0 6px;
 }
+/* Its glyph over the rows' own, its words over theirs. */
+.hand-sheet > .hand-sheet-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.hand-sheet-title > .matter-nav-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--matter-text-secondary);
+}
 .hand-sheet > :not(.matter-sheet-handle, .matter-confirm-title) {
   margin-inline: calc(-1 * var(--sheet-side));
 }

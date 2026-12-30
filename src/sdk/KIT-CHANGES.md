@@ -6,7 +6,7 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.30.01
+## Kit 2026.12.30.02
 
 The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.28.22, nothing to change:
 
@@ -21,7 +21,8 @@ The kit as Matter's first release has it. Nothing to change from: a quark is wri
 - `SidebarLayout` takes `endPanelIcon`, the glyph an item's head has for the end panel's page on a phone.
 - `HandRow` (`@matter/ui`) is a list's row on a phone, for a quark with none of its own to restyle.
 - `testFrame({ hand: true })` (`@matter/testing`) draws a view as on a phone: `useInHand`, a `SidebarLayout`'s pages, the bar.
-- `IconName` has `paste`, `selectAll` and `clear` (Lucide's `clipboard-paste`, `text-select` and `eraser`).
+- `IconName` has `paste`, `selectAll` and `clear` (Lucide's `clipboard-paste`, `text-select` and `eraser`), and `openWindows`, two windows one over the other.
+- `AgentConversation` takes `after`, one thing the quark says of the turn that ended, drawn after the last answer and scrolled with it.
 - The build refuses `[data-hand] .x`, which a quark's `@scope` keeps from matching: write `[data-hand] :scope .x`.
 
 Since 2026.12.28.11:

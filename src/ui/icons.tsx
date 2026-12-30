@@ -73,6 +73,14 @@ const GLYPHS = {
       <path d="M3 15h18" />
     </>
   ),
+  /** The open windows: two, one over the other. The front one's title bar
+   * tells it from `copy`. */
+  openWindows: (
+    <>
+      <rect width="15" height="13" x="2" y="8" rx="2" />
+      <path d="M2 12.5h15M7 4.5V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-.5" />
+    </>
+  ),
   help: (
     <>
       <circle cx="12" cy="12" r="10" />
