@@ -55,6 +55,7 @@
   overflow: hidden;
   direction: rtl;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 :root[data-hand] .hand-chooser > .matter-search {
   height: var(--matter-target);
