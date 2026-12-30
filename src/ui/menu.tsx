@@ -289,6 +289,8 @@ function RisenOptions<const Value extends string>(
           value={query}
           onValue={setQuery}
           onKeyDown={(event) => {
+            // An input method's keys, its Enter too, are its own.
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === "ArrowDown") {
               event.preventDefault();
               list.current?.querySelector<HTMLElement>(ITEMS)?.focus();

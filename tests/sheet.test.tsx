@@ -396,6 +396,76 @@ test("a choice opens as a sheet named for it, its value ticked and focused; a lo
   expect(sheets()).toEqual([]);
 });
 
+test("a search in a sheet: Back empties it before the sheet closes, and Enter that ends a composition picks nothing", async () => {
+  const chosen: string[] = [];
+  await draw(
+    <MenuField
+      label="Font"
+      value="f3"
+      options={FONTS}
+      onChange={(next) => void chosen.push(next)}
+    />,
+  );
+  await press(container.querySelector('[aria-haspopup="listbox"]'));
+  const search = () => layer.querySelector<HTMLInputElement>('input[type="search"]');
+  await typeInto(search(), "font 1");
+  const enter = (composing: KeyboardEventInit) =>
+    act(async () => {
+      const how = { key: "Enter", bubbles: true, cancelable: true, ...composing };
+      search()?.dispatchEvent(new KeyboardEvent("keydown", how));
+    });
+  await enter({ isComposing: true });
+  // Safari's, once the composition has ended.
+  await enter({ keyCode: 229 });
+  expect(chosen).toEqual([]);
+  expect(sheets()).toHaveLength(1);
+  // Back is asked of the window's body; its sheets are drawn beside that.
+  await act(async () => expect(dismissTop(body)).toBe("closed"));
+  expect(search()?.value).toBe("");
+  await typeInto(search(), "font 1");
+  await enter({});
+  expect(chosen).toEqual(["f1"]);
+  await press(container.querySelector('[aria-haspopup="listbox"]'));
+  await act(async () => expect(dismissTop(body)).toBe("closed"));
+  expect(sheets()).toEqual([]);
+});
+
+test("Tab goes round in a sheet, never to the page behind it", async () => {
+  await draw(
+    <>
+      <button type="button">Send</button>
+      <Sheet name="Add to the message" onClose={() => {}}>
+        <button type="button">Attach file</button>
+        <button type="button">Schedule…</button>
+      </Sheet>
+    </>,
+  );
+  const [sheet] = sheets();
+  const first = buttonIn(layer, "Attach file");
+  const last = buttonIn(layer, "Schedule…");
+  /** Whether the browser is left to move the focus itself. */
+  const tab = async (shiftKey = false) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey,
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => void document.activeElement?.dispatchEvent(event));
+    return !event.defaultPrevented;
+  };
+  expect(document.activeElement).toBe(sheet);
+  expect(await tab()).toBe(true);
+  expect(await tab(true)).toBe(false);
+  expect(document.activeElement).toBe(last);
+  expect(await tab(true)).toBe(true);
+  expect(await tab()).toBe(false);
+  expect(document.activeElement).toBe(first);
+  expect(await tab()).toBe(true);
+  expect(await tab(true)).toBe(false);
+  expect(document.activeElement).toBe(last);
+});
+
 test("a drag on a sheet is no touch of the page its thing is in, such as a transcript it scrolls", async () => {
   const heard: string[] = [];
   const hear = (event: { type: string }) => void heard.push(event.type);
