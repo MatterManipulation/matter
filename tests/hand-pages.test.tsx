@@ -17,6 +17,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { saveArea } from "../src/home/window-area.ts";
 import { MatterApp, MatterWorkspace } from "../src/renderer/App.tsx";
+import { connections } from "../src/renderer/connections.ts";
 import { phoneDevice } from "../src/renderer/phone-device.ts";
 import { pageStart, ShellAtoms } from "../src/renderer/shell/registry.tsx";
 import { windowAreaAtom } from "../src/renderer/use-window-area.ts";
@@ -35,11 +36,11 @@ import type { UnseenNotification } from "../src/sdk/notifications.ts";
 import { defineUi, type LayoutProps, type PlaceProps, useWindowName } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { useNavigate } from "../src/sdk/window/everywhere.tsx";
-import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
+import { agentBridge, desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { type FakeMotions, fakeMotions } from "./fake-motions.ts";
 import { buttonIn, press, typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
-import { pageStorage, scriptedPhone } from "./phone-fixture.ts";
+import { computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
 import { quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
 const views = defineViews({
@@ -386,6 +387,70 @@ test("what Settings' search finds shows on the item's page", async () => {
   await typeInto(container.querySelector('input[aria-label^="Search"]'), "Theme");
   await press(container.querySelector('[aria-label="Settings found"] button'));
   expect(shown()).toBe("item");
+});
+
+/** Settings in the hand, on its list, at the first of the computers `names`. */
+async function settingsOf(...names: string[]) {
+  device(390, true);
+  const on = phoneDevice(scriptedPhone([]).bridge, pageStorage());
+  const held = names.map((name, n) =>
+    heldAs(
+      desktopBridge({
+        computer: { ...computerNamed(name, n + 1), icon: "desktop" },
+        state: async () => stateOf(atlasOf(KIT)),
+      }),
+      agentBridge({}),
+    ),
+  );
+  await act(async () =>
+    root.render(
+      <ShellAtoms
+        device={on}
+        held={connections(null, held)}
+        starting={[[windowAreaAtom, withPage(started(["settings"]), "settings", "list")]]}
+      >
+        <MatterWorkspace device={on} loadQuark={async () => ui} />
+      </ShellAtoms>,
+    ),
+  );
+  while (!container.querySelector(".matter-sidebar"))
+    await act(() => new Promise<void>((done) => setTimeout(done, 20)));
+}
+/** Picks the first of what Settings' search finds for `words`. */
+async function find(words: string) {
+  await typeInto(container.querySelector('input[aria-label^="Search"]'), words);
+  await press(container.querySelector('[aria-label="Settings found"] button'));
+}
+const headLine = (page: HTMLElement) => page.querySelector(".hand-head-computer")?.textContent;
+
+test("a page of a computer's that search finds names it under its title while there are several", async () => {
+  await settingsOf("studio", "mini");
+  // A page over Providers, and a quark's.
+  for (const [words, title] of [
+    ["Continue interrupted", "All agents"],
+    ["Atlas", "Atlas"],
+  ] as const) {
+    await find(words);
+    expect(item().querySelector(".hand-head-title")?.textContent).toBe(title);
+    expect(headLine(item())).toBe("studio");
+    // The list isn't one of its pages.
+    expect(headLine(list())).toBeUndefined();
+    while (shown() === "item") await back();
+  }
+  // The device's own says none, and a page with the computers' menu says it there alone.
+  await find("Theme");
+  expect(headLine(item())).toBeUndefined();
+  await back();
+  await find("Schedules");
+  expect(headLine(item())).toBeUndefined();
+  expect(item().querySelector(".settings-computer-name")?.textContent).toBe("studio");
+});
+
+test("with one computer no page of Settings names it", async () => {
+  await settingsOf("studio");
+  await find("Continue interrupted");
+  expect(item().querySelector(".hand-head-title")?.textContent).toBe("All agents");
+  expect(headLine(item())).toBeUndefined();
 });
 
 const atView = (view: "part" | "piece" | "paper") =>

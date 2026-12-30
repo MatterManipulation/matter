@@ -39,6 +39,8 @@ interface HandHeadsProps {
   /** The window's pages, each with a head of its own; one with none has the one. */
   pages: PageHeads | undefined;
   parts: WindowTitle;
+  /** The computer the item's place is of, which the list's head leaves out. */
+  placeOn: WindowTitle["computer"];
   /** Back's words, where the view is part of another place. */
   back: string | undefined;
   actsOf(page: PageName): WindowActs;
@@ -79,7 +81,8 @@ function HeadsWithAway(props: HandHeadsProps & { awayComputer: string }) {
 
 function Heads({
   pages,
-  parts,
+  parts: titled,
+  placeOn,
   back,
   actsOf,
   dockedOf,
@@ -87,7 +90,8 @@ function Heads({
   onItem,
   ...shared
 }: HandHeadsProps & { away: AwayDisplay }) {
-  const { place: _, ...quark } = parts;
+  const { place: _, ...quark } = titled;
+  const parts = placeOn ? { ...titled, computer: placeOn } : titled;
   const said = (page: PageName) => ({ acts: actsOf(page), docked: dockedOf(page) });
   const name = parts.place ?? parts.quark;
   return (
@@ -151,7 +155,7 @@ function HandHead({
   onClose,
 }: Omit<
   HandHeadsProps,
-  "pages" | "back" | "actsOf" | "dockedOf" | "onEnd" | "onItem" | "awayComputer"
+  "pages" | "placeOn" | "back" | "actsOf" | "dockedOf" | "onEnd" | "onItem" | "awayComputer"
 > & {
   away: AwayDisplay;
   /** Where the chevron goes; a page with none is a list, its name large. */

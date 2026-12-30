@@ -11,11 +11,13 @@ app.whenReady().then(async () => {
     await window.webContents.debugger.sendCommand("Emulation.setTouchEmulationEnabled", {
       enabled: true,
     });
+    // A finger on a page as wide as a desk, then on a phone.
+    const tablet = await ask(false);
     const hand = await ask(true);
     const coarse = await window.webContents.executeJavaScript(
       'matchMedia("(pointer: coarse)").matches',
     );
-    process.stdout.write(`PARTS ${JSON.stringify({ desk, hand, coarse })}\n`);
+    process.stdout.write(`PARTS ${JSON.stringify({ desk, tablet, hand, coarse })}\n`);
   } catch (error) {
     process.stderr.write(`${error}\n`);
     code = 1;

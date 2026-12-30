@@ -144,6 +144,8 @@ Object.assign(window, {
       gluon: [height(".matter-gluon-row"), height(".matter-gluon-tool")],
       heading: size(".matter-gluons-heading"),
       message: size(".conversation-user-text p"),
+      // Held, a button's words are selected but in the hand.
+      selects: getComputedStyle(host.querySelector(".regular") ?? host).userSelect,
       // The bar is the hand's alone.
       pills: hand ? [1, 3, 9].map(pill) : [],
     };

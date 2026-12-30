@@ -30,7 +30,7 @@ test.skipIf(!drawable)("the shared parts have a finger's sizes in the hand alone
     join(folder, "main.cjs"),
     join(folder, "page.html"),
   ]);
-  const [{ desk, hand, coarse }] = jsonLines(output, "PARTS ");
+  const [{ desk, tablet, hand, coarse }] = jsonLines(output, "PARTS ");
   expect(coarse).toBe(true);
   expect(hand).toEqual({
     regular: 48,
@@ -49,6 +49,7 @@ test.skipIf(!drawable)("the shared parts have a finger's sizes in the hand alone
     gluon: [52, 44],
     heading: "13px",
     message: "16px",
+    selects: "none",
     // One line, three, and five of nine, which scroll: its act stays at its foot.
     pills: [
       [52, 0],
@@ -67,6 +68,9 @@ test.skipIf(!drawable)("the shared parts have a finger's sizes in the hand alone
     gluon: [22, 20],
     heading: "13px",
     message: "14px",
+    selects: "auto",
   });
   expect(desk.regular).toBeLessThan(30);
+  // A tablet as wide as a desk has its layout: a word held there is selected.
+  expect(tablet.selects).toBe("auto");
 });

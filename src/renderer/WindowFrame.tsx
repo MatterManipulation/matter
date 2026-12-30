@@ -935,6 +935,7 @@ export function WindowFrame({
           <HandHeads
             pages={pages}
             parts={pillTitle}
+            placeOn={headPlace?.computer}
             back={(headPlace?.back ?? back)?.label}
             actsOf={actsOf}
             dockedOf={dockedOf}
