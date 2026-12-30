@@ -25,7 +25,8 @@ const inFolder = (folder: FolderListing, name: string) =>
  * Matter's chooser saving a file: its name, Cancel and Save (the hand's
  * sheet has no Cancel, and its Save says where, `saves`). Save answers the
  * name's path in the folder on screen once that computer says whether a file
- * of that name is there already; one that is asks once before it is replaced.
+ * of that name is there already; one that is asks once before it is replaced,
+ * and a folder too large to read whole answers nothing, and says so.
  * `still` says whether the folder pressed on is still the one on screen, and
  * a check that comes back after the person moved on, or changed Name,
  * answers nothing.
@@ -82,6 +83,11 @@ export function SaveAs({
         (entry) => entry.kind === "file" && sameFile(entry.name, typed, connection.matter.machine),
       );
       if (taken) setReplacing({ name: typed, path });
+      else if (there.stopped)
+        onProblem({
+          message: `Matter couldn't check whether ${typed} is there already.`,
+          guidance: "Save again, or under another name.",
+        });
       else onSave(path);
     } catch (cause) {
       if (shown() && asked === named.current) onProblem(problemOf(cause));

@@ -30,6 +30,8 @@ const TREE: Record<string, readonly string[]> = {
 const slow = new Map<string, () => void>();
 /** The computer went away: it answers nothing more. */
 let away = false;
+/** The folder is too large to read whole: its files aren't reached. */
+let stops = false;
 const list = async (ask: FolderAsk): Promise<FolderListing> => {
   const path = (ask.path ?? HOME).replace(/^~/, HOME).replace(/\/[^/]+\/\.\.$/, "");
   if (slow.has(path)) await new Promise<void>((done) => slow.set(path, done));
@@ -47,11 +49,13 @@ const list = async (ask: FolderAsk): Promise<FolderListing> => {
       .filter((name) => ask.hidden || !name.startsWith("."))
       .filter((name) => ask.files || kindOf(name) === "folder")
       .filter((name) => name.startsWith(ask.prefix ?? ""))
+      .filter((name) => !stops || kindOf(name) === "folder")
       .map((name) => ({
         name,
         path: `${path === "/" ? "" : path}/${name}`,
         kind: kindOf(name),
       })),
+    ...(stops ? { stopped: "slow" } : {}),
   };
 };
 
@@ -99,6 +103,7 @@ const back = () => act(async () => dismissTop(null));
 beforeEach(() => {
   document.documentElement.dataset.hand = "";
   away = false;
+  stops = false;
   answers.length = 0;
   slow.clear();
   Element.prototype.scrollIntoView = () => {};
@@ -203,6 +208,16 @@ test("a save that fails leaves the folder as it is, and says so", async () => {
   expect([head(), rows()]).toEqual(["person", ["repos", "private", "notes.txt"]]);
   expect(sheet()?.textContent).toContain("studio is away.");
   expect(answers).toEqual([]);
+});
+
+test("a save into a folder read only in part says it couldn't check the name, and stays", async () => {
+  await choose({ kind: "save", suggestedName: "notes.txt" });
+  stops = true;
+  await act(async () => sheet()?.querySelector("form")?.requestSubmit());
+  expect(answers).toEqual([]);
+  expect(sheet()?.textContent).toContain(
+    "Matter couldn't check whether notes.txt is there already",
+  );
 });
 
 test("a folder shown in its parent is marked, and still opens by a tap", async () => {

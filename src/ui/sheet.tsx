@@ -3,6 +3,7 @@
 // what they mean (a menu's roles, a list's, a dialog's focus) stays each one's
 // own, and so does its place on Escape's one stack.
 import {
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
   type SyntheticEvent,
@@ -18,6 +19,7 @@ import { WindowFrameContext } from "./frame.tsx";
 import { drawnFrom } from "./popover.ts";
 import { QuarkScopeContext } from "./scope.tsx";
 import { sheetMotion } from "./sheet-motion.ts";
+import { tabStops } from "./tab-stops.ts";
 import { pageInHand } from "./use-compact.ts";
 
 /** Whether what opens here is a sheet: in a window as its frame says, and in
@@ -42,6 +44,19 @@ export function useSheetMotion(
 }
 
 const kept = (event: SyntheticEvent) => event.stopPropagation();
+
+/** Tab past a sheet's last stop goes to its first, and back past its first to
+ * its last: the page behind it is out of reach. */
+function tabRound(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Tab" || event.defaultPrevented) return;
+  const sheet = event.currentTarget;
+  const stops = tabStops(sheet);
+  const [end, start] = event.shiftKey ? [stops[0], stops.at(-1)] : [stops.at(-1), stops[0]];
+  const at = document.activeElement;
+  if (at !== end && !(at === sheet && (event.shiftKey || !end))) return;
+  event.preventDefault();
+  start?.focus();
+}
 
 /** The sheet itself: its handle, `name` and a quiet `detail` under it (or a
  * `head` of the caller's own), then what it holds, which scrolls. A tap beside
@@ -100,10 +115,12 @@ export function Sheet({
         aria-label="Close"
         onClick={onClose}
       />
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: it only keeps Tab among what it holds; the keys are theirs. */}
       <div
         ref={sheet}
         tabIndex={-1}
         className={className ? `matter-sheet ${className}` : "matter-sheet"}
+        onKeyDown={tabRound}
       >
         <SheetHandle />
         {(head || name) && (

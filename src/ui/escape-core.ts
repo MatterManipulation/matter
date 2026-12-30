@@ -99,12 +99,14 @@ export type Dismissed = "closed" | "held" | "none";
  * under a root with nothing open in it or over it.
  */
 function onTop(scope: Element | null): Closer | undefined {
+  // A window's sheets are drawn beside its frame, in the one place of both.
+  const place = scope?.closest("[data-window-id]") ?? scope;
   /** Where a window's root was met: what is under it is out of Back's reach. */
   let root: Element | undefined;
   for (const closer of closers.toReversed()) {
     const within = closer.within?.();
     if (within?.closest("[inert]")) continue;
-    if (within && !(scope !== null && (within.contains(scope) || scope.contains(within)))) continue;
+    if (within && !(place !== null && (within.contains(place) || place.contains(within)))) continue;
     if (root && !(within && root.contains(within))) continue;
     if (!closer.root) return closer;
     if (!within) return undefined;
