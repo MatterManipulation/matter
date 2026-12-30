@@ -75,6 +75,7 @@ const ROLES: Record<
   "--matter-target": "28px",
   "--matter-bar": "0px",
   "--matter-bar-room": "0px",
+  "--matter-head-room": "0px",
 };
 
 /** A card's stylesheet outside Matter: Matter's roles from its host's style variables. */

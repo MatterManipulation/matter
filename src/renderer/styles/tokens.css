@@ -47,6 +47,7 @@
   --matter-target: 28px;
   --matter-bar: 0px;
   --matter-bar-room: 0px;
+  --matter-head-room: 0px;
 }
 :root[data-hand] {
   --matter-size-large: 24px;
@@ -62,6 +63,8 @@
   --matter-bar: 52px;
   /* The bar, 8 px over it and 12 px under it, as a dock's foot has, and the system's own. */
   --matter-bar-room: calc(var(--matter-bar) + 20px + var(--safe-bottom));
+  /* A page's head stands over the view, not on it, until the view asks (hand-head.css). */
+  --matter-head-room: 0px;
 }
 
 /* ── Motion ──

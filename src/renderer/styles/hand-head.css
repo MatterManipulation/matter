@@ -154,6 +154,38 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+/* ── A view over the whole of its page (`useFullPage`) ──
+   Head and bar lie over it, the head on glass as the bar's shapes are; bare,
+   both leave by their own edge, and nothing under them moves. */
+.app-root[data-hand] [data-full] {
+  --matter-head-room: calc(48px + var(--compact-top, 0px));
+}
+.app-root[data-hand] :is(.matter-sidebar-main, .floating-window-body)[data-full] {
+  position: relative;
+}
+.app-root[data-hand] [data-full] > :is(.matter-page-head, .matter-dock-foot) {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  left: 0;
+  transition:
+    translate var(--matter-motion-arrive) var(--matter-ease-out),
+    visibility var(--matter-motion-arrive);
+}
+.app-root[data-hand] [data-full] > .matter-page-head {
+  top: 0;
+  background: var(--compact-glass);
+}
+.app-root[data-hand] [data-full] > .matter-dock-foot {
+  bottom: 0;
+}
+.app-root[data-hand] [data-bare] > :is(.matter-page-head, .matter-dock-foot) {
+  translate: 0 -100%;
+  visibility: hidden;
+}
+.app-root[data-hand] [data-bare] > .matter-dock-foot {
+  translate: 0 100%;
+}
 /* The page's words start under the head: none fade out beneath it. */
 .app-root[data-hand] .conversation-transcript {
   --conversation-top: 0px;

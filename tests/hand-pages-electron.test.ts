@@ -94,4 +94,16 @@ describe.skipIf(!drawable)("the pages of the hand in Electron", () => {
     expect(seen.end).toMatchObject({ shown: ["end"], under: ["end"] });
     expect(seen.endBack.shown).toEqual(["item"]);
   });
+
+  test("a view over the whole of its page runs under its head and bar, and stays where it is as both leave", () => {
+    const { before, full, bare } = seen.full;
+    expect(before.view.top).toBe(48);
+    expect(full.view).toMatchObject({ top: 0, height: 800 });
+    expect(full.head).toMatchObject({ top: 0, height: 48, shown: true });
+    expect(full.foot).toMatchObject({ bottom: 800, shown: true });
+    expect(full.room).toContain("48px");
+    expect(bare.view).toEqual(full.view);
+    expect(bare.head).toMatchObject({ bottom: 0, shown: false });
+    expect(bare.foot).toMatchObject({ top: 800, shown: false });
+  });
 });

@@ -145,6 +145,35 @@ Object.assign(window, {
       dim: Number(getComputedStyle(find(".matter-sidebar") as HTMLElement).opacity),
     };
   },
+  /** The item's page with its view over the whole of it (`useFullPage`), and bare. */
+  full: async () => {
+    const page = find(".matter-sidebar-main") as HTMLElement;
+    // A conversation's own box hides the foot any other view has.
+    const foot = find(".matter-sidebar-main > .matter-dock-foot") as HTMLElement;
+    foot.style.display = "block";
+    const look = async () => {
+      await new Promise((done) => setTimeout(done, 300));
+      const seen = (part: string) => {
+        const each = find(`.matter-sidebar-main > ${part}`) as HTMLElement;
+        return { ...box(each), shown: getComputedStyle(each).visibility === "visible" };
+      };
+      return {
+        head: seen(".matter-page-head"),
+        view: seen(":not(.matter-page-head, .matter-dock-foot)"),
+        foot: seen(".matter-dock-foot"),
+        room: getComputedStyle(page).getPropertyValue("--matter-head-room"),
+      };
+    };
+    const before = await look();
+    page.dataset.full = "";
+    const full = await look();
+    page.dataset.bare = "";
+    const bare = await look();
+    delete page.dataset.full;
+    delete page.dataset.bare;
+    foot.style.display = "";
+    return { before, full, bare };
+  },
   scrollTo: (list: number, conversation: number) => {
     scroller()?.scrollTo({ top: list });
     log()?.scrollTo({ top: conversation });

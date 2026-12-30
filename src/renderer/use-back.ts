@@ -42,7 +42,10 @@ export function useBack({
   const here = () => {
     const home = nucleusControl.current?.shown() ?? false;
     const front = home ? null : drawn.front;
-    const to = front ? backOf(front) : undefined;
+    const list = windowList((front && windowFrame(front)) || null);
+    const parent = front ? backOf(front) : undefined;
+    // In the hand the list's page is the quark's first view's.
+    const to = parent?.first && list?.pages ? undefined : parent;
     return {
       home,
       // Home covers every window: only what lies over it then.
@@ -53,7 +56,7 @@ export function useBack({
           ? wayBackOf(registry, front)
           : undefined) ??
         (front && to ? () => navigateWindow(front, { view: to.view, params: {} }) : undefined),
-      list: windowList((front && windowFrame(front)) || null),
+      list,
     };
   };
   const nextStep = () => {
@@ -134,7 +137,12 @@ export function useBack({
     const parent = views[view]?.parent;
     const to = parent ? views[parent] : undefined;
     if (!parent || !to) return undefined;
-    return { label: `Back to ${to.title}`, view: parent };
+    return {
+      label: `Back to ${to.title}`,
+      view: parent,
+      /** It is where a plain open of the quark goes. */
+      first: Object.keys(views)[0] === parent,
+    };
   };
   const mayGoBack = (id: WindowId) => {
     const quark = owner(id);

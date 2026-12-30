@@ -2,7 +2,7 @@
 // A quark's window in the hand: its list and its item as pages, one motion
 // for them (a tap's, a finger's from the edge, the system's Back as it moves),
 // the head of each, and what Back does there.
-import { ConfirmModal, SidebarLayout, useSidebar, WindowActions } from "@matter/ui";
+import { ConfirmModal, SidebarLayout, useFullPage, useSidebar, WindowActions } from "@matter/ui";
 import * as Schema from "effect/Schema";
 import { act, useState } from "react";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
@@ -34,6 +34,9 @@ const views = defineViews({
   all: { title: "All", params: Schema.Struct({}) },
   entry: { title: "Entry", params: Schema.Struct({ id: Schema.String }) },
   part: { title: "Part", params: Schema.Struct({}), parent: "all" },
+  parts: { title: "Parts", params: Schema.Struct({}) },
+  piece: { title: "Piece", params: Schema.Struct({}), parent: "parts" },
+  paper: { title: "Paper", params: Schema.Struct({}) },
 });
 const ROWS = ["north", "south", "west"];
 const did: string[] = [];
@@ -100,10 +103,27 @@ function Entry({ params }: PlaceProps<typeof views, "entry">) {
     </article>
   );
 }
+/** A view over the whole of its page, a tap on it taking its head and bar away. */
+function Paper() {
+  const [bare, setBare] = useState(false);
+  useFullPage(bare, () => setBare(false));
+  return (
+    <button type="button" onClick={() => setBare(true)}>
+      Page 1
+    </button>
+  );
+}
 const ui: QuarkUiModule = {
   default: defineUi({
     views,
-    components: { all: () => <p>Nothing picked</p>, entry: Entry, part: () => <p>A part</p> },
+    components: {
+      all: () => <p>Nothing picked</p>,
+      entry: Entry,
+      part: () => <p>A part</p>,
+      parts: () => <p>Every part</p>,
+      piece: () => <p>A piece</p>,
+      paper: Paper,
+    },
     layout: Layout,
   }),
 };
@@ -316,13 +336,51 @@ test("what Settings' search finds shows on the item's page", async () => {
   expect(shown()).toBe("item");
 });
 
-test("a view that names a parent goes there before the list", async () => {
-  await start(withPage(navigated(opened, ATLAS, { view: "part", params: {} }), ATLAS, "item"));
-  expect(item().textContent).toContain("A part");
-  expect(await preview(0.4)).toBe(false);
+const atView = (view: "part" | "piece" | "paper") =>
+  withPage(navigated(opened, ATLAS, { view, params: {} }), ATLAS, "item");
+
+test("a view whose parent is the quark's first has the list as its way back, which follows Back as it moves", async () => {
+  await start(atView("part"));
+  expect(await preview(0.4)).toBe(true);
+  expect(itemAway()).toBeCloseTo(0.4);
+  await preview(null);
   await press(buttonIn(item(), "Back to All"));
+  expect(shown()).toBe("list");
+  // Its place is kept, as any item's is.
+  expect(item().textContent).toContain("A part");
+});
+
+test("a view whose parent is another of the quark's goes there before the list", async () => {
+  await start(atView("piece"));
+  expect(await preview(0.4)).toBe(false);
+  await press(buttonIn(item(), "Back to Parts"));
   expect(shown()).toBe("item");
-  expect(item().textContent).toContain("Nothing picked");
+  expect(item().textContent).toContain("Every part");
+  expect(await back()).toBe(true);
+  expect(shown()).toBe("list");
+});
+
+test("a view over its whole page takes its head and bar away, and Back brings them back before it leaves", async () => {
+  await start(atView("paper"));
+  expect([item().dataset.full, item().dataset.bare]).toEqual(["", undefined]);
+  expect(list().dataset.full).toBeUndefined();
+  await press(buttonIn(item(), "Page 1"));
+  expect(item().dataset.bare).toBe("");
+  expect(await preview(0.4)).toBe(false);
+  expect(await back()).toBe(true);
+  expect(shown()).toBe("item");
+  expect(item().dataset.bare).toBeUndefined();
+  expect(await back()).toBe(true);
+  expect(shown()).toBe("list");
+  // Another view in its place has the page's head over it, not on it.
+  await press(row("north"));
+  expect(item().dataset.full).toBeUndefined();
+});
+
+test("off a phone a view over its whole page changes nothing", async () => {
+  await start(atView("paper"), { width: 390, coarse: false });
+  await press(buttonIn(item(), "Page 1"));
+  expect(container.querySelector("[data-full], [data-bare]")).toBeNull();
 });
 
 test("Back that moves is followed; called off, the item comes back; committed, the list shows from there", async () => {
