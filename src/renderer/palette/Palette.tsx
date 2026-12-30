@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react/Hooks";
 import { Button, MenuField, Tooltip, useEscapeToClose, usePopover } from "@matter/ui";
 import { ComputerGlyph } from "@matter/ui/host";
 import {
+  Fragment,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -151,7 +152,9 @@ const ASK_ROW = "ask";
  *
  * In home's dock (`dock`) it neither opens nor closes: Tab also shows a row's
  * actions, Escape empties the field, and Back or a press beside it puts its
- * list away.
+ * list away. In the hand (`dock.hand`) what it finds takes home's place, best
+ * at the foot, nearest the thumb: the list is still best first, as a screen
+ * reader goes, and its styles draw it upwards, so up is the next one.
  */
 export function Palette({
   entries,
@@ -171,7 +174,7 @@ export function Palette({
   iconOf(quark: string): string | undefined;
   /** Home's, in its dock: there as home is, its list over it while something
    * is typed, and an arrow that asks Matter what is typed. */
-  dock?: { onAsk(words: string): void } | undefined;
+  dock?: { readonly hand: boolean; onAsk(words: string): void } | undefined;
   /** The mark's bar: `rest` shows while nothing is typed; `onAsk` takes
    * Matter what is typed, or nothing. */
   bar?: { readonly rest: ReactNode; onAsk(words: string): void } | undefined;
@@ -196,6 +199,7 @@ export function Palette({
   const escaped = () => (opened ? back() : close());
   // The dock's list goes away at a press beside it; the bar's mark sees to the bar's.
   const docked = dock !== undefined;
+  const inHand = dock?.hand === true;
   usePopover([panel], docked && listed, close, escaped);
   useEscapeToClose(escaped, !docked);
   // The bar's field takes the focus as the bar opens.
@@ -255,7 +259,7 @@ export function Palette({
           })),
         },
       ]
-    : bar && typed
+    : (bar || inHand) && typed
       ? [
           ...sections,
           {
@@ -299,7 +303,7 @@ export function Palette({
       : row.entry.actions[0];
   const run = (row: PaletteRow | undefined) => {
     if (!row) return;
-    if (bar && row.id === ASK_ROW) bar.onAsk(query.trim());
+    if (row.id === ASK_ROW) (bar ?? dock)?.onAsk(query.trim());
     else onRun(row.entry, actionOf(row));
   };
   const open = (row: PaletteRow | undefined) => {
@@ -353,7 +357,7 @@ export function Palette({
       case "ArrowUp": {
         event.preventDefault();
         if (!rows.length) return;
-        const step = event.key === "ArrowDown" ? 1 : -1;
+        const step = (event.key === "ArrowDown") === inHand ? -1 : 1;
         select(rows[(Math.max(at, 0) + step + rows.length) % rows.length]);
         return;
       }
@@ -459,6 +463,7 @@ export function Palette({
                   onRun={() => run(row)}
                   onOpen={() => open(row)}
                   described={`${ids}-more`}
+                  inHand={inHand}
                 />
               ))}
             </div>
@@ -566,7 +571,8 @@ const lit = (text: string, positions: readonly number[]) =>
 
 /** One row: its icon, its title with the matched characters lit, where it
  * lives, and what it is or why it is dimmed, the words typed lit there too. A row with several actions
- * shows a chevron that opens them. */
+ * shows a chevron that opens them. In the hand all of that is under the title
+ * (`Under`), and nothing is at the row's end. */
 function Row({
   id,
   row,
@@ -577,6 +583,7 @@ function Row({
   onRun,
   onOpen,
   described,
+  inHand,
 }: {
   id: string;
   row: PaletteRow;
@@ -588,9 +595,15 @@ function Row({
   onRun(): void;
   onOpen(): void;
   described: string;
+  inHand: boolean;
 }) {
   const { entry } = row;
   const more = !action && entry.actions.length > 1;
+  const title = (
+    <span className="palette-title">
+      {action ? action.title : lit(entry.title, row.match.lit.title)}
+    </span>
+  );
   return (
     <button
       type="button"
@@ -610,28 +623,74 @@ function Row({
       }
     >
       {action ? <span className="palette-icon" /> : icon}
-      <span className="palette-title">
-        {action ? action.title : lit(entry.title, row.match.lit.title)}
-      </span>
-      {!action && entry.detail && (
+      {inHand ? (
+        <span className="palette-words">
+          {title}
+          {!action && <Under row={row} />}
+        </span>
+      ) : (
+        <>
+          {title}
+          <AtEnd row={row} action={action} more={more} />
+        </>
+      )}
+    </button>
+  );
+}
+
+/** In the hand, a row's second line: why it is dimmed, whose it is, then where. */
+function Under({ row: { entry, match } }: { row: PaletteRow }) {
+  const parts = [
+    entry.unavailable,
+    entry.owner && lit(entry.owner, match.lit.owner),
+    entry.detail && lit(entry.detail, match.lit.detail),
+  ].filter(Boolean);
+  if (parts.length === 0) return null;
+  return (
+    <span className="palette-under">
+      {parts.map((part, at) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and redrawn whole
+        <Fragment key={at}>
+          {at > 0 && " · "}
+          {part}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+/** What a row says after its title, on the same line. */
+function AtEnd({
+  row: { entry, match },
+  action,
+  more,
+}: {
+  row: PaletteRow;
+  action: PaletteAction | undefined;
+  more: boolean;
+}) {
+  if (action) return null;
+  return (
+    <>
+      {entry.detail && (
         <span className="palette-detail">
           {entry.computerIcon && <ComputerGlyph icon={entry.computerIcon} />}
-          {lit(entry.detail, row.match.lit.detail)}
+          {lit(entry.detail, match.lit.detail)}
         </span>
       )}
       {/* Only what the section doesn't say: whose it is, or why it is dimmed. */}
-      {!action && (entry.unavailable ?? entry.owner) && (
+      {(entry.unavailable ?? entry.owner) && (
         <span className="palette-owner">
-          {entry.unavailable ?? lit(entry.owner ?? "", row.match.lit.owner)}
+          {entry.unavailable ?? lit(entry.owner ?? "", match.lit.owner)}
         </span>
       )}
-      {!action && entry.shortcut && <kbd className="palette-shortcut">{entry.shortcut}</kbd>}
+      {entry.shortcut && <kbd className="palette-shortcut">{entry.shortcut}</kbd>}
       {more && (
         <span className="palette-more" aria-hidden="true">
           <Icon name="chevronRight" />
         </span>
       )}
-    </button>
+    </>
   );
 }
 

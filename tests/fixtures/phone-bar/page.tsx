@@ -180,8 +180,13 @@ const elsewhere = (["laptop", "server"] as const).map((icon, at) =>
 );
 
 const insets = { top: 26, right: 0, bottom: 48, left: 0 };
+/** A page this short has the keyboard up, which is over the system's bar. */
+const KEYBOARD_UP = 600;
 const inset = (page: { width: number; height: number }) => {
-  const now = page.width > page.height ? { top: 24, right: 48, bottom: 0, left: 0 } : insets;
+  const now =
+    page.width > page.height
+      ? { top: 24, right: 48, bottom: 0, left: 0 }
+      : { ...insets, bottom: page.height < KEYBOARD_UP ? 0 : insets.bottom };
   for (const [side, px] of Object.entries(now))
     document.documentElement.style.setProperty(`--matter-inset-${side}`, `${px}px`);
   return now;
@@ -240,6 +245,28 @@ const read = async (name: PageName) => {
   return measure(name);
 };
 
+/** What home's search finds for `words`, best first, then home as it was. */
+async function search(words: string) {
+  const input = find(".nucleus-home-dock input");
+  if (!(input instanceof HTMLInputElement)) throw new Error("No search at home");
+  const type = async (text: string) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+  };
+  input.focus();
+  await type(words);
+  const found = {
+    list: box(find(".palette-list")),
+    rows: all(".palette-list .palette-row").map(box),
+    field: box(find(".palette-dock")),
+    homeShows: find(".hand-home")?.checkVisibility({ visibilityProperty: true }) ?? false,
+  };
+  await type("");
+  input.blur();
+  return { ...found, homeAfter: find(".hand-home")?.checkVisibility({ visibilityProperty: true }) };
+}
+
 Object.assign(window, {
   open,
   scenes: async () => {
@@ -270,15 +297,26 @@ Object.assign(window, {
       tiles: all(".hand-home .nucleus-tile").map((tile) => box(tile)),
       activity: box(find(".hand-home-activity")),
       heading: box(find(".hand-home-heading")),
+      search: await search("s"),
     };
     return { page, insets, bars, said, typing, writing, home };
   },
-  wants: [[800, 360]],
+  wants: [
+    [800, 360],
+    [360, 464],
+    [800, 156],
+  ],
   sized: async (width: number, height: number) => {
     while (innerWidth !== width || innerHeight !== height) await frame();
     const now = inset({ width, height });
     await settle();
-    const home = { mark: box(find(".nucleus")), tiles: all(".hand-home .nucleus-tile").map(box) };
+    if (!find(".hand-home")) mark()?.click();
+    await settle();
+    const home = {
+      mark: box(find(".nucleus")),
+      tiles: all(".hand-home .nucleus-tile").map(box),
+      search: await search("s"),
+    };
     return { page: { width, height }, insets: now, home, both: await read("both") };
   },
 });

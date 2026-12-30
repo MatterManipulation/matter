@@ -10,6 +10,7 @@ import { saveArea, savedArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started, type WindowArea } from "../src/renderer/window-area.ts";
 import type { AgentStanding } from "../src/sdk/agent-state.ts";
+import type { PaletteIndex } from "../src/sdk/palette.ts";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
 import { buttonIn, press, typeInto } from "./page-controls.ts";
@@ -54,12 +55,14 @@ async function start({
   agents = [],
   width = 360,
   coarse = true,
+  published = [],
 }: {
   area?: WindowArea;
   quarks?: number;
   agents?: QuarkAgentActivity[];
   width?: number;
   coarse?: boolean;
+  published?: PaletteIndex[];
 } = {}) {
   const was = window.innerWidth;
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
@@ -76,7 +79,15 @@ async function start({
   await act(async () =>
     root.render(
       <MatterApp
-        bridge={desktopBridge({ platform: "darwin", state: async () => stateOf(...all) })}
+        bridge={desktopBridge({
+          platform: "darwin",
+          state: async () => stateOf(...all),
+          palette: {
+            snapshot: async () => published,
+            subscribe: () => () => {},
+            run: async () => ({ ok: true }),
+          },
+        })}
         agentBridge={agentBridge({
           quarkActivity: { snapshot: async () => agents, subscribe: () => () => {} },
         })}
@@ -284,10 +295,73 @@ test("home says what needs the person, failed ones after, then what works, three
   expect(container.querySelector('[role="group"][aria-label="Open"]')).toBeNull();
 });
 
+/** Two decks of Quark 2's, and its own search. */
+const DECKS: PaletteIndex = {
+  quark: "q2",
+  installation: "inst-q2",
+  revision: "r",
+  generation: 1,
+  search: { view: "main", param: "find" },
+  entries: ["Two zebras", "Zebra crossing"].map((title, at) => ({
+    id: `deck${at}`,
+    title,
+    kind: "Deck",
+    detail: "Skylark in 2027",
+    target: { kind: "place", view: "main", params: {} },
+  })),
+};
+const field = () => container.querySelector('input[aria-label="Search or ask Matter"]');
+const found = () => [...container.querySelectorAll('.palette-dock [role="option"]')];
+const titleOf = (row: Element | null | undefined) =>
+  row?.querySelector(".palette-title")?.textContent;
+const key = (name: string) =>
+  act(async () => {
+    field()?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }),
+    );
+  });
+const chosen = () => titleOf(container.querySelector('.palette-dock [aria-selected="true"]'));
+
+test("what home's search finds says its quark, then its place, under its title, and nothing at its end", async () => {
+  await start({ published: [DECKS] });
+  expect(found()).toHaveLength(0);
+  await typeInto(field(), "zeb");
+  const [best] = found();
+  expect(titleOf(best)).toBe("Zebra crossing");
+  expect(best?.querySelector(".palette-title mark")?.textContent).toBe("Zeb");
+  expect(best?.querySelector(".palette-under")?.textContent).toBe("Quark 2 · Skylark in 2027");
+  expect(best?.querySelector(".palette-owner, .palette-more, .palette-shortcut")).toBeNull();
+  // Best first, as a screen reader goes; the quark's own search and Matter last.
+  expect(found().map(titleOf)).toEqual([
+    "Zebra crossing",
+    "Two zebras",
+    "Search Quark 2 for “zeb”",
+    "Ask Matter “zeb”",
+  ]);
+});
+
+test("the best is at the foot of the list, so up goes on to the next one", async () => {
+  await start({ published: [DECKS] });
+  await typeInto(field(), "zeb");
+  expect(chosen()).toBe("Zebra crossing");
+  await key("ArrowUp");
+  expect(chosen()).toBe("Two zebras");
+  await key("ArrowDown");
+  expect(chosen()).toBe("Zebra crossing");
+});
+
+test("a narrow window with a mouse keeps its search's rows and keys", async () => {
+  await start({ published: [DECKS], coarse: false });
+  await typeInto(field(), "zeb");
+  expect(found()[0]?.querySelector(".palette-owner")?.textContent).toBe("Quark 2");
+  expect(container.querySelector(".palette-under")).toBeNull();
+  expect(found().map(titleOf)).not.toContain("Ask Matter “zeb”");
+  await key("ArrowDown");
+  expect(chosen()).toBe("Two zebras");
+});
 test("home's field searches, its results over the page", async () => {
   await start();
-  const field = container.querySelector('input[aria-label="Search or ask Matter"]');
-  await typeInto(field, "Quark 2");
+  await typeInto(field(), "Quark 2");
   expect(container.querySelector('.palette-dock [role="listbox"]')?.textContent).toContain(
     "Quark 2",
   );

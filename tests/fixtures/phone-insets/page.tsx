@@ -92,7 +92,7 @@ flushSync(() =>
               entries={found}
               uses={new Map()}
               iconOf={() => undefined}
-              dock={{ onAsk: noop }}
+              dock={{ hand: false, onAsk: noop }}
               onRun={noop}
               onClose={noop}
             />

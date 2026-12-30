@@ -314,6 +314,7 @@ export function WorkspaceMark({
                       <PublishedPaletteView
                         {...searchBox}
                         dock={{
+                          hand: inHand,
                           onAsk: (words) => {
                             close();
                             askMatter(SHOWN_NOW, words);

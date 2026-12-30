@@ -3,6 +3,12 @@
    round them; over the bar what Matter says of itself and two rows of tiles. */
 .app-root[data-hand] .nucleus-panel[data-fills] {
   --home-row: calc(var(--compact-top) + 8px);
+  /* The colour that is there: the glass as it lies on the backdrop. */
+  --ground: color-mix(
+    in srgb,
+    var(--matter-solid-window) var(--matter-glass-density),
+    var(--matter-backdrop)
+  );
   /* Over the window, under the mark (nucleus.css). */
   z-index: 100;
 }
@@ -16,12 +22,6 @@
    behind the strokes over the busiest of Matter's backgrounds. A button takes
    no shadow from what it is in. */
 :where(.app-root[data-hand]) :is(.hand-home, .hand-home button) {
-  /* The colour that is there: the glass as it lies on the backdrop. */
-  --ground: color-mix(
-    in srgb,
-    var(--matter-solid-window) var(--matter-glass-density),
-    var(--matter-backdrop)
-  );
   text-shadow:
     0 0 2px var(--ground),
     0 0 2px var(--ground),
@@ -307,4 +307,91 @@
 .app-root[data-hand] .palette-dock > .palette-glass svg {
   width: 20px;
   height: 20px;
+}
+
+/* ━━ What it finds ━━
+   In home's place, on the page's own ground, from under the system's bar to the
+   bar. Best first in the page and drawn upwards, so the best is nearest the
+   thumb and the list starts scrolled to it. The art under a page of words is
+   a trace: they need no ground of their own. */
+.app-root[data-hand] .nucleus-panel[data-fills]:has(.palette-list) {
+  background: color-mix(in srgb, var(--ground) 90%, transparent);
+}
+.app-root[data-hand] .nucleus-panel[data-fills]:has(.palette-list) > .hand-home {
+  visibility: hidden;
+}
+/* The list is placed by home's page, not by the field. */
+.app-root[data-hand] :is(.nucleus-home-dock, .palette-dock) {
+  position: static;
+}
+.app-root[data-hand] .palette-dock > .palette-list {
+  inset: var(--compact-top) var(--compact-right) calc(var(--dock-band) + var(--compact-bottom))
+    var(--compact-left);
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: none;
+  padding-block: 12px;
+  scroll-padding-block: 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: var(--matter-size-body);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 12px,
+    #000 calc(100% - 12px),
+    transparent
+  );
+}
+/* On its side with the keyboard up there is room for one row: it has it all. */
+@media (max-height: 180px) {
+  .app-root[data-hand] .palette-dock > .palette-list {
+    padding-block: 2px;
+    mask-image: none;
+  }
+}
+.app-root[data-hand] .palette-dock :is(.palette-list-content, .palette-section) {
+  display: flex;
+  flex: none;
+  flex-direction: column-reverse;
+  margin: 0;
+  padding: 0;
+}
+.app-root[data-hand] .palette-dock .palette-row {
+  gap: 14px;
+  min-height: var(--matter-row);
+  padding: 4px var(--matter-gutter);
+  border-radius: 0;
+}
+.app-root[data-hand] .palette-dock .palette-row:has(.palette-under) {
+  min-height: var(--matter-row-tall);
+}
+.app-root[data-hand] .palette-dock .palette-icon :is(.matter-nav-icon, .matter-quark-icon) {
+  width: 20px;
+  height: 20px;
+}
+.palette-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.palette-words > .palette-title {
+  flex: none;
+  font-weight: 500;
+  line-height: 22px;
+}
+.palette-under {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  line-height: 20px;
+}
+.palette-row[data-unavailable] .palette-under {
+  color: var(--matter-warn);
 }

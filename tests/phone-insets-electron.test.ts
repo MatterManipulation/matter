@@ -287,6 +287,26 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
     expect(bars.asks.card.bottom).toBeLessThanOrEqual(bars.asks.mark.top);
   });
 
+  test("what home's search finds takes home's place, the best over the bar, five whole with the keyboard up", () => {
+    const { page, insets, home, sized } = measured.phoneBar;
+    const [, typing, onItsSide] = sized;
+    const whole = ({ list, rows }: typeof home.search) =>
+      rows.filter(
+        (row: typeof list) => row.top >= list.top && row.bottom <= list.bottom && row.height >= 52,
+      ).length;
+    const { list, rows, field, homeShows, homeAfter } = home.search;
+    expect(list).toMatchObject({ top: insets.top, left: 0, right: page.width });
+    expect(list.bottom).toBeLessThanOrEqual(field.top);
+    // Best first, drawn upwards, the list starting at it.
+    expect(rows[0].bottom).toBe(list.bottom - 12);
+    expect(rows[1].bottom).toBe(rows[0].top);
+    for (const row of rows) expect(row.right).toBeLessThanOrEqual(page.width);
+    expect(homeShows).toBe(false);
+    expect(homeAfter).toBe(true);
+    expect(whole(typing.home.search)).toBeGreaterThanOrEqual(5);
+    expect(whole(onItsSide.home.search)).toBeGreaterThanOrEqual(1);
+  });
+
   test("home's tiles stay over the bar as its lines scroll, on its side in one row", () => {
     const { page, insets, home, sized } = measured.phoneBar;
     expect(home.field).toMatchObject({ top: home.mark.top, left: 72, right: page.width - 12 });
