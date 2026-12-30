@@ -59,9 +59,10 @@ export function useConversationOpens({
     if (computer !== undefined) device.kept?.placed(computer, conversation, window, at);
   });
   /** A turn's conversation, as its notice or card opens it: a quark's in
-   * the installation it ended in, never another under its ID, at the place
-   * it was drawn last, else, or once its quark no longer has that place,
-   * its quark's window. One that can't open says why. */
+   * the installation it ended in, never another under its ID, where this
+   * page drew it last (`whereIs`), else, or once its quark no longer has that
+   * place, its quark's window, in the hand at its list: what the window
+   * showed last is another conversation. One that can't open says why. */
   const showConversation = (conversation: ShownConversation, on: string) => {
     if (conversation.kind === "matter") return openConversation({ computer: on });
     const owner = everyQuark.find(
@@ -70,11 +71,10 @@ export function useConversationOpens({
     if (!owner) return void toast.error("That conversation's quark was removed.");
     const quark = owner.manifest.id;
     const { computer } = owner;
-    const at = conversations.placeOf(conversation);
+    const at = conversations.whereIs(conversation);
     // As a notification takes the person: the quark's window they are in goes there.
-    let plan = openQuarkWindow({ action: "open", quark, computer, item: true, ...at }, planReusing);
-    if (!plan.ok && at)
-      plan = openQuarkWindow({ action: "open", quark, computer, item: true }, planReusing);
+    let plan = openQuarkWindow({ action: "open", quark, computer, ...at }, planReusing);
+    if (!plan.ok && at) plan = openQuarkWindow({ action: "open", quark, computer }, planReusing);
     openedForPerson(plan);
     if (!plan.ok) toast.error(plan.failure.message);
   };

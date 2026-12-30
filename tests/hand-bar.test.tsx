@@ -3,14 +3,17 @@
 // way back from it, the open windows its hold shows, a finger's way along the
 // bar, and home itself. And that a narrow window with a mouse has none of it.
 import { WindowDock } from "@matter/ui";
-import { act } from "react";
+import { WindowRouteContext } from "@matter/ui/host";
+import { act, useContext, useEffect } from "react";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentWaiting, QuarkAgentActivity } from "../src/agent/bridge.ts";
 import type { AgentView } from "../src/agent/view.ts";
 import { saveArea, savedArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
-import { started, type WindowArea } from "../src/renderer/window-area.ts";
+import { started, type WindowArea, withPage } from "../src/renderer/window-area.ts";
 import type { AgentStanding } from "../src/sdk/agent-state.ts";
+import type { QuarkConversationTarget } from "../src/sdk/conversations.ts";
+import type { ShownConversation } from "../src/sdk/desktop.ts";
 import type { PaletteIndex } from "../src/sdk/palette.ts";
 import { viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
@@ -50,6 +53,12 @@ function View() {
   );
 }
 
+function Drawing({ conversation }: { conversation: QuarkConversationTarget }) {
+  const drawn = useContext(WindowRouteContext)?.drawn;
+  useEffect(() => drawn?.(conversation), [drawn, conversation]);
+  return <View />;
+}
+
 /** Matter's page `width` wide under a finger, or a mouse, with `quarks` quarks. */
 async function start({
   area = started([]),
@@ -60,6 +69,8 @@ async function start({
   published = [],
   waiting = [],
   linked = [],
+  draws,
+  onShow = () => {},
 }: {
   area?: WindowArea;
   quarks?: number;
@@ -69,6 +80,10 @@ async function start({
   published?: PaletteIndex[];
   waiting?: AgentWaiting[];
   linked?: AgentView["linked"];
+  /** The conversation every quark's window draws, as `AgentConversation` says it does. */
+  draws?: QuarkConversationTarget;
+  /** Given what a clicked notice calls. */
+  onShow?: (show: (conversation: ShownConversation) => void) => void;
 } = {}) {
   const was = window.innerWidth;
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
@@ -88,6 +103,10 @@ async function start({
         bridge={desktopBridge({
           platform: "darwin",
           state: async () => stateOf(...all),
+          onShowConversation: (show) => {
+            onShow(show);
+            return () => {};
+          },
           palette: {
             snapshot: async () => published,
             subscribe: () => () => {},
@@ -99,7 +118,9 @@ async function start({
           quarkAgents: { snapshot: async () => waiting, subscribe: () => () => {} },
           quarkActivity: { snapshot: async () => agents, subscribe: () => () => {} },
         })}
-        loadQuark={async () => ({ default: oneScreen({ View }) })}
+        loadQuark={async () => ({
+          default: oneScreen({ View: draws ? () => <Drawing conversation={draws} /> : View }),
+        })}
       />,
     ),
   );
@@ -336,6 +357,36 @@ test("put away for later, an ask of a conversation with no place known here open
   await press(mark());
   await press(row("Needs you"));
   expect(card()?.textContent).toContain("git push");
+});
+
+const atItem = () => withPage(started([quarkWindow("q1")]), "quark:q1", "item");
+const page = () => savedArea().pages["quark:q1"];
+
+test.each(["failed", "working"] as const)(
+  "a %s conversation with no place known here opens its quark's list, never what was there last",
+  async (state) => {
+    await start({ area: atItem(), agents: [activity(1, state)] });
+    await press(mark());
+    await press(row(state === "failed" ? "Needs you" : "Working"));
+    expect(front()).toBe("Quark 1");
+    await vi.waitFor(() => expect(page()).toBe("list"));
+  },
+);
+
+test("a clicked notice of a conversation with no place known here opens the list too", async () => {
+  let show: (conversation: ShownConversation) => void = () => {};
+  await start({ area: atItem(), onShow: (given) => (show = given) });
+  await act(async () => show({ kind: "quark", installation: "q1", key: "elsewhere" }));
+  await vi.waitFor(() => expect(page()).toBe("list"));
+});
+
+test("a conversation its window draws, at no place of its own, opens in that window", async () => {
+  const working = activity(1, "working");
+  const area = withPage(started([quarkWindow("q1")]), "quark:q1", "list");
+  await start({ area, agents: [working], draws: working.owner });
+  await press(mark());
+  await press(row("Working"));
+  await vi.waitFor(() => expect(page()).toBe("item"));
 });
 
 test("a helper of another computer's at work says so and is nothing to press", async () => {

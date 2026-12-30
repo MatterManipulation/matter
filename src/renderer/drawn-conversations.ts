@@ -2,6 +2,7 @@ import type { WindowLocation } from "@matter/ui/host";
 import { useState } from "react";
 import { type QuarkConversationTarget, targetKey } from "../sdk/conversations.ts";
 import type { WindowId } from "./window-area.ts";
+import type { OpenRequest } from "./window-requests.ts";
 
 /** Told each time a window draws a quark's conversation, where it is. */
 type Placed = (
@@ -14,7 +15,7 @@ type Placed = (
  * Which quark conversations each window draws now (`AgentConversation`
  * says so through its window's route), and the place each was drawn last:
  * a card for one stays away while a window drawing it is in front, and its
- * Open comes back to that place. Read only when a card arrives or opens, so
+ * Open comes back to that place, or to the window drawing it (`whereIs`). Read only when a card arrives or opens, so
  * it is kept outside React's state. `placed` hears each as it is drawn.
  */
 function drawnConversations(placed?: Placed) {
@@ -39,7 +40,18 @@ function drawnConversations(placed?: Placed) {
     },
     drawsIn: (window: WindowId, conversation: QuarkConversationTarget) =>
       now.get(window)?.includes(targetKey(conversation)) ?? false,
-    placeOf: (conversation: QuarkConversationTarget) => last.get(targetKey(conversation)),
+    /** How a request to open its quark's window asks for `conversation`: at the
+     * place it was drawn last, else in the window that draws it now; nothing
+     * where this page never drew it. */
+    whereIs(
+      conversation: QuarkConversationTarget,
+    ): Pick<OpenRequest, "view" | "params" | "window" | "item"> | undefined {
+      const key = targetKey(conversation);
+      const at = last.get(key);
+      if (at) return at;
+      const window = [...now].find(([, keys]) => keys.includes(key))?.[0];
+      return window === undefined ? undefined : { window, item: true };
+    },
   };
 }
 

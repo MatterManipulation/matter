@@ -16,7 +16,8 @@ import { conversationOf, lineWho, type WaitingItem } from "./waiting.ts";
 export interface HomeRow {
   readonly key: string;
   readonly title: string;
-  readonly says: string;
+  /** Nothing where it would only say the title again. */
+  readonly says?: string;
   readonly since: number;
   readonly computer: string;
   /** How it stands, by a glyph: none for work. */
@@ -79,6 +80,7 @@ export function homeActivity(
     const item = waiting.find((each) => waitsIn(each, conversation));
     const group = groupOf(state);
     const words = AGENT_STANDING_WORDS[state];
+    const says = group === 0 && item ? asks(item) : state === "working" ? title.quark : words;
     const opens: HomeRow["opens"] =
       owner.kind !== "helper"
         ? { kind: "conversation", owner, ...(item ? { item } : {}) }
@@ -86,7 +88,7 @@ export function homeActivity(
     return {
       key: JSON.stringify([computer, owner]),
       title: thing,
-      says: group === 0 && item ? asks(item) : state === "working" ? title.quark : words,
+      ...(says === thing ? {} : { says }),
       since,
       computer,
       ...(group === 1
