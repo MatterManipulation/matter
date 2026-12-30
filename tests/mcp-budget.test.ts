@@ -64,8 +64,8 @@ it("the helper tools stay small", () => {
 
 it("the guide's agents topic stays within its budget", () => {
   const agents = quarkGuide({ home: "/home" }).read("agents");
-  // Measured 8,442 (2026-12-29).
-  expect(bytes(agents)).toBeLessThanOrEqual(8_445);
+  // Measured 8,562 (2026-12-30).
+  expect(bytes(agents)).toBeLessThanOrEqual(8_565);
 });
 
 it("the guide's design topic stays within its budget", () => {

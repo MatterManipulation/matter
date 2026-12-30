@@ -2,6 +2,7 @@ import type { PageName, WindowLocation } from "@matter/ui/host";
 import { useState } from "react";
 import { type QuarkConversationTarget, targetKey } from "../sdk/conversations.ts";
 import type { WindowId } from "./window-area.ts";
+import type { OpenRequest } from "./window-requests.ts";
 
 /** Told each time a window draws a quark's conversation, where it is. */
 type Placed = (
@@ -21,8 +22,9 @@ interface Drawn {
  * says so through its window's route), and the place each was drawn last:
  * a card for one stays away while a window drawing it is in front, at the
  * page of the hand that draws it, and its Open comes back to that place and
- * page. Read only when a card arrives or opens, so it is kept outside React's
- * state. `placed` hears each as it is drawn.
+ * page, or to the window drawing it (`whereIs`). Read only when a card arrives
+ * or opens, so it is kept outside React's state. `placed` hears each as it is
+ * drawn.
  */
 function drawnConversations(placed?: Placed) {
   /** Per window, each conversation's key and page, as many times as it is drawn there.
@@ -56,7 +58,21 @@ function drawnConversations(placed?: Placed) {
         ?.some(
           ({ key, page }) => key === targetKey(conversation) && (!shown || !page || page === shown),
         ) ?? false,
-    placeOf: (conversation: QuarkConversationTarget) => last.get(targetKey(conversation)),
+    /** How a request to open its quark's window asks for `conversation`: at the
+     * place and page it was drawn last, else in the window that draws it now;
+     * nothing where this page never drew it. */
+    whereIs(
+      conversation: QuarkConversationTarget,
+    ): Pick<OpenRequest, "view" | "params" | "window" | "item" | "page"> | undefined {
+      const key = targetKey(conversation);
+      const at = last.get(key);
+      if (at) return at;
+      for (const [window, drawing] of now) {
+        const one = drawing.find((each) => each.key === key);
+        if (one) return { window, item: true, ...(one.page ? { page: one.page } : {}) };
+      }
+      return undefined;
+    },
   };
 }
 

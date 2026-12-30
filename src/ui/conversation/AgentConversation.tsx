@@ -94,6 +94,10 @@ export type AgentConversationProps = {
   onOpenFile?(file: FilePlace): void | Promise<void>;
   /** What shows before anything is said. */
   empty?: ReactNode;
+  /** One thing the quark says of the turn that ended, as a card of what it
+   * changed: after the last thing said, scrolled with it. It shows whenever it
+   * is passed, so pass nothing while a turn runs. */
+  after?: ReactNode;
   /** The quark's own lines over the input: a pause, a message that didn't reach an agent. */
   notices?: ReactNode;
   placeholder?: string;
@@ -209,6 +213,7 @@ export function ConversationAt({
   notices,
   onOpenLink,
   empty,
+  after,
   onCaughtUp,
   quoteInChat,
   ended,
@@ -884,6 +889,8 @@ export function ConversationAt({
       turnRequest,
     ],
   );
+  // With nothing said there is no turn it could be about, and `empty` shows.
+  const ending = entries.length > 0 ? after : undefined;
   return (
     <AgentMark.Provider value={mark}>
       <BesideContext.Provider value={beside}>
@@ -948,10 +955,11 @@ export function ConversationAt({
                     // Once its journal is read: what is being read may hold anything.
                     ...(empty && live ? { empty } : {}),
                     // None unless it says something: with none, what shows before anything is said does.
-                    ...(setup || choosing
+                    ...(ending || setup || choosing
                       ? {
                           children: (
                             <>
+                              {ending}
                               {setup}
                               {choosing}
                             </>

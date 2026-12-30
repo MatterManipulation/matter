@@ -156,7 +156,7 @@ function HandHead({
   away: AwayDisplay;
   /** Where the chevron goes; a page with none is a list, its name large. */
   back?: string | undefined;
-  /** The page beside it, whose glyph the head has. */
+  /** The page beside it, whose glyph the head has: its … doesn't list it too. */
   end?: { label: string; icon: IconName; show(): void } | undefined;
   /** The page over it, which its … goes to by the page's own name. */
   item?: { label: string; show(): void } | undefined;
@@ -171,10 +171,7 @@ function HandHead({
   const { working, waits } = leadState(acts.lead, docked);
   const groups = windowGroups({
     acts,
-    own: [
-      ...(item ? [{ label: item.label, icon: "chevronRight" as const, onSelect: item.show }] : []),
-      ...(end ? [{ label: end.label, icon: end.icon, onSelect: end.show }] : []),
-    ],
+    own: item ? [{ label: item.label, icon: "chevronRight" as const, onSelect: item.show }] : [],
     open: open !== undefined,
     computer,
     glass,

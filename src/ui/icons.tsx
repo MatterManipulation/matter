@@ -73,6 +73,14 @@ const GLYPHS = {
       <path d="M3 15h18" />
     </>
   ),
+  /** The open windows: two, one over the other. The front one's title bar
+   * tells it from `copy`. */
+  openWindows: (
+    <>
+      <rect width="15" height="13" x="2" y="8" rx="2" />
+      <path d="M2 12.5h15M7 4.5V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-.5" />
+    </>
+  ),
   help: (
     <>
       <circle cx="12" cy="12" r="10" />
@@ -164,6 +172,8 @@ const GLYPHS = {
   // Files, folders and what a message carries.
   file: <path d={`${FILE_BODY}M14 2v5a1 1 0 0 0 1 1h5`} />,
   read: <path d={`${FILE_BODY}M14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8`} />,
+  /** What changed in files (Lucide's file-diff). */
+  fileDiff: <path d={`${FILE_BODY}M9 10h6M12 13V7M9 17h6`} />,
   folder: <path d={FOLDER_BODY} />,
   folderAdd: <path d={`M12 10v6M9 13h6${FOLDER_BODY}`} />,
   attach: (

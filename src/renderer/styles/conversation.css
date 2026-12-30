@@ -272,9 +272,19 @@
   font: 14px / 1.6 var(--matter-font);
   overflow-wrap: anywhere;
 }
+/* In the hand, the size and the lines of the answer under it, plain or as the
+   Markdown it is drawn as. */
+:where([data-hand] .matter-conversation, [data-hand] .matter-conversation *):is(
+  .conversation-user-text,
+  .conversation-user-text > .conversation-md,
+  .conversation-user-text > .conversation-md p
+) {
+  font-size: var(--matter-size-body);
+  line-height: 1.625;
+}
 /* Taller than eight lines, it folds to them, its last fading out. */
 :where(.matter-conversation, .matter-conversation *).conversation-user-text[data-folded] {
-  max-height: calc(8 * 1.6em + 2 * var(--conversation-bubble-y));
+  max-height: calc(8lh + 2 * var(--conversation-bubble-y));
   overflow: hidden;
 }
 :where(.matter-conversation, .matter-conversation *).conversation-user-text[data-cut] {

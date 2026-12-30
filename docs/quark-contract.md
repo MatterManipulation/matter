@@ -1694,6 +1694,7 @@ The conversation follows its latest message when its pane is shown again, unless
 | `onOpenFile({ path, line?, column? })` | Opens a file its agent's answers name, at the line and column after it (`src/a.ts:42:7`): a click goes here and nowhere else. Without it, Matter opens the file in the person's own app for it, from the agent's folder |
 | `closed` | The person only watches, as of an agent another agent talks to: the input says why, and Stop stays while it works |
 | `empty`, `notices` | What shows before anything is said; the quark's lines over the input |
+| `after` | One thing the quark says of the turn that ended, as a card "3 files changed" that opens them: after the last thing said, inside the conversation's scroll. It shows whenever it is passed, once anything was said, so pass nothing while a turn runs |
 | `placeholder` | The box's text in place of its own: "Ask for anything", then each sign it completes there ("@ files, $ skills, / commands") |
 | `onCaughtUp(at)` | The person has read to the latest entry, at `at`, the time of the latest entry shown: heard once for each later one |
 | `beside: { shown, open(gluon) }` | Where a held item's Beside opens, for a window with a place of its own beside the conversation: every chip, card, peek and the large view open there, and the conversation opens no pane of its own. `shown` is the `gluonKey` of the item showing there now, whose chip is drawn pressed. Without it, the conversation opens its own pane beside it, and a compact page offers no Beside |

@@ -68,6 +68,14 @@
   min-height: calc(var(--matter-row-tall) + 4px);
   padding: 8px var(--matter-gutter);
 }
+/* With nothing to say under its title it is one line, its computer after its time. */
+.hand-home-row:not(:has(.hand-home-says)) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: var(--matter-row);
+}
+.hand-home-end:empty {
+  display: none;
+}
 :is(.hand-home-row, .hand-home-more, .hand-sheet-row, .hand-window-close) {
   border: 0;
   background: transparent;
@@ -168,6 +176,18 @@
 }
 .hand-sheet > .matter-confirm-title {
   margin: 14px 0 6px;
+}
+/* Its glyph over the rows' own, its words over theirs. */
+.hand-sheet > .hand-sheet-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.hand-sheet-title > .matter-nav-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--matter-text-secondary);
 }
 .hand-sheet > :not(.matter-sheet-handle, .matter-confirm-title) {
   margin-inline: calc(-1 * var(--sheet-side));
@@ -346,22 +366,17 @@
 .app-root[data-hand] .nucleus-panel[data-fills]:has(.palette-list) > .hand-home {
   visibility: hidden;
 }
-/* The list is placed by home's page, not by the field. */
-.app-root[data-hand] :is(.nucleus-home-dock, .palette-dock) {
-  position: static;
-}
-.app-root[data-hand] .palette-dock > .palette-list {
-  inset: var(--compact-top) var(--compact-right) calc(var(--dock-band) + var(--compact-bottom))
-    var(--compact-left);
+/* The list is placed by home's page, not by the foot, which moves with the
+   keyboard, over it. */
+.app-root[data-hand] .nucleus-panel > .palette-list {
+  position: absolute;
+  inset: var(--compact-top) var(--compact-right)
+    calc(var(--matter-bar) + 20px + var(--compact-bottom)) var(--compact-left);
   display: flex;
   flex-direction: column-reverse;
   max-height: none;
   padding-block: 12px;
   scroll-padding-block: 12px;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
   font-size: var(--matter-size-body);
   mask-image: linear-gradient(
     to bottom,
@@ -373,28 +388,28 @@
 }
 /* On its side with the keyboard up there is room for one row: it has it all. */
 @media (max-height: 180px) {
-  .app-root[data-hand] .palette-dock > .palette-list {
+  .app-root[data-hand] .nucleus-panel > .palette-list {
     padding-block: 2px;
     mask-image: none;
   }
 }
-.app-root[data-hand] .palette-dock :is(.palette-list-content, .palette-section) {
+.app-root[data-hand] .nucleus-panel :is(.palette-list-content, .palette-section) {
   display: flex;
   flex: none;
   flex-direction: column-reverse;
   margin: 0;
   padding: 0;
 }
-.app-root[data-hand] .palette-dock .palette-row {
+.app-root[data-hand] .nucleus-panel .palette-row {
   gap: 14px;
   min-height: var(--matter-row);
   padding: 4px var(--matter-gutter);
   border-radius: 0;
 }
-.app-root[data-hand] .palette-dock .palette-row:has(.palette-under) {
+.app-root[data-hand] .nucleus-panel .palette-row:has(.palette-under) {
   min-height: var(--matter-row-tall);
 }
-.app-root[data-hand] .palette-dock .palette-icon :is(.matter-nav-icon, .matter-quark-icon) {
+.app-root[data-hand] .nucleus-panel .palette-icon :is(.matter-nav-icon, .matter-quark-icon) {
   width: 20px;
   height: 20px;
 }
@@ -420,4 +435,16 @@
 }
 .palette-row[data-unavailable] .palette-under {
   color: var(--matter-warn);
+}
+/* A row's other acts: a whole target round a glyph that ends at the row's words' edge. */
+.app-root[data-hand] .nucleus-panel .palette-more {
+  width: var(--matter-target);
+  height: var(--matter-target);
+  margin-inline-end: calc((20px - var(--matter-target)) / 2);
+  border-radius: var(--matter-radius-pill);
+  color: var(--matter-text-secondary);
+}
+.app-root[data-hand] .nucleus-panel .palette-more svg {
+  width: 20px;
+  height: 20px;
 }

@@ -599,13 +599,8 @@ test("each page's … holds its own acts, and the item's head has one glyph", as
   expect(renderToStaticMarkup(<Icon name="history" />)).toContain(changes);
   expect(buttonIn(item(), "Share")).toBeNull();
   await press(buttonIn(item(), "More for The north"));
-  expect(labels()).toEqual([
-    "Share",
-    "Changes",
-    "About this quark",
-    "Open windows",
-    "Close window",
-  ]);
+  // The glyph beside it is the end panel's one way there.
+  expect(labels()).toEqual(["Share", "About this quark", "Open windows", "Close window"]);
   await back();
   expect(shown()).toBe("item");
   await back();
@@ -799,20 +794,26 @@ test("a card's Open comes back to the page its conversation was drawn on", async
   expect(shown()).toBe("end");
 });
 
-test("home over a finished conversation doesn't keep it quiet", async () => {
+test.each([
+  ["in the hand home over a finished conversation doesn't keep it quiet", true],
+  ["home in a narrow desktop window keeps the conversation behind it quiet, as before", false],
+])("%s", async (_, coarse) => {
   let tell = (_: FinishedCard) => {};
   await start(startedAt(EMPTY_AREA, "conversation"), {
+    coarse,
     onFinished: (listener) => {
       tell = listener;
       return () => {};
     },
   });
   const finished = { from: "Matter", conversation: { kind: "matter" } } as const;
+  const says = (line: string) => document.body.textContent?.includes(line);
   await act(async () => tell({ ...finished, id: "f1", line: "Seen as it ended" }));
-  expect(document.body.textContent).not.toContain("Seen as it ended");
+  expect(says("Seen as it ended")).toBe(false);
   await goHome();
+  expect(home()).toBe(true);
   await act(async () => tell({ ...finished, id: "f2", line: "Ended under home" }));
-  expect(document.body.textContent).toContain("Ended under home");
+  expect(says("Ended under home")).toBe(coarse);
 });
 
 test("home over a window takes it out of reach in the hand, and gives it back as the window shows", async () => {

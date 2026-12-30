@@ -20,9 +20,11 @@ function RowWords({ row, computer }: { row: HomeRow; computer: RowsComputer | un
       <span className="hand-home-time">
         <Elapsed since={row.since} />
       </span>
-      <span className="hand-home-says" data-tone={row.sign?.tone}>
-        {row.says}
-      </span>
+      {row.says && (
+        <span className="hand-home-says" data-tone={row.sign?.tone}>
+          {row.says}
+        </span>
+      )}
       <span className="hand-home-end">
         {computer &&
           (computer.icon ? (
@@ -279,7 +281,10 @@ export function OpenWindows({
   return (
     <ModalBackdrop onClose={onClose}>
       <ModalPanel width="narrow" className="hand-sheet" aria-label="Open windows">
-        <h2 className="matter-confirm-title">Open windows</h2>
+        <h2 className="matter-confirm-title hand-sheet-title">
+          <Icon name="openWindows" className="matter-nav-icon" />
+          Open windows
+        </h2>
         {windows.map((window) => (
           <div key={window.id} className="hand-window" data-front={window.front || undefined}>
             <button

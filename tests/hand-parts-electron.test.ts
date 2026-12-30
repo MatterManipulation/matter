@@ -44,6 +44,15 @@ test.skipIf(!drawable)("the shared parts have a finger's sizes in the hand alone
     row: 52,
     whole: true,
     edge: "0px",
+    gluon: [52, 44],
+    heading: "13px",
+    message: "16px",
+    // One line, three, and five of nine, which scroll: its act stays at its foot.
+    pills: [
+      [52, 0],
+      [96, 0],
+      [140, 0],
+    ],
   });
   expect(desk).toMatchObject({
     search: 30,
@@ -52,6 +61,9 @@ test.skipIf(!drawable)("the shared parts have a finger's sizes in the hand alone
     row: 53,
     whole: false,
     edge: "1px",
+    gluon: [22, 20],
+    heading: "13px",
+    message: "14px",
   });
   expect(desk.regular).toBeLessThan(30);
 });

@@ -45,7 +45,7 @@ const asked = (key: string, asks: { approvals?: ApprovalView[]; questions?: Ques
   questions: [],
   ...asks,
 });
-const words = (rows: readonly { title: string; says: string }[]) =>
+const words = (rows: readonly { title: string; says?: string }[]) =>
   rows.map(({ title, says }) => [title, says]);
 
 test("each line says the thing, then what it asks or does; failed ones follow what waits", () => {
@@ -77,6 +77,22 @@ test("each line says the thing, then what it asks or does; failed ones follow wh
     ["Release", "Waiting"],
   ]);
   expect(works.every(({ sign }) => sign === undefined)).toBe(true);
+});
+
+test("Matter's own work says its name once", () => {
+  const { works } = homeActivity(
+    [
+      {
+        ...conversation("", "working", 1),
+        owner: { kind: "matter" },
+        name: "Matter",
+        title: { quark: "Matter" },
+        thing: "Matter",
+      },
+    ],
+    [],
+  );
+  expect(words(works)).toEqual([["Matter", undefined]]);
 });
 
 test("what waits in no conversation listed is a line of its own, by when it was asked", () => {

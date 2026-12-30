@@ -130,7 +130,7 @@ export function windowGroups({
     [
       ...(onAbout ? [{ label: "About this quark", icon: "help" as const, onSelect: onAbout }] : []),
       ...(onOpenWindows
-        ? [{ label: "Open windows", icon: "squareMenu" as const, onSelect: onOpenWindows }]
+        ? [{ label: "Open windows", icon: "openWindows" as const, onSelect: onOpenWindows }]
         : []),
       { label: "Close window", icon: "close" as const, onSelect: onClose },
     ],
