@@ -21,6 +21,7 @@ The kit as Matter's first release has it. Nothing to change from: a quark is wri
 - `HandRow` (`@matter/ui`) is a list's row on a phone, for a quark with none of its own to restyle.
 - `testFrame({ hand: true })` (`@matter/testing`) draws a view as on a phone: `useInHand`, a `SidebarLayout`'s pages, the bar.
 - `IconName` has `paste`, `selectAll`, `clear` and `fileDiff` (Lucide's `clipboard-paste`, `text-select`, `eraser` and `file-diff`), and `openWindows`, two windows one over the other.
+- `Agents.open` takes `opens`, the place in the quark's window that shows the agent's conversation (`Palette.open(views.thread, { id })`): Matter opens it there from its menu, a phone's home, a card or a notice, before any window has drawn it.
 - `AgentConversation` takes `after`, one thing the quark says of the turn that ended, drawn after the last answer and scrolled with it.
 - The build refuses `[data-hand] .x`, which a quark's `@scope` keeps from matching: write `[data-hand] :scope .x`.
 

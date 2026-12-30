@@ -414,6 +414,41 @@ test.each(["failed", "working"] as const)(
   },
 );
 
+test("a conversation this phone never drew opens where its quark says it is", async () => {
+  const area = withPage(started([quarkWindow("q1")]), "quark:q1", "list");
+  await start({
+    area,
+    agents: [{ ...activity(1, "working"), opens: { kind: "place", view: "main" } }],
+  });
+  await press(mark());
+  await press(row("working"));
+  expect(front()).toBe("Quark 1");
+  await vi.waitFor(() => expect(page()).toBe("item"));
+});
+
+test("a place its quark no longer has leaves it at the quark's list", async () => {
+  await start({
+    area: atItem(),
+    agents: [{ ...activity(1, "working"), opens: { kind: "place", view: "gone" } }],
+  });
+  await press(mark());
+  await press(row("working"));
+  await vi.waitFor(() => expect(page()).toBe("list"));
+});
+
+test("what it asks is answered in its conversation, where its quark says that is", async () => {
+  const opens = { kind: "place", view: "main" } as const;
+  await start({
+    area: withPage(started([quarkWindow("q1")]), "quark:q1", "list"),
+    agents: [{ ...PUSH, opens }],
+    waiting: [{ ...ASKS, opens }],
+  });
+  await press(buttonIn(card(), "Later"));
+  await press(mark());
+  await press(row("you"));
+  await vi.waitFor(() => expect(page()).toBe("item"));
+});
+
 test("a clicked notice of a conversation with no place known here opens the list too", async () => {
   let show: (conversation: ShownConversation) => void = () => {};
   await start({ area: atItem(), onShow: (given) => (show = given) });

@@ -24,6 +24,21 @@ const propose = (h: Harness, held = false) =>
     return { connection, prompt, plan };
   });
 
+it.effect("a finished plan stands from its turn's end until the person writes again", () =>
+  Effect.gen(function* () {
+    const h = yield* sessionHarness({}, { saved: { mode: "plan" } });
+    const { connection } = yield* propose(h);
+    const ended = yield* h.whenEntry((entry) => entry.kind === "turn");
+    expect((yield* h.whenView((view) => !view.running)).activity).toEqual({
+      state: "plan",
+      since: ended.at,
+    });
+    yield* h.session.send({ text: "Leave the version alone" });
+    yield* Queue.take(connection.prompts);
+    expect((yield* h.session.view).activity?.state).toBe("working");
+  }),
+);
+
 it.effect(
   "Implement leaves plan mode for how the person chose agents work and sends the plan; a plan carried out can't be again",
   () =>

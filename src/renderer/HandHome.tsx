@@ -15,6 +15,7 @@ const TONES: Partial<Record<AgentStanding, "warn" | "info" | "danger">> = {
   approval: "warn",
   setup: "warn",
   input: "info",
+  plan: "info",
   failed: "danger",
 };
 

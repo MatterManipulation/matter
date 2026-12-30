@@ -93,9 +93,10 @@ export const byGroup = (a: ActiveConversation, b: ActiveConversation): number =>
 /** The menu's groups, in its order: what needs the person, what failed, work. */
 export const ACTIVITY_GROUPS = ["Needs you", "Failed", "Working"] as const;
 
-/** The group a conversation's row is under, by its index in `ACTIVITY_GROUPS`. */
+/** The group a conversation's row is under, by its index in `ACTIVITY_GROUPS`.
+ * A plan is the person's to read, though its agent asks nothing on a card. */
 export const groupOf = (state: AgentStanding): number =>
-  AGENT_STANDS_ON_PERSON.has(state) ? 0 : state === "failed" ? 1 : 2;
+  AGENT_STANDS_ON_PERSON.has(state) || state === "plan" ? 0 : state === "failed" ? 1 : 2;
 
 /** It works, or waits on work it started: the mark works with it. */
 export const atWork = (state: AgentStanding): boolean => groupOf(state) === 2;

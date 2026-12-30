@@ -82,7 +82,7 @@ export function WorkspaceMark({
   },
   names: { title, titleParts },
   opens: { openedForPerson, showQuark, openSettings, openForPerson },
-  conversation: { openConversation, showConversation, conversations },
+  conversation: { openConversation, showConversation, conversations, placeOf },
   asking: { askMatter, sendToMatter, askToFix },
   commands: { command, paletteUses },
   searchBox,
@@ -307,9 +307,9 @@ export function WorkspaceMark({
                               dialogItems.some(({ id }) => id === item.id)
                                 ? dialog.pick(item.id)
                                 : openConversation(SHOWN_NOW),
-                            isPlaced: (conversation) =>
+                            isPlaced: (conversation, computer) =>
                               conversation.kind === "matter" ||
-                              conversations.whereIs(conversation) !== undefined,
+                              placeOf(conversation, computer) !== undefined,
                             onWindows: () => setWindowsShown(true),
                             used: usedQuarks(area, paletteUses.uses),
                           },

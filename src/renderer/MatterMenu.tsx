@@ -263,7 +263,7 @@ export function MatterMenu({
           | {
               readonly waiting: readonly WaitingItem[];
               onItem(item: WaitingItem): void;
-              isPlaced(conversation: OpensConversation): boolean;
+              isPlaced(conversation: OpensConversation, computer: string): boolean;
               /** Shows the open windows, over home. */
               onWindows(): void;
               readonly used: readonly string[];
@@ -508,7 +508,10 @@ export function MatterMenu({
       const { opens } = row;
       if (!opens) return;
       // Its quark's window would show what was there last: the card asks it.
-      if (opens.item && !(opens.kind === "conversation" && inHand.isPlaced(opens.owner)))
+      if (
+        opens.item &&
+        !(opens.kind === "conversation" && inHand.isPlaced(opens.owner, row.computer))
+      )
         return inHand.onItem(opens.item);
       if (opens.kind === "conversation") onActiveConversation(opens.owner, row.computer);
     };
