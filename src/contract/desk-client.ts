@@ -248,7 +248,9 @@ export const deskClient = (held: HeldSocket): Effect.Effect<DeskClient, never, S
                 yield* FiberMap.run(calls, frame.id, answer(frame.id, frame.path, frame.args));
                 return;
               case "cancel":
-                return yield* FiberMap.remove(calls, frame.id);
+                // Beside the reading: one that must end first may wait for the next frame.
+                yield* Effect.forkScoped(FiberMap.remove(calls, frame.id));
+                return;
               case "reply":
               case "failed": {
                 // A reply to an event never told; one the desk stopped waiting for is late.
