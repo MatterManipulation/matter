@@ -90,7 +90,7 @@ export function withEndPanelWidth(
  * area saved before windows had pages. */
 export const pageOf = (area: WindowArea, id: WindowId): WindowPage => area.pages[id] ?? "item";
 
-/** At its list, or at its item. */
+/** At `page`: an item it is opened at is over whatever page it was at. */
 export function withPage(area: WindowArea, id: WindowId, page: WindowPage): WindowArea {
   return { ...area, pages: { ...area.pages, [id]: page } };
 }

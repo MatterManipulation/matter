@@ -299,6 +299,11 @@ export interface WindowFrameProps {
   onEndPanel: (collapsed: boolean) => void;
   onEndPanelWidth: (width: number | undefined) => void;
   onAbout?: () => void;
+  /** Shows the open windows, as holding the mark does (the hand's …). */
+  onOpenWindows?: () => void;
+  /** Its quark was made before the hand, whose list may say no pick: the
+   * list's … has the way to the item (`HandHeads`). */
+  beforeHand?: boolean | undefined;
   /** Matter's conversation alone: the computer whose it shows, among those
    * connected, only while there is a choice: its title names it, and the name
    * opens them. */
@@ -415,6 +420,8 @@ export function WindowFrame({
   onEndPanel,
   onEndPanelWidth,
   onAbout,
+  onOpenWindows,
+  beforeHand = false,
   computer,
   awayComputer,
   spans,
@@ -436,7 +443,7 @@ export function WindowFrame({
   const sidebar = useFramePanel(sidebarCollapsed, sidebarWidth, onSidebarWidth, onSidebar, () =>
     toggleOf("floating-window-sidebar"),
   );
-  const endPanel = useFramePanel(
+  const endSide = useFramePanel(
     endPanelCollapsed,
     endPanelWidth,
     onEndPanelWidth,
@@ -444,6 +451,34 @@ export function WindowFrame({
     () => toggleOf("floating-window-end-panel"),
     compact,
   );
+  const goTo = useRef(onPage);
+  goTo.current = onPage;
+  // In the hand it is one of the window's pages, kept with the others, so an
+  // item opened there shows over it. Turned wide, it stays as it was left here.
+  const endShows = pageAt === "end";
+  const endPage = useMemo(
+    () => ({
+      ...endSide.panel,
+      drawerOpen: endShows,
+      show: () => {
+        endSide.panel.show();
+        goTo.current("end");
+      },
+      close: () => {
+        endSide.panel.close();
+        goTo.current("item");
+      },
+    }),
+    [endShows, endSide.panel],
+  );
+  const endPanel = hand
+    ? {
+        ...endSide,
+        panel: endPage,
+        shut: !endShows,
+        showOrHide: endShows ? endPage.close : endPage.show,
+      }
+    : endSide;
   // The view's acts, which the header shows beside the title, or the pill's
   // sheet. Kept out of the frame the view reads, so showing them draws the
   // header alone.
@@ -508,9 +543,13 @@ export function WindowFrame({
     () => (asks.length > 0 ? reportAsks(id, asks) : undefined),
     [reportAsks, id, asks],
   );
-  const goTo = useRef(onPage);
-  goTo.current = onPage;
-  const page = useMemo(() => ({ at: pageAt, go: (to: WindowPage) => goTo.current(to) }), [pageAt]);
+  const page = useMemo(
+    () => ({
+      at: pageAt === "list" ? ("list" as const) : ("item" as const),
+      go: (to: WindowPage) => goTo.current(to),
+    }),
+    [pageAt],
+  );
   const frame = useMemo<Frame>(
     () => ({
       active,
@@ -896,6 +935,7 @@ export function WindowFrame({
             actsOf={actsOf}
             dockedOf={dockedOf}
             onEnd={endPanel.showOrHide}
+            onItem={beforeHand ? () => onPage("item") : undefined}
             computer={computer}
             recording={recordingMark}
             glass={glassRef}
@@ -904,7 +944,7 @@ export function WindowFrame({
             spans={spans}
             onOpenSpans={onOpenSpans}
             onAbout={onAbout}
-            converses={id === "conversation"}
+            onOpenWindows={onOpenWindows}
             onClose={onClose}
           />
         ) : compact ? (

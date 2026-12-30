@@ -1,5 +1,4 @@
-import { ModalBackdrop, ModalPanel } from "@matter/ui";
-import { HandRow } from "@matter/ui/host";
+import { HandRow, ModalBackdrop, ModalPanel } from "@matter/ui";
 import { type ReactNode, useId } from "react";
 
 /** One way to do what the sheet is for. */

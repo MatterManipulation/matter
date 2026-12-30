@@ -1,3 +1,4 @@
+import { useAtomSet } from "@effect/atom-react/Hooks";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { useMemo, useRef } from "react";
 import type { Appearance } from "../sdk/appearance.ts";
@@ -9,7 +10,7 @@ import type { WindowActions } from "./ShownWindow.tsx";
 import { runtimeAtom } from "./shell/runtimes.ts";
 import type { stageWindows } from "./stage-windows.ts";
 import type { usePersonOpens } from "./use-person-opens.ts";
-import { useWindowArea } from "./use-window-area.ts";
+import { openWindowsShownAtom, useWindowArea } from "./use-window-area.ts";
 import type { WindowsShown } from "./use-window-requests.ts";
 import { useWindowRequests } from "./use-window-requests.ts";
 import { type SwapArea, useWindowSwap } from "./use-window-swap.ts";
@@ -63,6 +64,7 @@ export function useWindowActions({
 }): WindowActions {
   const openThereNow = useRef(openThere);
   openThereNow.current = openThere;
+  const showOpenWindows = useAtomSet(openWindowsShownAtom);
   // What every window's frame does, the same for the page's life.
   return useMemo<WindowActions>(
     () => ({
@@ -84,6 +86,7 @@ export function useWindowActions({
       },
       navigate: navigateWindow,
       about: (quark) => showQuark(quark, OVERVIEW_TAB),
+      openWindows: () => showOpenWindows(true),
       // Matter's conversation is another one on each computer: nothing of
       // this one, its unsent words included, goes along.
       showOn: (id, computer) => changeArea((current) => shownOn(current, id, computer)),
@@ -102,6 +105,7 @@ export function useWindowActions({
       closeWindow,
       navigateWindow,
       showQuark,
+      showOpenWindows,
       swapHandlers,
       asks.show,
     ],

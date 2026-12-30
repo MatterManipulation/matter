@@ -1,6 +1,7 @@
 import {
   ActionMenu,
   Button,
+  HandRow,
   Icon,
   ProblemNotice,
   SettingRow,
@@ -9,7 +10,7 @@ import {
   useActionMenu,
   useInHand,
 } from "@matter/ui";
-import { HandRow } from "@matter/ui/host";
+
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { AgentBridge } from "../agent/bridge.ts";
 import { CHANGE_LOOK } from "../contract/look.ts";

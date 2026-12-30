@@ -1,6 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import {
   Button,
+  HandRow,
   ListState,
   ProblemNotice,
   SearchField,
@@ -11,7 +12,7 @@ import {
   useInHand,
   WindowDock,
 } from "@matter/ui";
-import { HandRow } from "@matter/ui/host";
+
 import * as Effect from "effect/Effect";
 import { type ReactNode, useState } from "react";
 import type { DesktopBridge, InstalledQuarkSummary, QuarkBuilding } from "../sdk/desktop.ts";

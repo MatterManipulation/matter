@@ -2,6 +2,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState } from "re
 import type { ConversationAddress } from "../sdk/conversations.ts";
 import { askArrived } from "./asks-arriving.ts";
 import type { CommandKeys } from "./command-keys.ts";
+import type { IconName } from "./icons.tsx";
 import type { MenuRow } from "./menu-level.tsx";
 
 interface FramePanel {
@@ -39,11 +40,13 @@ export interface WindowActs {
  * panel over that. */
 export type PageName = "list" | "item" | "end";
 /** The place at each page's top where the window draws its head, and what the
- * end panel is called (`SidebarLayout`). */
+ * end panel is called and its glyph (`SidebarLayout`). */
 export interface PageHeads {
   readonly list: HTMLElement;
   readonly item: HTMLElement;
-  readonly end: { readonly at: HTMLElement; readonly label: string } | undefined;
+  readonly end:
+    | { readonly at: HTMLElement; readonly label: string; readonly icon: IconName }
+    | undefined;
 }
 
 /** The window a view is drawn in, as Matter's frame offers it to the kit:

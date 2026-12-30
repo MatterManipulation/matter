@@ -48,6 +48,7 @@ export { useFullPage } from "./full-page.ts";
 export type { Beside } from "./gluons/beside.ts";
 export { GluonBox, type GluonBoxProps } from "./gluons/GluonBox.tsx";
 export { GluonList, type GluonListProps } from "./gluons/GluonList.tsx";
+export { HandRow } from "./hand-row.tsx";
 export { Icon, IconFrame, type IconName } from "./icons.tsx";
 export { ModalBackdrop, ModalPanel } from "./Modal.tsx";
 export { MenuField, type MenuOption, usePopoverMenu } from "./menu.tsx";

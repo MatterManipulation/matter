@@ -49,7 +49,7 @@ export function awayState(
 
 /** The sheet's rows: what its computers need first, the view's lead, its
  * acts, `own` (the window's sides) and Find, the conversation's computers,
- * About and Close window. */
+ * About, in the hand the open windows, and Close window. */
 export function windowGroups({
   acts,
   own,
@@ -61,6 +61,7 @@ export function windowGroups({
   spans,
   onOpenSpans,
   onAbout,
+  onOpenWindows,
   onClose,
 }: {
   acts: WindowActs;
@@ -74,6 +75,8 @@ export function windowGroups({
   spans: SpansLine | null | undefined;
   onOpenSpans: ((computer: string) => void) | undefined;
   onAbout: (() => void) | undefined;
+  /** In the hand, shows the open windows: elsewhere home lists them. */
+  onOpenWindows?: (() => void) | undefined;
   onClose: () => void;
 }): readonly (readonly MenuRow[])[] {
   // The conversation drawn in the window in front, under the sheet, which hides its body.
@@ -126,6 +129,9 @@ export function windowGroups({
     })),
     [
       ...(onAbout ? [{ label: "About this quark", icon: "help" as const, onSelect: onAbout }] : []),
+      ...(onOpenWindows
+        ? [{ label: "Open windows", icon: "squareMenu" as const, onSelect: onOpenWindows }]
+        : []),
       { label: "Close window", icon: "close" as const, onSelect: onClose },
     ],
   ];

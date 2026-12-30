@@ -123,6 +123,7 @@ Object.assign(window, {
         (log()?.scrollHeight ?? 0) - (log()?.scrollTop ?? 0) - (log()?.clientHeight ?? 0),
       ),
       focus: document.activeElement?.textContent?.slice(0, 6),
+      ring: document.activeElement?.matches(":focus-visible"),
       heads: all(".hand-head").map(box),
       scrolled: all(".hand-head").map((each) => each.hasAttribute("data-scrolled")),
       titles: all(".hand-head-title").map((each) => {
@@ -174,6 +175,8 @@ Object.assign(window, {
     foot.style.display = "";
     return { before, full, bare };
   },
+  /** The message box in the focus, as a tap there leaves it. */
+  write: () => find(".matter-sidebar-main .conversation-composer-words textarea")?.focus(),
   scrollTo: (list: number, conversation: number) => {
     scroller()?.scrollTo({ top: list });
     log()?.scrollTo({ top: conversation });

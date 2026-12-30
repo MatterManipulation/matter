@@ -1,13 +1,14 @@
 import {
   ActionMenu,
   Button,
+  HandRow,
   Icon,
   SettingRow,
   Tooltip,
   useActionMenu,
   useInHand,
 } from "@matter/ui";
-import { HandRow } from "@matter/ui/host";
+
 import { shownDeviceName } from "../../../contract/computers.ts";
 import type { PairedDevice } from "../../../sdk/devices.ts";
 

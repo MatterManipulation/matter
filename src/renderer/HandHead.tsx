@@ -20,7 +20,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "../ui/icons.tsx";
+import { Icon, type IconName } from "../ui/icons.tsx";
 import { WorkingDots } from "../ui/waiting.tsx";
 import { type AwayDisplay, AwayLiveRegion, TryNowWords, useAwayStatus } from "./AwayWindow.tsx";
 import { goBack } from "./back.ts";
@@ -45,6 +45,8 @@ interface HandHeadsProps {
   dockedOf(page: PageName): readonly LeadRow[];
   /** Shows the end panel's page. */
   onEnd: () => void;
+  /** Shows the item's page, for a list that may have no way of its own there. */
+  onItem: (() => void) | undefined;
   computer: ComputerChoice | undefined;
   recording: ReactNode;
   glass: RefObject<HTMLElement | null>;
@@ -53,8 +55,7 @@ interface HandHeadsProps {
   spans: SpansLine | null | undefined;
   onOpenSpans: ((computer: string) => void) | undefined;
   onAbout: (() => void) | undefined;
-  /** It shows Matter's conversation, which its … finds words in. */
-  converses: boolean;
+  onOpenWindows: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -83,6 +84,7 @@ function Heads({
   actsOf,
   dockedOf,
   onEnd,
+  onItem,
   ...shared
 }: HandHeadsProps & { away: AwayDisplay }) {
   const { place: _, ...quark } = parts;
@@ -93,14 +95,22 @@ function Heads({
       <AwayLiveRegion active={shared.away.active} spans={shared.spans} />
       {pages ? (
         <>
-          {createPortal(<HandHead {...shared} {...said("list")} parts={quark} />, pages.list)}
+          {createPortal(
+            <HandHead
+              {...shared}
+              {...said("list")}
+              parts={quark}
+              item={onItem && { label: name, show: onItem }}
+            />,
+            pages.list,
+          )}
           {createPortal(
             <HandHead
               {...shared}
               {...said("item")}
               parts={parts}
               back={back ?? `Back to ${parts.quark}`}
-              end={pages.end && { label: pages.end.label, show: onEnd }}
+              end={pages.end && { label: pages.end.label, icon: pages.end.icon, show: onEnd }}
             />,
             pages.item,
           )}
@@ -126,6 +136,7 @@ function HandHead({
   parts,
   back,
   end,
+  item,
   acts,
   docked,
   computer,
@@ -136,14 +147,19 @@ function HandHead({
   spans,
   onOpenSpans,
   onAbout,
-  converses,
+  onOpenWindows,
   onClose,
-}: Omit<HandHeadsProps, "pages" | "back" | "actsOf" | "dockedOf" | "onEnd" | "awayComputer"> & {
+}: Omit<
+  HandHeadsProps,
+  "pages" | "back" | "actsOf" | "dockedOf" | "onEnd" | "onItem" | "awayComputer"
+> & {
   away: AwayDisplay;
   /** Where the chevron goes; a page with none is a list, its name large. */
   back?: string | undefined;
   /** The page beside it, whose glyph the head has. */
-  end?: { label: string; show(): void } | undefined;
+  end?: { label: string; icon: IconName; show(): void } | undefined;
+  /** The page over it, which its … goes to by the page's own name. */
+  item?: { label: string; show(): void } | undefined;
   acts: WindowActs;
   docked: readonly LeadRow[];
 }) {
@@ -155,7 +171,10 @@ function HandHead({
   const { working, waits } = leadState(acts.lead, docked);
   const groups = windowGroups({
     acts,
-    own: end ? [{ label: end.label, icon: "endPanel", onSelect: end.show }] : [],
+    own: [
+      ...(item ? [{ label: item.label, icon: "chevronRight" as const, onSelect: item.show }] : []),
+      ...(end ? [{ label: end.label, icon: end.icon, onSelect: end.show }] : []),
+    ],
     open: open !== undefined,
     computer,
     glass,
@@ -164,10 +183,9 @@ function HandHead({
     spans,
     onOpenSpans,
     onAbout,
+    onOpenWindows,
     onClose,
   });
-  // Over a list, closing the window alone is no menu: home closes it too.
-  const opens = back !== undefined || converses || groups.flat().length > 1;
   const [first] = acts.actions;
   return (
     <div ref={head} className="hand-head" data-large={back === undefined || undefined}>
@@ -197,25 +215,23 @@ function HandHead({
           aria-label={end.label}
           onClick={end.show}
         >
-          <Icon name="endPanel" />
+          <Icon name={end.icon} />
         </button>
       ) : (
         back !== undefined && first && <HeadAct act={first} />
       )}
-      {opens && (
-        <button
-          ref={more}
-          type="button"
-          className="hand-head-control"
-          aria-label={`More for ${name}`}
-          aria-description={working ? `Working: ${working.label}` : waits?.label}
-          aria-haspopup="menu"
-          aria-expanded={open !== undefined}
-          onClick={(event) => setOpen(open ? undefined : { byKeys: event.detail === 0 })}
-        >
-          <Icon name="more" />
-        </button>
-      )}
+      <button
+        ref={more}
+        type="button"
+        className="hand-head-control"
+        aria-label={`More for ${name}`}
+        aria-description={working ? `Working: ${working.label}` : waits?.label}
+        aria-haspopup="menu"
+        aria-expanded={open !== undefined}
+        onClick={(event) => setOpen(open ? undefined : { byKeys: event.detail === 0 })}
+      >
+        <Icon name="more" />
+      </button>
       {open && (
         <WindowSheet
           label={`More for ${name}`}
@@ -329,6 +345,9 @@ function usePageTop(head: RefObject<HTMLElement | null>): () => void {
     if (!own || !page) return;
     const scrolled = ({ target }: Event) => {
       if (!(target instanceof HTMLElement)) return;
+      // Known as the page's, it is only read: measuring lays the page out.
+      if (target === scroller.current)
+        return void own.toggleAttribute("data-scrolled", target.scrollTop > 0);
       const { top, bottom } = own.getBoundingClientRect();
       const starts = target.getBoundingClientRect().top;
       // At the head's top where the view runs under it (`useFullPage`).

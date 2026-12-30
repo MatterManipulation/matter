@@ -120,8 +120,10 @@ export function pageMotion(
     settle(next: number, speed = 0) {
       if (marked.length > 0) stop();
       const way = Math.abs(next - at);
-      // Past a whole page there is no one motion: the page is just there.
-      if (way === 0 || way > 1) return put(next);
+      // Past a whole page there is no one motion: the page is just there, as it
+      // is where nothing animates (a quark's own tests, in jsdom).
+      const animates = typeof Element.prototype.animate === "function";
+      if (way === 0 || way > 1 || !animates) return put(next);
       start(Math.min(at, next), Math.max(at, next));
       from = at;
       to = next;

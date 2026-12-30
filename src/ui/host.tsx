@@ -64,7 +64,6 @@ export {
   type Touch,
   useHand,
 } from "./hand.ts";
-export { HandRow } from "./hand-row.tsx";
 export { holdFrom } from "./hold.ts";
 export * from "./index.tsx";
 export { onKeyboardGone } from "./keyboard-gone.ts";
@@ -95,6 +94,7 @@ export {
 export { SegmentedControl } from "./segmented.tsx";
 // The one sheet, for what Matter's own page opens outside a window's view.
 export { Sheet, useSheets } from "./sheet.tsx";
+export { pageInHand } from "./use-compact.ts";
 export {
   LoopbackContext,
   type LoopbackHost,

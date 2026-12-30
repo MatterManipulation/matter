@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import {
   AgentIcon,
   Button,
+  HandRow,
   Icon,
   ListState,
   MenuField,
@@ -14,7 +15,7 @@ import {
   useEscapeToClose,
   useInHand,
 } from "@matter/ui";
-import { formatCompactTarget, HandRow, parseCompactTarget } from "@matter/ui/host";
+import { formatCompactTarget, parseCompactTarget } from "@matter/ui/host";
 import * as Atom from "effect/reactivity/Atom";
 import { type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";

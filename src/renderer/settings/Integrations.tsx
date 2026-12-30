@@ -2,6 +2,7 @@ import {
   ActionMenu,
   Button,
   ConfirmModal,
+  HandRow,
   Icon,
   type IconName,
   ListState,
@@ -15,7 +16,7 @@ import {
   useActionMenu,
   useInHand,
 } from "@matter/ui";
-import { ComputerAwayContext, HandRow, SegmentedControl } from "@matter/ui/host";
+import { ComputerAwayContext, SegmentedControl } from "@matter/ui/host";
 import {
   type ReactNode,
   useContext,

@@ -20,6 +20,7 @@ import {
   shownIn,
   type WindowArea,
   type WindowId,
+  type WindowPage,
 } from "./window-area.ts";
 import { placementsFor, type WindowLayout } from "./window-layout.ts";
 import { samePlace } from "./window-places.ts";
@@ -32,6 +33,8 @@ import { samePlace } from "./window-places.ts";
 export type OpenRequest = Extract<ShellRequest, { action: "open" }> & {
   readonly computer?: string;
   readonly item?: true;
+  /** The page of the hand it is for, where that isn't the item's. */
+  readonly page?: WindowPage;
 };
 type OpenOptions = { layout: WindowLayout; quarks: Reached };
 
