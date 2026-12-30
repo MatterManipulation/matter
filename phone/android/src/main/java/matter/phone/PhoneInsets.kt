@@ -38,8 +38,8 @@ private const val CSS_INSETS = "css"
 internal fun pageAcceptsCssInsets(page: KeptPage): Boolean =
     page.file("/")?.headers?.get(INSETS_HEADER) == CSS_INSETS
 
-/** The room the page gives the keyboard, `next` tall: all of it, but while a keyboard comes up under a
- * page that moves its field with it (`followed`), only what it gave before (`given`). */
+/** What a keyboard `next` tall takes off the page's height: all of it, but under a page that makes its
+ * room itself (`followed`) no more than it took before (`given`). */
 internal fun keyboardRoom(given: Int, next: Int, followed: Boolean): Int = if (followed) minOf(given, next) else next
 
 /** Tells the page how high the keyboard's top is over its foot, and how tall the page is without it, in CSS pixels. */

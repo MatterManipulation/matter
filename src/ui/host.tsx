@@ -66,7 +66,7 @@ export {
 } from "./hand.ts";
 export { holdFrom } from "./hold.ts";
 export * from "./index.tsx";
-export { onKeyboardGone } from "./keyboard-gone.ts";
+export { KEYBOARD_LEAST, keyboardGoes, onKeyboardGone } from "./keyboard-gone.ts";
 export {
   type Places,
   PlacesContext,

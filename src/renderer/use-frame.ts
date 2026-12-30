@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import { onKeyboardGone } from "@matter/ui/host";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { flushSync } from "react-dom";
 import type { Device } from "./bridges.ts";
 import { closesKeyboardByTap, followKeyboard, leaveField } from "./keyboard.ts";
 import { usePours } from "./Pour.tsx";
@@ -49,10 +48,14 @@ export function useFrame({
   useEffect(() => {
     const resize = () => {
       const page = { width: window.innerWidth, height: window.innerHeight };
-      const sized = () => setViewport((was) => ({ ...page, full: fullHeight(was, page) }));
-      // In the frame that has the size: the bar on the keyboard moves by what is left of it.
-      if (document.documentElement.hasAttribute("data-hand")) flushSync(sized);
-      else sized();
+      setViewport((was) => {
+        const full = fullHeight(was, page);
+        // In the hand the page's own styles give a window its height, as a keyboard comes
+        // and goes: nothing is drawn for it.
+        const inHand = document.documentElement.hasAttribute("data-hand");
+        if (inHand && page.width === was.width && full === was.full) return was;
+        return { ...page, full };
+      });
     };
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);

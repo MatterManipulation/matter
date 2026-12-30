@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // A phone's keyboard under the page: the bar and a conversation's box go with
 // it as the shell says where it is, and a tap beside the field closes it.
+import { onKeyboardGone } from "@matter/ui/host";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { closesKeyboardByTap, followKeyboard, leaveField } from "../src/renderer/keyboard.ts";
 
@@ -37,47 +38,59 @@ beforeEach(() => {
   };
   stop = [followKeyboard(), closesKeyboardByTap()];
 });
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
+  // What was put off to after a step has gone by.
+  await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
   for (const each of stop) each();
 });
 
-const up = (keyboard: number, taken = 0) => {
-  const foot = `var(--safe-bottom) + ${taken}px`;
-  return `0 calc(${foot} - max(${foot}, ${keyboard}px))`;
-};
+const at = (keyboard: number) =>
+  `0 calc(var(--safe-bottom) - max(var(--system-bottom), ${keyboard}px))`;
 const NONE = [undefined, undefined, undefined];
+const room = () => document.documentElement.style.getPropertyValue("--safe-bottom");
 
 test("what stands at the foot rises by the keyboard's own curve, from the system's own bar up", () => {
   vi.spyOn(Date, "now").mockReturnValue(5000);
   vi.spyOn(performance, "now").mockReturnValue(700);
+  one("#near").focus();
   window.matterKeyboard?.([0, 200, KEYBOARD], FULL, 285, 5000 - 16);
   for (const each of moved())
     expect(each).toMatchObject({
-      translate: [up(0), up(200), up(KEYBOARD)],
+      translate: [at(0), at(200), at(KEYBOARD)],
       ms: 285,
       startTime: 700 - 16,
     });
+  expect(room()).toBe("");
 });
 
-test("told one height, it is there", () => {
-  window.matterKeyboard?.([120], FULL);
-  expect(moved()[0]).toMatchObject({ translate: [up(120)], ms: 0 });
-});
-
-test("the page takes its new size with nothing left to move, in the same frame", () => {
+test("once the keyboard rests its room is the page's own inset, with nothing left to move", () => {
+  one("#near").focus();
   window.matterKeyboard?.([0, KEYBOARD], FULL, 285, Date.now());
-  height(FULL - KEYBOARD);
+  window.matterKeyboard?.([KEYBOARD], FULL);
   expect(moved()).toEqual(NONE);
+  expect(room()).toBe(`${KEYBOARD}px`);
 });
 
-test("as the keyboard goes the page has its height back, and the bar comes down with it", () => {
-  height(FULL - KEYBOARD);
+test("as the keyboard goes the room stays until it is gone, whatever has the focus by then", () => {
+  one("#near").focus();
+  window.matterKeyboard?.([KEYBOARD], FULL);
+  leaveField();
+  window.matterKeyboard?.([KEYBOARD], FULL);
   window.matterKeyboard?.([KEYBOARD, 0], FULL, 285, Date.now());
-  expect(moved()).toEqual(NONE);
-  height(FULL);
-  expect(moved()[0]?.translate).toEqual([up(KEYBOARD), up(0)]);
+  expect(moved()[0]?.translate).toEqual([at(KEYBOARD), at(0)]);
+  expect(room()).toBe(`${KEYBOARD}px`);
   window.matterKeyboard?.([0], FULL);
+  expect(moved()).toEqual(NONE);
+  expect(room()).toBe("");
+});
+
+test("where the shell takes the room off the page's height, the page makes none and moves nothing", () => {
+  one("#near").focus();
+  window.matterKeyboard?.([KEYBOARD], FULL);
+  height(FULL - KEYBOARD);
+  expect(room()).toBe("");
+  window.matterKeyboard?.([KEYBOARD, KEYBOARD - 40], FULL, 285, Date.now());
   expect(moved()).toEqual(NONE);
 });
 
@@ -85,14 +98,34 @@ test("a page that has grown since, with no keyboard, moves nothing", () => {
   window.matterKeyboard?.([0], FULL);
   height(FULL + 400);
   expect(moved()).toEqual(NONE);
+  expect(room()).toBe("");
 });
 
-test("the shell hears whether the field with the focus goes with the keyboard", () => {
-  const follows = (field: string) => {
+test("the shell hears whether the page makes the keyboard's room: for a field at its foot", () => {
+  const follows = (field: string, page = FULL) => {
     one(field).focus();
-    return window.matterKeyboard?.([0], FULL);
+    return window.matterKeyboard?.([KEYBOARD], page);
   };
-  expect(["#near", "#far", "textarea"].map(follows)).toEqual([true, false, true]);
+  expect(["#near", "#far", "textarea"].map((field) => follows(field))).toEqual([true, false, true]);
+  // A phone on its side: what is left draws its short form, by its height.
+  expect(follows("#near", KEYBOARD + 200)).toBe(false);
+});
+
+test("what goes with the keyboard hears it once, after its first step", async () => {
+  const gone = vi.fn();
+  const stopHearing = onKeyboardGone(gone);
+  one("#near").focus();
+  window.matterKeyboard?.([KEYBOARD], FULL);
+  window.matterKeyboard?.([KEYBOARD - 40], FULL);
+  // On its side a phone's keyboard is lower.
+  window.matterKeyboard?.([120], KEYBOARD);
+  window.matterKeyboard?.([KEYBOARD], FULL);
+  window.matterKeyboard?.([KEYBOARD, 0], FULL, 285, Date.now());
+  expect(gone).not.toHaveBeenCalled();
+  window.matterKeyboard?.([0], FULL);
+  await vi.waitFor(() => expect(gone).toHaveBeenCalled());
+  expect(gone).toHaveBeenCalledOnce();
+  stopHearing();
 });
 
 test("stopped, it lets go of everything", () => {

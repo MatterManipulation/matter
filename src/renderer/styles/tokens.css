@@ -21,7 +21,9 @@
      them; iOS and mobile browsers fall through to env(safe-area-inset-*). */
   --safe-top: var(--matter-inset-top, env(safe-area-inset-top, 0px));
   --safe-right: var(--matter-inset-right, env(safe-area-inset-right, 0px));
-  --safe-bottom: var(--matter-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --system-bottom: var(--matter-inset-bottom, env(safe-area-inset-bottom, 0px));
+  /* A phone's keyboard too, while the page makes its room (keyboard.ts). */
+  --safe-bottom: var(--system-bottom);
   --safe-left: var(--matter-inset-left, env(safe-area-inset-left, 0px));
 }
 :root[data-shape="square"] {

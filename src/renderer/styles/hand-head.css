@@ -157,8 +157,9 @@
 }
 /* ── A view over the whole of its page (`useFullPage`) ──
    Head and bar lie over it, the head on glass as the bar's shapes are; bare,
-   both leave by their own edge, and nothing under them moves. A window of one
-   page has its head beside the body, not in it. */
+   both leave by their own edge, and nothing under them moves. The page reaches
+   the screen's edges, and these two alone keep clear of the system's bars. A
+   window of one page has its head beside the body, not in it. */
 .app-root[data-hand] [data-full] {
   --matter-head-room: calc(48px + var(--compact-top, 0px));
 }
@@ -186,8 +187,13 @@
   top: 0;
   background: var(--compact-glass);
 }
+.app-root[data-hand] [data-full] > .matter-page-head {
+  padding: 0 var(--compact-right) 0 var(--compact-left);
+}
 .app-root[data-hand] [data-full] > .matter-dock-foot {
-  bottom: 0;
+  right: var(--compact-right);
+  bottom: var(--compact-bottom);
+  left: var(--compact-left);
 }
 .app-root[data-hand]
   :is(
@@ -198,7 +204,7 @@
   visibility: hidden;
 }
 .app-root[data-hand] [data-bare] > .matter-dock-foot {
-  translate: 0 100%;
+  translate: 0 calc(100% + var(--compact-bottom));
 }
 /* The page's words start under the head: none fade out beneath it. */
 .app-root[data-hand] .conversation-transcript {

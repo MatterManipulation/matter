@@ -153,6 +153,11 @@
 .matter-sidebar-layout[data-pages] > .matter-end-panel {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  padding: 0 var(--compact-right) var(--compact-bottom) var(--compact-left);
+}
+.matter-sidebar-layout[data-pages] > .matter-page > [data-full] {
+  padding: 0;
 }
 /* The box takes no press of its own: one out of sight stands over the list. */
 .matter-sidebar-layout[data-pages] > .matter-page {
