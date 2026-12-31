@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, StrictMode, useState } from "react";
+import { act, StrictMode, useContext, useEffect, useState } from "react";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentBridge, AgentEvent, QuarkAgentWaiting } from "../src/agent/bridge.ts";
 import type { ApprovalView } from "../src/agent/view.ts";
@@ -14,8 +14,10 @@ import {
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { secretCard } from "../src/server/agent-secrets.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
+import { QuestionForm } from "../src/ui/conversation/QuestionForm.tsx";
 import { PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
 import { ModalBackdrop, ModalPanel } from "../src/ui/index.tsx";
+import { WindowRouteContext } from "../src/ui/location.tsx";
 import { installedView, runningSession } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge, matterConversation } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
@@ -765,56 +767,79 @@ test("one picked, put away, then followed by another leaves the person typing an
   expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(true);
 });
 
-test("Open is there for a question of a quark whose window shows another of its conversations", async () => {
-  const { bridge } = desktop();
-  const quarks = quarkAgents();
-  const board = quarkOf(
-    "board",
-    { ...WITH_WINDOW, title: "Board", views: ONE_SCREEN_VIEWS },
-    { run: 1, rendererUrl: "app://matter/quarks/board/ui.js" },
-  );
-  saveArea(started([quarkWindow("board")]));
-  await act(async () =>
-    root.render(
-      <MatterApp
-        bridge={{
-          ...bridge,
-          state: async () => ({
-            quarks: [board],
-            permissions: { installations: {}, seeWindows: true },
-            hostStatus: "ready",
-          }),
-        }}
-        agentBridge={quarks.bridge}
-        loadQuark={async () => ({ default: oneScreen({ View: () => <p>Another thread</p> }) })}
-      />,
-    ),
-  );
-  await act(async () => {});
-  await quarks.ask([
-    {
-      id: "theme",
-      kind: "form",
-      askedAt: asked(1),
-      message: "Which theme?",
-      fields: [{ key: "pick", kind: "text", title: "Pick", required: false }],
-    },
-  ]);
-  expect(container.textContent).toContain("Another thread");
-  expect(heading()).toBe("Which theme?");
-  expect(buttonIn(dialog(), "Open")).not.toBeNull();
+test("a quark's question has Open unless a window in sight shows the conversation that asks it", async () => {
+  for (const [key, opens] of [
+    ["another", true],
+    ["builder", false],
+  ] as const) {
+    localStorage.clear();
+    const { bridge } = desktop();
+    const quarks = quarkAgents();
+    const board = quarkOf(
+      "board",
+      { ...WITH_WINDOW, title: "Board", views: ONE_SCREEN_VIEWS },
+      { run: 1, rendererUrl: "app://matter/quarks/board/ui.js" },
+    );
+    // Its window draws one conversation, as `AgentConversation` says it does.
+    const View = () => {
+      const drawn = useContext(WindowRouteContext)?.drawn;
+      useEffect(() => drawn?.({ kind: "quark", installation: "board", key }), [drawn]);
+      return <p>{key} thread</p>;
+    };
+    saveArea(started([quarkWindow("board")]));
+    await act(async () =>
+      root.render(
+        <MatterApp
+          key={key}
+          bridge={{
+            ...bridge,
+            state: async () => ({
+              quarks: [board],
+              permissions: { installations: {}, seeWindows: true },
+              hostStatus: "ready",
+            }),
+          }}
+          agentBridge={quarks.bridge}
+          loadQuark={async () => ({ default: oneScreen({ View }) })}
+        />,
+      ),
+    );
+    await act(async () => {});
+    await quarks.ask([
+      {
+        id: "theme",
+        kind: "form",
+        askedAt: asked(1),
+        message: "Which theme?",
+        fields: [{ key: "pick", kind: "text", title: "Pick", required: false }],
+      },
+    ]);
+    expect(container.textContent).toContain(`${key} thread`);
+    expect(heading()).toBe("Which theme?");
+    expect([key, buttonIn(dialog(), "Open") !== null]).toEqual([key, opens]);
+  }
 });
 
 test("a card that arrives while Matter's bar is open takes neither its focus nor its Escape", async () => {
   const { bridge, push } = desktop();
+  let pick: ((id: string | null) => void) | undefined;
   saveArea(started(["conversation"]));
-  await start(bridge);
+  await start({
+    ...bridge,
+    onShowWaiting(next) {
+      pick = next;
+      return () => {};
+    },
+  });
   const bar = () => document.querySelector<HTMLElement>("[data-matter-bar]");
   await press(document.querySelector<HTMLElement>(".nucleus-mark"));
   const button = bar()?.querySelector<HTMLElement>(".nucleus-menu button") as HTMLElement;
   button.focus();
   await push([request("deploy", "Deploy web-app?", 1)]);
   expect(heading()).toBe("Deploy web-app?");
+  expect(document.activeElement).toBe(button);
+  // Nor when a clicked notification names it.
+  await act(async () => pick?.("deploy"));
   expect(document.activeElement).toBe(button);
   await pressKey("Escape", button);
   expect(bar()).toBeNull();
@@ -864,11 +889,34 @@ test("one picked, then left unanswered where it is asked, comes back as one that
   );
   expect(close).not.toBeNull();
   await act(async () => close?.click());
-  field.focus();
-  await act(async () => {});
   expect(heading()).toBe("Run this command?");
   expect(document.activeElement).toBe(field);
   expect(buttonIn(dialog(), "Allow")?.disabled).toBe(true);
+});
+
+test("one picked that leaves the card while another waits comes back as one that wasn't", async () => {
+  const { bridge, push } = desktop();
+  await start(bridge);
+  const deploy = request("deploy", "Deploy web-app?", 2);
+  const remove = request("remove", "Remove Notes?", 1);
+  await push([deploy, remove]);
+  await press(buttonIn(dialog(), "1 more waiting"));
+  await press(needsYou()[1]);
+  expect(heading()).toBe("Remove Notes?");
+  expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(false);
+  // Drawn in its conversation meanwhile, or the person's own confirmation first.
+  await push([deploy]);
+  expect(heading()).toBe("Deploy web-app?");
+  const field = document.createElement("textarea");
+  document.body.append(field);
+  onTestFinished(() => field.remove());
+  field.focus();
+  await push([deploy, remove]);
+  expect(heading()).toBe("Deploy web-app?");
+  await push([remove]);
+  expect(heading()).toBe("Remove Notes?");
+  expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(true);
+  expect(document.activeElement).toBe(field);
 });
 
 test("the person answering on the card stays on it for the next question from out of sight", async () => {
@@ -895,6 +943,55 @@ test("the person answering on the card stays on it for the next question from ou
   await matterAgent.approvals([ask("test", 1)]);
   expect(dialog()?.querySelector("pre")?.textContent).toBe("pnpm test");
   expect(document.activeElement).toBe(item());
+});
+
+test("a question drawn twice at once has one secret, whichever form it was typed in last", async () => {
+  const question = {
+    id: "keys",
+    kind: "form" as const,
+    askedAt: asked(1),
+    message: "Sign in where?",
+    fields: [
+      { key: "site", kind: "text" as const, title: "Site", required: false },
+      {
+        key: "token",
+        kind: "text" as const,
+        title: "Token",
+        required: false,
+        secret: true as const,
+      },
+    ],
+  };
+  const owner = { kind: "quark", installation: "board", key: "builder", record: "life-1" } as const;
+  const Form = ({ id }: { id: string }) => (
+    <div id={id}>
+      <QuestionForm question={question} conversation={owner} reply={async () => true} />
+    </div>
+  );
+  const values = (id: string) =>
+    [...document.querySelectorAll<HTMLInputElement>(`#${id} input`)].map(({ value }) => value);
+  const type = (id: string, at: number, words: string) =>
+    typeInto(document.querySelectorAll<HTMLInputElement>(`#${id} input`)[at], words);
+  await act(async () =>
+    root.render(
+      <>
+        <Form id="panel" />
+        <Form id="card" />
+      </>,
+    ),
+  );
+  await type("panel", 0, "old.example");
+  await type("panel", 1, "old-password");
+  expect(values("card")).toEqual(["old.example", "old-password"]);
+  await type("card", 1, "");
+  await type("card", 1, "new-password");
+  expect(values("panel")).toEqual(values("card"));
+  // The card gone, the panel still has it; both gone, no one has.
+  await act(async () => root.render(<Form id="panel" />));
+  expect(values("panel")[1]).toBe("new-password");
+  await act(async () => root.render(null));
+  await act(async () => root.render(<Form id="card" />));
+  expect(values("card")).toEqual(["old.example", ""]);
 });
 
 test("a secret typed for an agent's question goes with its card", async () => {

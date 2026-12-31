@@ -164,12 +164,16 @@ export function WaitingDialog({
   // and didn't pick, unless they were answering here.
   const shownId = item?.id;
   const picked = shownId !== undefined && shownId === chosen;
+  // The pick is of the card as it shows: gone from it and back, it is any other.
+  useEffect(() => {
+    if (picked) return () => setChosen((now) => (now === shownId ? null : now));
+  }, [picked, shownId]);
   const elsewhere = where !== undefined && !picked;
   useEffect(() => {
     const active = document.activeElement;
     if (started || !shownId || card.current?.contains(active)) return;
-    if (elsewhere && !answering.current) return;
-    if (!picked && (active?.matches(TYPING) || active?.closest(BAR))) return;
+    if (active?.closest(BAR) || (elsewhere && !answering.current)) return;
+    if (!picked && active?.matches(TYPING)) return;
     detail.current?.focus();
   }, [shownId, started, elsewhere, picked]);
   // Put away or answered last, the focus it took goes back where it was.

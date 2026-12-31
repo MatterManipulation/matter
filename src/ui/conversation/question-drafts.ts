@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { draftOf, type QuestionDraft, type QuestionField } from "../../sdk/agent-questions.ts";
 import type { ShownAsk } from "../frame.tsx";
 import { askKey } from "./ask-in-front.ts";
@@ -6,8 +6,10 @@ import { askKey } from "./ask-in-front.ts";
 /** What the person has chosen or typed on each question that waits, by
  * computer and ask: Matter's waiting card and the conversation's panel both
  * answer it, and draw the same, whichever of them it was typed in and however
- * often they close. A secret is never kept: it goes with the form it was typed in. */
+ * often they close. A secret stays only while a form of its question shows. */
 const drafts = new Map<string, QuestionDraft>();
+/** How many forms show each question. */
+const shown = new Map<string, number>();
 const listeners = new Set<() => void>();
 const keyOf = (computer: string, ask: ShownAsk) => JSON.stringify([computer, askKey(ask)]);
 const isSecret = (field: QuestionField) => "secret" in field && field.secret === true;
@@ -44,11 +46,25 @@ export function useQuestionDraft(
   const key = ask && keyOf(computer, ask);
   const shared = useSyncExternalStore(subscribe, () => (key ? drafts.get(key) : undefined));
   const [own, setOwn] = useState<QuestionDraft>(() => ({ ...draftOf(fields), ...shared }));
+  const forgetSecrets = useEffectEvent((question: string) => {
+    const draft = drafts.get(question);
+    if (draft) drafts.set(question, withoutSecrets(draft, fields));
+  });
+  useEffect(() => {
+    if (!key) return;
+    shown.set(key, (shown.get(key) ?? 0) + 1);
+    return () => {
+      const left = (shown.get(key) ?? 1) - 1;
+      if (left) return void shown.set(key, left);
+      shown.delete(key);
+      forgetSecrets(key);
+    };
+  }, [key]);
   const change = (field: string, value: QuestionDraft[string]) => {
     const next = { ...own, ...(key && drafts.get(key)), [field]: value };
     setOwn(next);
     if (!key) return;
-    drafts.set(key, withoutSecrets(next, fields));
+    drafts.set(key, next);
     changed();
   };
   return [shared ? { ...own, ...shared } : own, change];
