@@ -133,6 +133,9 @@ export function WaitingDialog({
     items.find((item) => item.kind === "confirmation" && item.request.caller?.kind === "person") ??
     chosenItem(items, chosen, kept);
   const shownNow = item?.id ?? null;
+  // The pick over (`useWaiting`), the choice is what shows or none: one that isn't
+  // on the card now comes to it later as any other does.
+  if (!pick && chosen !== null && chosen !== shownNow) setChosen(null);
   useEffect(() => setKept(shownNow), [shownNow]);
   // The person's own request is theirs to answer now: Escape cancels it.
   const started =
@@ -157,10 +160,6 @@ export function WaitingDialog({
   // and didn't pick, unless they were answering here.
   const shownId = item?.id;
   const picked = shownId !== undefined && shownId === chosen;
-  // The pick is of the card as it shows: gone from it and back, it is any other.
-  useEffect(() => {
-    if (picked) return () => setChosen((now) => (now === shownId ? null : now));
-  }, [picked, shownId]);
   const elsewhere = where !== undefined && !picked;
   useEffect(() => {
     const active = document.activeElement;

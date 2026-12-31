@@ -898,50 +898,63 @@ test("one picked, then left unanswered where it is asked, comes back as one that
 });
 
 test("a clicked notification of a question its conversation shows picks nothing for later", async () => {
-  const { bridge } = desktop();
-  const matterAgent = agent();
-  let pick: ((id: string | null) => void) | undefined;
-  saveArea(started(["conversation"]));
-  await start(
-    {
-      ...bridge,
-      onShowWaiting(next) {
-        pick = next;
-        return () => {};
+  // Alone, and with another request keeping the card there meanwhile.
+  for (const others of [[], [request("deploy", "Deploy web-app?", 5)]]) {
+    const { bridge, push } = desktop();
+    const matterAgent = agent();
+    let pick: ((id: string | null) => void) | undefined;
+    await act(async () => root.render(null));
+    localStorage.clear();
+    forgetConversations();
+    saveArea(started(["conversation"]));
+    await start(
+      {
+        ...bridge,
+        onShowWaiting(next) {
+          pick = next;
+          return () => {};
+        },
       },
-    },
-    matterAgent.bridge,
-  );
-  await matterAgent.approvals([
-    {
-      id: "a1",
-      title: "Run a command",
-      toolKind: "execute",
-      input: "pnpm build",
-      askedAt: asked(1),
-      options: [
-        { id: "yes", name: "Allow once", kind: "allow_once" },
-        { id: "no", name: "Decline", kind: "reject_once" },
-      ],
-    } as ApprovalView,
-  ]);
-  expect(dialog()).toBeNull();
-  await act(async () => pick?.("a1"));
-  expect(dialog()).toBeNull();
-  // The person reads it there a while, then closes the window without answering.
-  await act(async () => vi.advanceTimersByTime(3_000));
-  const field = document.createElement("textarea");
-  document.body.append(field);
-  onTestFinished(() => field.remove());
-  field.focus();
-  const close = container.querySelector<HTMLElement>(
-    '[data-window-id="conversation"] [aria-label^="Close"]',
-  );
-  expect(close).not.toBeNull();
-  await act(async () => close?.click());
-  expect(heading()).toBe("Run this command?");
-  expect(document.activeElement).toBe(field);
-  expect(buttonIn(dialog(), "Allow")?.disabled).toBe(true);
+      matterAgent.bridge,
+    );
+    await matterAgent.approvals([
+      {
+        id: "a1",
+        title: "Run a command",
+        toolKind: "execute",
+        input: "pnpm build",
+        askedAt: asked(1),
+        options: [
+          { id: "yes", name: "Allow once", kind: "allow_once" },
+          { id: "no", name: "Decline", kind: "reject_once" },
+        ],
+      } as ApprovalView,
+    ]);
+    await push(others);
+    const before = heading();
+    expect(before).toBe(others[0]?.title);
+    await act(async () => pick?.("a1"));
+    expect(heading()).toBe(before);
+    // The person reads it there a while, then closes the window without answering.
+    await act(async () => vi.advanceTimersByTime(3_000));
+    const field = document.createElement("textarea");
+    document.body.append(field);
+    onTestFinished(() => field.remove());
+    field.focus();
+    const close = container.querySelector<HTMLElement>(
+      '[data-window-id="conversation"] [aria-label^="Close"]',
+    );
+    expect(close).not.toBeNull();
+    await act(async () => close?.click());
+    expect(document.activeElement).toBe(field);
+    // The one on the card stays; once it is gone, the other comes as any does.
+    expect(heading()).toBe(before ?? "Run this command?");
+    await push([]);
+    expect(heading()).toBe("Run this command?");
+    expect(document.activeElement).toBe(field);
+    expect(buttonIn(dialog(), "Allow")?.disabled).toBe(true);
+    field.remove();
+  }
 });
 
 test("one picked that leaves the card while another waits comes back as one that wasn't", async () => {
@@ -954,6 +967,7 @@ test("one picked that leaves the card while another waits comes back as one that
   await press(needsYou()[1]);
   expect(heading()).toBe("Remove Notes?");
   expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(false);
+  await act(async () => vi.advanceTimersByTime(3_000));
   // Drawn in its conversation meanwhile, or the person's own confirmation first.
   await push([deploy]);
   expect(heading()).toBe("Deploy web-app?");
