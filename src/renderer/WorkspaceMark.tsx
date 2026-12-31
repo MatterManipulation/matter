@@ -1,7 +1,7 @@
 import { useAtom } from "@effect/atom-react/Hooks";
 import { askInFront, useHand } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import type { ThemePalette } from "../sdk/appearance.ts";
 import type { DesktopBridge } from "../sdk/desktop.ts";
@@ -151,14 +151,32 @@ export function WorkspaceMark({
   const hand = useHand();
   const inHand = mark.at === "bar";
   const [windowsShown, setWindowsShown] = useAtom(openWindowsShownAtom);
+  /** The quark whose tile asks which of its windows to go to. */
+  const [asked, setAsked] = useState<{ readonly id: string; readonly name: string }>();
+  /** A quark's open windows, on any computer, the last used first. */
+  const windowsOf = (quarkId: string) =>
+    open
+      .filter((id) => area.quarks[id]?.quarkId === quarkId)
+      .toSorted((a, b) => area.recent.indexOf(b) - area.recent.indexOf(a));
+  /** An open window in a sheet of them, but for how that one says it. */
+  const rowOf = (id: WindowId) => {
+    const title = titleParts(id);
+    return {
+      id,
+      name: titleText(title),
+      icon: title.icon && <TitleIcon icon={title.icon} />,
+      computer: title.computer,
+    };
+  };
   /** Brings an open window forward, over home too. */
   const goTo = (id: WindowId) => {
     setWindowsShown(false);
+    setAsked(undefined);
     nucleusControl.current?.close();
     raiseWindow(id);
     registry.set(personOpenedAtom, id);
   };
-  useBarSwipe(inHand && workspaceShows && !windowsShown, (way) => {
+  useBarSwipe(inHand && workspaceShows && !windowsShown && !asked, (way) => {
     // From home, either way is back to the window in front.
     const at = drawnFront ? open.indexOf(drawnFront) : -1;
     const to = open[nucleusControl.current?.shown() ? at : at + way];
@@ -332,7 +350,11 @@ export function WorkspaceMark({
                             isPlaced: (conversation, computer) =>
                               conversation.kind === "matter" ||
                               placeOf(conversation, computer) !== undefined,
-                            onWindows: () => setWindowsShown(true),
+                            asksWhich: (id, name) => {
+                              const several = windowsOf(id).length > 1;
+                              if (several) setAsked({ id, name });
+                              return several;
+                            },
                             used: usedQuarks(area, paletteUses.uses),
                           },
                         }
@@ -393,20 +415,34 @@ export function WorkspaceMark({
       {windowsShown && inHand && (
         <OpenWindows
           windows={open.map((id) => {
-            const title = titleParts(id);
+            const { quark, place } = titleParts(id);
             return {
-              id,
-              name: titleText(title),
-              icon: title.icon && <TitleIcon icon={title.icon} />,
-              quark: title.quark,
-              place: title.place,
-              computer: title.computer,
+              ...rowOf(id),
+              title: place ?? quark,
+              under: place && quark,
               front: id === drawnFront,
             };
           })}
           onWindow={goTo}
           onCloseWindow={closeWindow}
           onClose={() => setWindowsShown(false)}
+        />
+      )}
+      {asked && inHand && (
+        <OpenWindows
+          quark={asked.name}
+          windows={windowsOf(asked.id).map((id, at) => {
+            const { quark, place } = titleParts(id);
+            const [title = quark, ...under] = place?.split(" · ") ?? [];
+            return {
+              ...rowOf(id),
+              title,
+              under: under.join(" · ") || (at === 0 ? "Last used" : undefined),
+            };
+          })}
+          onWindow={goTo}
+          onCloseWindow={closeWindow}
+          onClose={() => setAsked(undefined)}
         />
       )}
     </>

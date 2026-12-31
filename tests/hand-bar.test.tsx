@@ -74,6 +74,7 @@ async function start({
   draws,
   onShow = () => {},
   onWaiting = () => {},
+  onAgents = () => {},
   onRequests = () => {},
   onNotice = () => {},
   onFinished = () => {},
@@ -95,6 +96,8 @@ async function start({
   onShow?: (show: (conversation: ShownConversation) => void) => void;
   /** Given what an agent's ask that arrives later calls. */
   onWaiting?: (hear: (waiting: AgentWaiting[]) => void) => void;
+  /** Given what a change in what the agents do calls. */
+  onAgents?: (hear: (agents: QuarkAgentActivity[]) => void) => void;
   /** Given what a request that arrives later calls. */
   onRequests?: (hear: (requests: ConfirmationRequest[]) => void) => void;
   /** Given what a clicked notice of an ask calls. */
@@ -156,7 +159,13 @@ async function start({
               return () => {};
             },
           },
-          quarkActivity: { snapshot: async () => agents, subscribe: () => () => {} },
+          quarkActivity: {
+            snapshot: async () => agents,
+            subscribe: (listener) => {
+              onAgents(listener);
+              return () => {};
+            },
+          },
         })}
         loadQuark={async () => ({
           default: oneScreen({ View: draws ? () => <Drawing conversation={draws} /> : Shown }),
@@ -181,7 +190,8 @@ const group = (name: "you" | "working") =>
 const lines = (name: "you" | "working") =>
   [...(group(name)?.querySelectorAll(".hand-home-title") ?? [])].map((each) => each.textContent);
 /** The open sheet, over all of Matter. */
-const sheet = (name: string) => document.querySelector(`[role="dialog"][aria-label="${name}"]`);
+const sheet = (name: string) =>
+  document.querySelector(`.matter-modal-backdrop [role="dialog"][aria-label="${name}"]`);
 
 /** A finger's touch at `x`, as the page hears it. */
 function touch(type: "touchstart" | "touchmove" | "touchend", on: Element, x: number, y = 760) {
@@ -356,29 +366,80 @@ test("All quarks lists them by name", async () => {
   expect(names).toEqual(names.toSorted((a, b) => a.localeCompare(b)));
 });
 
-test("what is Matter's own is behind home's dots, with the open windows while there are any", async () => {
-  await start();
-  const own = () =>
-    [...(sheet("Matter")?.querySelectorAll(".hand-own-act") ?? [])].map((each) => each.textContent);
+test("what is Matter's own is behind home's dots, with a window open too", async () => {
+  await start({ area: three() });
+  await press(mark());
   await press(buttonIn(container, "More for Matter"));
-  expect(own()).toEqual(["New quark", "Marketplace", "Settings"]);
+  const own = [...(sheet("Matter")?.querySelectorAll(".hand-own-act") ?? [])];
+  expect(own.map((each) => each.textContent)).toEqual(["New quark", "Marketplace", "Settings"]);
   await press(buttonIn(sheet("Matter"), "Settings"));
   expect(sheet("Matter")).toBeNull();
   expect(front()).toBe("Settings");
-  await press(mark());
-  await press(buttonIn(container, "More for Matter"));
-  expect(own()).toEqual(["Windows", "New quark", "Marketplace", "Settings"]);
-  await press(buttonIn(sheet("Matter"), "Windows"));
-  expect(buttonIn(sheet("Open windows"), "Settings")).not.toBeNull();
 });
 
-test("home says how many need the person and how many work, and lists every one", async () => {
+/** Two windows of Quark 1's, the first of them used last, and one of Quark 2's in front. */
+const twice = () => started([quarkWindow("q1", 2), quarkWindow("q1"), quarkWindow("q2")]);
+const listed = (name: string) =>
+  [...(sheet(name)?.querySelectorAll(".hand-window-title") ?? [])].map((each) => each.textContent);
+
+test("a quark with several windows open asks which, the last used first", async () => {
+  await start({ area: twice() });
+  await press(mark());
+  await press(buttonIn(container, "Quark 1, open"));
+  expect(home()).not.toBeNull();
+  expect(sheet("Quark 1")?.querySelector("h2")?.textContent).toBe("Quark 1");
+  expect(listed("Quark 1")).toEqual(["Quark 1", "Quark 1 2"]);
+  expect(sheet("Quark 1")?.querySelector(".hand-window-quark")?.textContent).toBe("Last used");
+  expect(buttonIn(sheet("Quark 1"), "Close all")).toBeNull();
+  await press(buttonIn(sheet("Quark 1"), "Quark 1 2"));
+  expect(sheet("Quark 1")).toBeNull();
+  expect(home()).toBeNull();
+  expect(front()).toBe("Quark 1 2");
+});
+
+test("a window closed there leaves the sheet while the quark has another, and home after", async () => {
+  await start({ area: twice() });
+  await press(mark());
+  await press(buttonIn(container, "Quark 1, open"));
+  await press(buttonIn(sheet("Quark 1"), "Close Quark 1"));
+  expect(listed("Quark 1")).toEqual(["Quark 1 2"]);
+  await press(buttonIn(sheet("Quark 1"), "Close Quark 1 2"));
+  await vi.waitFor(() => expect(sheet("Quark 1")).toBeNull());
+  expect(home()).not.toBeNull();
+  window.dispatchEvent(new Event("pagehide"));
+  expect(savedArea().open).toEqual(["quark:q2"]);
+});
+
+test("a quark with one window goes back to it, and All quarks asks which as home does", async () => {
+  await start({ area: twice(), quarks: 12 });
+  await press(mark());
+  await press(buttonIn(container, "Quark 2, open"));
+  expect(home()).toBeNull();
+  expect(front()).toBe("Quark 2");
+  await press(mark());
+  await press(buttonIn(container, "All 12 quarks"));
+  await press(buttonIn(sheet("All quarks"), "Quark 1, open"));
+  await press(buttonIn(sheet("Quark 1"), "Quark 1 2"));
+  expect(sheet("All quarks")).toBeNull();
+  expect(front()).toBe("Quark 1 2");
+});
+
+test("in a narrow window with a mouse a tile goes to the window used last", async () => {
+  await start({ area: twice(), width: 500, coarse: false });
+  await press(mark());
+  await press(buttonIn(container, "Quark 1, open"));
+  expect(sheet("Quark 1")).toBeNull();
+  expect(front()).toBe("Quark 1");
+});
+
+const fold = (count: number) => buttonIn(container, `${count} working, shows them`);
+
+test("home says how many need the person and lists each; those at work are one line", async () => {
   await start({
     agents: [...some(2, "approval"), ...some(4, "failed"), ...some(15, "working")],
   });
-  expect(container.querySelector(".hand-home-sum")?.textContent).toBe("6 need you15 working");
+  expect(container.querySelector(".hand-home-sum")?.textContent).toBe("6 need you");
   expect(group("you")?.getAttribute("aria-label")).toBe("6 need you");
-  expect(group("working")?.getAttribute("aria-label")).toBe("15 working");
   expect(lines("you")).toEqual([
     "approval 2",
     "approval 1",
@@ -387,11 +448,72 @@ test("home says how many need the person and how many work, and lists every one"
     "failed 2",
     "failed 1",
   ]);
-  expect(lines("working")).toHaveLength(15);
   expect(row("you")?.getAttribute("aria-label")).toContain("Pending approval");
-  expect(row("working")?.getAttribute("aria-label")).toBe("working 15, Working, Codex, Quark 1");
+  expect(group("working")).toBeNull();
+  expect(fold(15)?.textContent).toBe("15 working");
+  expect(fold(15)?.querySelectorAll(".hand-home-agent")).toHaveLength(3);
   // Its open windows are behind the mark's hold.
   expect(container.querySelector('[role="group"][aria-label="Open"]')).toBeNull();
+});
+
+test("the line of those at work opens them all, and one of them its conversation", async () => {
+  await start({ area: three(), agents: some(3, "working") });
+  await press(mark());
+  await press(fold(3));
+  const rows = [...(sheet("Working")?.querySelectorAll<HTMLElement>(".hand-home-row") ?? [])];
+  expect(rows.map((each) => each.getAttribute("aria-label"))).toEqual([
+    "working 3, Working, Codex, Quark 1",
+    "working 2, Working, Codex, Quark 1",
+    "working 1, Working, Codex, Quark 1",
+  ]);
+  await press(rows[1]);
+  expect(sheet("Working")).toBeNull();
+  expect(home()).toBeNull();
+  expect(front()).toBe("Quark 1");
+});
+
+test("the mark in front of those at work is one that works now, whose light goes round", async () => {
+  // The longest at it first: the third waits on its own work.
+  await start({
+    agents: [
+      activity(1, "working"),
+      activity(2, "waiting"),
+      ...[3, 4].map((n) => activity(n, "working")),
+    ],
+  });
+  const marks = [...(fold(4)?.querySelectorAll(".hand-home-agent") ?? [])];
+  expect(marks.map((each) => each.getAttribute("data-state"))).toEqual([
+    "working",
+    "waiting",
+    "working",
+  ]);
+});
+
+test("one that starts to need the person leaves those at work for a line of its own", async () => {
+  let hear: (agents: QuarkAgentActivity[]) => void = () => {};
+  const [first, second] = [activity(1, "working"), activity(2, "working")];
+  const third = activity(3, "working");
+  await start({ agents: [first, second, third], onAgents: (listener) => (hear = listener) });
+  await press(fold(3));
+  const asks = { ...third, activity: { state: "input" as const, since: 1 } };
+  await act(async () => hear([first, second, asks]));
+  expect(lines("you")).toEqual(["working 3"]);
+  expect(fold(2)).not.toBeNull();
+  // One left is a line of its own at home; the sheet the person is in stays while it works.
+  await act(async () => hear([first, asks]));
+  expect(lines("working")).toEqual(["working 1"]);
+  expect(sheet("Working")?.querySelectorAll(".hand-home-row")).toHaveLength(1);
+  await act(async () => hear([asks]));
+  await vi.waitFor(() => expect(sheet("Working")).toBeNull());
+  // Work that starts later opens nothing by itself.
+  await act(async () => hear([first, second]));
+  expect(sheet("Working")).toBeNull();
+});
+
+test("with nobody waiting for the person home has no head", async () => {
+  await start({ agents: some(3, "working") });
+  expect(container.querySelector(".hand-home-sum")).toBeNull();
+  expect(fold(3)).not.toBeNull();
 });
 
 test("with nothing going on home counts nothing", async () => {

@@ -1,6 +1,6 @@
 /* ━━ Home in the hand (`HandHome`) ━━
-   What needs the person and what works from the top, two lines each and no box
-   round them; over the bar what Matter says of itself and two rows of tiles. */
+   What needs the person from the top, two lines each and no box round them, and
+   what works in one; over the bar what Matter says of itself and two rows of tiles. */
 .app-root[data-hand] .nucleus-panel[data-fills] {
   --home-row: calc(var(--compact-top) + 8px);
   /* The colour that is there: the glass as it lies on the backdrop. */
@@ -61,26 +61,22 @@
   top: calc(var(--compact-top) + 4px);
   right: calc(var(--compact-right) + 4px);
 }
-/* How many, where every page has its title. */
+/* How many need the person, where every page has its title. */
 .hand-home-sum {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
-  align-content: center;
-  gap: 0 10px;
+  align-items: center;
   box-sizing: border-box;
   min-height: 52px;
   padding: 0 calc(var(--matter-target) + 8px) 0 var(--matter-gutter);
-  color: var(--matter-text-secondary);
+  color: var(--matter-text-strong);
   font: 600 20px / 1.2 var(--matter-font-display);
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
-.hand-home-sum-needs {
-  color: var(--matter-text-strong);
-}
-.hand-home-group + .hand-home-group {
-  margin-top: 8px;
+/* With no head, what works still starts under the dots. */
+.hand-home-activity:first-child:has(.hand-home-row) {
+  margin-top: 52px;
 }
 .hand-home-row {
   display: flex;
@@ -193,6 +189,31 @@
 .hand-home-agent[data-tone="danger"] {
   --ring: var(--matter-danger);
 }
+/* Those at work in one line: their marks one over the other, the light round the
+   one in front alone. */
+.hand-home-works {
+  min-height: 52px;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-body);
+}
+.hand-home-works > svg {
+  width: 18px;
+  height: 18px;
+  margin-inline-start: auto;
+}
+.hand-home-marks {
+  display: flex;
+  flex: none;
+}
+.hand-home-marks > .hand-home-agent {
+  background: var(--matter-solid-window);
+}
+.hand-home-marks > .hand-home-agent + .hand-home-agent {
+  margin-inline-start: -14px;
+}
+.hand-home-marks > .hand-home-agent:not(:last-child)::after {
+  content: none;
+}
 /* At work a light goes round it; waiting on its own work, it stands. */
 .hand-home-agent:is([data-state="working"], [data-state="connecting"])::after {
   content: "";
@@ -301,6 +322,13 @@
   height: 20px;
   color: var(--matter-text-secondary);
 }
+.hand-sheet .hand-home-row {
+  padding-inline: var(--sheet-side);
+}
+/* One quark's windows have its colour, as its tile. */
+.hand-window > .hand-sheet-row > :is(.matter-nav-icon, .matter-quark-icon) {
+  color: var(--quark-hue, var(--matter-text-secondary));
+}
 .hand-window {
   display: flex;
   align-items: center;
@@ -403,6 +431,10 @@
   background: none;
   color: var(--matter-text);
   font-size: var(--matter-size-caption);
+}
+/* A finger leaves its hover on the tile it pressed, behind the sheet that asks which window. */
+.hand-home .hand-home-tiles .nucleus-tile:hover:not(:active) {
+  background: none;
 }
 /* A quark's glyph on a tint of its colour, as Projects' agents have theirs. */
 .quark-mark {

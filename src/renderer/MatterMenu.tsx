@@ -269,8 +269,9 @@ export function MatterMenu({
               readonly onCard: readonly WaitingItem[];
               onItem(item: WaitingItem): void;
               isPlaced(conversation: OpensConversation, computer: string): boolean;
-              /** Shows the open windows, over home. */
-              onWindows(): void;
+              /** Asks which of a quark's windows to go to, over home, under its
+               * name, where it has several open: whether it did. */
+              asksWhich(quarkId: string, name: string): boolean;
               readonly used: readonly string[];
             }
           | undefined;
@@ -421,7 +422,9 @@ export function MatterMenu({
           aria-label={[name, said ?? (open(id) ? "open" : undefined)].filter(Boolean).join(", ")}
           data-open={open(id) || undefined}
           data-tone={failed ? "danger" : need || notified ? "warn" : undefined}
-          onClick={act(() => onQuark(id))}
+          onClick={() => {
+            if (!inHand?.asksWhich(id, name)) act(() => onQuark(id))();
+          }}
         >
           {inHand ? <QuarkMark of={name}>{glyph}</QuarkMark> : glyph}
           <span className="nucleus-tile-name">{name}</span>
@@ -550,7 +553,6 @@ export function MatterMenu({
             onSettings={act(onSettings)}
             onMarketplace={act(onMarketplace)}
             onAddQuarks={act(onAddQuarks)}
-            onWindows={home.windows.length > 0 ? inHand.onWindows : undefined}
           />
         </div>
         {home.search}

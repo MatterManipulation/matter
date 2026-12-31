@@ -1,16 +1,32 @@
 import { AgentIcon, ComputerMark, ModalBackdrop, ModalPanel } from "@matter/ui";
 import { byFinger, useHand } from "@matter/ui/host";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { engineSpec } from "../agent/engines.ts";
 import { AGENT_STANDING_WORDS, type AgentStanding } from "../sdk/agent-state.ts";
 import { Icon, type IconName } from "../ui/icons.tsx";
 import { Elapsed, type RowsComputer } from "./ConversationActivity.tsx";
 import type { HomeRow } from "./home-activity.ts";
 import { NavIcon } from "./nav-icon.tsx";
+import { quarkHue } from "./quark-mark.tsx";
 import type { WindowId } from "./window-area.ts";
 
 /** Tiles to a row, as the arrows move through them. */
 const PER_ROW = 5;
+/** Marks on the one line of those at work, in front one whose light goes round
+ * (hand-home.css), if any does. */
+const MARKS = 3;
+function marksOf(rows: readonly HomeRow[]): readonly HomeRow[] {
+  const front = rows.find(({ state }) => state === "working" || state === "connecting");
+  if (!front) return rows.slice(0, MARKS);
+  return [...rows.filter((row) => row !== front).slice(0, MARKS - 1), front];
+}
 const TONES: Partial<Record<AgentStanding, "warn" | "info" | "danger">> = {
   approval: "warn",
   setup: "warn",
@@ -111,22 +127,66 @@ function Group({
   );
 }
 
+/** Who works, which needs nothing of the person: one line, their marks and how
+ * many they are, that opens them all; one alone is its own line. The sheet
+ * stays while any of them works. */
+function Works(group: Omit<Parameters<typeof Group>[0], "name">) {
+  const [shown, setShown] = useState(false);
+  const { rows } = group;
+  return (
+    <>
+      {rows.length === 1 ? (
+        <Group name={working} {...group} />
+      ) : (
+        <button
+          type="button"
+          role="menuitem"
+          className="hand-home-row hand-home-works"
+          data-menu-row=""
+          aria-label={`${working(rows.length)}, shows them`}
+          onClick={() => setShown(true)}
+        >
+          <span className="hand-home-marks">
+            {marksOf(rows).map((row) => (
+              <Agent key={row.key} row={row} />
+            ))}
+          </span>
+          {working(rows.length)}
+          <Icon name="chevronRight" />
+        </button>
+      )}
+      {shown && (
+        <ModalBackdrop onClose={() => setShown(false)}>
+          <ModalPanel
+            width="narrow"
+            className="hand-sheet"
+            aria-label="Working"
+            onKeyDown={(event) => event.key !== "Escape" && event.stopPropagation()}
+          >
+            <h2 className="matter-confirm-title">Working</h2>
+            <div role="menu" aria-label="Working">
+              <Group name={working} {...group} />
+            </div>
+          </ModalPanel>
+        </ModalBackdrop>
+      )}
+    </>
+  );
+}
+
 /** What is Matter's own and no quark, behind the dots every page has there: a
  * row of its own shapes, low over the bar. */
 function MattersOwn({
   onSettings,
   onMarketplace,
   onAddQuarks,
-  onWindows,
 }: {
   onSettings(): void;
   onMarketplace(): void;
   onAddQuarks(): void;
-  onWindows: (() => void) | undefined;
 }) {
   const [shown, setShown] = useState(false);
   const acts: readonly (readonly [string, IconName, () => void])[] = [
-    ...(onWindows ? [["Windows", "openWindows", onWindows] as const] : []),
     ["New quark", "add", onAddQuarks],
     ["Marketplace", "marketplace", onMarketplace],
     ["Settings", "settings", onSettings],
@@ -194,8 +254,9 @@ function Tiles({ children }: { children: readonly ReactNode[] }) {
 }
 
 /**
- * Home in the hand, which hugs the thumb: what needs the person and what works
- * from the top, scrolling where there is more than the room; just over the bar
+ * Home in the hand, which hugs the thumb: what needs the person, a line each,
+ * and what works, in one, from the top, scrolling where there is more than the
+ * room; its head counts the first alone, and goes with them. Just over the bar
  * what Matter says of itself (`lines`) and the quarks, theirs alone, with a line
  * that opens the rest where they don't all fit. What is Matter's own is behind
  * the dots at the top.
@@ -213,7 +274,6 @@ export function HandHome<Quark>({
   onSettings,
   onMarketplace,
   onAddQuarks,
-  onWindows,
 }: {
   needs: readonly HomeRow[];
   works: readonly HomeRow[];
@@ -229,23 +289,18 @@ export function HandHome<Quark>({
   onSettings(): void;
   onMarketplace(): void;
   onAddQuarks(): void;
-  /** Shows the open windows, as a hold of the mark does; none while there are none. */
-  onWindows: (() => void) | undefined;
 }) {
   const [all, setAll] = useState(false);
   return (
     <>
-      {needs.length + works.length > 0 && (
+      {needs.length > 0 && (
         <div className="hand-home-sum" aria-hidden="true">
-          {needs.length > 0 && (
-            <span className="hand-home-sum-needs">{needsYou(needs.length)}</span>
-          )}
-          {works.length > 0 && <span>{working(works.length)}</span>}
+          {needsYou(needs.length)}
         </div>
       )}
       <div className="hand-home-activity" role="none">
         <Group name={needsYou} rows={needs} computerOf={computerOf} onOpen={onOpen} />
-        <Group name={working} rows={works} computerOf={computerOf} onOpen={onOpen} />
+        {works.length > 0 && <Works rows={works} computerOf={computerOf} onOpen={onOpen} />}
       </div>
       <div className="hand-home-lines" role="none">
         {lines}
@@ -264,7 +319,7 @@ export function HandHome<Quark>({
         </button>
       )}
       {/* At the top, but last to the keys and a screen reader, which start on what is new. */}
-      <MattersOwn {...{ onSettings, onMarketplace, onAddQuarks, onWindows }} />
+      <MattersOwn {...{ onSettings, onMarketplace, onAddQuarks }} />
       {all && (
         <ModalBackdrop onClose={() => setAll(false)}>
           <ModalPanel
@@ -295,25 +350,30 @@ function NewQuark({ onPress }: { onPress(): void }) {
   );
 }
 
-/** An open window as the sheet of them lists it. */
+/** An open window as the sheet of them lists it: its name whole, and that in
+ * a title with a line under it. */
 interface OpenWindow {
   readonly id: WindowId;
   readonly name: string;
   readonly icon: ReactNode;
-  readonly quark: string;
-  readonly place?: string | undefined;
+  readonly title: string;
+  readonly under?: string | undefined;
   readonly computer?: RowsComputer | undefined;
-  readonly front: boolean;
+  readonly front?: boolean;
 }
 
 /** The open windows, which holding the mark opens: a press goes to one, its
- * end closes it, and the last row closes them all. */
+ * end closes it, and the last row closes them all. Or one quark's, which its
+ * tile asks among, under its name. */
 export function OpenWindows({
+  quark,
   windows,
   onWindow,
   onCloseWindow,
   onClose,
 }: {
+  /** The quark whose windows alone they are, by its name. */
+  quark?: string | undefined;
   windows: readonly OpenWindow[];
   onWindow(id: WindowId): void;
   onCloseWindow(id: WindowId): void;
@@ -330,11 +390,20 @@ export function OpenWindows({
   }, [none]);
   return (
     <ModalBackdrop onClose={onClose}>
-      <ModalPanel width="narrow" className="hand-sheet" aria-label="Open windows">
-        <h2 className="matter-confirm-title hand-sheet-title">
-          <Icon name="openWindows" className="matter-nav-icon" />
-          Open windows
-        </h2>
+      <ModalPanel
+        width="narrow"
+        className="hand-sheet"
+        aria-label={quark ?? "Open windows"}
+        {...(quark ? { style: { "--quark-hue": quarkHue(quark) } as CSSProperties } : {})}
+      >
+        {quark ? (
+          <h2 className="matter-confirm-title">{quark}</h2>
+        ) : (
+          <h2 className="matter-confirm-title hand-sheet-title">
+            <Icon name="openWindows" className="matter-nav-icon" />
+            Open windows
+          </h2>
+        )}
         {windows.map((window) => (
           <div key={window.id} className="hand-window" data-front={window.front || undefined}>
             <button
@@ -349,8 +418,8 @@ export function OpenWindows({
             >
               {window.icon}
               <span className="hand-window-words">
-                <span className="hand-window-title">{window.place ?? window.quark}</span>
-                {window.place && <span className="hand-window-quark">{window.quark}</span>}
+                <span className="hand-window-title">{window.title}</span>
+                {window.under && <span className="hand-window-quark">{window.under}</span>}
               </span>
               {window.computer?.icon && (
                 <ComputerMark
@@ -368,7 +437,7 @@ export function OpenWindows({
             </button>
           </div>
         ))}
-        {windows.length > 1 && (
+        {!quark && windows.length > 1 && (
           <button
             type="button"
             className="hand-sheet-row"
