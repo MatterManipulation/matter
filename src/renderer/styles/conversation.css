@@ -2175,10 +2175,16 @@
   width: 28px;
   padding: 0;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-switch:hover:not(:disabled),
 :where(.matter-conversation, .matter-conversation *).conversation-switch[aria-expanded="true"] {
   background: color-mix(in srgb, var(--matter-text) 8%, transparent);
   color: var(--matter-text);
+}
+/* Only where a pointer hovers: the box opens under the finger that taps its line. */
+@media (hover: hover) {
+  :where(.matter-conversation, .matter-conversation *).conversation-switch:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--matter-text) 8%, transparent);
+    color: var(--matter-text);
+  }
 }
 /* What the agent runs on reads a step stronger than the controls beside it. */
 :where(.matter-conversation, .matter-conversation *).conversation-picker-toggle {

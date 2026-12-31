@@ -71,8 +71,8 @@ describe.skipIf(!drawable)("phone conversation and subagents in Electron", () =>
     // The pill's glass, with no blur of its own; whole where a card is tucked behind it.
     expect(scene.rest).toMatchObject({ boxGlass: "none", boxClear: true });
     expect(scene.card).toMatchObject({ boxGlass: "none", boxClear: false });
-    // What is brought into view keeps clear of the box and of the fade over it.
-    expect(scene.rest.clears).toBe(`${scene.rest.dock + 24}px`);
+    // What is brought into view keeps clear of the box and of "Scroll to end" over it.
+    expect(scene.rest.clears).toBe(`${scene.rest.dock + 72}px`);
     // What a message carried stays in its column at any width, its name cut short.
     for (const { chips } of scene.carried) {
       expect(chips).toHaveLength(2);
@@ -95,6 +95,12 @@ describe.skipIf(!drawable)("phone conversation and subagents in Electron", () =>
     expect(scene.readingClosed.open).toBe(false);
     expect(scene.readingOpen.readTop).toBe(scene.reading.readTop);
     expect(scene.readingClosed.readTop).toBe(scene.reading.readTop);
+    // What Find goes to is read whole: under its bar, over the fade and "Scroll to end".
+    expect(scene.matches.length).toBeGreaterThan(60);
+    for (const { under, over } of scene.matches) {
+      expect(under).toBeGreaterThanOrEqual(0);
+      expect(over).toBeGreaterThanOrEqual(0);
+    }
     // A card answered leaves the last row where it was, over an open box too.
     expect(scene.cardOpen.gap).toBe(scene.card.gap);
     expect(scene.cardGone.room).toBeGreaterThan(0);

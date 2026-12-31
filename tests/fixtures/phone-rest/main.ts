@@ -52,6 +52,10 @@ void drawn({ width: 360, height: 780, useContentSize: true }, async (window, fil
   scenes.readingOpen = await settle();
   await tap(LOG);
   scenes.readingClosed = await settle();
+  // Found with the keyboard up, one after the other.
+  await size(360, 460);
+  scenes.matches = await run('matches("Words enough")');
+  await size(360, 780);
   await run("toEnd()");
   await settle();
   // A card answered over an open box leaves its room; the box's own closing, none.

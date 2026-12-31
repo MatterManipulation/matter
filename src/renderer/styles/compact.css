@@ -518,9 +518,14 @@
     transparent
   );
 }
-/* What a conversation brings into view keeps clear of the message box too. */
+/* What a conversation brings into view keeps clear of the message box too, and
+   of "Scroll to end", which comes over it as the view leaves the end. */
 .app-root[data-compact] .conversation-transcript {
-  scroll-padding-bottom: calc(var(--conversation-dock-height, 0px) + var(--conversation-fade));
+  scroll-padding-bottom: calc(var(--conversation-dock-height, 0px) + 72px);
+}
+/* And of Find, as wide as the page over its top. */
+.app-root[data-compact] .conversation:has(.conversation-find) .conversation-transcript {
+  scroll-padding-top: 52px;
 }
 
 /* The mark and what stands beside it keep clear of the system's top and side. */
@@ -949,6 +954,18 @@
   .conversation-dock
   > :is(.conversation-composer[data-rest], .conversation-subagent-bar, .conversation-boxless) {
   margin-inline-start: calc(var(--matter-bar) + 8px);
+}
+/* And while the person types elsewhere, as in Find: the mark has stepped aside (nucleus.css). */
+.app-root[data-hand]:has(
+    :is(
+        input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+        textarea,
+        [contenteditable]:not([contenteditable="false"])
+      ):focus
+  )
+  .conversation-dock
+  > :is(.conversation-composer[data-rest], .conversation-subagent-bar, .conversation-boxless) {
+  margin-inline-start: 0;
 }
 .app-root[data-hand] .conversation-composer[data-rest] {
   min-height: var(--matter-bar);

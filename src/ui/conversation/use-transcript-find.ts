@@ -8,6 +8,7 @@ import { drawnForFind } from "./find-owner.ts";
 export function useTranscriptFind({
   scroller,
   inView,
+  inInk,
   setFollowing,
   kept,
   place,
@@ -15,6 +16,8 @@ export function useTranscriptFind({
   scroller: RefObject<HTMLDivElement | null>;
   /** How much of the conversation is in view: what its box leaves. */
   inView(): number;
+  /** The part of it that is read whole. */
+  inInk(): { top: number; bottom: number };
   setFollowing(now: boolean): void;
   kept: RefObject<{ row: HTMLElement; at: number } | undefined>;
   place(element: HTMLElement, top: number): void;
@@ -34,10 +37,12 @@ export function useTranscriptFind({
       setFollowing(false);
       kept.current = undefined;
       const top = range.getBoundingClientRect().top - element.getBoundingClientRect().top;
-      const height = inView();
-      if (top < 24 || top > height - 48) place(element, element.scrollTop + top - height / 3);
+      const ink = inInk();
+      // Its line whole.
+      if (top < ink.top || top > ink.bottom - 24)
+        place(element, element.scrollTop + top - inView() / 3);
     },
-    [inView, place, setFollowing, kept, scroller],
+    [inView, inInk, place, setFollowing, kept, scroller],
   );
   /** Matter's Find command, for this conversation (`findOwner`): it searches
    * it, earlier rows included. The shell's shortcut registry decides when. */
