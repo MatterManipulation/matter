@@ -11,11 +11,13 @@ import type { AgentView } from "../src/agent/view.ts";
 import { saveArea, savedArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started, type WindowArea, withPage } from "../src/renderer/window-area.ts";
+import type { AgentPersonAct } from "../src/sdk/agent-controls.ts";
 import type { AgentStanding } from "../src/sdk/agent-state.ts";
 import type { ConfirmationRequest } from "../src/sdk/confirmations.ts";
 import type { QuarkConversationTarget } from "../src/sdk/conversations.ts";
 import type { FinishedCard, ShownConversation } from "../src/sdk/desktop.ts";
 import type { PaletteIndex } from "../src/sdk/palette.ts";
+import { PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
 import { viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
@@ -78,6 +80,7 @@ async function start({
   onRequests = () => {},
   onNotice = () => {},
   onFinished = () => {},
+  onAct = () => {},
   View: Shown = View,
 }: {
   area?: WindowArea;
@@ -104,6 +107,8 @@ async function start({
   onNotice?: (show: (id: string | null) => void) => void;
   /** Given what a turn that ended calls. */
   onFinished?: (tell: (finished: FinishedCard) => void) => void;
+  /** Given each answer that goes to an agent. */
+  onAct?: (act: AgentPersonAct) => void;
   View?: typeof View;
 } = {}) {
   const was = window.innerWidth;
@@ -152,6 +157,10 @@ async function start({
         })}
         agentBridge={agentBridge({
           view: async () => viewOf({ session: null, linked }),
+          act: async (_owner, act) => {
+            onAct(act);
+            return { ok: true };
+          },
           quarkAgents: {
             snapshot: async () => waiting,
             subscribe: (listener) => {
@@ -713,6 +722,78 @@ const OUTSIDE: ConfirmationRequest = {
   caller: { kind: "outside" },
 };
 const news = () => document.querySelector(".hand-card[data-line]");
+
+test("a conversation that asks on the page is the one ask: another's card comes once it is answered, and takes no second tap", async () => {
+  const LINT = activity(2, "approval");
+  const [push] = ASKS.approvals;
+  if (!push) throw new Error("unreachable");
+  const other: AgentWaiting = {
+    ...ASKS,
+    owner: LINT.owner,
+    name: LINT.name,
+    approvals: [{ ...push, id: "lint", askedAt: 0, title: "pnpm lint", input: "pnpm lint" }],
+  };
+  let answered = () => {};
+  // The page draws what its own conversation asks, until it is answered there.
+  const Asking = () => {
+    const [asks, setAsks] = useState(true);
+    answered = () => setAsks(false);
+    return (
+      <PendingPanel
+        onOpenLink={() => {}}
+        asks={
+          asks
+            ? [{ request: { owner: ASKS.owner, kind: "approval" as const, approval: push } }]
+            : []
+        }
+        calls={new Map()}
+      />
+    );
+  };
+  let ask: (waiting: AgentWaiting[]) => void = () => {};
+  let request: (requests: ConfirmationRequest[]) => void = () => {};
+  const acts: AgentPersonAct[] = [];
+  await start({
+    area: started([quarkWindow("q1")]),
+    agents: [PUSH, LINT],
+    waiting: [other, ASKS],
+    onWaiting: (hear) => (ask = hear),
+    onRequests: (hear) => (request = hear),
+    onAct: (act) => acts.push(act),
+    View: Asking,
+  });
+  expect(document.querySelector('[aria-label="Waiting for your answer"]')).not.toBeNull();
+  expect(card()).toBeNull();
+  // Home lists the other all the same.
+  await press(mark());
+  expect(lines("you")).toEqual(["approval 2", "approval 1"]);
+  await press(mark());
+  expect(card()).toBeNull();
+  // What the person themselves started is theirs to answer first.
+  const OWN: ConfirmationRequest = {
+    ...OUTSIDE,
+    id: "own",
+    title: "Remove Notes?",
+    caller: { kind: "person" },
+  };
+  await act(async () => request([OWN]));
+  expect(document.querySelector(".hand-card-sheet")?.textContent).toContain("Remove Notes?");
+  await act(async () => request([]));
+  expect(card()).toBeNull();
+  // Answered in its place, the next one's ✓ stands where Allow was pressed.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(async () => {
+    answered();
+    ask([other]);
+  });
+  expect(card()?.textContent).toContain("pnpm lint");
+  await act(async () => void vi.advanceTimersByTime(500));
+  await press(buttonIn(card(), "Allow"));
+  expect(acts).toEqual([]);
+  await act(async () => void vi.advanceTimersByTime(200));
+  await press(buttonIn(card(), "Allow"));
+  expect(acts).toEqual([{ op: "answer", approval: "lint", option: "allow" }]);
+});
 
 test("a sheet the person opens keeps the card under it out of reach, and Back closes the sheet alone", async () => {
   await start({ area: three(), agents: [PUSH], waiting: [ASKS] });

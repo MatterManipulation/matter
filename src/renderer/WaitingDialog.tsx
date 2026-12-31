@@ -47,6 +47,7 @@ import {
   answeredIn,
   chosenItem,
   conversationOf,
+  isPersons,
   lineWho,
   shownAskOf,
   type WaitingItem,
@@ -150,9 +151,7 @@ export function WaitingDialog({
   /** Whether the person is answering here: the focus was last in the card, and
    * went only with a button that waits for its answer or goes with its question. */
   const answering = useRef(false);
-  const item =
-    items.find((item) => item.kind === "confirmation" && item.request.caller?.kind === "person") ??
-    chosenItem(items, chosen, kept);
+  const item = items.find(isPersons) ?? chosenItem(items, chosen, kept);
   const shownNow = item?.id ?? null;
   // The pick over (`useWaiting`), the choice is what shows or none: one that isn't
   // on the card now comes to it later as any other does.

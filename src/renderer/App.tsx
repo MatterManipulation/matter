@@ -66,7 +66,7 @@ import { placedStage, useWindowActions, useWindowStage } from "./use-window-stag
 import { useWaitingAsks, WaitingCard } from "./WaitingCard.tsx";
 import { WindowStage, WindowTray } from "./WindowStage.tsx";
 import { WorkspaceMark } from "./WorkspaceMark.tsx";
-import { answeredIn, cardItems } from "./waiting.ts";
+import { answeredIn, cardItems, isPersons } from "./waiting.ts";
 import type { WindowArea } from "./window-area.ts";
 import { EMPTY_AREA, opened, withoutQuarkWindows } from "./window-area.ts";
 import { windowContents } from "./window-contents.tsx";
@@ -417,10 +417,14 @@ export function MatterWorkspace({
   const dialogItems = cardItems(waitingAsks.waiting, waitingAsks.drawn, (id) =>
     frames.some((frame) => frame.id === id && frame.inSight) ? computerOfWindow(id) : undefined,
   );
-  // Home in the hand lists what conversations ask: no card says it there too.
+  // Home in the hand lists what conversations ask: no card says it there too. Over
+  // a page that asks something itself, only the person's own request shows: one at a time.
+  const asksInPlace = inHand && dialogItems.length < waitingAsks.waiting.length;
   const cardAsks = atHome
     ? dialogItems.filter((item) => answeredIn(item) === undefined)
-    : dialogItems;
+    : asksInPlace
+      ? dialogItems.filter(isPersons)
+      : dialogItems;
   const card = cards.cardFor({
     waiting: cardAsks.length > 0 && waitingAsks.dialog.putAway === null,
     installsStepAside: matterAsks.askedMatter && matterAsks.conversationInFront,

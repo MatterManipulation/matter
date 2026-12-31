@@ -2,6 +2,7 @@
 // in the hand.
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { GluonPeek } from "../../../src/ui/gluons/GluonPeek.tsx";
 import { type GluonHost, GluonHostContext } from "../../../src/ui/gluons/host.ts";
 import {
   Button,
@@ -18,6 +19,7 @@ import {
   WindowDock,
 } from "../../../src/ui/index.tsx";
 import "../../../src/renderer/index.css";
+import { type WindowFrame, WindowFrameContext } from "../../../src/ui/frame.tsx";
 import { HandFrame } from "../../hand-frame.tsx";
 
 const noop = () => {};
@@ -34,6 +36,14 @@ const gluons = {
     hear({ state: "live", title: thread.title, needsYou: false });
     return noop;
   },
+  // An owner's view taller than any cap, as a player with its controls is.
+  Box: () => (
+    <div className="quark-slot-view">
+      <div className="quark-slot-content" style={{ height: 600 }}>
+        A player
+      </div>
+    </div>
+  ),
 } as unknown as GluonHost;
 const host = document.body.appendChild(document.createElement("div"));
 host.className = "app-root";
@@ -115,7 +125,56 @@ const size = (selector: string) => {
   if (!part) throw new Error(`No ${selector}`);
   return getComputedStyle(part).fontSize;
 };
+/** An item's peek in a chat, its chip `top` px down the page, the bar at the chat's foot. */
+const peeked = (hand: boolean, top: number) => {
+  const part = (css: string, into: HTMLElement = document.body) => {
+    const element = into.appendChild(document.createElement("div"));
+    element.style.cssText = `position:fixed;margin:0;padding:0;${css}`;
+    return element;
+  };
+  const chat = part("inset:0");
+  const chip = part(`top:${top}px;left:20px;width:120px;height:40px`, chat);
+  const bar = part("inset:auto 0 0;height:60px", chat);
+  bar.className = "conversation-dock";
+  // Drawn over the window, as its dialogs are, out of the chat.
+  const layer = part("inset:0");
+  const drawn = createRoot(part(""));
+  const item = { title: thread.title, status: "", drawable: true, shown: true };
+  flushSync(() =>
+    drawn.render(
+      <WindowFrameContext.Provider
+        value={{ hand, dialogs: { body: chat, layer } } as unknown as WindowFrame}
+      >
+        <GluonHostContext.Provider value={gluons}>
+          <GluonPeek
+            gluon={thread}
+            item={item as Parameters<typeof GluonPeek>[0]["item"]}
+            anchor={{ current: chip }}
+            onClose={noop}
+          />
+        </GluonHostContext.Provider>
+      </WindowFrameContext.Provider>,
+    ),
+  );
+  const at = (selector: string) => {
+    const element = document.querySelector(selector);
+    if (!element) throw new Error(`No ${selector}`);
+    return element.getBoundingClientRect();
+  };
+  const peek = at(".matter-gluon-peek");
+  const seen = {
+    view: at(".matter-gluon-peek .quark-slot-view").height,
+    // How much of the peek is left to scroll to.
+    more: Math.max(0, at(".quark-slot-view").bottom + 10 - at(".matter-gluon-peek-ways").top) > 1,
+    inside: peek.top >= 0 && at(".matter-gluon-peek-ways").bottom <= peek.bottom,
+    overBar: peek.bottom <= bar.getBoundingClientRect().top,
+  };
+  flushSync(() => drawn.unmount());
+  for (const each of [chat, layer]) each.remove();
+  return seen;
+};
 Object.assign(window, {
+  peeked,
   measured: (hand: boolean) => {
     document.documentElement.toggleAttribute("data-hand", hand);
     host.toggleAttribute("data-hand", hand);

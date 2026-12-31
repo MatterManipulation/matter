@@ -131,8 +131,9 @@ export function usePopoverMenu(disabled = false, drawn = true) {
 /** What a menu stays inside: its window's body, or the layer over it, else the window. */
 const WINDOW_BODY = ".floating-window-body, .floating-window-sheets, .floating-window";
 
-/** The top of the docks under `menu`, at the feet of its side, its window's
- * body and its conversation: one it is drawn in is none of them. */
+/** The top of the docks under `menu` (or the chip a peek hangs from), at the
+ * feet of its side, its window's body and its conversation: one it is drawn in
+ * is none of them. */
 function dockUnder(menu: HTMLElement): number {
   let top = Number.POSITIVE_INFINITY;
   for (let at = menu.parentElement; at && !at.matches(".floating-window"); at = at.parentElement) {
@@ -148,14 +149,19 @@ function dockUnder(menu: HTMLElement): number {
  * `anchor` (the part it is absolute in, its button, the chip it hangs
  * from), within its window and the screen, until the returned stop: placed
  * again as what it holds or its window changes size. Each side's position
- * is its CSS's (`data-side`). Menus and a held item's peek share it. */
-export function keepPlaced(menu: HTMLElement, anchor: () => DOMRect | undefined): () => void {
+ * is its CSS's (`data-side`). Menus and a held item's peek share it. `among`
+ * is where the docks it keeps over are looked for, when it is drawn elsewhere. */
+export function keepPlaced(
+  menu: HTMLElement,
+  anchor: () => DOMRect | undefined,
+  among: () => HTMLElement = () => menu,
+): () => void {
   // Measured as tall as it likes, what it scrolls would start at its top again.
   const place = () => {
     const at = [menu, ...menu.querySelectorAll("*")].flatMap((each) =>
       each.scrollTop > 0 ? [[each, each.scrollTop] as const] : [],
     );
-    placed(menu, anchor());
+    placed(menu, anchor(), among());
     for (const [each, top] of at) each.scrollTop = top;
   };
   place();
@@ -177,7 +183,7 @@ export function keepPlaced(menu: HTMLElement, anchor: () => DOMRect | undefined)
   };
 }
 
-function placed(menu: HTMLElement, anchor: DOMRect | undefined) {
+function placed(menu: HTMLElement, anchor: DOMRect | undefined, among: HTMLElement) {
   menu.removeAttribute("data-side");
   menu.style.maxHeight = "";
   menu.style.maxWidth = "";
@@ -192,7 +198,7 @@ function placed(menu: HTMLElement, anchor: DOMRect | undefined) {
   const bounds = {
     top: Math.max(frame.top, screen.top, page?.top ?? 0),
     left: Math.max(frame.left, screen.left),
-    bottom: Math.min(frame.bottom, screen.bottom, dockUnder(menu)),
+    bottom: Math.min(frame.bottom, screen.bottom, dockUnder(among)),
     right: Math.min(frame.right, screen.right),
   };
   const laid = menu.getBoundingClientRect();

@@ -535,6 +535,16 @@ button.matter-gluon-chip-main:focus-visible,
 .matter-gluon-peek-body .quark-slot-view {
   max-height: 260px;
 }
+/* Upright in the hand it has an open card's height, over its chip where there
+   is too little beside it, and never past the head or the bar (`keepPlaced`). */
+@media (orientation: portrait) {
+  [data-hand] .matter-gluon-peek {
+    --menu-least: 500px;
+  }
+  [data-hand] .matter-gluon-peek-body .quark-slot-view {
+    max-height: 420px;
+  }
+}
 /* A waiting open card lifts the 420 px cap to about three quarters of its
    window's height, CSS only, on that card alone. */
 .matter-gluon-item[data-open][data-needs-you] .matter-gluon-card-body .quark-slot-view {

@@ -17,7 +17,26 @@ app.whenReady().then(async () => {
     const coarse = await window.webContents.executeJavaScript(
       'matchMedia("(pointer: coarse)").matches',
     );
-    process.stdout.write(`PARTS ${JSON.stringify({ desk, tablet, hand, coarse })}\n`);
+    // A peek at the desk, then on a phone upright, its chip high and low on the
+    // page, on a short page and on its side.
+    const peek = async (hand: boolean, width: number, height: number, top: number) => {
+      await window.webContents.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await ask(hand);
+      return window.webContents.executeJavaScript(`peeked(${hand}, ${top})`);
+    };
+    const peeks = {
+      desk: await peek(false, 420, 900, 60),
+      high: await peek(true, 402, 874, 60),
+      low: await peek(true, 402, 874, 450),
+      short: await peek(true, 360, 480, 60),
+      side: await peek(true, 800, 360, 60),
+    };
+    process.stdout.write(`PARTS ${JSON.stringify({ desk, tablet, hand, coarse, peeks })}\n`);
   } catch (error) {
     process.stderr.write(`${error}\n`);
     code = 1;

@@ -30,7 +30,7 @@ test.skipIf(!drawable)("the shared parts have a finger's sizes in the hand alone
     join(folder, "main.cjs"),
     join(folder, "page.html"),
   ]);
-  const [{ desk, tablet, hand, coarse }] = jsonLines(output, "PARTS ");
+  const [{ desk, tablet, hand, coarse, peeks }] = jsonLines(output, "PARTS ");
   expect(coarse).toBe(true);
   expect(hand).toEqual({
     regular: 48,
@@ -73,4 +73,14 @@ test.skipIf(!drawable)("the shared parts have a finger's sizes in the hand alone
   expect(desk.regular).toBeLessThan(30);
   // A tablet as wide as a desk has its layout: a word held there is selected.
   expect(tablet.selects).toBe("auto");
+  // An item looked at in a chat has an open card's height upright in the hand, whole
+  // wherever its chip is, and scrolls sooner than it goes past the bar.
+  const whole = { more: false, inside: true, overBar: true };
+  expect(peeks).toEqual({
+    desk: { ...whole, view: 260 },
+    high: { ...whole, view: 420 },
+    low: { ...whole, view: 420 },
+    short: { ...whole, view: 420, more: true },
+    side: { view: 260, more: true, inside: true, overBar: false },
+  });
 });
