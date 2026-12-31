@@ -109,6 +109,18 @@ export function askedWhat(
   return { title: asks(1), ...(approval.title === asks(1) ? {} : { named: approval.title }) };
 }
 
+const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
+
+/** What `what` asks of the person as what their agent wants to do, under the
+ * name of its conversation: "Asks to run a command", "Asks to edit upload.js".
+ * With nothing structured to say it by, the engine's own words stand. */
+export function asksTo(approval: Approval, what: AskedWhat): string {
+  if (what.outside) return `Asks to ${lowerFirst(what.title)} ${what.outside.name}`;
+  if (!approval.toolKind && !approval.mcp) return what.title;
+  const file = what.exact && !what.exact.includes("\n") ? folderName(what.exact) : undefined;
+  return `Asks to ${lowerFirst(file ? what.title.replace(/ a file$/, () => ` ${file}`) : what.title)}`;
+}
+
 const exactly = (text: string | undefined) => (text?.trim() ? { exact: text.trim() } : {});
 
 type Option = Approval["options"][number];

@@ -1365,7 +1365,7 @@
    conversation shows above its box. It comes back as the keyboard goes;
    Back goes home meanwhile. The words' end comes down to the box, unfaded, and an answer's time, Copy and More wait for the room. */
 @media (max-height: 179.98px) {
-  /* The cards hung under the head (`handCardTop`): they have its room. */
+  /* Small notices hung under the head (`handCardTop`): they have its room. */
   :root[data-hand] {
     /* biome-ignore lint/complexity/noImportantStyles: over where the page says they start, inline. */
     --mark-card-top: calc(2px + var(--safe-top)) !important;
@@ -1398,27 +1398,5 @@
   }
   :root:has(.app-root[data-compact]) .waiting-detail .confirm-note-input {
     max-height: 40px;
-  }
-  /* A field typed in and the answers under it are what there is room for, both
-     whole: the card's own head gives way as the window's does. */
-  :root[data-hand]
-    .mark-card:has(:is(input:not([type="checkbox"], [type="radio"]), textarea):focus)
-    > .waiting-detail
-    > .mark-card-head {
-    display: none;
-  }
-  :root[data-hand] .mark-card {
-    max-height: calc(100dvh - var(--mark-card-top) - 2px - var(--safe-bottom));
-  }
-  :root[data-hand]
-    .waiting-detail
-    > :is(.confirm-form, .question-form, .conversation-pending-body)
-    > :is(.confirm-answers, .question-actions, .conversation-approval-options) {
-    padding-block: 4px;
-  }
-  :root[data-hand]
-    .waiting-detail
-    > :is(.confirm-form, .question-form, .conversation-pending-body) {
-    scroll-padding-bottom: 48px;
   }
 }

@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import type { FinishedCard, ShownConversation } from "../sdk/desktop.ts";
 import type { UnseenNotification } from "../sdk/notifications.ts";
 import { type Connections, connectionOf } from "./connections.ts";
+import { askerOf, useAskers } from "./hand-card/askers.ts";
 import { dismissedInstallsAtom, withDismissed } from "./shell/facts.ts";
+import { everyQuarkAtom } from "./shell/matter-state.ts";
 import { installsAtom, noticeCardAtom, type On, unseenAtom } from "./shell/notices.ts";
 import { connectionsAtom } from "./shell/registry.tsx";
 import { type OpensOn, SHOWN_NOW } from "./shell/settings.ts";
@@ -243,9 +245,13 @@ export function MarkCards({
     () => () => void document.documentElement.style.removeProperty("--mark-card-top"),
     [],
   );
+  const quarks = useAtomValue(everyQuarkAtom);
+  const notified = useAskers(carded?.computer ?? "");
+  const ended = useAskers(finished?.computer ?? "");
   return drawUnderTheMark(card, {
     waiting,
     installs: {
+      askerOf: (id) => askerOf(quarks.find((quark) => quark.manifest.id === id)),
       onCancel: (id) => {
         const on = installedOn.get(id);
         const matter = on === undefined ? undefined : connectionOf(held, on)?.matter;
@@ -279,6 +285,7 @@ export function MarkCards({
       onGone: readInstalls,
     },
     notification: {
+      ...(carded ? { asker: notified.quarkOf(carded.quark.id) } : {}),
       open: () => {
         clearCard();
         if (carded) openNotification(carded);
@@ -290,6 +297,12 @@ export function MarkCards({
       gone: clearCard,
     },
     finished: {
+      ...(finished
+        ? {
+            asker: ended.agentOf(finished.conversation),
+            name: ended.nameOf(finished.conversation),
+          }
+        : {}),
       open: () => {
         setFinishedCard(null);
         // Opened while its computer is still held: one gone took its card with it.

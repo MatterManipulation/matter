@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import { Button } from "@matter/ui";
-import type { ConversationHost, EngineRead } from "@matter/ui/host";
+import { type ConversationHost, type EngineRead, quarkHue } from "@matter/ui/host";
 import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -443,6 +443,12 @@ export function useConversationHost({
             ?.iconUrl,
         senderIcon: (id) =>
           registry.get(quarksOfAtom(computer)).find((quark) => quark.manifest.id === id)?.iconUrl,
+        hue: (installation) => {
+          const quark = registry
+            .get(quarksOfAtom(computer))
+            .find((quark) => quark.installation === installation);
+          return quark && quarkHue(quark.manifest.title);
+        },
         tool: (name) => tools.get(name),
       },
       computerIcon: (id) => connectionOf(registry.get(connectionsAtom), id)?.computer.icon,

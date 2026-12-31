@@ -160,6 +160,9 @@ const failure = (id: string, title: string, reason: string) =>
 const build = (id: string, title: string) =>
   ({ id, quark: id, title, kind: "install", by: "agent", step: "building" }) as const;
 
+/** The card: the small bar's, or the phone's while it is on its way neither in nor out. */
+const CARD = ":is(.mark-card, .hand-card-layer:not([data-leaving]) > .hand-card)";
+
 /** What a test, or a look at it, has Matter say. */
 const scenes = {
   command: () => {
@@ -280,6 +283,35 @@ const scenes = {
     ];
     tellAsks();
   },
+  turnOn: () => {
+    asking = [
+      ...asking,
+      request({
+        id: "r5",
+        title: "Turn on “Export design files” for Screens?",
+        confirmLabel: "Turn on",
+        declineLabel: "Keep off",
+        deliberate: true,
+        requester: { id: "screens", installation: "screens", title: "Screens" },
+        caller: { kind: "outside", name: "Codex" },
+        permission: {
+          quark: "Screens",
+          action: "Export design files",
+          asks: true,
+          askedBy: "Codex, outside Matter",
+          call: {
+            title: "Export a design",
+            fields: [
+              { name: "file", value: "sample" },
+              { name: "to", value: "/home/ada/Downloads/sample.png" },
+            ],
+          },
+          covers: [{ title: "Export a design", asks: true }],
+        },
+      } as unknown as Parameters<typeof request>[0]),
+    ];
+    tellAsks();
+  },
   own: () => {
     asking = [
       ...asking,
@@ -335,7 +367,9 @@ const scenes = {
     quarks.tell(NO_QUARKS);
     notices.tell({ unseen: [], allowed: {} });
     toast.dismiss();
-    find('.mark-card button[aria-label="Dismiss"]')?.click();
+    [...document.querySelectorAll<HTMLElement>(`${CARD} button`)]
+      .find((each) => (each.getAttribute("aria-label") ?? each.textContent) === "Dismiss")
+      ?.click();
   },
 };
 type Scene = keyof typeof scenes;
@@ -348,7 +382,7 @@ const box = (element: Element | null | undefined) => {
 const find = (selector: string) => document.querySelector<HTMLElement>(selector);
 /** What the small bar is now, and where the mark is. */
 const now = () => {
-  const card = find(".mark-card");
+  const card = find(CARD);
   const middle = (element: Element | null) => {
     const at = box(element);
     return at && { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
@@ -358,13 +392,27 @@ const now = () => {
     words: card?.textContent ?? null,
     head: box(find(".mark-card-head")),
     seat: middle(find(".mark-card-seat")),
-    // In the hand its button stays in the bar, and what is drawn goes alone.
-    mark: middle(find(".nucleus[data-art] .nucleus-flash") ?? find(".nucleus-mark")),
+    mark: middle(find(".nucleus-mark")),
     button: box(find(".nucleus-mark")),
     seated: find(".nucleus[data-seated]") !== null,
     inBar: find(".nucleus")?.hasAttribute("data-bar") ?? false,
     exact: box(find(".conversation-pending-exact")),
     answers: box(find(".mark-card .conversation-approval-options")),
+    /** The phone's card: its foot, and what it is about over it. */
+    foot: box(find(`${CARD} .hand-card-foot`)),
+    thing: box(find(`${CARD} .hand-card-thing`)),
+    /** How far down its words, fields and links reach, whatever box words stand in. */
+    stated: Math.max(
+      0,
+      ...[...document.querySelectorAll(`${CARD} .hand-card-thing :is(p, li, pre, dd, input, a)`)]
+        .filter((each) => !each.matches(".matter-sr-only"))
+        .map((each) => {
+          if (each.matches("input, a")) return each.getBoundingClientRect().bottom;
+          const words = document.createRange();
+          words.selectNodeContents(each);
+          return words.getBoundingClientRect().bottom;
+        }),
+    ),
     buttons: [...(card?.querySelectorAll("button") ?? [])].map((button) => ({
       label: button.getAttribute("aria-label") ?? button.textContent,
       ...box(button),
@@ -418,7 +466,7 @@ async function warp() {
 /** Presses a button of the card, or a choice in its menu, once it takes one. */
 async function press(label: string) {
   const named = () =>
-    [...document.querySelectorAll<HTMLButtonElement>(":is(.mark-card, .matter-sheet) button")].find(
+    [...document.querySelectorAll<HTMLButtonElement>(`:is(${CARD}, .matter-sheet) button`)].find(
       (button) => (button.getAttribute("aria-label") ?? button.textContent) === label,
     );
   for (let at = 0; at < 240 && named()?.disabled !== false; at++) await frame();
@@ -486,26 +534,24 @@ async function moved() {
   return { before, after, layers };
 }
 
-/** What a press at the middle of the card's Allow would land on. */
+/** What a press at the middle of the card's ✓ would land on. */
 const underAllow = () => {
-  const allow = [...document.querySelectorAll(".mark-card button")].find(
-    (each) => each.textContent === "Allow",
-  );
+  const allow = find(`${CARD} [aria-label="Allow"]`);
   const at = box(allow);
   const hit = at && document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
-  return hit === allow ? "Allow" : (hit?.className ?? null);
+  if (hit && allow?.contains(hit)) return "Allow";
+  return hit?.closest(".matter-sheets, .matter-modal-backdrop") ? "sheet" : "page";
 };
 
 /** On a phone, a sheet the person opens while a question's card waits, by a
- * hold of the mark (over all of Matter), the page's own "…" (in its window) or
- * the card's: what a press on Allow lands on before, under it, as it sinks, as
+ * hold of the mark (over all of Matter) or the page's own "…" (in its window),
+ * which both lie clear of a card this short: what a press on Allow lands on before, under it, as it sinks, as
  * a second tap would come, and after. */
-async function covered(by: "mark" | "page" | "card") {
+async function covered(by: "mark" | "page") {
   scenes.command();
   await settle();
   const before = underAllow();
   if (by === "page") find('.hand-head [aria-label^="More for"]')?.click();
-  else if (by === "card") await press("More choices");
   else {
     const mark = find(".nucleus-mark");
     const at = box(mark);
@@ -543,27 +589,35 @@ async function covered(by: "mark" | "page" | "card") {
 }
 
 /** On a phone, a dialog at work, which can't be closed: the card it may wait on
- * is over it, and the card's own sheet over both. */
+ * is over it. */
 async function atWork() {
   scenes.command();
   await settle();
   const dialog = document.body.appendChild(document.createElement("div"));
   dialog.className = "matter-modal-backdrop";
   dialog.dataset.held = "";
-  await press("More choices");
-  const layer = (selector: string) => Number(getComputedStyle(find(selector) ?? dialog).zIndex);
-  const layers = {
-    dialog: layer(".matter-modal-backdrop"),
-    card: layer(".mark-card"),
-    mark: layer(".nucleus[data-seated]"),
-    sheet: layer("body > .matter-sheets"),
-  };
-  find(".matter-sheet-scrim")?.click();
   await settle();
+  const layer = (selector: string) => Number(getComputedStyle(find(selector) ?? dialog).zIndex);
+  const layers = { dialog: layer(".matter-modal-backdrop"), card: layer(".hand-card-layer") };
   dialog.remove();
   scenes.clear();
   await settle();
   return layers;
+}
+
+/** The phone's card as it is put away: how far down it is in each frame after. */
+async function sinks() {
+  scenes.command();
+  await settle();
+  const was = box(find(CARD));
+  const tops: number[] = [];
+  find(".hand-card-grip")?.click();
+  for (let at = 0; at < 60 && find(".hand-card"); at++) {
+    tops.push(box(find(".hand-card"))?.top ?? 0);
+    await frame();
+  }
+  await settle();
+  return { was, tops, after: box(find(".hand-card")) };
 }
 
 /** The person types in a card, or goes on to as their keyboard comes up: where its field and its answers are, and whether
@@ -574,18 +628,20 @@ async function typing() {
     return mark?.checkVisibility({ visibilityProperty: true });
   };
   const before = shows();
-  const field = document.querySelector<HTMLInputElement>(".mark-card input");
+  const field = document.querySelector<HTMLInputElement>(`${CARD} input`);
   for (let at = 0; at < 240 && field?.disabled; at++) await frame();
   field?.focus();
   await settle();
-  return {
-    height: window.innerHeight,
-    circle: [before, shows()],
-    card: box(find(".mark-card")),
-    field: box(field),
-    answers: box(find(".mark-card :is(.confirm-answers, .question-actions)")),
-  };
+  return { ...typedNow(), circle: [before, shows()] };
 }
+
+/** Where the field with the focus is on the phone's card, and its foot. */
+const typedNow = () => ({
+  height: window.innerHeight,
+  card: box(find(CARD)),
+  field: box(document.activeElement?.closest(CARD) ? document.activeElement : null),
+  foot: box(find(`${CARD} .hand-card-foot`)),
+});
 
 const small = {
   atWork,
@@ -600,6 +656,8 @@ const small = {
   },
   now,
   settle,
+  sinks,
+  typedNow,
   typing,
   warp,
 };

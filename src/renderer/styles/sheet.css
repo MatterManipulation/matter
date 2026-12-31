@@ -139,11 +139,7 @@
 }
 /* Its notices come back as it closes, as the desk's own (compact.css). */
 :root:has(.matter-sheets:not([data-leaving], [hidden] *) > .matter-sheet--window)
-  :is(.notification-card, [data-sonner-toaster]),
-/* And the mark in one's place for it. */
-:root:has(.notification-card):has(
-  .matter-sheets:not([data-leaving], [hidden] *) > .matter-sheet--window
-) .nucleus[data-seated] {
+  :is(.hand-card-layer:has(> [data-line]), [data-sonner-toaster]) {
   visibility: hidden;
 }
 
@@ -581,9 +577,6 @@
   overscroll-behavior: contain;
   font-size: var(--matter-size-body);
 }
-:root[data-hand] :is(.matter-confirm-type-hint, .matter-confirm-type-code) {
-  font-size: var(--matter-size-small);
-}
 /* Its answers: Matter's own row of them, and a form's last row of buttons. */
 :root[data-hand]
   .matter-modal-content
@@ -665,34 +658,13 @@
   }
 }
 
-/* What Matter asks of the person's own doing (WaitingDialog.tsx): its facts
-   scroll, its answers stay. */
+/* A dialog that has the sheet's own head (HandChooser.tsx). */
 :root[data-hand] .matter-modal-content > .matter-sheet-head {
   margin-inline: calc(-1 * var(--sheet-side));
   padding-block-end: 0;
 }
 .matter-sheet-head > h2.matter-sheet-name {
   margin: 0;
-}
-:root[data-hand] .matter-modal-content > .confirm-form {
-  flex: 0 1 auto;
-  gap: 14px;
-  min-height: 0;
-  font-size: var(--matter-size-body);
-}
-:root[data-hand] .matter-modal-content > .confirm-form .confirm-rows-summary {
-  font-size: var(--matter-size-body);
-}
-:root[data-hand]
-  .matter-modal-content
-  > .confirm-form
-  :is(.confirm-row-label, .confirm-row-value, .confirm-details, .confirm-note-label) {
-  font-size: var(--matter-size-small);
-}
-:root[data-hand] .matter-modal-content > .confirm-form > .confirm-rows {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 /* ── A phone on its side, its keyboard up or not ──
@@ -716,18 +688,6 @@
     :is(.matter-modal-backdrop > .matter-modal-content, .matter-sheet > .matter-sheet-body)
     * {
     overscroll-behavior-y: auto;
-  }
-  :root[data-hand] .matter-modal-content > .confirm-form > .confirm-rows {
-    overflow: visible;
-  }
-  /* A request's answers, which have more than buttons in their row. */
-  :root[data-hand] .matter-modal-content > .confirm-form > .confirm-answers {
-    position: sticky;
-    z-index: 1;
-    bottom: -12px;
-    margin: 0 calc(-1 * var(--sheet-side)) -12px;
-    padding: 8px var(--sheet-side) 12px;
-    background: var(--sheet-fill);
   }
   :root[data-hand] .matter-sheet :is(.matter-sheet-search, .conversation-picker-search) {
     position: sticky;
@@ -769,9 +729,4 @@
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
-}
-/* A second tap, as what the first put away still sinks or a moment after, is no answer either: the card keeps it. */
-:root[data-hand] .mark-card[data-settling] > *,
-:root[data-hand]:has(:is(.matter-sheets, .matter-modal-backdrop)[data-leaving]) .mark-card > * {
-  pointer-events: none;
 }

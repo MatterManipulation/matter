@@ -827,7 +827,7 @@ test("a notification's place shows over whatever page its window was at", async 
   await press(buttonIn(item(), "Changes"));
   expect(shown()).toBe("end");
   await act(async () => tell(ready));
-  await press(document.querySelector<HTMLElement>(".notification-card .matter-button"));
+  await press(buttonIn(document.querySelector(".hand-card[data-line]"), "Open South is ready"));
   expect(shown()).toBe("item");
   expect(item().textContent).toContain("Words of south");
 });
@@ -875,7 +875,7 @@ test("a turn that ended says so while its conversation isn't on the page that sh
   expect(await said()).toBe(true);
 });
 
-test("a card's Open comes back to the page its conversation was drawn on", async () => {
+test("news of a turn opens the page its conversation was drawn on", async () => {
   aside = true;
   let tell = (_: FinishedCard) => {};
   await start(atNorth, {
@@ -886,10 +886,10 @@ test("a card's Open comes back to the page its conversation was drawn on", async
   });
   const conversation = { kind: "quark", installation: "atlas", key: "side" } as const;
   await act(async () => tell({ id: "f", from: "Atlas", line: "Reviewed", conversation }));
-  const card = [...document.querySelectorAll<HTMLElement>(".notification-card")].find((each) =>
+  const card = [...document.querySelectorAll(".hand-card[data-line]")].find((each) =>
     each.textContent?.includes("Reviewed"),
   );
-  await press(card?.querySelector(".matter-button"));
+  await press(buttonIn(card, "Open Atlas"));
   expect(shown()).toBe("end");
 });
 
@@ -906,7 +906,11 @@ test.each([
     },
   });
   const finished = { from: "Matter", conversation: { kind: "matter" } } as const;
-  const says = (line: string) => document.body.textContent?.includes(line);
+  // A card on its way out is no news: the test before may have left one sinking.
+  const says = (line: string) =>
+    [...document.querySelectorAll("[data-matter-overlay]:not([data-leaving])")].some((card) =>
+      card.textContent?.includes(line),
+    );
   await act(async () => tell({ ...finished, id: "f1", line: "Seen as it ended" }));
   expect(says("Seen as it ended")).toBe(false);
   await goHome();

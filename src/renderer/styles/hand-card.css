@@ -1,0 +1,676 @@
+/* ━━ The phone's card (src/renderer/hand-card/) ━━
+   What waits for the person, at the foot of the page in the bar's place: the
+   exact thing, and under it, always in the same place, who asks and two
+   circles. It is a sheet's fill, edge and way of moving (sheet.css,
+   sheet-motion.ts) with no scrim: the page behind it stays the person's. */
+.hand-card-layer {
+  position: fixed;
+  z-index: 405;
+  inset: 0;
+  /* What use-hand-layer.ts reads the inset by. */
+  padding-bottom: var(--safe-bottom);
+  pointer-events: none;
+}
+.hand-card {
+  --card-side: 18px;
+  position: absolute;
+  right: calc(var(--sheet-gap) + var(--safe-right));
+  /* Over the page's own field while the person types there (use-hand-layer.ts). */
+  bottom: max(var(--sheet-gap) + var(--safe-bottom), var(--card-lift, 0px));
+  left: calc(var(--sheet-gap) + var(--safe-left));
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  /* A page too short for that, on its side or over a keyboard, gives it all it has. */
+  max-height: min(
+    max(60dvh, 216px),
+    var(--card-most, 100dvh),
+    100dvh -
+    var(--safe-top) -
+    var(--safe-bottom) -
+    2 *
+    var(--sheet-gap)
+  );
+  margin: 0 auto;
+  outline: none;
+  color: var(--matter-text);
+  font: var(--matter-size-body) / 1.3 var(--matter-font);
+  pointer-events: auto;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.hand-card-face {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--matter-border);
+  border-radius: var(--sheet-radius);
+  background: var(--sheet-fill);
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--matter-shadow-color) 35%, transparent);
+}
+/* What waits behind it: an edge each, two at most, which move with it. */
+.hand-card[data-behind]::before,
+.hand-card[data-behind="2"]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -7px;
+  right: 12px;
+  left: 12px;
+  height: 40px;
+  border: 1px solid var(--matter-border);
+  border-bottom: 0;
+  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+  background: var(--sheet-fill);
+  opacity: 0.8;
+}
+.hand-card[data-behind="2"]::after {
+  z-index: -2;
+  top: -14px;
+  right: 24px;
+  left: 24px;
+  opacity: 0.55;
+}
+/* The grip is a sheet's handle, and a button for a screen reader and the keys. */
+.hand-card-grip {
+  align-self: stretch;
+  box-sizing: border-box;
+  padding: 8px 0 0;
+  border: 0;
+  background: none;
+}
+.hand-card-ask {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ── The name in the foot ── */
+.hand-card-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-weight: 600;
+}
+.hand-card-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The arrow's own room is on its right, so it stands close behind the name. */
+.hand-card-name > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline: -1px -4px;
+  opacity: 0.5;
+}
+/* A name that is what is asked is read whole. */
+.hand-card-name[data-whole] > span {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* ── The exact thing ──
+   It scrolls over the foot, fading where there is more of it, and only then is
+   it ruled off from the foot. */
+.hand-card-face {
+  timeline-scope: --hand-card-thing;
+}
+.hand-card-thing {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 6px;
+  scroll-timeline: --hand-card-thing block;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--page-more)), transparent);
+  animation: hand-card-more linear both;
+  animation-timeline: --hand-card-thing;
+  animation-range: calc(100% - 44px) 100%;
+}
+.hand-card-thing:empty {
+  display: none;
+}
+/* What is typed is never faded. */
+.hand-card-thing:has(.matter-field:focus) {
+  mask-image: none;
+}
+@keyframes hand-card-more {
+  from {
+    --page-more: 44px;
+  }
+  to {
+    --page-more: 0px;
+  }
+}
+@keyframes hand-card-ruled {
+  from,
+  to {
+    border-top-color: color-mix(in srgb, var(--matter-border) 60%, transparent);
+  }
+}
+.hand-card-exact {
+  margin: 0;
+  padding: 0 var(--card-side);
+  color: var(--matter-text);
+  font: 14px / 21px var(--matter-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hand-card-exact + .hand-card-exact {
+  margin-top: 10px;
+}
+.hand-card-quiet {
+  margin: 0;
+  padding: 0 var(--card-side) 8px;
+  color: var(--matter-text-secondary);
+  font: var(--matter-size-small) / 1.4 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+/* What bears on the answer, over the foot: nothing scrolls it away. */
+.hand-card-note {
+  flex: none;
+  margin: 0;
+  padding: 8px var(--card-side) 0;
+  color: var(--matter-text-secondary);
+  font: var(--matter-size-small) / 1.4 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.hand-card-note[data-trouble] {
+  color: var(--matter-danger);
+}
+/* An edit reaches the card's sides, with no box of its own. */
+.hand-card-thing .conversation-diff {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: 14px / 21px var(--matter-font-mono);
+}
+.hand-card-thing .conversation-diff + .conversation-diff {
+  margin-top: 12px;
+}
+.hand-card-thing .conversation-diff-path {
+  padding: 0 var(--card-side) 8px;
+  border: 0;
+  color: var(--matter-text-secondary);
+  font: var(--matter-size-small) / 1.4 var(--matter-font);
+}
+.hand-card-thing .conversation-diff-line {
+  grid-template-columns: 16px minmax(0, 1fr);
+  padding: 0 var(--card-side);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hand-card-thing .conversation-diff-line > span {
+  text-align: start;
+}
+.hand-card-thing .conversation-diff-gap {
+  padding: 1px var(--card-side) 1px calc(var(--card-side) + 16px);
+}
+
+/* ── A question ── */
+.hand-card-heading {
+  margin: 0;
+  padding: 4px var(--card-side) 6px;
+  font: 600 var(--matter-size-title) / 1.35 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.hand-card-choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+}
+.hand-card-choice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--matter-text);
+  font: inherit;
+  text-align: start;
+}
+.hand-card-choice + :is(.hand-card-choice, .hand-card-field) {
+  border-top: 1px solid color-mix(in srgb, var(--matter-border) 60%, transparent);
+}
+.hand-card-choice:active:not([aria-disabled]) {
+  background: var(--matter-press);
+}
+.hand-card-choice[data-own] {
+  color: var(--matter-text-secondary);
+}
+.hand-card-choice-words {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hand-card-choice-words > small {
+  display: block;
+  margin-top: 2px;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+.hand-card-box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--matter-border);
+  border-radius: 7px;
+}
+.hand-card-choice[aria-pressed="true"] > .hand-card-box {
+  border-color: var(--matter-accent);
+  background: var(--matter-accent);
+  color: var(--matter-on-accent);
+}
+.hand-card-box > svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+}
+.hand-card-picked {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--matter-accent);
+}
+
+/* ── What the person types: a word, a secret, a name ── */
+.hand-card-field {
+  position: relative;
+  display: block;
+  padding: 6px var(--card-side);
+}
+.hand-card-choices > .hand-card-field {
+  padding: 6px 0;
+}
+.hand-card-field > .matter-field {
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--matter-border);
+  border-radius: 16px;
+  background: var(--matter-sunken);
+  color: var(--matter-text);
+  font: var(--matter-size-body) / 1.3 var(--matter-font);
+}
+.hand-card-field > .matter-field[data-invalid] {
+  border-color: var(--matter-danger);
+}
+.hand-card-field > .matter-field:not([data-invalid]):focus {
+  border-color: var(--matter-accent);
+  outline: none;
+  box-shadow: none;
+}
+.hand-card-field > .matter-field::placeholder {
+  color: var(--matter-text-secondary);
+}
+.hand-card-field[data-masked] > .matter-field {
+  padding-inline-end: 48px;
+}
+.hand-card-label {
+  display: block;
+  padding-bottom: 6px;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  overflow-wrap: anywhere;
+}
+.hand-card-label > code {
+  color: var(--matter-text);
+  font-family: var(--matter-font-mono);
+}
+.hand-card-reveal {
+  position: absolute;
+  top: 6px;
+  right: var(--card-side);
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--matter-text-secondary);
+}
+.hand-card-reveal > svg {
+  width: 20px;
+  height: 20px;
+}
+.hand-card-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--matter-target);
+  padding: 0 var(--card-side);
+  color: var(--matter-accent);
+  font-size: var(--matter-size-small);
+  text-decoration: none;
+}
+.hand-card-host {
+  color: var(--matter-text-secondary);
+}
+
+/* ── What a request states (`RequestFacts`, `PermissionFacts`) ── */
+.hand-card-facts,
+.hand-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 var(--card-side);
+  color: var(--matter-text-secondary);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
+  overflow-wrap: anywhere;
+}
+.hand-card-facts:not(:has(> :not(:empty))) {
+  display: none;
+}
+.hand-card-facts
+  :is(
+    .confirm-rows-summary,
+    .confirm-asks-first,
+    .confirm-call,
+    .confirm-call-path,
+    .confirm-remembered,
+    .confirm-stays-on-lead,
+    .confirm-stays-on-tool,
+    .confirm-fields,
+    .confirm-details-body,
+    .confirm-details-title
+  ) {
+  margin: 0;
+  font-size: var(--matter-size-small);
+}
+.hand-card-facts .confirm-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hand-card-facts .confirm-facts:empty {
+  display: none;
+}
+.hand-card-facts .confirm-row {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+.hand-card-facts :is(.confirm-row-label, .confirm-details-label) {
+  font-size: var(--matter-size-caption);
+}
+.hand-card-facts .confirm-row-value {
+  display: block;
+  overflow: visible;
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
+}
+/* The one thing it is about, as a command is: an address, a path, a name. */
+.hand-card-facts .confirm-row:only-child > .confirm-row-value {
+  font: 14px / 21px var(--matter-font-mono);
+}
+.hand-card-facts .confirm-row[data-warn] .confirm-row-value {
+  color: var(--matter-warn);
+}
+.hand-card-facts .confirm-call-line {
+  color: var(--matter-text);
+  white-space: normal;
+}
+.hand-card-facts .confirm-details {
+  margin: 0;
+}
+.hand-card-facts :is(.confirm-details-list, .confirm-details-code, .confirm-diffs) {
+  max-height: none;
+  overflow: visible;
+}
+.hand-card-facts .confirm-diffs {
+  margin: 0 calc(-1 * var(--card-side));
+}
+/* Its room to press takes none from the line it ends. */
+.hand-card-facts .confirm-details-toggle {
+  min-height: var(--matter-target);
+  margin-block: -12px;
+}
+/* On the desk it shares a row with the answers, and grows along it. */
+.hand-card-facts .confirm-remembered {
+  flex: none;
+}
+
+/* ── A plain row over the foot: an answer more ── */
+.hand-card-row {
+  flex: none;
+  min-height: var(--matter-row);
+  padding: 8px var(--card-side);
+  border: 0;
+  background: none;
+  color: var(--matter-text);
+  font: inherit;
+  text-align: start;
+}
+.hand-card-row:active {
+  background: var(--matter-press);
+}
+
+/* ── The foot: who asks, and the circles ── */
+.hand-card-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 14px var(--card-side);
+  border-top: 1px solid transparent;
+  animation: hand-card-ruled linear both;
+  animation-timeline: --hand-card-thing;
+}
+/* Under rows ruled off from one another it is ruled off as they are. */
+.hand-card-thing:has(.hand-card-choices) ~ .hand-card-foot {
+  border-top-color: color-mix(in srgb, var(--matter-border) 60%, transparent);
+  animation: none;
+}
+.hand-card-who {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.hand-card-ring {
+  flex: none;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  border: 1.5px solid var(--matter-border);
+  border-radius: 50%;
+}
+.hand-card-ring[data-wants="permission"] {
+  border-color: var(--matter-warn);
+}
+.hand-card-ring[data-wants="answer"] {
+  border-color: var(--matter-accent);
+}
+.hand-card-ring > :is(svg, .matter-agent-icon, .matter-nav-icon) {
+  width: 17px;
+  height: 17px;
+}
+.hand-card-words {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+/* An answer rests on what is asked: what doesn't fit here (`fitsFoot`) stands whole over it. */
+.hand-card-says {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  overflow-wrap: anywhere;
+}
+.hand-card-says[data-wants="permission"] {
+  color: var(--matter-warn);
+}
+.hand-card-circle {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--matter-text) 9%, transparent);
+  color: var(--matter-text);
+}
+/* What a finger presses, wider than what is drawn. */
+.hand-card-circle::before {
+  content: "";
+  position: absolute;
+  inset: -8px -5px;
+}
+.hand-card-circle > svg {
+  width: 20px;
+  height: 20px;
+}
+.hand-card-circle[data-tone="yes"] {
+  background: var(--matter-accent);
+  color: var(--matter-on-accent);
+}
+.hand-card-circle[data-tone="danger"] {
+  background: var(--matter-danger);
+  color: var(--matter-on-accent);
+}
+.hand-card-circle[data-dim] {
+  opacity: 0.35;
+}
+.hand-card-circle:active:not([aria-disabled]) {
+  filter: brightness(0.9);
+}
+:root[data-shape="square"] :is(.hand-card-circle, .hand-card-ring) {
+  border-radius: 0;
+}
+/* A second tap, meant for what just closed over it, is no answer: it keeps it. */
+.hand-card[data-settling] > *,
+:root:has(:is(.matter-sheets, .matter-modal-backdrop)[data-leaving]) .hand-card > * {
+  pointer-events: none;
+}
+
+/* ── News: one line over the bar ── */
+.hand-card[data-line] {
+  right: calc(12px + var(--safe-right));
+  bottom: max(var(--matter-bar-room), var(--card-lift, 0px));
+  left: calc(12px + var(--safe-left));
+}
+.hand-card[data-line] > .hand-card-face {
+  border-radius: 32px;
+}
+.hand-card[data-line] .hand-card-foot {
+  box-sizing: border-box;
+  min-height: 62px;
+  padding: 6px 9px 6px 15px;
+  border: 0;
+}
+/* What it says ends in "…"; why something failed has two lines. */
+.hand-card[data-line] .hand-card-says {
+  -webkit-line-clamp: 1;
+}
+.hand-card[data-failed] .hand-card-says {
+  -webkit-line-clamp: 2;
+}
+.hand-failures {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hand-failure {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px var(--sheet-side);
+}
+.hand-failure-why {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  overflow-wrap: anywhere;
+}
+/* A dialog holds the person: installs wait under it, and come back as it goes. */
+body:has(.matter-modal-backdrop:not([hidden] *)) .hand-card[data-kind="installs"] {
+  display: none;
+}
+:root[data-shape="square"] .hand-card[data-line] > .hand-card-face {
+  border-radius: 0;
+}
+
+/* ── The person's own (`HandOwnRequest`, the kit's `ConfirmModal`) ──
+   The sheet with its scrim (sheet.css), its foot the card's. */
+:root[data-hand] .matter-modal-backdrop > .matter-modal-content.hand-card-sheet {
+  --card-side: 18px;
+  gap: 0;
+  max-width: 560px;
+  overflow: hidden;
+  padding: 0;
+}
+:root[data-hand] .hand-card-sheet > .matter-sheet-handle {
+  margin: 0;
+}
+/* Its own part scrolls on a phone's side too, and its foot stays. */
+:root[data-hand] .matter-modal-content.hand-card-sheet > .hand-card-ask {
+  flex-shrink: 1;
+  timeline-scope: --hand-card-thing;
+}
+
+/* ── A page left short by its keyboard, on its side ──
+   What is typed and the foot stay whole: all else gives way. */
+@media (max-height: 240px) {
+  .hand-card {
+    --sheet-gap: 2px;
+  }
+  .hand-card-grip {
+    height: 12px;
+    padding-top: 4px;
+  }
+  .hand-card-thing {
+    padding-top: 0;
+  }
+  .hand-card-foot {
+    padding-block: 4px;
+  }
+  .hand-card-field {
+    padding-block: 2px;
+  }
+  .hand-card-field > .matter-field {
+    height: 44px;
+  }
+}
+
+/* An iPhone on its side makes a page's words larger as it likes; Android's own
+   size, which the person set, is no part of this rule. */
+@supports (-webkit-touch-callout: none) {
+  :root[data-hand] {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+}

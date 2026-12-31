@@ -19,7 +19,7 @@ const LOOKS: Look[] = [
     query: "windows=conversation,marketplace",
     scenes: ["command"],
   },
-  { name: "phone", size: [360, 760], touch: true, scenes: [...ASKS, ...NEWS] },
+  { name: "phone", size: [360, 760], touch: true, scenes: [...ASKS, "turnOn", ...NEWS] },
   // As narrow, with a mouse.
   { name: "narrow", size: [360, 760], scenes: [...ASKS, ...NEWS] },
   // A phone with its keyboard up.
@@ -54,7 +54,8 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
       seen[scene] = await web.executeJavaScript(`small.say("${scene}")`);
       await web.executeJavaScript('small.say("clear")');
     }
-    if (scenes.includes("toast")) {
+    // The phone's card has neither "…" nor a reason: they are in the conversation.
+    if (scenes.includes("toast") && !touch) {
       seen.more = await web.executeJavaScript(
         'small.say("command").then(() => small.press("More choices"))',
       );
@@ -79,28 +80,47 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
     if (name === "phone") {
       measured.underMark = await web.executeJavaScript('small.covered("mark")');
       measured.underPage = await web.executeJavaScript('small.covered("page")');
-      measured.underOwn = await web.executeJavaScript('small.covered("card")');
       await web.executeJavaScript('small.say("secret")');
       measured.typedUpright = await web.executeJavaScript("small.typing()");
       await web.executeJavaScript('small.say("clear")');
       measured.atWork = await web.executeJavaScript("small.atWork()");
-      measured.putAwayOnPhone = await web.executeJavaScript('small.leaves("Put away")');
+      // Turned on its side while typed in, with the inset it settles at said after the page's size.
+      await web.executeJavaScript('small.say("secret")');
+      await web.executeJavaScript("small.typing()");
+      window.setContentSize(800, 191);
+      await web.executeJavaScript("small.settle()");
+      await web.executeJavaScript(
+        'document.documentElement.style.setProperty("--matter-inset-top", "26px")',
+      );
+      await web.executeJavaScript("small.settle()");
+      measured.turned = await web.executeJavaScript("small.typedNow()");
+      await web.executeJavaScript('small.say("clear")');
+      window.setContentSize(...size);
+      await web.executeJavaScript("small.settle()");
+      // Last: what is put away stays so.
+      measured.sunk = await web.executeJavaScript("small.sinks()");
     }
     if (name === "side") {
-      for (const scene of ["secret", "fields"]) {
-        await web.executeJavaScript(`small.say("${scene}")`);
-        await web.executeJavaScript("small.typing()");
-        // Its keyboard comes up, which takes of the page's height; the system's bar has its own.
-        await web.executeJavaScript(
-          'document.documentElement.style.setProperty("--matter-inset-top", "26px")',
-        );
-        window.setContentSize(size[0], 152);
-        await web.executeJavaScript("small.settle()");
-        measured[`${scene}Typed`] = await web.executeJavaScript("small.typing()");
-        await web.executeJavaScript('small.say("clear")');
-        window.setContentSize(...size);
-        await web.executeJavaScript("small.settle()");
-      }
+      measured.typed = [];
+      // What the keyboard leaves of the page: 162 on an S20, 191 on an S23, about 160 on an iPhone.
+      for (const scene of ["secret", "fields"])
+        for (const height of [150, 162, 191, 220]) {
+          await web.executeJavaScript(`small.say("${scene}")`);
+          await web.executeJavaScript("small.typing()");
+          // The system's bar has its own.
+          await web.executeJavaScript(
+            'document.documentElement.style.setProperty("--matter-inset-top", "26px")',
+          );
+          window.setContentSize(size[0], height);
+          await web.executeJavaScript("small.settle()");
+          (measured.typed as unknown[]).push({
+            scene,
+            ...(await web.executeJavaScript("small.typedNow()")),
+          });
+          await web.executeJavaScript('small.say("clear")');
+          window.setContentSize(...size);
+          await web.executeJavaScript("small.settle()");
+        }
     }
     window.destroy();
   }

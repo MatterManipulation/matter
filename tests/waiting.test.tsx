@@ -286,16 +286,17 @@ test("in the hand a request the person started is the one sheet, and a drag canc
   }));
   onTestFinished(() => void vi.unstubAllGlobals());
   await start(bridge);
+  const card = () => document.querySelector(".hand-card-layer:not([data-leaving]) > .hand-card");
   await push([request("theirs", "Deploy the board?", 2)]);
-  expect(dialog()?.classList.contains("waiting-card")).toBe(true);
+  expect(card()).not.toBeNull();
   await push([
     request("theirs", "Deploy the board?", 2),
     request("mine", "Delete Alpha?", 0, { caller: { kind: "person" }, confirmLabel: "Delete" }),
   ]);
   const own = () => document.querySelector<HTMLElement>(".matter-modal-content");
-  expect(dialog()).toBeNull();
-  expect(own()?.querySelector(".matter-sheet-name")?.textContent).toBe("Delete Alpha?");
-  expect(own()?.querySelector(".matter-sheet-detail")?.textContent).toBe("Board");
+  expect(card()).toBeNull();
+  expect(own()?.querySelector(".hand-card-name")?.textContent).toBe("Delete Alpha?");
+  expect(own()?.querySelector(".hand-card-says")?.textContent).toBe("Board");
   expect(buttonIn(own(), "Later")).toBeNull();
   const handle = own()?.querySelector(".matter-sheet-handle") as Element;
   for (const [type, y, at] of [
@@ -315,7 +316,7 @@ test("in the hand a request the person started is the one sheet, and a drag canc
   // Gone while its cancel is on the way, not back for a moment.
   expect(own()).toBeNull();
   await push([request("theirs", "Deploy the board?", 2)]);
-  expect(dialog()?.classList.contains("waiting-card")).toBe(true);
+  expect(card()).not.toBeNull();
 });
 
 test("a request the person started can't be put away and has no note, and Escape cancels it", async () => {
