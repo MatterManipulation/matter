@@ -6,10 +6,11 @@ import { askKey } from "./ask-in-front.ts";
 /** What the person has chosen or typed on each question that waits, by
  * computer and ask: Matter's waiting card and the conversation's panel both
  * answer it, and draw the same, whichever of them it was typed in and however
- * often they close. */
+ * often they close. A secret is never kept: it goes with the form it was typed in. */
 const drafts = new Map<string, QuestionDraft>();
 const listeners = new Set<() => void>();
 const keyOf = (computer: string, ask: ShownAsk) => JSON.stringify([computer, askKey(ask)]);
+const isSecret = (field: QuestionField) => "secret" in field && field.secret === true;
 const changed = () => {
   for (const listener of [...listeners]) listener();
 };
@@ -21,6 +22,11 @@ const subscribe = (listener: () => void) => {
 /** The draft of question `ask` on `computer`, once the person entered anything. */
 export const questionDraft = (computer: string, ask: ShownAsk): QuestionDraft | undefined =>
   drafts.get(keyOf(computer, ask));
+
+const withoutSecrets = (draft: QuestionDraft, fields: readonly QuestionField[]): QuestionDraft => {
+  const secrets = new Set(fields.filter(isSecret).map(({ key }) => key));
+  return Object.fromEntries(Object.entries(draft).filter(([key]) => !secrets.has(key)));
+};
 
 /** Its question answered, or done with: the draft goes. */
 export function dropQuestionDraft(computer: string, ask: ShownAsk): void {
@@ -37,15 +43,15 @@ export function useQuestionDraft(
 ): readonly [QuestionDraft, (field: string, value: QuestionDraft[string]) => void] {
   const key = ask && keyOf(computer, ask);
   const shared = useSyncExternalStore(subscribe, () => (key ? drafts.get(key) : undefined));
-  const [own, setOwn] = useState<QuestionDraft>(() => (key && drafts.get(key)) || draftOf(fields));
+  const [own, setOwn] = useState<QuestionDraft>(() => ({ ...draftOf(fields), ...shared }));
   const change = (field: string, value: QuestionDraft[string]) => {
-    const next = { ...((key && drafts.get(key)) ?? own), [field]: value };
+    const next = { ...own, ...(key && drafts.get(key)), [field]: value };
     setOwn(next);
     if (!key) return;
-    drafts.set(key, next);
+    drafts.set(key, withoutSecrets(next, fields));
     changed();
   };
-  return [shared ?? own, change];
+  return [shared ? { ...own, ...shared } : own, change];
 }
 
 /** Drops those of every computer `keep` doesn't name, or of all. */

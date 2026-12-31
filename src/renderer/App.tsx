@@ -373,6 +373,7 @@ export function MatterWorkspace({
     buttonsFirst,
     appearance,
     names,
+    drawsIn: conversation.conversations.drawsIn,
     pour,
     pourHome,
   });
@@ -474,6 +475,31 @@ export function MatterWorkspace({
         </Suspense>
       )}
       {pours.length > 0 && <Pour pours={pours} inks={look.inks} onDone={poured} />}
+      {/* Ahead of the mark, which reads where its card is once the card has moved. */}
+      <MarkCards
+        card={card}
+        top={cardsTop}
+        waiting={() => (
+          <WaitingCard
+            asks={waitingAsks}
+            items={dialogItems}
+            held={held}
+            scopeOf={parts.scopeOf}
+            showConversation={conversation.showConversation}
+            shows={placed.showsConversation}
+            showBar={() => backNav.nucleusControl.current?.show()}
+            closeHome={closeHome}
+          />
+        )}
+        cards={cards}
+        held={held}
+        registry={registry}
+        askToFix={matterAsks.askToFix}
+        reviewUpdates={updates.reviewUpdates}
+        opens={opens}
+        showConversation={conversation.showConversation}
+        closeHome={closeHome}
+      />
       <WorkspaceMark
         palette={theme.palette}
         first={first}
@@ -506,30 +532,6 @@ export function MatterWorkspace({
         dictation={dictation}
         voice={voice}
         registry={registry}
-      />
-      <MarkCards
-        card={card}
-        top={cardsTop}
-        waiting={() => (
-          <WaitingCard
-            asks={waitingAsks}
-            items={dialogItems}
-            held={held}
-            scopeOf={parts.scopeOf}
-            showConversation={conversation.showConversation}
-            shows={placed.showsConversation}
-            showBar={() => backNav.nucleusControl.current?.show()}
-            closeHome={closeHome}
-          />
-        )}
-        cards={cards}
-        held={held}
-        registry={registry}
-        askToFix={matterAsks.askToFix}
-        reviewUpdates={updates.reviewUpdates}
-        opens={opens}
-        showConversation={conversation.showConversation}
-        closeHome={closeHome}
       />
       <UpdateAllWhenAsked device={device} ask={matterAsks.askMatter} updates={updates} />
       {device.inApp && <DictationLayer recording={recording} />}

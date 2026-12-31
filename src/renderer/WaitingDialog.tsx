@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { ModalBackdrop, relativeTime, useEscapeToClose, useNow } from "@matter/ui";
+import { ModalBackdrop, relativeTime, useNow } from "@matter/ui";
 import {
   ApprovalPending,
   ApprovalTitle,
@@ -12,12 +12,14 @@ import {
   ROW,
   type ShownAsk,
   useArmed,
+  useEscapeLayer,
 } from "@matter/ui/host";
 import {
   type KeyboardEvent,
   type ReactNode,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -49,6 +51,8 @@ import {
 
 /** Where the person types, which nothing takes the keys from. */
 const TYPING = "input, textarea, [contenteditable='true']";
+/** Matter's open bar, which lies over the card (Nucleus.tsx). */
+const BAR = "[data-matter-bar]";
 
 /**
  * What waits for the person's answer, on the small bar: one item in full, a
@@ -75,6 +79,7 @@ export function WaitingDialog({
   go,
   shows,
   pick,
+  onPicked,
   onMore,
   computerOf = () => undefined,
   scope = (_computer, part) => part,
@@ -100,13 +105,15 @@ export function WaitingDialog({
   /** Takes the person to a conversation on its computer, where its panel
    * answers what it asks, `ask` in front. */
   go(conversation: ShownConversation, computer: string, ask: ShownAsk): void;
-  /** Whether a window of the conversation's own on its computer is in sight
-   * (Matter's conversation, or one of its quark's): there Open has nowhere to go. */
+  /** Whether a window in sight shows the conversation on its computer: there
+   * Open has nowhere to go. */
   shows(conversation: ShownConversation, computer: string): boolean;
   /** A computer's name, while the card has several to tell apart; none with one. */
   computerOf?(computer: string): string | undefined;
   /** A request the person picked outside the dialog, from a notification. */
   pick?: { id: string | null } | null;
+  /** The card took `pick`: it counts once. */
+  onPicked?(): void;
   /** Puts the card away and lists what waits, in the bar. */
   onMore(): void;
 }) {
@@ -116,13 +123,19 @@ export function WaitingDialog({
    * (`chosenItem`), though another computer's older ask arrives. */
   const [kept, setKept] = useState<string | null>(null);
   // One notification for several opens on the oldest.
+  const tookPick = useEffectEvent(() => onPicked?.());
   useEffect(() => {
-    if (pick) setChosen(pick.id);
+    if (!pick) return;
+    setChosen(pick.id);
+    tookPick();
   }, [pick]);
   const now = useNow();
   const detail = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const titleId = useId();
+  /** Whether the focus was last in the card: a button that goes with its
+   * question takes the focus with it, and says nothing. */
+  const answering = useRef(false);
   const item =
     items.find((item) => item.kind === "confirmation" && item.request.caller?.kind === "person") ??
     chosenItem(items, chosen, kept);
@@ -138,20 +151,25 @@ export function WaitingDialog({
   // own included: the card's way out is to be put away, by Escape too.
   const held = useAtomValue(connectionsAtom);
   const itemAway = item !== undefined && connectionOf(held, item.computer)?.state.kind === "away";
-  useEscapeToClose(later, item !== undefined && (!started || itemAway));
+  // One that came while Matter's bar is open lies under it: Escape is the bar's.
+  useEscapeLayer(later, item !== undefined && (!started || itemAway), () =>
+    !started && document.querySelector(BAR) ? card.current : null,
+  );
   // What a conversation out of sight asks: Open goes there.
   const asked = !item || started ? undefined : answeredIn(item);
   const where = asked && item && !shows(asked, item.computer) ? asked : undefined;
   // The item shown changed (the one before was answered, or the card just
   // opened): a focus left on nothing goes to the item, but not one the person
-  // types with, nor for what they weren't looking at and didn't pick.
+  // types with, one in Matter's open bar, nor for what they weren't looking at
+  // and didn't pick, unless they were answering here.
   const shownId = item?.id;
   const picked = shownId !== undefined && shownId === chosen;
   const elsewhere = where !== undefined && !picked;
   useEffect(() => {
     const active = document.activeElement;
-    if (started || !shownId || elsewhere || card.current?.contains(active)) return;
-    if (!picked && active?.matches(TYPING)) return;
+    if (started || !shownId || card.current?.contains(active)) return;
+    if (elsewhere && !answering.current) return;
+    if (!picked && (active?.matches(TYPING) || active?.closest(BAR))) return;
     detail.current?.focus();
   }, [shownId, started, elsewhere, picked]);
   // Put away or answered last, the focus it took goes back where it was.
@@ -204,6 +222,12 @@ export function WaitingDialog({
       aria-modal={started ? true : undefined}
       className="mark-card waiting-card matter-glass"
       data-matter-overlay=""
+      onFocus={() => {
+        answering.current = true;
+      }}
+      onBlur={() => {
+        answering.current = false;
+      }}
     >
       <section
         ref={detail}

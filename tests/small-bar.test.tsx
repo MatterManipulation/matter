@@ -224,16 +224,56 @@ test("a question's card taken away as it is answered fades where it was, taking 
   await draw(<Card key="c" id="c" />);
   expect(cards().map(({ id }) => id)).toEqual(["c"]);
   // Put away, it has faded by itself.
-  const gone = vi.fn();
-  leaveToMark(cards()[0] ?? null, gone);
+  leaveToMark(cards()[0] ?? null, () => root.render(null));
   await act(async () => ended.at(-1)?.());
-  expect(gone).toHaveBeenCalledOnce();
-  await draw(null);
   expect(cards()).toEqual([]);
   // News leaves by itself, or for what replaces it.
   await draw(<Card id="d" asks={false} />);
   await draw(null);
   expect(cards()).toEqual([]);
+});
+
+test("the picture an answered card leaves keeps nothing that was typed and is no dialog; a card leaving takes no second press", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const ended: (() => void)[] = [];
+  Element.prototype.animate = () =>
+    ({
+      finished: new Promise<void>((done) => ended.push(done)),
+      cancel() {},
+      finish() {},
+    }) as never;
+  onTestFinished(() => {
+    delete (Element.prototype as { animate?: unknown }).animate;
+    vi.unstubAllGlobals();
+  });
+  await draw(
+    <section className="mark-card" role="dialog" aria-modal="true" data-matter-overlay="">
+      <MarkCardHead title="Sign in?" asks />
+      <input type="password" defaultValue="hunter22" />
+      <textarea defaultValue="not this one" />
+    </section>,
+  );
+  await draw(null);
+  const picture = card();
+  expect(picture?.textContent).toContain("Sign in?");
+  expect(picture?.outerHTML).not.toMatch(/hunter22|not this one|aria-modal|role="dialog"/);
+  expect(picture?.querySelector("input")?.value).toBe("");
+  expect(picture?.querySelector("textarea")?.value).toBe("");
+  await act(async () => ended.at(-1)?.());
+
+  const Card = () => (
+    <section className="mark-card" data-matter-overlay="">
+      <MarkCardHead title="Run this command?" asks />
+    </section>
+  );
+  await draw(<Card />);
+  const gone = vi.fn();
+  leaveToMark(card(), gone);
+  leaveToMark(card(), gone);
+  await act(async () => {
+    for (const end of ended) end();
+  });
+  expect(gone).toHaveBeenCalledOnce();
 });
 
 const approval = {

@@ -4,11 +4,14 @@ import { expect, test } from "vitest";
 import { isShared } from "../src/sdk/react-modules.ts";
 
 /** What each holds for the whole page: Escape's one stack, what a menu was
- * opened from, and the answers lost on their way. */
+ * opened from, the answers lost on their way, what is typed on a question, and
+ * which one is in front. */
 const HELD_ONCE = [
   "src/ui/escape-core.ts",
   "src/ui/popover.ts",
   "src/ui/conversation/lost-answers.ts",
+  "src/ui/conversation/question-drafts.ts",
+  "src/ui/conversation/ask-in-front.ts",
 ];
 
 test("Matter's page carries no second copy of what the kit holds once, so one Escape closes one layer", async () => {

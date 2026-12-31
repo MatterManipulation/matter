@@ -425,27 +425,68 @@ async function press(label: string) {
   return now();
 }
 
-/** A question's card as its answer takes it off the page: what still shows of
- * it a frame later, and how much of that moves on its own. */
-async function answered() {
+/** A question's card as its button `label` takes it off the page: how much of
+ * it shows in each frame after, where, and how much of it moves on its own. */
+async function leaves(label: string) {
   scenes.command();
   await settle();
   const was = box(find(".mark-card"));
-  const allow = [...document.querySelectorAll<HTMLButtonElement>(".mark-card button")].find(
-    (button) => button.textContent === "Allow",
+  const named = [...document.querySelectorAll<HTMLButtonElement>(".mark-card button")].find(
+    (button) => (button.getAttribute("aria-label") ?? button.textContent) === label,
   );
-  for (let at = 0; at < 240 && allow?.disabled !== false; at++) await frame();
-  allow?.click();
-  for (let at = 0; at < 60 && allow?.isConnected; at++) await frame();
-  const left = find(".mark-card");
-  const now = box(left);
-  const parts = left?.getAnimations({ subtree: true }).length ?? 0;
+  for (let at = 0; at < 240 && named?.disabled !== false; at++) await frame();
+  named?.click();
+  const shows: number[] = [];
+  let moving = 0;
+  let last = was;
+  for (let at = 0; at < 60; at++) {
+    await frame();
+    const left = find(".mark-card");
+    if (!left) break;
+    shows.push(Number(getComputedStyle(left).opacity));
+    moving = Math.max(moving, left.getAnimations({ subtree: true }).length);
+    last = box(left);
+  }
   await settle();
-  return { was, now, moving: parts, after: box(find(".mark-card")) };
+  const after = box(find(".mark-card"));
+  scenes.clear();
+  await settle();
+  return { was, last, shows, moving, after };
+}
+
+/** The mark in a card's place as the card moves under a second window's
+ * header, and which of the two is over the other under a dialog's scrim. */
+async function moved() {
+  scenes.command();
+  await settle();
+  const before = now();
+  window.dispatchEvent(
+    new KeyboardEvent("keydown", { key: ",", code: "Comma", metaKey: true, bubbles: true }),
+  );
+  for (let at = 0; at < 240 && box(find(".mark-card"))?.top === before.card?.top; at++)
+    await frame();
+  await settle();
+  const after = now();
+  const scrim = document.body.appendChild(document.createElement("div"));
+  scrim.className = "matter-modal-backdrop";
+  const over = (selector: string) => {
+    const element = find(selector);
+    return element ? Number(getComputedStyle(element).zIndex) : 0;
+  };
+  const layers = {
+    scrim: over(".matter-modal-backdrop"),
+    card: over(".mark-card"),
+    mark: over(".nucleus"),
+  };
+  scrim.remove();
+  scenes.clear();
+  await settle();
+  return { before, after, layers };
 }
 
 const small = {
-  answered,
+  leaves,
+  moved,
   press,
   say: async (scene: Scene) => {
     scenes[scene]();

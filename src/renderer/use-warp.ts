@@ -26,19 +26,32 @@ const flashAt = (open: number, x: number): Keyframe => {
   const size = 0.55 + 0.45 * light;
   return { opacity: light, transform: `translateX(${x}px) scale(${size * (1 + light)}, ${size})` };
 };
-/** Folding, it gathers speed and leans to `x`; opening, it settles from there. */
-const folding = (at: typeof figureAt, x: number) =>
-  STEPS.map((time) => at(1 - time ** 2, x * time ** 2));
+/** How far open it is, and how far to the side of its spot. */
+interface Pose {
+  open: number;
+  x: number;
+}
+/** Folding, it gathers speed and leans to `x`, from as it is; opening, it settles from there. */
+const folding = (at: typeof figureAt, from: Pose, x: number) =>
+  STEPS.map((time) => at(from.open * (1 - time ** 2), from.x + (x - from.x) * time ** 2));
+const opened = (time: number, x: number): Pose => ({
+  open: 1 - (1 - time) ** 3,
+  x: x * (1 - time) ** 3,
+});
 const opening = (at: typeof figureAt, x: number) =>
-  STEPS.map((time) => at(1 - (1 - time) ** 3, x * (1 - time) ** 3));
+  STEPS.map((time) => {
+    const pose = opened(time, x);
+    return at(pose.open, pose.x);
+  });
 
 /**
  * The mark going from one spot to another without crossing the page: it folds
  * into a point of light, leaning a little towards where it goes, and opens
  * from one a little short of there (`lean`). Answers the spot it is drawn at
  * now, which is `to` once it has folded, and how many times it has opened out
- * of its point (`opened`). Turned back on the way, it opens where it last was
- * told to be, out of the light where that is. Where the two are one place to
+ * of its point (`opened`). Turned back as it folds, it opens where it last was
+ * told to be, out of the light where that is; as it opens, it folds from as
+ * far open as it is. Where the two are one place to
  * the eye (no `lean`: a phone's card starts at the mark), and still (reduced
  * motion, a hidden window), it is simply there.
  */
@@ -51,16 +64,18 @@ export function useWarp(
   const [at, setAt] = useState(to);
   /** Ends the fold on its way, where it then is. */
   const fold = useRef<(() => void) | null>(null);
-  const [opened, setOpened] = useState(0);
+  const [openings, setOpenings] = useState(0);
   /** How far to the side of its spot its light is as it opens. */
   const light = useRef(0);
+  /** Its opening, which may still be on its way. */
+  const settling = useRef<Animation | null>(null);
   const leaning = useEffectEvent(lean);
   const folded = useEffectEvent((out: number) => {
     light.current = at === to ? out : -(lean(at, to)?.into ?? 0);
     // Opened in the frame the fold ends in: it never shows whole where it was.
     flushSync(() => {
       setAt(to);
-      setOpened((count) => count + 1);
+      setOpenings((count) => count + 1);
     });
   });
   useLayoutEffect(() => {
@@ -68,9 +83,14 @@ export function useWarp(
     const element = figure.current;
     const way = leaning(at, to);
     if (!element || motionStill() || !way) return setAt(to);
+    const so = settling.current;
+    const from =
+      so?.playState === "running"
+        ? opened(Math.min(Number(so.currentTime) / OPEN_MS, 1), light.current)
+        : { open: 1, x: 0 };
     const fading = { duration: FOLD_MS, fill: "forwards" } as const;
-    const going = element.animate(folding(figureAt, way.out), fading);
-    const glow = flash.current?.animate(folding(flashAt, way.out), fading);
+    const going = element.animate(folding(figureAt, from, way.out), fading);
+    const glow = flash.current?.animate(folding(flashAt, from, way.out), fading);
     // A window hidden on the way doesn't draw the rest: it ends there.
     const hidden = () => going.finish();
     document.addEventListener("visibilitychange", hidden, { once: true });
@@ -89,11 +109,11 @@ export function useWarp(
     };
   }, [at, to, figure, flash]);
   useLayoutEffect(() => {
-    if (opened === 0 || motionStill()) return;
-    figure.current?.animate(opening(figureAt, light.current), OPEN_MS);
+    if (openings === 0 || motionStill()) return;
+    settling.current = figure.current?.animate(opening(figureAt, light.current), OPEN_MS) ?? null;
     flash.current?.animate(opening(flashAt, light.current), OPEN_MS);
-  }, [opened, figure, flash]);
+  }, [openings, figure, flash]);
   // Gone with the page, it folds no more.
   useLayoutEffect(() => () => fold.current?.(), []);
-  return { at, opened };
+  return { at, opened: openings };
 }

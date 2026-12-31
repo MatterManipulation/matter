@@ -13,8 +13,8 @@ type Look = Record<string, Seen> & { home: Seen };
 describe.skipIf(!drawable)("the small bar in Electron", () => {
   let measured: Record<"wide" | "two" | "phone" | "short", Look> & {
     warp: Awaited<ReturnType<SmallBar["warp"]>>;
-    answered: Awaited<ReturnType<SmallBar["answered"]>>;
-  };
+    moved: Awaited<ReturnType<SmallBar["moved"]>>;
+  } & Record<"answered" | "putAway" | "putAwayOnPhone", Awaited<ReturnType<SmallBar["leaves"]>>>;
   let folder = "";
   let stop: (() => Promise<void>) | undefined;
   afterAll(async () => {
@@ -160,12 +160,28 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     expect(frames.at(-1)).toEqual({ x: home, open: 1, lean: 0 });
   });
 
-  test("an answered question's card fades where it was, all of it as one, and is gone", () => {
-    const { was, now, moving, after } = measured.answered;
-    expect(now?.left).toBeGreaterThanOrEqual(was?.left ?? 0);
-    expect(now?.right).toBeLessThanOrEqual(was?.right ?? 0);
-    // The card's own fade: nothing in it arrives again.
-    expect(moving).toBe(1);
-    expect(after).toBeNull();
+  test("a card answered or put away fades once, all of it as one, a little upwards, and is gone", () => {
+    for (const { was, last, shows, moving, after } of [
+      measured.answered,
+      measured.putAway,
+      measured.putAwayOnPhone,
+    ]) {
+      // Never back once it goes.
+      expect(shows).toEqual([...shows].sort((one, other) => other - one));
+      expect(shows.at(-1)).toBeLessThan(0.6);
+      expect(last?.top).toBeLessThan(was?.top ?? 0);
+      expect(last?.left).toBeGreaterThan(was?.left ?? 0);
+      // The card's own fade: nothing in it arrives again.
+      expect(moving).toBe(1);
+      expect(after).toBeNull();
+    }
+  });
+
+  test("the mark stays in its card's place as a second window moves the card, and over the card under a dialog", () => {
+    const { before, after, layers } = measured.moved;
+    expect([before.card?.top, after.card?.top]).toEqual([11, 54]);
+    expect(Math.abs((after.mark?.y ?? 0) - (after.seat?.y ?? 0))).toBeLessThanOrEqual(1);
+    expect(layers.card).toBeGreaterThan(layers.scrim);
+    expect(layers.mark).toBeGreaterThan(layers.card);
   });
 });

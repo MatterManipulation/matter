@@ -86,7 +86,7 @@ export function WaitingCard({
   /** Draws a part in a held computer's scope. */
   scopeOf(connection: Connection, part: ReactNode): ReactNode;
   showConversation(conversation: ShownConversation, on: string): void;
-  /** Whether a window of the conversation's own on its computer is in sight. */
+  /** Whether a window in sight shows the conversation on its computer. */
   shows(conversation: ShownConversation, computer: string): boolean;
   /** Opens the bar, or home, which lists what waits. */
   showBar(): void;
@@ -130,6 +130,7 @@ export function WaitingCard({
         held.all.length > 1 ? connectionOf(held, computer)?.computer.name : undefined
       }
       pick={dialog.picked}
+      onPicked={dialog.onPicked}
       // Put away with it: the bar lists every one, over nothing the card says.
       onMore={() => {
         dialog.later();

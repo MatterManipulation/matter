@@ -67,8 +67,13 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
     };
     if (name === "wide") {
       measured.warp = await web.executeJavaScript("small.warp()");
-      measured.answered = await web.executeJavaScript("small.answered()");
+      measured.answered = await web.executeJavaScript('small.leaves("Allow")');
+      measured.moved = await web.executeJavaScript("small.moved()");
+      // Last: what is put away stays so.
+      measured.putAway = await web.executeJavaScript('small.leaves("Put away")');
     }
+    if (name === "phone")
+      measured.putAwayOnPhone = await web.executeJavaScript('small.leaves("Put away")');
     window.destroy();
   }
   await new Promise<void>((done) =>
