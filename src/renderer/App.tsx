@@ -514,6 +514,7 @@ export function MatterWorkspace({
             scopeOf={parts.scopeOf}
             showConversation={conversation.showConversation}
             shows={placed.showsConversation}
+            placed={conversation.isPlaced}
             showBar={() => backNav.nucleusControl.current?.show()}
             closeHome={closeHome}
           />

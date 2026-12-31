@@ -11,18 +11,18 @@ const CLEAR = 8;
 const LEAST_UNDER = 220;
 
 /** Where a card may stand while the person types in `field`, in a page `height`
- * tall whose system's bar or keyboard starts at `foot`: over the field, or, one
+ * tall whose system's bar ends at `top` and whose other, or keyboard, starts at `foot`: over the field, or, one
  * further up that is no bar's (`atFoot`), under it where there is room. `lift`
  * is how far over the page's end it starts, and `most` how tall it may be. */
 export function besideField(
   field: { readonly top: number; readonly bottom: number },
-  { height, foot }: { height: number; foot: number },
+  { height, foot, top }: { height: number; foot: number; top: number },
   atFoot: boolean,
 ): { lift: number; most: number } {
   const under = foot - field.bottom - 2 * CLEAR;
   return !atFoot && under >= LEAST_UNDER
     ? { lift: 0, most: under }
-    : { lift: height - field.top + CLEAR, most: field.top - 2 * CLEAR };
+    : { lift: height - field.top + CLEAR, most: field.top - top - 2 * CLEAR };
 }
 
 /** Keeps the card in `layer` off the field of the page the person types in,
@@ -42,11 +42,12 @@ function keepOffField(layer: HTMLElement): () => void {
     }
     const bar = field.closest(FOOT);
     const height = window.innerHeight;
-    // The page's own bottom inset, which its styles give the layer.
-    const inset = Number.parseFloat(getComputedStyle(layer).paddingBottom) || 0;
+    // The page's own insets, which its styles give the layer.
+    const insets = getComputedStyle(layer);
+    const inset = (side: string) => Number.parseFloat(side) || 0;
     const { lift, most } = besideField(
       (bar ?? field).getBoundingClientRect(),
-      { height, foot: height - inset },
+      { height, foot: height - inset(insets.paddingBottom), top: inset(insets.paddingTop) },
       bar !== null,
     );
     layer.style.setProperty("--card-lift", `${lift}px`);
@@ -56,19 +57,22 @@ function keepOffField(layer: HTMLElement): () => void {
   // A field that loses the focus to nothing leaves it on the body a moment later.
   const left = () => queueMicrotask(place);
   // The keyboard's room may be the page's own inset, set on its root (keyboard.ts).
-  const inset = new MutationObserver(place);
-  inset.observe(document.documentElement, { attributeFilter: ["style"] });
+  const root = new MutationObserver(place);
+  root.observe(document.documentElement, { attributeFilter: ["style"] });
   // What is typed makes its bar taller.
   document.addEventListener("input", place);
   document.addEventListener("focusin", place);
   document.addEventListener("focusout", left);
   window.addEventListener("resize", place);
+  // The page takes its field along.
+  document.addEventListener("scroll", place, { capture: true, passive: true });
   return () => {
-    inset.disconnect();
+    root.disconnect();
     document.removeEventListener("input", place);
     document.removeEventListener("focusin", place);
     document.removeEventListener("focusout", left);
     window.removeEventListener("resize", place);
+    document.removeEventListener("scroll", place, { capture: true });
   };
 }
 

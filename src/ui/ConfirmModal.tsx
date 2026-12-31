@@ -1,6 +1,15 @@
 import { type ReactNode, useContext, useId, useState } from "react";
+import { useArmed } from "./conversation/ApprovalOptions.tsx";
 import { ConversationHostContext } from "./conversation/host.ts";
-import { Circle, doing, fitsFoot, HandCardFoot, HandCardThing } from "./hand-card.tsx";
+import {
+  Circle,
+  doing,
+  fitsFoot,
+  further,
+  HandCardFoot,
+  HandCardMeans,
+  HandCardThing,
+} from "./hand-card.tsx";
 import { ModalBackdrop, ModalPanel } from "./Modal.tsx";
 import { Button } from "./primitives.tsx";
 import { QuarkScopeContext } from "./scope.tsx";
@@ -50,6 +59,8 @@ export function ConfirmModal({
   const quarks = useContext(ConversationHostContext)?.quarks;
   const icon = quark ? quarks?.icon(quark.installation) : undefined;
   const hue = quark ? quarks?.hue?.(quark.installation) : undefined;
+  // It may rise with its yes under the finger that opened it (Save, tapped twice).
+  const armed = useArmed(true);
   // In the hand it is the sheet with the foot of the phone's cards: a few words
   // of what it takes stand there, more of them over it.
   if (useSheets()) {
@@ -77,6 +88,7 @@ export function ConfirmModal({
                 </label>
               )}
             </HandCardThing>
+            <HandCardMeans yes={further(confirmLabel)} no={further(cancelLabel)} />
             <HandCardFoot
               asker={icon ? { kind: "quark", icon, ...(hue ? { hue } : {}) } : { kind: "matter" }}
               wants="none"
@@ -92,7 +104,12 @@ export function ConfirmModal({
                 dim={cancelDisabled}
                 onPress={cancel}
               />
-              <Circle {...doing(confirmLabel, destructive)} dim={off} onPress={onConfirm} />
+              <Circle
+                {...doing(confirmLabel, destructive)}
+                dim={off}
+                held={!armed}
+                onPress={onConfirm}
+              />
             </HandCardFoot>
           </div>
         </ModalPanel>

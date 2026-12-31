@@ -7,8 +7,8 @@
   position: fixed;
   z-index: 405;
   inset: 0;
-  /* What use-hand-layer.ts reads the inset by. */
-  padding-bottom: var(--safe-bottom);
+  /* What use-hand-layer.ts reads the insets by. */
+  padding-block: var(--safe-top) var(--safe-bottom);
   pointer-events: none;
 }
 .hand-card {
@@ -22,15 +22,18 @@
   display: flex;
   flex-direction: column;
   max-width: 560px;
-  /* A page too short for that, on its side or over a keyboard, gives it all it has. */
+  /* A page too short for that, on its side or over a keyboard, gives it all it
+     has, less the edges behind it. */
   max-height: min(
     max(60dvh, 216px),
-    var(--card-most, 100dvh),
+    var(--card-most, 100dvh) -
+    var(--card-edges, 0px),
     100dvh -
     var(--safe-top) -
     var(--safe-bottom) -
     2 *
-    var(--sheet-gap)
+    var(--sheet-gap) -
+    var(--card-edges, 0px)
   );
   margin: 0 auto;
   outline: none;
@@ -51,6 +54,12 @@
   box-shadow: 0 12px 40px color-mix(in srgb, var(--matter-shadow-color) 35%, transparent);
 }
 /* What waits behind it: an edge each, two at most, which move with it. */
+.hand-card[data-behind] {
+  --card-edges: 7px;
+}
+.hand-card[data-behind="2"] {
+  --card-edges: 14px;
+}
 .hand-card[data-behind]::before,
 .hand-card[data-behind="2"]::after {
   content: "";
@@ -519,12 +528,8 @@
   gap: 2px;
   min-width: 0;
 }
-/* An answer rests on what is asked: what doesn't fit here (`fitsFoot`) stands whole over it. */
+/* An answer rests on what is asked: it is never cut, and what is long (`fitsFoot`) stands over the foot. */
 .hand-card-says {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
   color: var(--matter-text-secondary);
   font-size: var(--matter-size-small);
   overflow-wrap: anywhere;
@@ -609,6 +614,9 @@
 }
 /* What it says ends in "…"; why something failed has two lines. */
 .hand-card[data-line] .hand-card-says {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
 }
 .hand-card[data-failed] .hand-card-says {
@@ -661,6 +669,9 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .hand-card[data-kind="installs"
 @media (max-height: 240px) {
   .hand-card {
     --sheet-gap: 2px;
+  }
+  .hand-card[data-behind] {
+    --card-edges: 0px;
   }
   .hand-card-grip {
     height: 12px;

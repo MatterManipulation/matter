@@ -4,6 +4,8 @@ import {
   declineOf,
   doing,
   freshPressOnly,
+  further,
+  HandCardMeans,
   HandCardNote,
   HandCardRow,
   HandCardThing,
@@ -99,10 +101,7 @@ export function HandRequest({
           </label>
         )}
       </HandCardThing>
-      {/* Turned on, it may do what was asked too: only its answer says so. */}
-      {permission && request.confirmLabel !== "Turn on" && (
-        <HandCardNote>✓ {request.confirmLabel}</HandCardNote>
-      )}
+      <HandCardMeans yes={further(request.confirmLabel)} no={further(declineOf(request))} />
       {troubles.map(({ said, role }) => (
         <HandCardNote key={said} trouble={role}>
           {said}

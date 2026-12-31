@@ -87,6 +87,7 @@ export function WaitingDialog({
   onLater,
   go,
   shows,
+  placed = () => true,
   pick,
   onMore,
   computerOf = () => undefined,
@@ -116,6 +117,9 @@ export function WaitingDialog({
   /** Whether a window in sight shows the conversation on its computer: there
    * Open has nowhere to go. */
   shows(conversation: ShownConversation, computer: string): boolean;
+  /** Whether the page knows where the conversation is, so Open goes to it and not
+   * to its quark's list. */
+  placed?(conversation: ShownConversation, computer: string): boolean;
   /** A computer's name, while the card has several to tell apart; none with one. */
   computerOf?(computer: string): string | undefined;
   /** A request the person picked outside the dialog, from a notification. */
@@ -254,6 +258,7 @@ export function WaitingDialog({
           settled={settled}
           stepBack={stepBack}
           onOpen={where && (() => go(where, item.computer, shownAskOf(item)))}
+          opens={asked !== undefined && placed(asked, item.computer)}
           onAway={later}
           answers={answers}
         />

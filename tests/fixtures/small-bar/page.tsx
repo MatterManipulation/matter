@@ -255,6 +255,22 @@ const scenes = {
     };
     tellAsks();
   },
+  /** A question as wide as a foot says one. */
+  wide: () => {
+    const description = `${"W".repeat(20)} ${"W".repeat(20)} ${"W".repeat(17)}?`;
+    const options = [{ value: "a", title: "This one" }];
+    waiting = {
+      ...waiting,
+      questions: [
+        {
+          id: "q3",
+          askedAt: minutes(1),
+          fields: [{ key: "way", kind: "choice", title: "Way", description, options }],
+        } as unknown as QuestionView,
+      ],
+    };
+    tellAsks();
+  },
   theme: () => {
     asking = [
       ...asking,
@@ -417,6 +433,10 @@ const now = () => {
     /** The phone's card: its foot, and what it is about over it. */
     foot: box(find(`${CARD} .hand-card-foot`)),
     thing: box(find(`${CARD} .hand-card-thing`)),
+    /** What its foot says is cut off. */
+    cut: [...document.querySelectorAll(`${CARD}:not([data-line]) .hand-card-says`)].some(
+      (says) => says.scrollHeight > says.clientHeight + 1,
+    ),
     /** How far down its words, fields and links reach, whatever box words stand in. */
     stated: Math.max(
       0,
@@ -653,6 +673,30 @@ async function typing() {
   return { ...typedNow(), circle: [before, shows()] };
 }
 
+/** On an iPhone, three that ask, the longest first, as the person types in the
+ * page's message box over its keyboard: where the card is between the box and
+ * the system's bar. */
+async function overBox() {
+  const root = document.documentElement.style;
+  root.setProperty("--matter-inset-top", "62px");
+  root.setProperty("--matter-inset-bottom", "336px");
+  const dock = document.body.appendChild(document.createElement("div"));
+  dock.className = "conversation-dock";
+  dock.style.cssText = "position: fixed; inset: auto 0 336px; height: 120px";
+  dock.appendChild(document.createElement("textarea")).focus();
+  scenes.endless();
+  scenes.command();
+  scenes.long();
+  await settle();
+  return {
+    behind: find(CARD)?.dataset.behind,
+    card: box(find(CARD)),
+    grip: box(find(`${CARD} .hand-card-grip`)),
+    thing: box(find(`${CARD} .hand-card-thing`)),
+    dock: box(dock),
+  };
+}
+
 /** Where the field with the focus is on the phone's card, and its foot. */
 const typedNow = () => ({
   height: window.innerHeight,
@@ -673,6 +717,7 @@ const small = {
     return now();
   },
   now,
+  overBox,
   settle,
   sinks,
   typedNow,

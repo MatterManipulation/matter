@@ -80,6 +80,9 @@ export function useConversationOpens({
     );
     return at?.view && quark && !viewsOf(quark.manifest)[at.view] ? undefined : at;
   };
+  /** Whether opening a conversation goes to it, and not to its quark's list. */
+  const isPlaced = (conversation: ShownConversation, on: string) =>
+    conversation.kind === "matter" || placeOf(conversation, on) !== undefined;
   /** A turn's conversation, as its notice, its card or its line opens it: a
    * quark's in the installation it ended in, never another under its ID, at its
    * place (`placeOf`), else, or once its quark no longer has that place, its
@@ -104,7 +107,7 @@ export function useConversationOpens({
   // computer's: its desktop tells only of its own turns.
   const noticeOpened = useEffectEvent(showConversation);
   useEffect(() => own?.onShowConversation((shown) => noticeOpened(shown, ownId)), [own, ownId]);
-  return { conversationFocus, openConversation, conversations, placeOf, showConversation };
+  return { conversationFocus, openConversation, conversations, isPlaced, showConversation };
 }
 
 /**

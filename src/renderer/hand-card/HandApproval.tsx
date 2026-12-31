@@ -4,6 +4,8 @@ import {
   Circle,
   Diff,
   fitsFoot,
+  further,
+  HandCardMeans,
   HandCardNote,
   HandCardRow,
   HandCardThing,
@@ -27,7 +29,7 @@ export function HandApproval({
   approval,
   conversation,
   armed,
-  hasConversation,
+  opens,
   on,
   answer,
   foot,
@@ -35,7 +37,8 @@ export function HandApproval({
   approval: ApprovalView;
   conversation: ConversationAddress;
   armed: boolean;
-  hasConversation: boolean;
+  /** Whether its name opens the conversation, where every other answer is. */
+  opens: boolean;
   /** Which computer asks, said over the rest while there are several. */
   on: ReactNode;
   answer(option: string): Promise<boolean>;
@@ -56,7 +59,7 @@ export function HandApproval({
   const says = asksTo(approval, what);
   const careful = approval.toolKind === "delete" || approval.defaultToNo === true;
   const changes = diffs.length > 0 || patches.length > 0;
-  // How far allowing goes, where it is more than this once.
+  // How far allowing goes, as the engine names it, where it is more than this once.
   const allows = allow && allowLabel(allow);
   return (
     <div className="matter-conversation hand-card-ask" {...capture}>
@@ -76,9 +79,12 @@ export function HandApproval({
         {/* An edit reads best as its diff; its raw input says the same again. */}
         {input !== undefined && !changes && <pre className="hand-card-exact">{input}</pre>}
       </HandCardThing>
-      {allows && allows !== "Allow" && <HandCardNote>✓ {allows}</HandCardNote>}
+      <HandCardMeans
+        yes={allows === "Allow" ? undefined : allows}
+        no={decline && further(decline.name)}
+      />
       {trouble && <HandCardNote trouble={trouble.role}>{trouble.said}</HandCardNote>}
-      {!hasConversation &&
+      {!opens &&
         more.map((option) => (
           <HandCardRow
             key={option.id}

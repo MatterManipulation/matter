@@ -215,19 +215,26 @@ export function InstallCard({
   };
   const more = others(installs);
   if (sheets) {
-    /** Its one act: the update that is its way back, or Matter's agent. */
+    /** Its one act: the update that is its way back, or Matter's agent. The
+     * sheet of several goes as it starts: what it opens would lie under it. */
     const actOf = (failure: QuarkInstallFailure) =>
       updatable.includes(failure.id) ? (
         <Circle
           icon="reload"
           label={`Update ${failure.title}`}
-          onPress={() => onUpdate([failure.quark])}
+          onPress={() => {
+            setListed(false);
+            onUpdate([failure.quark]);
+          }}
         />
       ) : canAskToFix(failure.problem, failure.source) ? (
         <Circle
           icon="tool"
           label={`Ask Matter to fix ${failure.title}`}
-          onPress={() => onAskToFix(failure)}
+          onPress={() => {
+            setListed(false);
+            onAskToFix(failure);
+          }}
         />
       ) : null;
     const said = lone

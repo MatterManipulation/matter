@@ -66,7 +66,7 @@ let did: unknown[] = [];
 beforeEach(() => {
   did = [];
 });
-const draw = (items: readonly WaitingItem[], approves = true, away = false) =>
+const draw = (items: readonly WaitingItem[], approves = true, away = false, placed = true) =>
   act(async () =>
     root.render(
       <WaitingDialog
@@ -80,6 +80,7 @@ const draw = (items: readonly WaitingItem[], approves = true, away = false) =>
         onLater={() => did.push("put away")}
         go={(conversation) => did.push(["open", conversation])}
         shows={() => false}
+        placed={() => placed}
         onMore={() => {}}
         scope={(_computer, part) => <ComputerAwayContext value={away}>{part}</ComputerAwayContext>}
       />,
@@ -260,6 +261,17 @@ test("one choice to make: its question is in the foot, a press on a row sends it
   expect(did).toEqual([]);
   await beat();
   expect(did).toEqual([{ action: "accept", content: { name: "Lark" } }]);
+});
+
+test("a question in wide letters stands whole over the foot sooner than one in narrow ones", async () => {
+  const says = async (description: string) => {
+    await draw([asks("Name the release", question({ ...NAME, description }))]);
+    return card()?.querySelector(".hand-card-says")?.textContent;
+  };
+  expect(await says("w".repeat(40))).toBe("w".repeat(40));
+  const wide = "次のリリースの名前は何にしますか".repeat(3).slice(0, 40);
+  expect(await says(wide)).toBe("Asks a question");
+  expect(card()?.querySelector(".hand-card-heading")?.textContent).toBe(wide);
 });
 
 test("Something else… opens the field in its row, and ✓ sends the words, dim until there are some", async () => {
@@ -478,20 +490,83 @@ test("the kit's confirm has the same foot in the hand, a name to type over it", 
   await press(buttonIn(sheet(), "Delete"));
   expect(did).toEqual([]);
   await typeInto(sheet()?.querySelector("input"), "Harbour");
+  await settle();
   await press(buttonIn(sheet(), "Delete"));
   await press(buttonIn(sheet(), "Cancel"));
   expect(did).toEqual(["deleted", "cancelled"]);
 });
 
+test("the kit's confirm takes no yes for a moment after it comes in the hand: a double tap at Save replaces nothing", async () => {
+  await act(async () =>
+    root.render(
+      <ConfirmModal
+        title="Replace notes.md?"
+        body="What it holds now is lost."
+        confirmLabel="Replace"
+        onConfirm={() => did.push("replaced")}
+        onCancel={() => did.push("cancelled")}
+      />,
+    ),
+  );
+  await press(buttonIn(sheet(), "Replace"));
+  expect(did).toEqual([]);
+  // Letting go of it needs no moment.
+  await press(buttonIn(sheet(), "Cancel"));
+  await settle();
+  await press(buttonIn(sheet(), "Replace"));
+  expect(did).toEqual(["cancelled", "replaced"]);
+});
+
+test("what ✓ and ✕ do beyond yes and no is one line over the foot, and plain ones say nothing", async () => {
+  const note = () => card()?.querySelector(".hand-card-note")?.textContent;
+  const site = (id: string, more: Partial<ConfirmationRequest>) =>
+    draw([request({ id, title: "Let Codex work on example.com?", ...more })]);
+  await site("s1", { confirmLabel: "Allow for this task", declineLabel: "Not now" });
+  expect(note()).toBe("✓ Allow for this task");
+  await site("s2", { confirmLabel: "Allow once", declineLabel: "Block" });
+  expect(note()).toBe("✕ Block");
+  await site("s3", { confirmLabel: "Always allow", declineLabel: "Block" });
+  expect(note()).toBe("✓ Always allow · ✕ Block");
+  await site("s4", { confirmLabel: "Delete deck", declineLabel: "Cancel" });
+  expect(note()).toBeUndefined();
+  await draw([
+    inThread("t1", "Fetch the page", {
+      options: [
+        { id: "yes", name: "Allow for this turn", kind: "allow_once" },
+        { id: "no", name: "Always block example.com", kind: "reject_always" },
+      ],
+    }),
+  ]);
+  expect(note()).toBe("✓ Allow for this turn · ✕ Always block example.com");
+  // An engine's own name for its yes is said, whatever it is.
+  const options = [{ id: "yes", name: "Allow access to Downloads", kind: "allow_once" }] as const;
+  await draw([inThread("t2", "Fetch the page", { options: [...options] })]);
+  expect(note()).toBe("✓ Allow access to Downloads");
+});
+
+test("its other answers are rows where its name can't open the conversation itself", async () => {
+  const rows = () =>
+    [...(card()?.querySelectorAll(".hand-card-row") ?? [])].map((each) => each.textContent);
+  await draw([inThread("t1", "Fix the date test")]);
+  expect(rows()).toEqual([]);
+  await draw([inThread("t1", "Fix the date test")], true, false, false);
+  expect(rows()).toEqual(["Always allow pnpm test"]);
+  // Its name still goes as near as it can.
+  expect(buttonIn(card(), "Open Fix the date test")).not.toBeNull();
+});
+
 test("a card keeps over the bar the person types in, under a field further up, and back once they stop", async () => {
-  const page = { height: 800, foot: 800 };
+  const page = { height: 800, foot: 800, top: 0 };
   expect(besideField({ top: 720, bottom: 800 }, page, true)).toEqual({ lift: 88, most: 704 });
   expect(besideField({ top: 100, bottom: 140 }, page, false)).toEqual({ lift: 0, most: 644 });
   // The keyboard's room is none of the page's: over the bar still, and over a
   // field in the middle, with no room left under it.
-  const typing = { height: 800, foot: 500 };
+  const typing = { height: 800, foot: 500, top: 0 };
   expect(besideField({ top: 376, bottom: 500 }, typing, true)).toEqual({ lift: 432, most: 360 });
   expect(besideField({ top: 300, bottom: 340 }, typing, false)).toEqual({ lift: 508, most: 284 });
+  // Lifted, it ends under the system's bar.
+  const island = { height: 874, foot: 538, top: 62 };
+  expect(besideField({ top: 418, bottom: 538 }, island, true)).toEqual({ lift: 464, most: 340 });
   const dock = document.body.appendChild(document.createElement("div"));
   onTestFinished(() => dock.remove());
   dock.className = "conversation-dock";
@@ -504,6 +579,10 @@ test("a card keeps over the bar the person types in, under a field further up, a
   expect(document.activeElement).toBe(field);
   const lift = () => card()?.parentElement?.style.getPropertyValue("--card-lift");
   expect(lift()).toBe(`${window.innerHeight - 700 + 8}px`);
+  // The page scrolled, its field is elsewhere.
+  dock.getBoundingClientRect = () => ({ top: 600, bottom: 668 }) as DOMRect;
+  dock.dispatchEvent(new Event("scroll"));
+  expect(lift()).toBe(`${window.innerHeight - 600 + 8}px`);
   await act(async () => field?.blur());
   expect(lift()).toBe("");
 });
@@ -638,9 +717,15 @@ test("installing says what it does, with ✕ while it can stop; failed stays, it
   await installs({ building, failed: [failure("draw", "Draw"), failure("notes", "Notes")] });
   expect(news()?.textContent).toContain("Draw, Notes. Screens is still installing.");
   await press(buttonIn(news(), "Open 2 quarks didn't install"));
-  const list = document.querySelector(".matter-sheet");
-  expect(list?.textContent).toContain("NotesNo connection to GitHub.");
-  await press(buttonIn(list, "Ask Matter to fix Notes"));
+  const listed = () => document.querySelector(".matter-sheets:not([data-leaving]) .matter-sheet");
+  expect(listed()?.textContent).toContain("NotesNo connection to GitHub.");
+  // Back and Escape are the sheet's, not the page's under it.
+  await act(async () => void expect(dismissTop(null)).toBe("closed"));
+  expect(listed()).toBeNull();
+  await press(buttonIn(news(), "Open 2 quarks didn't install"));
+  // It goes as its act starts: what that opens isn't under it.
+  await press(buttonIn(listed(), "Ask Matter to fix Notes"));
+  expect(listed()).toBeNull();
   await press(buttonIn(news(), "Dismiss"));
   expect(did).toEqual([
     ["cancel", "b"],

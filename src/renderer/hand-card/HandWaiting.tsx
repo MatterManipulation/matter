@@ -17,7 +17,7 @@ import {
   MATTER_REQUESTER,
   postureOf,
 } from "../../sdk/confirmations.ts";
-import { type AgentItem, answeredIn, conversationOf, type WaitingItem } from "../waiting.ts";
+import { type AgentItem, conversationOf, type WaitingItem } from "../waiting.ts";
 import { useAskers } from "./askers.ts";
 import { HandApproval } from "./HandApproval.tsx";
 import { HandCard } from "./HandCard.tsx";
@@ -58,6 +58,7 @@ export function HandWaiting({
   settled,
   stepBack,
   onOpen,
+  opens,
   onAway,
   answers,
 }: {
@@ -73,6 +74,8 @@ export function HandWaiting({
   settled: boolean;
   stepBack: StepBack;
   onOpen: (() => void) | undefined;
+  /** Whether that is the conversation itself, not its quark's list. */
+  opens: boolean;
   onAway(): void;
   answers: Answers;
 }) {
@@ -100,6 +103,7 @@ export function HandWaiting({
         named={{ titleId, saysId }}
         stepBack={stepBack}
         onOpen={onOpen}
+        opens={opens}
         answers={answers}
       />
     </HandCard>
@@ -118,6 +122,7 @@ export function Asked({
   named: { titleId, saysId },
   stepBack,
   onOpen,
+  opens = false,
   answers: { answer, approve, reply },
 }: {
   item: WaitingItem;
@@ -125,6 +130,7 @@ export function Asked({
   named: Named;
   stepBack: StepBack;
   onOpen?: (() => void) | undefined;
+  opens?: boolean;
   answers: Answers;
 }) {
   // Its computer away, what is typed stays and its answers wait for it.
@@ -165,7 +171,7 @@ export function Asked({
       approval={item.approval}
       conversation={conversation}
       armed={armed}
-      hasConversation={answeredIn(item) !== undefined}
+      opens={opens}
       on={computer}
       answer={(option) => approve(item, option)}
       foot={(says, circles) => foot({ ...who, wants: "permission" }, says, circles)}

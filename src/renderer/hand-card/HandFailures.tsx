@@ -1,4 +1,4 @@
-import { type Asker, AskerRing, Sheet } from "@matter/ui/host";
+import { type Asker, AskerRing, Sheet, useEscapeLayer } from "@matter/ui/host";
 import type { ReactNode } from "react";
 import type { QuarkInstallFailure } from "../../sdk/desktop.ts";
 import { sentence } from "../../sdk/errors.ts";
@@ -18,6 +18,7 @@ export function HandFailures({
   actOf(failure: QuarkInstallFailure): ReactNode;
   onClose(): void;
 }) {
+  useEscapeLayer(onClose);
   return (
     <Sheet name={title} onClose={onClose}>
       <ul className="hand-failures">

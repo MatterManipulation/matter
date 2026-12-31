@@ -21,6 +21,7 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     moved: Awaited<ReturnType<SmallBar["moved"]>>;
     atWork: Awaited<ReturnType<SmallBar["atWork"]>>;
     sunk: Awaited<ReturnType<SmallBar["sinks"]>>;
+    overBox: Awaited<ReturnType<SmallBar["overBox"]>>;
     homeSunk: Awaited<ReturnType<SmallBar["sinks"]>>;
   } & Record<"underMark" | "underPage", Awaited<ReturnType<SmallBar["covered"]>>> &
     Record<"typedUpright", Awaited<ReturnType<SmallBar["typing"]>>> & {
@@ -78,10 +79,20 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
 
   test("on a phone what waits is at the page's foot in the bar's place, news is one line over the bar, and neither has a place for the mark", () => {
     const { phone } = measured;
-    for (const scene of ["command", "long", "endless", "fields", "secret", "theme", "turnOn"]) {
-      const { card, foot, thing, stated } = seen(phone, scene);
-      // As tall as what it states, and no more.
-      expect((thing?.bottom ?? 0) - stated, scene).toBeLessThanOrEqual(8);
+    for (const scene of [
+      "command",
+      "long",
+      "endless",
+      "fields",
+      "secret",
+      "theme",
+      "turnOn",
+      "wide",
+    ]) {
+      const { card, foot, thing, stated, cut } = seen(phone, scene);
+      expect(cut, scene).toBe(false);
+      // As tall as what it states, and no more; choices are buttons.
+      if (scene !== "wide") expect((thing?.bottom ?? 0) - stated, scene).toBeLessThanOrEqual(8);
       expect([scene, card.left, card.right, card.bottom]).toEqual([scene, 8, 352, 752]);
       // About 60 % of the page at the most, its foot whole under what scrolls.
       expect(card.height, scene).toBeLessThanOrEqual(760 * 0.6 + 1);
@@ -123,6 +134,16 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     expect(tops).toEqual(tops.toSorted((a, b) => a - b));
     expect(tops.at(-1)).toBeGreaterThan(600);
     expect(after).toBeNull();
+  });
+
+  test("on a phone a tall card over the message box ends under the system's bar, with its grip, its first lines and the edges behind it", () => {
+    const { behind, card, grip, thing, dock } = measured.overBox;
+    expect(behind).toBe("2");
+    expect(card?.bottom).toBe((dock?.top ?? 0) - 8);
+    // The edge furthest behind is 14 px over it.
+    expect((card?.top ?? 0) - 14).toBeGreaterThanOrEqual(62);
+    expect(grip?.top).toBeGreaterThanOrEqual(card?.top ?? 0);
+    expect(thing?.height).toBeGreaterThan(100);
   });
 
   test("on a phone the circles are 46 px, never cut, and in the same place on every card that has both", () => {

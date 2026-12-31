@@ -21,13 +21,14 @@ const LOOKS: Look[] = [
     query: "windows=conversation,marketplace",
     scenes: ["command"],
   },
-  { name: "phone", size: [360, 760], touch: true, scenes: [...ASKS, "turnOn", ...NEWS] },
+  { name: "phone", size: [360, 760], touch: true, scenes: [...ASKS, "turnOn", "wide", ...NEWS] },
   // As narrow, with a mouse.
   { name: "narrow", size: [360, 760], scenes: [...ASKS, ...NEWS] },
   // A phone with its keyboard up.
   { name: "short", size: [360, 380], touch: true, scenes: ["command", "long", "secret"] },
   // A phone on its side.
   { name: "side", size: [800, 360], touch: true, scenes: ["command"] },
+  { name: "island", size: [402, 874], touch: true, scenes: [] },
   // Home on a phone, on its side, and there with no room over its tiles.
   { name: "atHome", size: [360, 760], touch: true, query: HOME, scenes: ["turnOn", ...LINES] },
   { name: "homeSide", size: [800, 360], touch: true, query: HOME, scenes: LINES },
@@ -106,6 +107,7 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
       // Last: what is put away stays so.
       measured.sunk = await web.executeJavaScript('small.sinks("command", ".hand-card-grip")');
     }
+    if (name === "island") measured.overBox = await web.executeJavaScript("small.overBox()");
     if (name === "atHome")
       measured.homeSunk = await web.executeJavaScript(
         'small.sinks("failed", ".hand-card-face > .matter-sr-only")',

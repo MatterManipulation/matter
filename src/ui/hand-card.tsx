@@ -18,10 +18,12 @@ export type Asker =
  * or nothing an agent waits on. */
 export type Wants = "permission" | "answer" | "none";
 
-/** The longest words a card's foot says whole under its name; longer ones stand over it. */
+/** The longest words a card's foot says under its name, a wide letter (Chinese,
+ * Japanese, Korean) as two; longer ones stand over it. */
 const FOOT_WORDS_MAX = 60;
+const WIDE = /[\u2e80-\uffff]/g;
 export const fitsFoot = (words: string): boolean =>
-  words.length <= FOOT_WORDS_MAX && !words.includes("\n");
+  words.replace(WIDE, "xx").length <= FOOT_WORDS_MAX && !words.includes("\n");
 
 export function AskerRing({ asker, wants }: { asker: Asker; wants: Wants }) {
   return (
@@ -187,6 +189,18 @@ export const HandCardNote = ({
     {children}
   </p>
 );
+
+/** An answer that does more than this once: it lasts, reaches further, or something comes of it. */
+const FURTHER = /\b(always|never|block|anyway|and|try again|until|for (this|the))\b/i;
+/** `label` where it says more than yes or no. */
+export const further = (label: string): string | undefined =>
+  FURTHER.test(label) ? label : undefined;
+
+/** What ✓ and ✕ do, where that is more than yes and no: a circle shows neither. */
+export function HandCardMeans({ yes, no }: { yes?: string | undefined; no?: string | undefined }) {
+  const means = [yes && `✓ ${yes}`, no && `✕ ${no}`].filter(Boolean);
+  return means.length > 0 && <HandCardNote>{means.join(" · ")}</HandCardNote>;
+}
 
 /** An answer more, a plain row over the foot. */
 export function HandCardRow({

@@ -2,7 +2,7 @@
 import { RegistryContext } from "@effect/atom-react/RegistryContext";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Device } from "../src/renderer/bridges.ts";
 import type { Connection } from "../src/renderer/connections.ts";
 import { FolderChooserSheet } from "../src/renderer/FolderChooser.tsx";
@@ -271,7 +271,9 @@ test("a file is chosen by a tap, with no answer at the foot", async () => {
   expect(answers).toEqual([`${HOME}/notes.txt`]);
 });
 
-test("saving keeps the name over the answer, and asks before it replaces", async () => {
+test("saving keeps the name over the answer, and asks before it replaces, which a second tap at Save doesn't answer", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
   await choose({ kind: "save", suggestedName: "deck.pdf" });
   const name = sheet()?.querySelector<HTMLInputElement>('input[aria-label="Name"]');
   expect(name?.value).toBe("deck.pdf");
@@ -279,6 +281,9 @@ test("saving keeps the name over the answer, and asks before it replaces", async
   expect(name?.value).toBe("notes.txt");
   await act(async () => name?.form?.requestSubmit());
   expect(answers).toEqual([]);
+  await press(buttonIn(document, "Replace"));
+  expect(answers).toEqual([]);
+  await act(async () => void vi.advanceTimersByTime(700));
   await press(buttonIn(document, "Replace"));
   expect(answers).toEqual([`${HOME}/notes.txt`]);
 });
