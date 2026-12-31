@@ -105,6 +105,45 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
       await web.executeJavaScript('small.say("clear")');
       window.setContentSize(...size);
       await web.executeJavaScript("small.settle()");
+      // An answer, or a swipe down, then taps where the finger was, and one elsewhere, as a phone sends them.
+      const send = (type: string, x?: number, y?: number) =>
+        web.debugger.sendCommand("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: x === undefined ? [] : [{ x, y }],
+        });
+      const tap = async (x: number, y: number) => {
+        await send("touchStart", x, y);
+        await send("touchEnd");
+      };
+      const seconds: unknown[] = [];
+      for (const [scene, by] of [
+        ["command", '[aria-label="Allow"]'],
+        ["command", '[aria-label="Decline"]'],
+        ["pick", ".hand-card-choice"],
+        ["own", '[aria-label="Remove"]'],
+        ["own", '[aria-label="Cancel"]'],
+        ["long", ".hand-card-grip"],
+      ] as const) {
+        const { x, y } = await web.executeJavaScript(`small.standsOver("${scene}", '${by}')`);
+        const started = Date.now();
+        const at = (ms: number) =>
+          new Promise((done) => setTimeout(done, started + ms - Date.now()));
+        const swiped = by === ".hand-card-grip";
+        if (swiped) {
+          await send("touchStart", x, y);
+          for (const down of [20, 50, 90, 130]) await send("touchMove", x, y + down);
+          await send("touchEnd");
+        } else await tap(x, y);
+        await at(300);
+        const place = swiped ? y + 60 : y;
+        await tap(x, place);
+        await tap(x, 200);
+        await at(900);
+        await tap(x, place);
+        await at(1000);
+        seconds.push({ scene, by, ...(await web.executeJavaScript("small.taken()")) });
+      }
+      measured.seconds = seconds;
       // Last: what is put away stays so.
       measured.sunk = await web.executeJavaScript('small.sinks("command", ".hand-card-grip")');
     }
@@ -134,6 +173,10 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
         await web.executeJavaScript("small.settle()");
       }
       measured.beside = beside;
+      // An S20's page there is shorter still.
+      window.setContentSize(800, 162);
+      await web.executeJavaScript("small.settle()");
+      measured.least = await web.executeJavaScript('small.askedBeside("long", 24, 93)');
     }
     if (name === "island") measured.overBox = await web.executeJavaScript("small.overBox()");
     if (name === "atHome")

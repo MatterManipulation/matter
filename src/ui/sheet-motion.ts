@@ -27,6 +27,26 @@ const GRIP = ".matter-sheet-handle, .matter-sheet-head, .matter-confirm-title";
 const OWN = 'input[type="range"]';
 const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
+/** What answers on a card, or on the sheet with a card's foot. */
+const ANSWERS = ".hand-card-circle, .hand-card-row, .hand-card-choice";
+/** How long after a tap, or what it closed, nothing where that stood takes a press: a
+ * phone's second tap comes up to half a second after the first, its click later yet. */
+export const SECOND_TAP_MS = 800;
+
+/** Keeps the place an answered card stood in from what lies under it, for `ms`. */
+function keepPlace({ left, top, width, height }: DOMRect, ms: number): void {
+  const place = document.createElement("div");
+  place.className = "hand-card-place";
+  Object.assign(place.style, {
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+  });
+  document.body.append(place);
+  setTimeout(() => place.remove(), ms);
+}
+
 const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 const animates = () =>
   typeof Element.prototype.animate === "function" && document.visibilityState === "visible";
@@ -208,8 +228,15 @@ export function sheetMotion(
   const press = () => {
     pressed = true;
   };
+  /** When an answer of it was last tapped. */
+  let answered = Number.NEGATIVE_INFINITY;
   const click = (event: MouseEvent) => {
-    if (pressed || event.detail === 0) return;
+    if (event.detail === 0) return;
+    if (pressed) {
+      if (event.target instanceof Element && event.target.closest(ANSWERS))
+        answered = performance.now();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
   };
@@ -231,7 +258,14 @@ export function sheetMotion(
     window.removeEventListener("resize", resized);
     const sheet = sheetNow();
     const layer = root.parentElement;
-    if (!sheet || !layer || gone || !animates()) return;
+    if (!sheet || !layer || gone) return;
+    const stood = sheet.getBoundingClientRect();
+    const second = answered + SECOND_TAP_MS - performance.now();
+    if (second > 0)
+      queueMicrotask(() => {
+        if (!root.isConnected) keepPlace(stood, second);
+      });
+    if (!animates()) return;
     caught(sheet);
     const scrolled = [sheet, ...sheet.querySelectorAll("*")].flatMap((each) =>
       each.scrollTop > 0 ? [[each, each.scrollTop] as const] : [],

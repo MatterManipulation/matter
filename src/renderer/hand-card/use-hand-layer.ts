@@ -11,6 +11,8 @@ const CLEAR = 8;
 const LEAST_UNDER = 220;
 /** Two lines of what a card asks, the least it is answered by. */
 const LEAST_READ = 42;
+/** The least its foot takes with the grip over it. */
+const LEAST_FOOT = 54;
 
 /** Where a card may stand while the person types in `field`, in a page `height`
  * tall whose system's bar ends at `top` and whose other, or keyboard, starts at `foot`: over the field, or, one
@@ -36,7 +38,8 @@ function isTight(layer: HTMLElement): boolean {
 
 /** Keeps the card in `layer` off the field of the page the person types in,
  * until they type there no more: its own fields, and a sheet's over it, are
- * none of the page's. With too little room left it is its foot alone (`data-tight`). */
+ * none of the page's. With too little room left it is its foot alone (`data-tight`),
+ * and with less than that takes, without its grip in all the room there is (`bare`). */
 function keepOffField(layer: HTMLElement): () => void {
   const place = () => {
     const field = document.activeElement;
@@ -56,14 +59,22 @@ function keepOffField(layer: HTMLElement): () => void {
     // The page's own insets, which its styles give the layer.
     const insets = getComputedStyle(layer);
     const inset = (side: string) => Number.parseFloat(side) || 0;
-    const { lift, most } = besideField(
-      (bar ?? field).getBoundingClientRect(),
-      { height, foot: height - inset(insets.paddingBottom), top: inset(insets.paddingTop) },
+    const box = (bar ?? field).getBoundingClientRect();
+    const top = inset(insets.paddingTop);
+    const stand = ({ lift, most }: { lift: number; most: number }) => {
+      layer.style.setProperty("--card-lift", `${lift}px`);
+      layer.style.setProperty("--card-most", `${most}px`);
+    };
+    const beside = besideField(
+      box,
+      { height, foot: height - inset(insets.paddingBottom), top },
       bar !== null,
     );
-    layer.style.setProperty("--card-lift", `${lift}px`);
-    layer.style.setProperty("--card-most", `${most}px`);
-    layer.toggleAttribute("data-tight", isTight(layer));
+    stand(beside);
+    if (!isTight(layer)) return;
+    const bare = beside.most < LEAST_FOOT;
+    layer.setAttribute("data-tight", bare ? "bare" : "");
+    if (bare) stand({ lift: height - box.top, most: box.top - top });
   };
   place();
   // A field that loses the focus to nothing leaves it on the body a moment later.

@@ -34,7 +34,7 @@ const OLDER = "2026.01.01.00";
 /** The kit's public declarations (`kitDeclarations`) as `KIT` was last set for them. */
 const DECLARED = {
   kit: "2026.12.30.03",
-  declarations: "231c619dba7e87781b90e0e37c81695f74162a1f3768a96745aaa4c019aed181",
+  declarations: "632173a27785c19ddcfd6ef6abbcccfffa94e7437b532712168814b0b048c968",
 };
 const NEWER = "2999.01.01.00";
 

@@ -23,6 +23,8 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
       tight: ReturnType<SmallBar["besideNow"]>;
       whole: ReturnType<SmallBar["besideNow"]>;
     }[];
+    least: ReturnType<SmallBar["besideNow"]>;
+    seconds: ({ scene: string; by: string } & Awaited<ReturnType<SmallBar["taken"]>>)[];
     overBox: Awaited<ReturnType<SmallBar["overBox"]>>;
     homeSunk: Awaited<ReturnType<SmallBar["sinks"]>>;
   } & Record<
@@ -165,6 +167,36 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
       expect(whole.thing, scene).toBeGreaterThanOrEqual(42);
       expect(whole.presses, scene).toContain("Decline");
       if (scene === "long") expect(whole.presses).toContain("Allow");
+    }
+  });
+
+  test("on a phone with less room than that the foot has all there is between the system's bar and the box, its mark and both lines whole", () => {
+    const { presses, card, ring, name, says, dock } = measured.least;
+    expect(presses).toEqual(["Open Move sign-in to passkeys"]);
+    expect(card?.top).toBeGreaterThanOrEqual(24);
+    expect(card?.bottom).toBeLessThanOrEqual(dock?.top ?? 0);
+    expect(card?.height).toBeGreaterThanOrEqual(43);
+    for (const part of [ring, name, says]) {
+      expect(part?.top).toBeGreaterThanOrEqual(card?.top ?? Number.POSITIVE_INFINITY);
+      expect(part?.bottom).toBeLessThanOrEqual(card?.bottom ?? 0);
+    }
+  });
+
+  test("on a phone nothing under an answered card takes a second tap, the rest of the page does, and a card swiped away leaves its place at once", () => {
+    expect(measured.seconds).toHaveLength(6);
+    for (const { scene, by, gone, page, left } of measured.seconds) {
+      const at = `${scene} by ${by}`;
+      expect(gone, at).toBe(true);
+      expect(left, at).toBe(0);
+      const [first, ...more] = page;
+      if (by === ".hand-card-grip") {
+        // At 300 ms where it was, elsewhere, and at 900 ms.
+        expect(page, at).toHaveLength(3);
+        continue;
+      }
+      expect(first, at).toBe(200);
+      expect(more, at).toHaveLength(1);
+      expect(more[0], at).toBeGreaterThan(400);
     }
   });
 

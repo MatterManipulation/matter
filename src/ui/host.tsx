@@ -142,6 +142,7 @@ export {
 } from "./scope.tsx";
 export { SegmentedControl } from "./segmented.tsx";
 export { Sheet, useSheetMotion, useSheets } from "./sheet.tsx";
+export { SECOND_TAP_MS } from "./sheet-motion.ts";
 export { pageInHand } from "./use-compact.ts";
 export {
   LoopbackContext,

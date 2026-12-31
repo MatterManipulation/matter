@@ -673,6 +673,33 @@ async function typing() {
   return { ...typedNow(), circle: [before, shows()] };
 }
 
+/** What the person's page has under the card that `scene` raises, and takes of
+ * their taps: where the middle of the card's `part` is, once it takes one. */
+let taken: number[] = [];
+async function standsOver(scene: Scene, part: string) {
+  const under = document.body.appendChild(document.createElement("button"));
+  under.className = "under-the-card";
+  under.style.cssText = "position: fixed; inset: 0; z-index: 300; opacity: 0";
+  scenes[scene]();
+  await settle();
+  // Past the moment its answers wait.
+  await new Promise((done) => setTimeout(done, 700));
+  taken = [];
+  under.addEventListener("click", (event) => taken.push(event.clientY));
+  const at = box(find(`:is(.hand-card, .hand-card-sheet) ${part}`));
+  if (!at) throw new Error(`No ${part} on ${scene}`);
+  return { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
+}
+/** How far down the page took each tap, once the card has gone. */
+const takenThere = async () => {
+  const gone = find(":is(.hand-card, .hand-card-sheet)") === null;
+  const page = taken;
+  find(".under-the-card")?.remove();
+  scenes.clear();
+  await settle();
+  return { gone, page, left: document.querySelectorAll(".hand-card-place").length };
+};
+
 /** On a phone's home, three that need the person and a line of news for `scene`:
  * where the line is among what home shows, from its start and scrolled to its end. */
 async function overHome(scene: Scene) {
@@ -703,11 +730,11 @@ async function overHome(scene: Scene) {
 
 /** On a phone on its side the person types in the page's message box as an
  * agent asks for `scene`: the card with the little its keyboard leaves. */
-async function askedBeside(scene: Scene, top: number) {
+async function askedBeside(scene: Scene, top: number, tall = 92) {
   document.documentElement.style.setProperty("--matter-inset-top", `${top}px`);
   const dock = document.body.appendChild(document.createElement("div"));
   dock.className = "conversation-dock";
-  dock.style.cssText = `position: fixed; inset: auto 0 0; height: 92px`;
+  dock.style.cssText = `position: fixed; inset: auto 0 0; height: ${tall}px`;
   dock.appendChild(document.createElement("textarea")).focus();
   scenes[scene]();
   await settle();
@@ -725,6 +752,9 @@ const besideNow = () => {
     card: box(card),
     foot: box(find(`${CARD} .hand-card-foot`)),
     who: box(find(`${CARD} .hand-card-who`)),
+    ring: box(find(`${CARD} .hand-card-ring`)),
+    name: box(find(`${CARD} .hand-card-name`)),
+    says: box(find(`${CARD} .hand-card-says`)),
     dock: box(find("body > .conversation-dock")),
     presses: there("button").map((each) => each.getAttribute("aria-label") ?? each.textContent),
     thing: there(".hand-card-thing")[0]?.clientHeight ?? 0,
@@ -781,6 +811,8 @@ const small = {
   overHome,
   settle,
   sinks,
+  standsOver,
+  taken: takenThere,
   typedNow,
   typing,
   warp,

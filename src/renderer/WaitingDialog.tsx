@@ -10,6 +10,7 @@ import {
   questionCardTitle,
   type RequestAnswered,
   ROW,
+  SECOND_TAP_MS,
   type ShownAsk,
   useArmed,
   useEscapeLayer,
@@ -55,9 +56,6 @@ import {
 
 /** Where the person types, which nothing takes the keys from. */
 const TYPING = "input, textarea, [contenteditable='true']";
-/** How long after a sheet closes a card under it takes no press: a phone's
- * second tap comes up to half a second after the first, its click later yet. */
-const SECOND_TAP_MS = 800;
 /** Matter's open bar, which lies over the card (Nucleus.tsx). */
 const BAR = "[data-matter-bar]";
 

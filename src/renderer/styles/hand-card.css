@@ -43,6 +43,11 @@
   -webkit-user-select: none;
   user-select: none;
 }
+/* Where an answered one stood, a second tap goes to nothing under it (sheet-motion.ts). */
+.hand-card-place {
+  position: fixed;
+  z-index: 405;
+}
 .hand-card-face {
   display: flex;
   flex-direction: column;
@@ -707,6 +712,10 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .hand-card[data-kind="installs"
 .hand-card-layer[data-tight] .hand-card-who {
   align-self: stretch;
   min-height: 0;
+}
+
+.hand-card-layer[data-tight="bare"] .hand-card-grip {
+  display: none;
 }
 
 /* An iPhone on its side makes a page's words larger as it likes; Android's own
