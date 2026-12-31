@@ -35,6 +35,12 @@
     transform: translateY(-6px) scale(0.97);
   }
 }
+/* The picture an answered card leaves (`leaveAnswered`, motion.ts): it only
+   fades, and nothing in it arrives again. */
+.mark-card[data-left],
+.mark-card[data-left] * {
+  animation: none;
+}
 
 /* Its one row: the mark's place, what it is, who, since when, its buttons.
    The title is never cut and takes a second line where it must; who is whole

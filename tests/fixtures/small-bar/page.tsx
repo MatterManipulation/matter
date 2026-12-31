@@ -386,17 +386,20 @@ createRoot(document.body.appendChild(document.createElement("div"))).render(
   <MatterApp bridge={bridge} agentBridge={agent} />,
 );
 
-/** The mark on its way to a card and home again: where it is drawn in each
- * frame, and how far open. */
+/** The mark on its way to a card and home again: where its spot is in each
+ * frame, how far it leans to the side of it, and how far open it is. */
 async function warp() {
   const figure = find(".nucleus-figure");
-  const seen: { x: number; open: number }[] = [];
+  const seen: { x: number; open: number; lean: number }[] = [];
   const watch = async (until: () => boolean) => {
     for (let at = 0; at < 240; at++) {
       const x = Math.round(now().mark?.x ?? 0);
-      const [, across] =
-        /matrix\(([^,]+)/.exec(figure ? getComputedStyle(figure).transform : "") ?? [];
-      seen.push({ x, open: across === undefined ? 1 : Number(across) });
+      const [open = 1, , , , lean = 0] =
+        /matrix\((.+)\)/
+          .exec(figure ? getComputedStyle(figure).transform : "")?.[1]
+          ?.split(",")
+          .map(Number) ?? [];
+      seen.push({ x, open, lean });
       if (until() && !figure?.getAnimations().length) return;
       await frame();
     }
@@ -422,7 +425,27 @@ async function press(label: string) {
   return now();
 }
 
+/** A question's card as its answer takes it off the page: what still shows of
+ * it a frame later, and how much of that moves on its own. */
+async function answered() {
+  scenes.command();
+  await settle();
+  const was = box(find(".mark-card"));
+  const allow = [...document.querySelectorAll<HTMLButtonElement>(".mark-card button")].find(
+    (button) => button.textContent === "Allow",
+  );
+  for (let at = 0; at < 240 && allow?.disabled !== false; at++) await frame();
+  allow?.click();
+  for (let at = 0; at < 60 && allow?.isConnected; at++) await frame();
+  const left = find(".mark-card");
+  const now = box(left);
+  const parts = left?.getAnimations({ subtree: true }).length ?? 0;
+  await settle();
+  return { was, now, moving: parts, after: box(find(".mark-card")) };
+}
+
 const small = {
+  answered,
   press,
   say: async (scene: Scene) => {
     scenes[scene]();

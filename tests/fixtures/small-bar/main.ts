@@ -65,7 +65,10 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
       home: await web.executeJavaScript("small.now()"),
       ...seen,
     };
-    if (name === "wide") measured.warp = await web.executeJavaScript("small.warp()");
+    if (name === "wide") {
+      measured.warp = await web.executeJavaScript("small.warp()");
+      measured.answered = await web.executeJavaScript("small.answered()");
+    }
     window.destroy();
   }
   await new Promise<void>((done) =>

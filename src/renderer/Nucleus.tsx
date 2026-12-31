@@ -22,7 +22,7 @@ import { markNow, onFrames } from "./clock.ts";
 import type { CommandKey } from "./command-key.ts";
 import { listenForDoubleTap } from "./double-tap.ts";
 import { type MarkPainter, markPainter } from "./mark-painter.ts";
-import { barMark, type MarkPlace, seatMark } from "./mark-place.ts";
+import { barMark, type MarkPlace, seatMark, warpLean } from "./mark-place.ts";
 import { useSeatPlace } from "./mark-seat.ts";
 import { isArrow, menuStep } from "./menu-keys.ts";
 import { motionMs, motionStill, motionToken } from "./motion.ts";
@@ -424,19 +424,33 @@ export function Nucleus({
   const figure = useRef<HTMLSpanElement>(null);
   const flash = useRef<HTMLSpanElement>(null);
   const { taken, seated } = useSeatPlace(cardTop);
-  const homeMiddle = {
-    x: (place.canvas.left ?? 0) + markLayout(place.width, 1).canvas.width / 2,
-    y: place.canvas.top + markLayout(place.width, 1).centre.y,
+  /** The middle of each spot it can be drawn at, and how wide it is there. */
+  const spots = {
+    home: {
+      // On the stage, centred across.
+      x:
+        place.canvas.left === null
+          ? window.innerWidth / 2
+          : place.canvas.left + markLayout(place.width, 1).canvas.width / 2,
+      y: place.canvas.top + markLayout(place.width, 1).centre.y,
+      width: place.width,
+    },
+    card: seated && { ...seated, width: seatMark(seated).width },
+    bar: { x: window.innerWidth / 2, width: barMark().width },
   };
   const { at: spot, opened: warped } = useWarp(
     figure,
     flash,
-    barred && open ? "bar" : taken && seated ? "card" : "home",
-    (from, to) =>
-      from !== "bar" &&
-      to !== "bar" &&
-      seated !== null &&
-      Math.hypot(seated.x - homeMiddle.x, seated.y - homeMiddle.y) < NEAR,
+    barred && open ? "bar" : taken && spots.card ? "card" : "home",
+    (from, to) => {
+      const { home, card } = spots;
+      const near =
+        from !== "bar" &&
+        to !== "bar" &&
+        card !== null &&
+        Math.hypot(card.x - home.x, card.y - home.y) < NEAR;
+      return near ? null : warpLean(spots[from] ?? home, spots[to] ?? home);
+    },
   );
   const state: MarkState = {
     working,

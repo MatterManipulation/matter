@@ -2,6 +2,7 @@ import { Button, Tooltip } from "@matter/ui";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Icon } from "../ui/icons.tsx";
 import { markSeat } from "./mark-seat.ts";
+import { leaveAnswered } from "./motion.ts";
 
 /** The place a card keeps for Matter's mark, which comes to it while the
  * card shows. It tells the page how tall its card is, which small notices
@@ -20,10 +21,11 @@ function MarkSeat({ asks }: { asks: boolean }) {
     observer?.observe(card);
     return () => {
       observer?.disconnect();
+      if (asks) leaveAnswered(card);
       markSeat.leave(seat);
       if (markSeat.get() === null) root.removeProperty("--mark-card-height");
     };
-  }, []);
+  }, [asks]);
   return (
     <span
       ref={place}

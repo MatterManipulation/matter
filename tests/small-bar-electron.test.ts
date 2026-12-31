@@ -13,6 +13,7 @@ type Look = Record<string, Seen> & { home: Seen };
 describe.skipIf(!drawable)("the small bar in Electron", () => {
   let measured: Record<"wide" | "two" | "phone" | "short", Look> & {
     warp: Awaited<ReturnType<SmallBar["warp"]>>;
+    answered: Awaited<ReturnType<SmallBar["answered"]>>;
   };
   let folder = "";
   let stop: (() => Promise<void>) | undefined;
@@ -134,13 +135,37 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     }
   });
 
-  test("the mark warps: it folds away where it is and opens where it goes, never drawn between", () => {
+  test("the mark warps: it folds where it is, leaning towards where it goes, and opens there from that side, never drawn between", () => {
     const { home, seat, seen: frames } = measured.warp;
     expect(new Set(frames.map(({ x }) => x))).toEqual(new Set([home, seat]));
     // Closed to a point as it leaves each place, whole again once there.
     const leaves = frames.flatMap(({ x }, at) => (at > 0 && x !== frames[at - 1]?.x ? [at] : []));
     expect(leaves).toHaveLength(2);
     for (const at of leaves) expect(frames[at]?.open).toBeLessThan(0.75);
-    expect(frames.at(-1)).toEqual({ x: home, open: 1 });
+    // Right out of home and into the card, left out of the card and into home;
+    // a small part of the way each time.
+    const [there = 0, back = 0] = leaves;
+    const leans = (from: number, to: number) => frames.slice(from, to).map(({ lean }) => lean);
+    const [out, into, away, homeward] = [
+      leans(0, there),
+      leans(there, there + 4),
+      leans(back - 4, back),
+      leans(back, back + 4),
+    ];
+    expect(Math.max(...out)).toBeGreaterThan(0);
+    expect(Math.min(...into)).toBeLessThan(0);
+    expect(Math.min(...away)).toBeLessThan(0);
+    expect(Math.max(...homeward)).toBeGreaterThan(0);
+    for (const { lean } of frames) expect(Math.abs(lean)).toBeLessThan((seat - home) / 8);
+    expect(frames.at(-1)).toEqual({ x: home, open: 1, lean: 0 });
+  });
+
+  test("an answered question's card fades where it was, all of it as one, and is gone", () => {
+    const { was, now, moving, after } = measured.answered;
+    expect(now?.left).toBeGreaterThanOrEqual(was?.left ?? 0);
+    expect(now?.right).toBeLessThanOrEqual(was?.right ?? 0);
+    // The card's own fade: nothing in it arrives again.
+    expect(moving).toBe(1);
+    expect(after).toBeNull();
   });
 });

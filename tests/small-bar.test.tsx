@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { InstallCard, type UnwatchedInstalls } from "../src/renderer/InstallCard.tsx";
 import { MarkCardHead } from "../src/renderer/MarkCardHead.tsx";
 import { markSeat, seatOf } from "../src/renderer/mark-seat.ts";
@@ -187,6 +187,53 @@ test("a card with nothing to animate goes at once", () => {
   const did: string[] = [];
   leaveToMark(null, () => did.push("gone"));
   expect(did).toEqual(["gone"]);
+});
+
+test("a question's card taken away as it is answered fades where it was, taking no press; put away, or another in its place, nothing is left to fade", async () => {
+  const ended: (() => void)[] = [];
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  Element.prototype.animate = () =>
+    ({
+      finished: new Promise<void>((done) => ended.push(done)),
+      cancel() {},
+      finish() {},
+    }) as never;
+  onTestFinished(() => {
+    delete (Element.prototype as { animate?: unknown }).animate;
+    vi.unstubAllGlobals();
+  });
+  const Card = ({ id, asks = true }: { id: string; asks?: boolean }) => (
+    <section id={id} className="mark-card" data-matter-overlay="">
+      <MarkCardHead title={id} asks={asks} />
+    </section>
+  );
+  const cards = () => [...document.querySelectorAll<HTMLElement>(".mark-card")];
+  await draw(<Card id="a" />);
+  await draw(null);
+  // What is left is a picture of it: no card to a dialog, the mark or a screen reader.
+  expect(
+    cards().map(({ textContent, inert, ariaHidden }) => [textContent, inert, ariaHidden]),
+  ).toEqual([["a", true, "true"]]);
+  expect(document.querySelector("[data-matter-overlay], [data-mark-seat], #a")).toBeNull();
+  expect(markSeat.get()).toBeNull();
+  await act(async () => ended.at(-1)?.());
+  expect(cards()).toEqual([]);
+
+  // Another card in its place: that one alone.
+  await draw(<Card key="b" id="b" />);
+  await draw(<Card key="c" id="c" />);
+  expect(cards().map(({ id }) => id)).toEqual(["c"]);
+  // Put away, it has faded by itself.
+  const gone = vi.fn();
+  leaveToMark(cards()[0] ?? null, gone);
+  await act(async () => ended.at(-1)?.());
+  expect(gone).toHaveBeenCalledOnce();
+  await draw(null);
+  expect(cards()).toEqual([]);
+  // News leaves by itself, or for what replaces it.
+  await draw(<Card id="d" asks={false} />);
+  await draw(null);
+  expect(cards()).toEqual([]);
 });
 
 const approval = {

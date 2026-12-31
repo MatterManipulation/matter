@@ -138,3 +138,24 @@ export function barMark(): {
     above: Math.round(markFoot(BAR_MARK_WIDTH) + 26),
   };
 }
+
+/** How far the mark leans as it warps (`useWarp`), in CSS pixels, to the
+ * right: `out` of the spot it leaves, and `into` the one it opens at, which it
+ * starts that much short of. */
+export interface WarpLean {
+  out: number;
+  into: number;
+}
+
+/** The lean from one spot to another, each its middle across the page and how
+ * wide the mark is drawn there: half the mark, or a quarter of the way where
+ * that is less, so it never looks like a move. */
+export function warpLean(
+  from: { x: number; width: number },
+  to: { x: number; width: number },
+): WarpLean {
+  const across = to.x - from.x;
+  const lean = ({ width }: { width: number }) =>
+    Math.sign(across) * Math.min(width / 2, Math.abs(across) / 4);
+  return { out: lean(from), into: lean(to) };
+}
