@@ -245,6 +245,7 @@ const finger = (selector: string, moved = 0) => {
     one(selector).dispatchEvent(
       new PointerEvent(type, {
         bubbles: true,
+        cancelable: true,
         pointerId: 7,
         pointerType: "touch",
         isPrimary: true,
@@ -284,6 +285,48 @@ test("a tap an iPhone follows with no mouse's press closes the keyboard all the 
     finger("p", 40);
     vi.advanceTimersByTime(1000);
     expect(document.activeElement).toBe(one("textarea"));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a tap that starts the typing itself, as on a slide's words, keeps the keyboard", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    // The part keeps the finger's press to itself: no mouse's press follows.
+    const own = new AbortController();
+    const { signal } = own;
+    const types = () => one("#far").focus();
+    one("p").addEventListener("pointerdown", (event) => event.preventDefault(), { signal });
+    one("p").addEventListener("pointerup", types, { signal });
+    one("#far").focus();
+    finger("p");
+    vi.advanceTimersByTime(1000);
+    expect(document.activeElement).toBe(one("#far"));
+    own.abort();
+
+    // Or the end of its touch, as a terminal does.
+    const end = new Event("touchend", { bubbles: true, cancelable: true });
+    one("p").addEventListener("touchend", (event) => event.preventDefault(), { once: true });
+    finger("p");
+    one("p").dispatchEvent(end);
+    vi.advanceTimersByTime(1000);
+    expect(document.activeElement).toBe(one("#far"));
+
+    // Or the tap made the field, as a text on a board: its mouse's press may come after.
+    leaveField();
+    one("p").addEventListener("pointerup", types, { once: true });
+    finger("p");
+    vi.advanceTimersByTime(1000);
+    expect(document.activeElement).toBe(one("#far"));
+    leaveField();
+    one("p").addEventListener("pointerup", types, { once: true });
+    finger("p");
+    tap("p");
+    expect(document.activeElement).toBe(one("#far"));
+    finger("p");
+    tap("p");
+    expect(document.activeElement).toBe(document.body);
   } finally {
     vi.useRealTimers();
   }
