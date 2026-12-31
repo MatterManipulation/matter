@@ -22,11 +22,11 @@ A place in Matter's tiled layout of windows, where windows share the space as ta
 
 ### card
 
-A panel Matter draws, of three kinds. A request's card, where a question waits for the person. A tool's card, a quark's own component showing a call's progress or result in a conversation (the raw answer stays in the call's details). Claude and Codex put it under the call; OpenCode and Pi give it a row of its own in the turn, outside the fold. A notice card under Matter's [mark](#mark), such as the install card. A page says which kind at its first use.
+A panel Matter draws, of three kinds. A request's card, where a question waits for the person. A tool's card, a quark's own component showing a call's progress or result in a conversation (the raw answer stays in the call's details). Claude and Codex put it under the call; OpenCode and Pi give it a row of its own in the turn, outside the fold. A notice card at the top of the page, in the same place as a request's, such as the install card; Matter's [mark](#mark) moves into it. A page says which kind at its first use.
 
 ### mark
 
-Matter's mark: the streams of particles at the start of the title row, the top row of windows' headers (after a Mac's traffic lights), shaped by what Matter is doing (at rest, the agent working, something waiting for the person, dictation listening). A click opens Matter's bar, its menu under the search box, and cards for installs and notices hang under it. `Nucleus` in the code (`src/renderer/Nucleus.tsx`).
+Matter's mark: the streams of particles at the start of the title row, the top row of windows' headers (after a Mac's traffic lights), shaped by what Matter is doing (at rest, the agent working, something waiting for the person, dictation listening). A click opens Matter's bar, its menu under the search box, and while a request, an install or a notice shows on its card at the top of the page, the mark is in that card. `Nucleus` in the code (`src/renderer/Nucleus.tsx`).
 
 ### search box
 

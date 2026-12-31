@@ -1,8 +1,5 @@
 import type { EngineId } from "../agent/engines.ts";
-import { questionTitle } from "../sdk/agent-questions.ts";
 import { AGENT_STANDING_WORDS, type AgentStanding } from "../sdk/agent-state.ts";
-import { askedIn } from "../sdk/confirmations.ts";
-import { sameConversation, sameTree } from "../sdk/conversations.ts";
 import { askedWhat } from "../ui/conversation/asked-what.ts";
 import {
   type ActiveConversation,
@@ -11,7 +8,7 @@ import {
   type OpensConversation,
 } from "./conversation-activity.ts";
 import type { On } from "./shell/notices.ts";
-import { conversationOf, lineWho, type WaitingItem } from "./waiting.ts";
+import { askLine, lineWho, rowOf, type WaitingItem } from "./waiting.ts";
 
 /** One line of home in the hand: what it is, and what it asks of the person. */
 export interface HomeRow {
@@ -43,8 +40,7 @@ const firstLine = (words: string) => words.split("\n", 1)[0] ?? words;
 
 /** What `item` asks, in a line: an approval as what the agent wants to do. */
 function asks(item: WaitingItem): string {
-  if (item.kind === "question") return questionTitle(item.question);
-  if (item.kind === "confirmation") return item.request.title;
+  if (item.kind !== "approval") return askLine(item);
   const { approval } = item;
   const what = askedWhat(approval, undefined);
   if (approval.toolKind === "execute" && what.exact && !what.outside)
@@ -55,19 +51,6 @@ function asks(item: WaitingItem): string {
   return `Asks to ${lowerFirst(what.title)}${about ? `: ${firstLine(about)}` : ""}`;
 }
 
-/** Whether `item` waits in `conversation`: its own ask, one in a call of its or
- * of its helpers', or, for a tree another computer started, any of that tree's. */
-function waitsIn(item: WaitingItem, { owner, computer }: On<ActiveConversation>): boolean {
-  if (item.computer !== computer) return false;
-  const address = item.kind === "confirmation" ? askedIn(item.request) : conversationOf(item.owner);
-  if (!address) return false;
-  if (owner.kind === "helper")
-    return address.kind === "helper" && sameTree(address.parent, owner.parent);
-  if (address.kind === "side") return owner.kind === "matter";
-  const at = address.kind === "helper" ? address.parent : address;
-  return at.kind !== "computer" && sameConversation(at, owner);
-}
-
 /** Home's lines in the hand: what needs the person, longest waiting first and
  * what failed after them, and what works, in the menu's own order. What waits
  * for them in no conversation listed, as Matter's own card, is a line of its own. */
@@ -75,9 +58,9 @@ export function homeActivity(
   active: readonly On<ActiveConversation>[],
   waiting: readonly WaitingItem[],
 ): { readonly needs: readonly HomeRow[]; readonly works: readonly HomeRow[] } {
-  const rowOf = (conversation: On<ActiveConversation>): HomeRow => {
+  const lineOf = (conversation: On<ActiveConversation>): HomeRow => {
     const { owner, computer, thing, title, state, since, engine } = conversation;
-    const item = waiting.find((each) => waitsIn(each, conversation));
+    const item = waiting.find((each) => rowOf(each, owner, computer));
     const group = groupOf(state);
     const opens: HomeRow["opens"] =
       owner.kind !== "helper"
@@ -98,7 +81,10 @@ export function homeActivity(
     };
   };
   const loose = waiting
-    .filter((item) => !active.some((each) => groupOf(each.state) === 0 && waitsIn(item, each)))
+    .filter(
+      (item) =>
+        !active.some((each) => groupOf(each.state) === 0 && rowOf(item, each.owner, each.computer)),
+    )
     .map((item): HomeRow => {
       const { who, conversation } = lineWho(item);
       return {
@@ -112,7 +98,7 @@ export function homeActivity(
       };
     });
   const inGroup = (group: number) =>
-    active.filter((each) => groupOf(each.state) === group).map(rowOf);
+    active.filter((each) => groupOf(each.state) === group).map(lineOf);
   return {
     needs: [...[...inGroup(0), ...loose].sort((a, b) => a.since - b.since), ...inGroup(1)],
     works: inGroup(2),

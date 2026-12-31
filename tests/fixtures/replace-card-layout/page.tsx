@@ -75,7 +75,6 @@ function draw(scene: keyof typeof KEEPS) {
           },
         ]}
         pick={{ id: "replace" }}
-        iconOf={() => undefined}
         answer={async () => ({ ok: true })}
         approve={async () => true}
         reply={async () => true}
@@ -83,7 +82,7 @@ function draw(scene: keyof typeof KEEPS) {
         go={() => {}}
         shows={() => true}
         computerOf={() => undefined}
-        top={54}
+        onMore={() => {}}
       />,
     ),
   );

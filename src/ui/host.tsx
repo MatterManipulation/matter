@@ -8,8 +8,11 @@
 export { ComputerGlyph } from "./ComputerMark.tsx";
 export { type ComputerLog, ComputerLogContext } from "./computer-log.ts";
 export { ConversationAt } from "./conversation/AgentConversation.tsx";
+export { ApprovalPending, ApprovalTitle } from "./conversation/ApprovalCard.tsx";
+export { useArmed } from "./conversation/ApprovalOptions.tsx";
 export { askInFront } from "./conversation/ask-in-front.ts";
 export { ComputerAwayContext, useComputerAway } from "./conversation/away.ts";
+export { ConfirmationForm, type RequestAnswered } from "./conversation/ConfirmationForm.tsx";
 export { forgetConversationsOf, useConversation } from "./conversation/conversation-store.ts";
 export { findOwner, runFind } from "./conversation/find-owner.ts";
 export { draftFits, handIntoDraft } from "./conversation/handoff.ts";
@@ -38,7 +41,13 @@ export {
   waitingOn,
 } from "./conversation/outbox.ts";
 export { conversationPlace } from "./conversation/place.ts";
-export { Choice as ConversationChoice } from "./conversation/Switches.tsx";
+export { QuestionForm, type QuestionReply, ROW } from "./conversation/QuestionForm.tsx";
+export { questionCardTitle } from "./conversation/question-card-title.ts";
+export {
+  Choice as ConversationChoice,
+  ChoiceFeedback,
+  useChoice,
+} from "./conversation/Switches.tsx";
 export { useScheduleBook } from "./conversation/schedules.ts";
 export { sendFromAfar } from "./conversation/send-from-afar.ts";
 export { ConversationMarkdown, ConversationTranscript } from "./conversation/Transcript.tsx";

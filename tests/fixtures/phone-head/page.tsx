@@ -75,10 +75,8 @@ createRoot(page).render(
       />
     </WindowContents.Provider>
     <NotificationCard
-      from="Notes"
       title="Saved note"
-      iconUrl={undefined}
-      top={56}
+      who="Notes"
       label="Notice"
       onOpen={noop}
       onDismiss={noop}
@@ -90,7 +88,6 @@ createRoot(page).render(
       offset={NOTICE_TOP}
       mobileOffset={NOTICE_TOP}
       expand
-      richColors
     />
   </>,
 );

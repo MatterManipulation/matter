@@ -6,6 +6,7 @@ import {
   farAskOf,
   itemId,
   lineWho,
+  rowOf,
   type WaitingItem,
   waitingItems,
   whoAsks,
@@ -254,4 +255,31 @@ test("a far tree's row finds the oldest ask the card shows for that tree on that
   expect(farAskOf(items.slice(1, 2), root, MAC)?.id).toBe(itemId(MAC, `${targetKey(nested)}/n1`));
   // Another computer's page of the same tree finds nothing here.
   expect(farAskOf(items, root, STUDIO)).toBeUndefined();
+});
+
+test("a conversation's row in the mark's menu stands for what is answered in it, on its computer alone; a quark's own request has none", () => {
+  const at = (installation: string, key: string) =>
+    ({ kind: "quark", installation, key, record: "r1" }) as const;
+  const [asked] = waitingItems("mac", [], null, [
+    {
+      owner: at("code", "t1"),
+      quark: { id: "code", title: "Code" },
+      name: "Thread agent",
+      approvals: [{ id: "a1", title: "Run a command", askedAt: 1, options: [] }],
+      questions: [],
+    },
+  ]);
+  const own = {
+    computer: "mac",
+    kind: "confirmation",
+    id: "c1",
+    askedAt: 1,
+    request: { id: "c1", caller: { kind: "quark" } },
+  } as unknown as WaitingItem;
+  if (!asked) throw new Error("unreachable");
+  expect(rowOf(asked, at("code", "t1"), "mac")).toBe(true);
+  expect(rowOf(asked, at("code", "t1"), "studio")).toBe(false);
+  expect(rowOf(asked, at("code", "t2"), "mac")).toBe(false);
+  expect(rowOf(asked, { kind: "matter" }, "mac")).toBe(false);
+  expect(rowOf(own, { kind: "matter" }, "mac")).toBe(false);
 });

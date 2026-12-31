@@ -2,21 +2,20 @@ import { expect, test } from "vitest";
 import { rowMark } from "../src/renderer/mark-place.ts";
 import { markLayout } from "../src/renderer/nucleus-streams.ts";
 import {
+  cardTop,
   fitTitleRow,
   HEADER_ROOM_MIN,
   headerInsets,
   LEADING_BUTTONS_EXTRA,
   macLightsPosition,
-  ROW_CHIP_SIGN,
-  ROW_CHIP_WORDS_MIN,
   ROW_SYSTEM_GAP,
   rowEnds,
   rowMarkLeft,
-  rowWithChip,
   TITLE_ROW_HEIGHT,
   TITLE_ROW_MIDDLE,
   type TitleRowRoom,
   titleRowRoom,
+  WINDOW_HEADER_HEIGHT,
 } from "../src/renderer/title-row.ts";
 import { focusToggled, started, type WindowId } from "../src/renderer/window-area.ts";
 import { STAGE_PADDING, type WindowLayout } from "../src/renderer/window-layout.ts";
@@ -91,7 +90,6 @@ test("the mark sits on the row's middle, past the lights or at the very start", 
   expect(linux.canvas.top + hit.top + hit.height).toBe(TITLE_ROW_HEIGHT);
   // What hangs from it starts under the row, at its start.
   expect(linux.drop).toBeGreaterThan(TITLE_ROW_HEIGHT);
-  expect(linux.hang).toBeLessThan(linux.middle.x);
 });
 
 /** Each platform's row in a window 1440 wide: a Mac's lights at the start,
@@ -140,10 +138,7 @@ function expectClear({ mark, room, view }: ReturnType<typeof viewOf>) {
     .filter(({ onScreen }) => onScreen)
     .map((frame) => ({
       ...frame,
-      header: headerInsets(
-        frame.rect,
-        rowWithChip(view.titleRow.bare, view.titleRow.chip.maxWidth),
-      ),
+      header: headerInsets(frame.rect, view.titleRow.bare),
     }));
   for (const { rect, header } of shown) {
     if (rect.y >= TITLE_ROW_HEIGHT) {
@@ -192,10 +187,7 @@ test("a window between the row's ends keeps its header whole", () => {
   // Three columns: the middle one is clear of the mark and of the buttons.
   const { view } = viewOf("threeColumns", 3, PLATFORMS.linux ?? { left: 0, right: 1326 });
   const middle = view.frames.find(({ id }) => id === "quark:b");
-  expect(
-    middle &&
-      headerInsets(middle.rect, rowWithChip(view.titleRow.bare, view.titleRow.chip.maxWidth)),
-  ).toEqual({ start: 0, end: 0 });
+  expect(middle && headerInsets(middle.rect, view.titleRow.bare)).toEqual({ start: 0, end: 0 });
 });
 
 test("a focused window's header is the title row, alone, floating or tiled", () => {
@@ -205,11 +197,7 @@ test("a focused window's header is the title row, alone, floating or tiled", () 
     });
     const focused = view.frames.find(({ id }) => id === "quark:a");
     expect(focused?.rect.y).toBe(STAGE_PADDING);
-    expect(
-      focused &&
-        headerInsets(focused.rect, rowWithChip(view.titleRow.bare, view.titleRow.chip.maxWidth))
-          ?.start,
-    ).toBeGreaterThan(0);
+    expect(focused && headerInsets(focused.rect, view.titleRow.bare)?.start).toBeGreaterThan(0);
   }
 });
 
@@ -233,25 +221,40 @@ test("360 wide with a 114px system area leaves a clear strip above every header"
   expect(only?.header).toBeUndefined();
 });
 
-test("the chip keeps words only when its budget holds their minimum", () => {
-  const bare = { start: 100, end: 1440 };
-  const decide = (room: number) =>
-    fitTitleRow(true, [{ x: 12, y: 12, width: room + 88, height: 600 }], bare);
-  expect(decide(HEADER_ROOM_MIN + ROW_CHIP_WORDS_MIN + 10 - 1).chip).toEqual({
-    maxWidth: ROW_CHIP_SIGN,
-    words: false,
-  });
-  expect(decide(HEADER_ROOM_MIN + ROW_CHIP_WORDS_MIN + 10).chip).toEqual({
-    maxWidth: ROW_CHIP_WORDS_MIN,
-    words: true,
-  });
+const ROW = { start: 100, end: 1440 };
+
+test("the small bar sits in the title row's middle while one wide window's header is under it", () => {
+  const wide = { x: 12, y: 12, width: 1416, height: 876 };
+  expect(cardTop([wide], ROW, 1440)).toBe(STAGE_PADDING - 1);
+  // An empty stage, or windows that start lower than the card reaches, leave the row free too.
+  expect(cardTop([], ROW, 1440)).toBe(STAGE_PADDING - 1);
+  expect(cardTop([{ x: 400, y: 200, width: 600, height: 400 }], ROW, 1440)).toBe(STAGE_PADDING - 1);
+});
+
+test("the small bar drops under the headers whose title or buttons it would cover", () => {
+  const under = STAGE_PADDING + WINDOW_HEADER_HEIGHT + 6;
+  const two = [
+    { x: 12, y: 12, width: 704, height: 876 },
+    { x: 724, y: 12, width: 704, height: 876 },
+  ];
+  expect(cardTop(two, ROW, 1440)).toBe(under);
+  // One window too narrow for its own title and buttons beside the card.
+  expect(cardTop([{ x: 12, y: 12, width: 876, height: 700 }], { start: 100, end: 900 }, 900)).toBe(
+    under,
+  );
+  // Windows kept under the row: under the lowest header it reaches.
+  expect(cardTop([{ x: 500, y: 60, width: 500, height: 400 }], ROW, 1440)).toBe(
+    60 + WINDOW_HEADER_HEIGHT + 6,
+  );
+  // The row's own ends, the mark's and the system's buttons, are kept clear with no window under it.
+  expect(cardTop([], { start: 100, end: 700 }, 900)).toBe(TITLE_ROW_HEIGHT + 6);
 });
 
 test("a header led by its own Close, Minimize and Focus keeps the row only with room for that group's margins too", () => {
   const bare = { start: 100, end: 1440 };
-  // Past the mark, the chip's sign and the gap after it, a header at 12 keeps 130 px from its start.
+  // Past the mark, a header at 12 keeps 88 px from its start.
   const fits = (room: number, buttonsFirst: boolean) =>
-    fitTitleRow(true, [{ x: 12, y: 12, width: room + 130, height: 600 }], bare, buttonsFirst)
+    fitTitleRow(true, [{ x: 12, y: 12, width: room + 88, height: 600 }], bare, buttonsFirst)
       .headers;
   const short = HEADER_ROOM_MIN + LEADING_BUTTONS_EXTRA - 1;
   expect([fits(short, false), fits(short, true)]).toEqual([true, false]);
@@ -259,7 +262,7 @@ test("a header led by its own Close, Minimize and Focus keeps the row only with 
 });
 
 test("widening and narrowing use the same hypothetical layout at every threshold", () => {
-  const widths = [360, 800, 960, 980, 1000, 1400, 1440, 1555, 1556, 1557, 1558, 1600, 1800];
+  const widths = [360, 800, 960, 980, 1000, 1400, 1429, 1430, 1431, 1432, 1440, 1600, 1800];
   const answers = (order: number[]) =>
     new Map(
       order.map((width) => {
@@ -273,8 +276,8 @@ test("widening and narrowing use the same hypothetical layout at every threshold
     );
   const up = answers(widths);
   const down = answers([...widths].reverse());
-  expect(up.get(1556)?.fit.headers).toBe(false);
-  expect(up.get(1557)?.fit.headers).toBe(true);
+  expect(up.get(1430)?.fit.headers).toBe(false);
+  expect(up.get(1431)?.fit.headers).toBe(true);
   for (const width of widths) expect(up.get(width)).toEqual(down.get(width));
   expect(new Set([...up.values()].map((entry) => entry.fit.headers))).toEqual(
     new Set([true, false]),

@@ -37,8 +37,8 @@ const MEASURE = `(() => {
   const composer = r(".conversation-composer");
   const transcript = r(".conversation-transcript");
   const waiting = r(".waiting-card");
-  const waitingDetail = document.querySelector(".waiting-detail");
-  waitingDetail.scrollTop = waitingDetail.scrollHeight;
+  const waitingForm = document.querySelector(".waiting-detail .confirm-form");
+  waitingForm.scrollTop = waitingForm.scrollHeight;
   const noteBox = r(".confirm-note-input");
   const answersBox = r(".confirm-answers");
   const waitingNoteAndButtonsVisible =
@@ -46,7 +46,7 @@ const MEASURE = `(() => {
     noteBox.bottom <= waiting.bottom &&
     answersBox.top >= waiting.top &&
     answersBox.bottom <= waiting.bottom;
-  waitingDetail.scrollTop = 0;
+  waitingForm.scrollTop = 0;
   const reconnecting = r(".matter-reconnecting");
 
   const home = document.querySelector(".nucleus-panel");

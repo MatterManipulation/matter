@@ -1,5 +1,5 @@
 import { useAtom } from "@effect/atom-react/Hooks";
-import { useHand } from "@matter/ui/host";
+import { askInFront, useHand } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -32,7 +32,7 @@ import type { useTitleRow } from "./use-title-row.ts";
 import { openWindowsShownAtom, personOpenedAtom, type useWindowArea } from "./use-window-area.ts";
 import type { useWaitingAsks } from "./WaitingCard.tsx";
 import { TitleIcon } from "./WindowFrame.tsx";
-import { farAskOf, type WaitingItem } from "./waiting.ts";
+import { answeredIn, farAskOf, shownAskOf, type WaitingItem } from "./waiting.ts";
 import { rearranged, type WindowId } from "./window-area.ts";
 import { titleText } from "./window-places.ts";
 import { planOneAtATime } from "./window-requests.ts";
@@ -91,6 +91,7 @@ export function WorkspaceMark({
   compact,
   coarse,
   nucleusControl,
+  cardTop,
   dictation,
   voice,
   registry,
@@ -102,7 +103,7 @@ export function WorkspaceMark({
   waitingAsks: ReturnType<typeof useWaitingAsks>;
   /** What the waiting dialog shows (`cardItems`). */
   dialogItems: readonly WaitingItem[];
-  /** The card that hangs from the mark (`underTheMark`). */
+  /** The small bar's card (`underTheMark`). */
   card: ReturnType<typeof underTheMark>;
   /** The open windows drawn. */
   visible: readonly WindowId[];
@@ -132,6 +133,8 @@ export function WorkspaceMark({
   /** Whether the page is used under a finger. */
   coarse: boolean;
   nucleusControl: React.RefObject<NucleusControl | null>;
+  /** Where the page's cards start. */
+  cardTop: number;
   dictation: DictationState;
   /** Dictation's level as it listens. */
   voice(): number;
@@ -160,6 +163,8 @@ export function WorkspaceMark({
     hand.touched("tap");
     goTo(to);
   });
+  // So it is, in red, while the card says an install failed.
+  const failed = card.kind === "failedInstall" && ("failed" as const);
   const restartQuarks = () =>
     void own?.quarks.restart().then((change) => {
       if (!change.ok) toast.error(change.problem.message);
@@ -192,13 +197,14 @@ export function WorkspaceMark({
       }
       updates={Boolean(label)}
       working={working}
-      waiting={asking}
+      waiting={failed || asking}
       notified={unseen.length > 0}
       trouble={health.attention ? (health.tone === "danger" ? "danger" : "warn") : undefined}
       place={mark}
       fills={compact}
       finger={coarse}
       control={nucleusControl}
+      cardTop={cardTop}
       // Where home is the root, whether it shows is kept with the windows.
       {...(compact
         ? {
@@ -211,7 +217,7 @@ export function WorkspaceMark({
         : {})}
       hidden={markHidden}
       menu={workspaceShows}
-      // The empty screen's menu steps aside for a card hanging from the mark, in its place.
+      // The empty screen's menu steps aside for a card, in its place.
       empty={visible.length === 0 && card.kind === "none"}
       command={command}
       dictation={
@@ -278,6 +284,18 @@ export function WorkspaceMark({
                     dialogItems.length ? dialog.show() : openConversation(SHOWN_NOW),
                 }
               : {})}
+            // One asked in a conversation is answered there, any other on its card.
+            asks={dialogItems.map((item) => {
+              const where = answeredIn(item);
+              return {
+                item,
+                show: () => {
+                  if (!where) return dialog.pick(item.id);
+                  askInFront(item.computer, shownAskOf(item));
+                  showConversation(where, item.computer);
+                },
+              };
+            })}
             {...(heading.lead === "notification" && newest
               ? { onNotification: () => openNotification(newest) }
               : {})}

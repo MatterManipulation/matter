@@ -11,6 +11,7 @@ import {
   WindowContents,
 } from "../../../src/renderer/ShownWindow.tsx";
 import {
+  cardTop,
   headerInsets,
   pageZoom,
   systemButtonsHeight,
@@ -172,6 +173,15 @@ export async function drawRowWorkspace(
     });
     last = view;
     const row = title.withFit(view.titleRow);
+    // Where Matter's page starts the small bar, by the windows under it.
+    document.documentElement.style.setProperty(
+      "--mark-card-top",
+      `${cardTop(
+        view.frames.flatMap((frame) => (frame.onScreen ? [frame.rect] : [])),
+        row.ends,
+        innerWidth,
+      )}px`,
+    );
     return (
       <div
         className="app-root"
@@ -234,15 +244,8 @@ export async function drawRowWorkspace(
         >
           {() => null}
         </Nucleus>
-        <div
-          ref={row.beside.ref}
-          className="title-row-beside"
-          data-words={row.beside.words || undefined}
-          style={row.beside.style}
-        />
         {waiting ? (
           <WaitingDialog
-            beside={row.beside.element}
             items={[
               {
                 computer: "here",
@@ -260,7 +263,6 @@ export async function drawRowWorkspace(
                 },
               },
             ]}
-            iconOf={() => undefined}
             answer={async () => ({ ok: true })}
             approve={async () => true}
             reply={async () => true}
@@ -269,17 +271,17 @@ export async function drawRowWorkspace(
               opened = true;
             }}
             shows={() => false}
-            top={row.mark.drop}
+            onMore={noop}
           />
         ) : (
           <InstallCard
             installs={installs}
-            drop={row.mark.drop}
-            beside={row.beside.element}
-            onCancel={noop}
+            onCancel={() => pressed("install")}
             onAskToFix={noop}
             onUpdate={noop}
+            openOf={() => undefined}
             onDismiss={noop}
+            onGone={noop}
           />
         )}
       </div>
@@ -294,10 +296,10 @@ export async function drawRowWorkspace(
         '[role="dialog"]:not([hidden]) header button[aria-label="Action three"]',
       ) ?? null,
   );
-  const chip = await surface(
+  const card = await surface(
     () =>
-      host?.querySelector<HTMLElement>(
-        waiting ? ".title-row-beside .waiting-line-open" : ".title-row-beside .install-notice-line",
+      [...document.querySelectorAll<HTMLElement>(".mark-card-acts button")].find((button) =>
+        waiting ? button.textContent === "Open" : button.textContent === "Cancel",
       ) ?? null,
   );
   if (!last) throw new Error("No workspace drawn");
@@ -305,7 +307,7 @@ export async function drawRowWorkspace(
     (pane) => !pane.hidden && pane.getAttribute("aria-label")?.startsWith("Atlas "),
   );
   const result = { fit: last.titleRow, panes: panes.length };
-  prepareRowControls(host, chip, waiting, () => opened);
+  prepareRowControls(host, card, waiting, () => opened);
   if (overlay) Object.defineProperty(navigator, "windowControlsOverlay", overlay);
   else Reflect.deleteProperty(navigator, "windowControlsOverlay");
   return result;
@@ -319,7 +321,7 @@ let labelBeforePress: string | null = null;
 let waitingOpened = () => false;
 function prepareRowControls(
   host: HTMLElement,
-  chip: HTMLElement,
+  card: HTMLElement,
   waiting: boolean,
   opened: () => boolean,
 ) {
@@ -354,8 +356,8 @@ function prepareRowControls(
   const mark = host.querySelector<HTMLElement>('button[aria-label="Matter"]');
   if (!mark) throw new Error("No mark");
   controls.push({
-    element: chip,
-    label: waiting ? "Waiting chip" : "Install chip",
+    element: card,
+    label: waiting ? "The question's Open" : "The install's Cancel",
     expected: waiting ? "waiting" : "install",
   });
   controls.push({ element: mark, label: "Matter", expected: "menu" });
@@ -375,7 +377,8 @@ export function rowPoint(index: number) {
       .closest(".floating-window-tab")
       ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   const rect = element.getBoundingClientRect();
-  const x = rect.left + rect.width / 2;
+  // A wide window's handle is taken by its title: the small bar may lie over its empty middle.
+  const x = control.label.startsWith("Move ") ? rect.left + 24 : rect.left + rect.width / 2;
   const y = rect.top + rect.height / 2;
   effects = [];
   clicked = false;
@@ -420,8 +423,6 @@ export async function rowPress(index: number) {
       (["sidebar", "panel"].includes(expected) &&
         control.element.getAttribute("aria-label") !== labelBeforePress) ||
       (expected === "waiting" && waitingOpened()) ||
-      (expected === "install" &&
-        (document.querySelector(".install-card")?.getBoundingClientRect().width ?? 0) > 0) ||
       (expected === "menu" && control.element.getAttribute("aria-expanded") === "true");
     return done ? true : undefined;
   });

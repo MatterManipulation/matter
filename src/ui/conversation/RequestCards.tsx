@@ -16,9 +16,9 @@ import { useComputerAway } from "./away.ts";
 import { ConfirmationForm } from "./ConfirmationForm.tsx";
 import { useControls, usePersonAct } from "./controls.ts";
 import { ConversationHostContext, useConversationComputer } from "./host.ts";
-import { useWindowKeeps } from "./kept-per-computer.tsx";
 import { MatterSign } from "./marks.tsx";
 import { QuestionForm } from "./QuestionForm.tsx";
+import { dropQuestionDraft, questionDraft } from "./question-drafts.ts";
 import { requestKey } from "./transcript-context.tsx";
 import type { ConversationRequest, ConversationTool as ToolEntry } from "./types.ts";
 
@@ -77,24 +77,19 @@ export const PendingPanel = memo(function PendingPanel({
   // When they had entered nothing, the card goes at once.
   const [shown, setShown] = useState(first);
   const [gone, setGone] = useState<PendingAsk>();
-  // What the person had chosen or typed on each question, kept here: the
-  // question can leave before its answer's record arrives, and the card
-  // drawn again for that record starts from it. Its window keeps them across
-  // a switch of computer (`KeptPerComputer`).
-  const [own] = useState(() => new Map<string, QuestionDraft>());
   const computer = useConversationComputer();
-  const drafts = useWindowKeeps()?.questionDrafts(computer) ?? own;
-  const lost = gone?.request.kind === "question" ? gone.request.question.id : undefined;
-  const answered = lost ? answeredByAgents.find((entry) => entry.id === lost) : undefined;
+  const lost = gone?.request.kind === "question" ? gone.request : undefined;
+  const answered = lost && answeredByAgents.find((entry) => entry.id === lost.question.id);
   if (first !== shown) {
     setShown(first);
     // Asks are made again as requests change: the same one keeps its key.
     const key = shown && requestKey(shown.request);
     const left = asks.some((ask) => requestKey(ask.request) === key) ? undefined : shown;
     if (left?.request.kind === "question") {
-      const { id, fields } = left.request.question;
-      if (!hasQuestionDraft(fields, drafts.get(id))) drafts.delete(id);
-      else if (!answered) setGone(left);
+      // The question can leave before its answer's record arrives: the card
+      // drawn again for that record has what the person had.
+      const draft = questionDraft(computer, shownAsk(left.request));
+      if (!answered && hasQuestionDraft(left.request.question.fields, draft)) setGone(left);
     }
   }
   const current = answered ? gone : first;
@@ -115,7 +110,6 @@ export const PendingPanel = memo(function PendingPanel({
           count={Math.max(asks.length, 1)}
           calls={calls}
           folder={folder}
-          drafts={drafts}
           box={box}
           onOpenLink={onOpenLink}
           {...(answered
@@ -123,7 +117,7 @@ export const PendingPanel = memo(function PendingPanel({
                 first: {
                   answered,
                   close: () => {
-                    if (lost) drafts.delete(lost);
+                    dropQuestionDraft(computer, shownAsk(lost));
                     setGone(undefined);
                   },
                 },
@@ -185,7 +179,6 @@ function Pending({
   calls,
   folder,
   first,
-  drafts,
   box,
   onOpenLink,
 }: {
@@ -194,7 +187,6 @@ function Pending({
   count: number;
   calls: ReadonlyMap<string, ToolEntry>;
   folder: string | undefined;
-  drafts: Map<string, QuestionDraft>;
   box: AnswerBox | undefined;
   /** An agent answered it first: it is held, and says so. */
   first?: { answered: AskedEntry; close(): void };
@@ -234,15 +226,9 @@ function Pending({
           conversation={request.owner}
           whose={whose}
           count={count}
-          reply={async (reply) => {
-            const taken = await send({ op: "reply", question: request.question.id, reply });
-            // Answered, its card settles: what the person had typed goes with it.
-            if (taken) drafts.delete(request.question.id);
-            return taken;
-          }}
+          reply={(reply) => send({ op: "reply", question: request.question.id, reply })}
           armed={armed && !first}
           settled={first !== undefined}
-          kept={drafts}
           box={first ? undefined : box}
           takesFocus
         />

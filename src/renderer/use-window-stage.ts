@@ -5,6 +5,7 @@ import type { Appearance } from "../sdk/appearance.ts";
 import type { ShownConversation } from "../sdk/desktop.ts";
 import type { Placement } from "../sdk/windows.ts";
 import type { Device } from "./bridges.ts";
+import type { useDrawnConversations } from "./drawn-conversations.ts";
 import { OVERVIEW_TAB } from "./quark-page-helpers.ts";
 import type { WindowActions } from "./ShownWindow.tsx";
 import { runtimeAtom } from "./shell/runtimes.ts";
@@ -15,7 +16,15 @@ import type { WindowsShown } from "./use-window-requests.ts";
 import { useWindowRequests } from "./use-window-requests.ts";
 import { type SwapArea, useWindowSwap } from "./use-window-swap.ts";
 import type { drawnAsks } from "./waiting.ts";
-import { divided, placed, shownIn, shownOn, swappedWindows, type WindowId } from "./window-area.ts";
+import {
+  divided,
+  pageOf,
+  placed,
+  shownIn,
+  shownOn,
+  swappedWindows,
+  type WindowId,
+} from "./window-area.ts";
 import { windowBands } from "./window-bands.ts";
 import type { WindowDivider as Divider } from "./window-layout.ts";
 import { useWindowRecording } from "./window-recording.ts";
@@ -135,7 +144,6 @@ export function placedStage({
       raise: raiseWindow,
       close: closeWindow,
       openQuarkWindow,
-      owner,
     },
   },
   registry,
@@ -146,6 +154,7 @@ export function placedStage({
   buttonsFirst,
   appearance,
   names: { dimensions, describe, title, computerOfWindow },
+  drawsIn,
   pour,
   pourHome,
 }: {
@@ -161,6 +170,8 @@ export function placedStage({
   buttonsFirst: boolean;
   appearance: Appearance;
   names: ReturnType<typeof stageWindows>;
+  /** Whether a window draws a quark's conversation now (`useDrawnConversations`). */
+  drawsIn: ReturnType<typeof useDrawnConversations>["drawsIn"];
   pour: WindowsShown["pour"];
   pourHome: WindowsShown["pourHome"];
 }) {
@@ -246,8 +257,9 @@ export function placedStage({
         (top, frame) => (top && top.band > frame.band ? top : frame),
         undefined,
       )?.id ?? null;
-  /** Whether a window of the conversation's own on its computer is in sight
-   * (Matter's conversation, or one of its quark's): the waiting dialog's `shows`. */
+  /** Whether a window in sight shows the conversation on its computer (Matter's,
+   * or a quark's window drawing that very one, in the hand on the page it
+   * shows): the waiting dialog's `shows`. */
   const showsConversation = (conversation: ShownConversation, computer: string) =>
     frames.some(
       (frame) =>
@@ -255,7 +267,7 @@ export function placedStage({
         computerOfWindow(frame.id) === computer &&
         (conversation.kind === "matter"
           ? frame.id === "conversation"
-          : owner(frame.id)?.installation === conversation.installation),
+          : drawsIn(frame.id, conversation, pageOf(area, frame.id))),
     );
   return {
     active,

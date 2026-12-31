@@ -17,11 +17,6 @@ export const rowBand = (compact: boolean) =>
   compact
     ? { top: 0, height: TITLE_ROW_HEIGHT }
     : { top: STAGE_PADDING, height: WINDOW_HEADER_HEIGHT };
-/** The middle of that band, which the mark and what stands beside it sit on. */
-export const rowMiddle = (compact: boolean) => {
-  const band = rowBand(compact);
-  return band.top + band.height / 2;
-};
 /** A Mac's traffic lights, in points from the window's top left: where
  * Electron puts the first (`trafficLightPosition`), how far the three reach
  * (each 14 pt, 23 pt apart on macOS 26, measured from a screenshot), and how tall. */
@@ -84,19 +79,13 @@ const COMPACT_ROW_INSET = 12;
 
 /** The part of the row a window's header may use, in CSS pixels from the
  * window's left edge: from past what sits at the row's start (the lights, the
- * mark and what stands beside it, ending at `taken`) to short of the system's
+ * mark, ending at `taken`) to short of the system's
  * buttons at its end. */
 export const rowEnds = (room: TitleRowRoom, taken: number, width: number) => ({
   start: Math.max(room.left, taken) + ROW_GAP,
   end: room.right - (room.right < width ? ROW_SYSTEM_GAP : 0),
 });
 export type RowEnds = ReturnType<typeof rowEnds>;
-
-/** Reserve only what is in the row. A card hanging below it has no width here. */
-export const rowWithChip = (bare: RowEnds, width: number): RowEnds => ({
-  ...bare,
-  start: bare.start + (width > 0 ? width + ROW_GAP : 0),
-});
 
 /** How far a window's header keeps its title and controls in from each side,
  * when its header is in the title row: clear of what the row holds at its
@@ -121,15 +110,8 @@ export const HEADER_ROOM_MIN = 284;
  * buttons already: the group's 10 px after it and -6 px before it, and the
  * 6 px a sidebar toggle or back arrow after it no longer pulls in. */
 export const LEADING_BUTTONS_EXTRA = 10;
-/** A 14 px sign, two 8 px insets and its two 1 px borders. */
-export const ROW_CHIP_SIGN = 32;
-/** Room for words beside the request counter, Previous/Next and Later.
- * Below this budget the chip keeps its sign and full tooltip. */
-export const ROW_CHIP_WORDS_MIN = 224;
-
 /** Decide from the hypothetical in-row layout, never the drawn rectangles:
- * every top header fits with the chip at its sign, or all keep below the row.
- * What the chip may use then comes from the first header's remaining room. */
+ * every top header fits in the row, or all keep below it. */
 export function fitTitleRow(
   tiled: boolean,
   hypothetical: readonly WindowRect[],
@@ -138,48 +120,56 @@ export function fitTitleRow(
 ) {
   const least = HEADER_ROOM_MIN + (buttonsFirst ? LEADING_BUTTONS_EXTRA : 0);
   const top = hypothetical.filter((rect) => rect.y < TITLE_ROW_HEIGHT);
-  const roomIn = (rect: WindowRect, ends: RowEnds) => {
-    const inset = headerInsets(rect, ends);
-    return rect.width - (inset?.start ?? 0) - (inset?.end ?? 0);
-  };
-  const sign = { ...bare, start: bare.start + ROW_CHIP_SIGN + ROW_GAP };
-  const headers = tiled && top.length > 0 && top.every((rect) => roomIn(rect, sign) >= least);
-  const first = top.reduce<WindowRect | undefined>(
-    (left, rect) => (!left || rect.x < left.x ? rect : left),
-    undefined,
-  );
-  const budget = headers && first ? roomIn(first, bare) - least - ROW_GAP : bare.end - bare.start;
-  const width = Math.max(ROW_CHIP_SIGN, budget);
-  const words = width >= ROW_CHIP_WORDS_MIN;
-  const chipWidth = words ? width : ROW_CHIP_SIGN;
-  return {
-    headers,
-    topInset: headers ? STAGE_PADDING : TITLE_ROW_HEIGHT,
-    bare,
-    chip: { maxWidth: chipWidth, words },
-  };
+  const headers =
+    tiled &&
+    top.length > 0 &&
+    top.every((rect) => {
+      const inset = headerInsets(rect, bare);
+      return rect.width - (inset?.start ?? 0) - (inset?.end ?? 0) >= least;
+    });
+  return { headers, topInset: headers ? STAGE_PADDING : TITLE_ROW_HEIGHT, bare };
 }
 export type TitleRowFit = ReturnType<typeof fitTitleRow>;
 
-/** The least a compact window's pill keeps under a finger, beside the mark and
- * an ask's sign: the list's glyph, the title's first words, the computer's
- * icon and the room round them. */
+/** The least a compact window's pill keeps under a finger, beside the mark:
+ * the list's glyph, the title's first words, the computer's icon and the room
+ * round them. */
 const PILL_LEAST = 232;
 
 /** How wide the mark's shapes may be in compact: what the row leaves past its
- * start, an ask's sign and the pill at its least. */
+ * start and the pill at its least. */
 export const compactMarkRoom = (room: TitleRowRoom) =>
-  room.right - rowMarkLeft(room, true) - ROW_GAP - ROW_CHIP_SIGN - ROW_GAP - PILL_LEAST;
+  room.right - rowMarkLeft(room, true) - ROW_GAP - PILL_LEAST;
 
-/** Compact, the one window's head is a pill in the title row: the chip beside
- * the mark has what the pill's least leaves, which on a phone is its sign. */
-export function fitCompactRow(bare: RowEnds): TitleRowFit {
-  const width = Math.max(ROW_CHIP_SIGN, bare.end - bare.start - PILL_LEAST - ROW_GAP);
-  const words = width >= ROW_CHIP_WORDS_MIN;
-  return {
-    headers: true,
-    topInset: 0,
-    bare,
-    chip: { maxWidth: words ? width : ROW_CHIP_SIGN, words },
-  };
+/** Compact, the one window's head is a pill in the title row. */
+export const fitCompactRow = (bare: RowEnds): TitleRowFit => ({
+  headers: true,
+  topInset: 0,
+  bare,
+});
+
+/** The small bar at its widest (waiting.css), and with a question's two rows. */
+const CARD = { width: 560, height: 84 } as const;
+/** What a header keeps at each end: its title's first words, its buttons. */
+const HEADER_END = 220;
+/** Where the small bar starts in compact, over the row. */
+export const COMPACT_CARD_TOP = 2;
+
+/** How far down the page the small bar starts, centred across: in the title
+ * row's middle, over a header only where that header keeps its title and its
+ * buttons beside it, and otherwise under every header it would cover, or
+ * under what the row itself holds at its ends (`row`). */
+export function cardTop(windows: readonly WindowRect[], row: RowEnds, width: number): number {
+  const left = (width - CARD.width) / 2;
+  const right = left + CARD.width;
+  const inRow = left >= row.start && right <= row.end;
+  const top = inRow ? STAGE_PADDING - 1 : TITLE_ROW_HEIGHT + 6;
+  const covered = windows.filter(
+    (rect) =>
+      rect.y < top + CARD.height &&
+      rect.x < right &&
+      rect.x + rect.width > left &&
+      (rect.x + HEADER_END > left || rect.x + rect.width - HEADER_END < right),
+  );
+  return Math.max(top, ...covered.map((rect) => rect.y + WINDOW_HEADER_HEIGHT + 6));
 }

@@ -76,7 +76,7 @@ function bringingUpToDate(origin: BuildOrigin, fields: { kit?: string; version?:
   // agent's own install of the source would be a second way to it, which an
   // engine's approvals may refuse, and pinned to a commit it would stop the
   // quark's updates.
-  const take = `tell the person to press Update, on the card under Matter's mark, in its window or in Settings → Quarks, where they review it; never install it yourself, nor pinned to a commit, which would stop its updates`;
+  const take = `tell the person to press Update, on the card at the top of Matter, in its window or in Settings → Quarks, where they review it; never install it yourself, nor pinned to a commit, which would stop its updates`;
   if (origin.kind === "folder")
     return `To bring it up to date, ${kitChangesSince(declaredKit(fields))}; once it builds, set "kit" to "${KIT}".`;
   if (origin.kind === "installed")

@@ -92,7 +92,8 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
     expect(s.portrait3.titleTop).toBeGreaterThanOrEqual(26);
     expect(s.portrait3.markTop).toBeGreaterThanOrEqual(26);
     expect(s.portrait3.composerBottom).toBe(740);
-    expect(s.portrait3.waitingTop).toBeGreaterThanOrEqual(54 + 26);
+    // The small bar opens over the title row, under the system's bar.
+    expect(s.portrait3.waitingTop).toBe(2 + 26);
     expect(s.portrait3.reconnectingBottom).toBeLessThanOrEqual(800 - 48 - 40);
     expect(s.portrait3.modalBackdrop).toEqual({ top: 0, left: 0, right: 360, bottom: 800 });
     expect(s.portrait3.modalTop).toBeGreaterThanOrEqual(26);
@@ -138,8 +139,7 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
     expect(s.landscapeKeyboard.composerLeft).toBeGreaterThanOrEqual(26);
     expect(s.landscapeKeyboard.composerRight).toBeLessThanOrEqual(800 - 48);
     expect(s.landscapeKeyboard.composerBottom).toBeLessThanOrEqual(156);
-    expect(s.landscapeKeyboard.waitingTop).toBeGreaterThanOrEqual(24);
-    expect(s.landscapeKeyboard.waitingTop).toBeLessThan(54 + 24);
+    expect(s.landscapeKeyboard.waitingTop).toBe(2 + 24);
     expect(s.landscapeKeyboard.waitingBottom).toBeLessThanOrEqual(156);
     expect(s.landscapeKeyboard.waitingNoteAndButtonsVisible).toBe(true);
 
@@ -244,8 +244,8 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
       });
       expect(at.refused, `a save that failed at ${height}`).toBe(true);
       expect(at.answering, `a request at ${height}`).toEqual({
-        typing: { send: true, later: true },
-        scrolled: { send: true, later: true },
+        typing: { send: true, cancel: true },
+        scrolled: { send: true, cancel: true },
         last: true,
         scrolling: ["sheet"],
         reaches: true,

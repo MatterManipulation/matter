@@ -16,16 +16,17 @@ summary: Answer what waits for you and choose what agents may do as you.
 
 ## The waiting card
 
-An agent's requests wait in a panel over its message box, one at a time. Its step says **Waiting**. Out of sight, a card below the mark names the command, file or question, with **Open** to go there. Until you've answered them all, the mark [beats as a pulsar](/docs/use/desktop#the-mark).
+An agent's requests wait in a panel over its message box, one at a time. Its step says **Waiting**. When that conversation is out of sight, the request shows on a card at the top of Matter instead: what is asked, who asks and since when, and the whole command, file or question under it. You can answer it there. Until you've answered them all, the mark [beats as a pulsar](/docs/use/desktop#the-mark), and it moves into the card while one shows.
 
-Other requests show on that card. With several waiting, it shows one at a time, oldest first, with **1 of 2** and arrows.
+Requests that belong to no conversation, such as a quark's own, show on that card too. With several waiting, it shows one at a time, oldest first, and says how many more there are.
 
 | Control | Does |
 | --- | --- |
 | The request's own button, such as **Install** | Says yes to what the card shows. |
-| **Decline** | Says no. **Add a note for the agent** tells it what to do instead, and the button becomes **Decline with note**. |
-| The arrows beside **1 of 2**, or Left and Right | Show the request before or after. |
-| **Later**, or Escape | Puts the card away. **Answer** in Matter's menu brings it back. |
+| **Decline** | Says no. **…** adds a note for the agent, or says why, to tell it what to do instead. |
+| **Open** | Goes to the conversation that asks. |
+| **2 more** | Opens Matter's menu, where each one waits under **Needs you**. With the focus on the card, Left and Right step through them. |
+| **×**, or Escape | Puts the card away. It says neither yes nor no: what it asked waits under **Needs you**. |
 | **Cancel**, or Escape | Says no to a request you started yourself, such as with a button in a quark's window. |
 
 Enter does not press a destructive action's button. A request waits until you answer it, whatever asked stops, or Matter's window reloads. When Matter isn't in front, it [draws you back](/docs/use/notifications#when-matter-isnt-in-front).

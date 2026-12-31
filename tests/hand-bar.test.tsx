@@ -13,7 +13,7 @@ import { MatterApp } from "../src/renderer/App.tsx";
 import { started, type WindowArea, withPage } from "../src/renderer/window-area.ts";
 import type { AgentStanding } from "../src/sdk/agent-state.ts";
 import type { QuarkConversationTarget } from "../src/sdk/conversations.ts";
-import type { ShownConversation } from "../src/sdk/desktop.ts";
+import type { FinishedCard, ShownConversation } from "../src/sdk/desktop.ts";
 import type { PaletteIndex } from "../src/sdk/palette.ts";
 import { viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
@@ -72,6 +72,8 @@ async function start({
   draws,
   onShow = () => {},
   onWaiting = () => {},
+  onNotice = () => {},
+  onFinished = () => {},
   View: Shown = View,
 }: {
   area?: WindowArea;
@@ -88,6 +90,10 @@ async function start({
   onShow?: (show: (conversation: ShownConversation) => void) => void;
   /** Given what an agent's ask that arrives later calls. */
   onWaiting?: (hear: (waiting: AgentWaiting[]) => void) => void;
+  /** Given what a clicked notice of an ask calls. */
+  onNotice?: (show: (id: string | null) => void) => void;
+  /** Given what a turn that ended calls. */
+  onFinished?: (tell: (finished: FinishedCard) => void) => void;
   View?: typeof View;
 } = {}) {
   const was = window.innerWidth;
@@ -108,6 +114,14 @@ async function start({
         bridge={desktopBridge({
           platform: "darwin",
           state: async () => stateOf(...all),
+          onShowWaiting: (show) => {
+            onNotice(show);
+            return () => {};
+          },
+          onFinished: (tell) => {
+            onFinished(tell);
+            return () => {};
+          },
           onShowConversation: (show) => {
             onShow(show);
             return () => {};
@@ -396,6 +410,7 @@ const ASKS: AgentWaiting = {
   ],
   questions: [],
 };
+const MATTER = { kind: "matter" } as const;
 const row = (name: "you" | "working") =>
   group(name)?.querySelector<HTMLElement>(".hand-home-row") ?? null;
 const card = () => document.querySelector(".waiting-card");
@@ -403,7 +418,7 @@ const card = () => document.querySelector(".waiting-card");
 test("put away for later, an ask of a conversation with no place known here opens its card, not what is there", async () => {
   await start({ area: started([quarkWindow("q1")]), agents: [PUSH], waiting: [ASKS] });
   expect(card()?.textContent).toContain("git push");
-  await press(buttonIn(card(), "Later"));
+  await press(buttonIn(card(), "Put away"));
   expect(card()).toBeNull();
   await press(mark());
   await press(row("you"));
@@ -453,7 +468,7 @@ test("what it asks is answered in its conversation, where its quark says that is
     agents: [{ ...PUSH, opens }],
     waiting: [{ ...ASKS, opens }],
   });
-  await press(buttonIn(card(), "Later"));
+  await press(buttonIn(card(), "Put away"));
   await press(mark());
   await press(row("you"));
   await vi.waitFor(() => expect(page()).toBe("item"));
@@ -466,7 +481,7 @@ test("what it asks opens as its card where its quark no longer has that place", 
     agents: [{ ...PUSH, opens }],
     waiting: [{ ...ASKS, opens }],
   });
-  await press(buttonIn(card(), "Later"));
+  await press(buttonIn(card(), "Put away"));
   await press(mark());
   await press(row("you"));
   expect(card()?.textContent).toContain("git push");
@@ -479,7 +494,7 @@ test("what one asks that another took the place of opens as its card, though it 
     waiting: [ASKS],
     draws: PUSH.owner,
   });
-  await press(buttonIn(card(), "Later"));
+  await press(buttonIn(card(), "Put away"));
   await press(mark());
   await press(row("you"));
   expect(card()?.textContent).toContain("git push");
@@ -511,12 +526,74 @@ test("an answer being typed on a card is there still after a look at home", asyn
 test("at home Back puts away nothing that home hides", async () => {
   let ask: (waiting: AgentWaiting[]) => void = () => {};
   await start({ area: three(), agents: [PUSH], onWaiting: (listener) => (ask = listener) });
-  const line = () => document.querySelector(".title-row-beside .waiting-line");
   await press(mark());
   await act(async () => ask([ASKS]));
-  expect(line()).not.toBeNull();
+  // Home's own line says it: no card says it too.
+  expect(lines("you")).toEqual(["approval 1"]);
+  expect(card()).toBeNull();
   await act(async () => void window.matterBack?.());
-  expect(line()).not.toBeNull();
+  await press(mark());
+  expect(card()?.textContent).toContain("git push");
+});
+
+test("what home lists as waiting holds back no news there", async () => {
+  let tell: (finished: FinishedCard) => void = () => {};
+  await start({
+    area: three(),
+    agents: [PUSH],
+    waiting: [ASKS],
+    onFinished: (given) => (tell = given),
+  });
+  await press(mark());
+  await act(async () => tell({ id: "f", from: "Matter", line: "Done", conversation: MATTER }));
+  expect(document.querySelector(".notification-card")?.textContent).toContain("Done");
+  expect(card()).toBeNull();
+});
+
+test("a clicked notice of an ask goes from home to its card", async () => {
+  let show: (id: string | null) => void = () => {};
+  await start({
+    area: three(),
+    agents: [PUSH],
+    waiting: [ASKS],
+    onNotice: (given) => (show = given),
+  });
+  await press(mark());
+  expect(card()).toBeNull();
+  await act(async () => show(null));
+  expect(home()).toBeNull();
+  expect(card()?.textContent).toContain("git push");
+});
+
+test("the mark is drawn in the card, and its circle stays in the bar, the way home", async () => {
+  // jsdom lays nothing out: a card's place for the mark is one in sight.
+  const laid = vi.spyOn(HTMLElement.prototype, "offsetParent", "get");
+  laid.mockImplementation(function (this: HTMLElement) {
+    return this === document.body ? null : document.body;
+  });
+  onTestFinished(() => laid.mockRestore());
+  await start({ area: three(), agents: [PUSH], waiting: [ASKS] });
+  const drawn = () => container.querySelector(".nucleus canvas")?.closest(".nucleus");
+  expect(card()?.querySelector("[data-mark-seat]")).not.toBeNull();
+  expect(drawn()?.hasAttribute("data-seated")).toBe(true);
+  expect(mark()?.closest(".nucleus")?.getAttribute("data-place")).toBe("bar");
+  await press(mark());
+  expect(home()).not.toBeNull();
+  // Home has no card for it: it is back in its circle.
+  expect(card()).toBeNull();
+  expect(drawn()?.getAttribute("data-place")).toBe("bar");
+  expect(container.querySelectorAll(".nucleus canvas")).toHaveLength(1);
+});
+
+test("a card's Open goes to the thread its quark says it is at, never drawn here", async () => {
+  const opens = { kind: "place", view: "main" } as const;
+  await start({
+    area: withPage(started([quarkWindow("q1")]), "quark:q1", "list"),
+    agents: [{ ...PUSH, opens }],
+    waiting: [{ ...ASKS, opens }],
+  });
+  await press(buttonIn(card(), "Open"));
+  await vi.waitFor(() => expect(page()).toBe("item"));
 });
 
 test("a clicked notice of a conversation with no place known here opens the list too", async () => {

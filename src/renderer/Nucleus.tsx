@@ -1,6 +1,7 @@
 import { Tooltip } from "@matter/ui";
 import { holdFrom, useEscapeLayer } from "@matter/ui/host";
 import {
+  type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -18,16 +19,19 @@ import {
 } from "react";
 import { type ThemePalette, themeVariables } from "../sdk/appearance.ts";
 import { moveFocus } from "../ui/focus-back.ts";
+import { Icon } from "../ui/icons.tsx";
 import { tabStops } from "../ui/tab-stops.ts";
 import { markNow, onFrames } from "./clock.ts";
 import type { CommandKey } from "./command-key.ts";
 import { listenForDoubleTap } from "./double-tap.ts";
 import { type MarkPainter, markPainter } from "./mark-painter.ts";
-import { barMark, type MarkPlace } from "./mark-place.ts";
+import { barMark, HAND_MARK_MIDDLE, type MarkPlace, seatMark, warpLean } from "./mark-place.ts";
+import { useSeatPlace } from "./mark-seat.ts";
 import { isArrow, menuStep } from "./menu-keys.ts";
 import { motionMs, motionStill, motionToken } from "./motion.ts";
 import {
   advance,
+  arrive,
   createStreams,
   growthFor,
   type Ink,
@@ -43,6 +47,7 @@ import {
 } from "./nucleus-streams.ts";
 import { heldByDialog } from "./shortcuts/listener.ts";
 import { useStill } from "./use-media.ts";
+import { useWarp } from "./use-warp.ts";
 
 /** The most frames a second the mark paints: every other refresh of a 60 Hz
  * display, every fourth of a 120 Hz one. Its streams turn slowly, under half a
@@ -103,7 +108,8 @@ function usePaintedMark(
     resting = false,
     pausing = false,
     voice,
-    lost,
+    warped,
+    made,
     onLost,
   }: {
     palette: ThemePalette;
@@ -118,8 +124,12 @@ function usePaintedMark(
     pausing?: boolean;
     /** How loud the person speaks now (0–1), which a star's flares follow. */
     voice?: () => number;
-    /** How many canvases GPU resets have ended; `onLost` counts one, and the next is `canvas`. */
-    lost: number;
+    /** How many times it has opened out of a point (`useWarp`), each as what
+     * it turned to on the way. */
+    warped: number;
+    /** Which canvas `canvas` is: another after a GPU reset, which `onLost` counts, and where the
+     * hand draws it apart from its circle. */
+    made: string;
     onLost: () => void;
   },
 ) {
@@ -133,17 +143,18 @@ function usePaintedMark(
   // The mark's own time: `behind` the window's by as long as it has stood
   // paused, and standing still since `paused`.
   const time = useRef<{ behind: number; paused?: number }>({ behind: 0 });
+  const landed = useRef(warped);
   useEffect(() => {
     const target = canvas.current;
     if (!target) return;
-    const made = markPainter(target, onLost);
-    painter.current = made;
+    const next = markPainter(target, onLost);
+    painter.current = next;
     repaint.current();
     return () => {
-      made.dispose();
+      next.dispose();
       painter.current = null;
     };
-  }, [canvas, lost, onLost]);
+  }, [canvas, made, onLost]);
   // What it shows follows what Matter is doing, flowing from where it is;
   // still, it paints each change once. Turning to what it already shows changes nothing.
   useEffect(() => {
@@ -154,6 +165,8 @@ function usePaintedMark(
     };
     const now = () => (time.current.paused ?? markNow()) - time.current.behind;
     turnTo(streams.current, { shape, ink, growth }, now());
+    if (landed.current !== warped) arrive(streams.current, now());
+    landed.current = warped;
     const draw = (t: number, unseen = false) =>
       painter.current?.paint(
         advance(streams.current, t, still, voice?.() ?? 0),
@@ -185,7 +198,7 @@ function usePaintedMark(
       if (pause()) stop();
     });
     return stop;
-  }, [inks, width, ratio, still, shape, ink, growth, hidden, pausing, voice]);
+  }, [inks, width, ratio, still, shape, ink, growth, hidden, pausing, voice, warped]);
 }
 
 /** What the page's Back and card actions ask of the mark: whether home shows,
@@ -198,14 +211,10 @@ export interface NucleusControl {
 
 /** As the first open ends, the mark moves from the stage to its place in the
  * title row (in the hand, the bar), from where it was drawn and as large, once. */
-function useMoveToRow(
-  nucleus: RefObject<HTMLDivElement | null>,
-  art: RefObject<HTMLSpanElement | null>,
-  inRow: boolean,
-) {
+function useMoveToRow(art: RefObject<HTMLSpanElement | null>, inRow: boolean) {
   const was = useRef<{ inRow: boolean; rect: DOMRect } | null>(null);
   useLayoutEffect(() => {
-    const element = nucleus.current;
+    const element = art.current?.parentElement;
     if (!element || !art.current) return;
     // The art's own box: the nucleus starts at the pointer's room, a place's own distance above or below it.
     const rect = art.current.getBoundingClientRect();
@@ -226,53 +235,15 @@ function useMoveToRow(
         easing: motionToken("--matter-ease-move") || "ease-in-out",
       },
     );
-  }, [nucleus, art, inRow]);
+  }, [art, inRow]);
 }
 
-/**
- * The mark's art going to the open bar and back home again, `inBar` its place
- * over the bar: placed there at full size at once, it glides from home by
- * transform alone; going home it glides back the same way and only then is
- * drawn home again (`home()`), so no small canvas is ever drawn large.
- * Reopened midway, it turns from where it is. Still, it simply moves.
- */
-function useGlideToBar(
-  nucleus: RefObject<HTMLDivElement | null>,
-  art: RefObject<HTMLSpanElement | null>,
-  { inBar, open, lift }: { inBar: boolean; open: boolean; lift: number },
-  home: () => void,
-) {
-  const done = useEffectEvent(home);
-  // How far above the nucleus's box its art starts at home (its hit's top).
-  const above = useEffectEvent(() => lift);
-  const glide = useRef<Animation | null>(null);
-  useLayoutEffect(() => {
-    const element = art.current;
-    // Where it is now, mid-glide or not; then, the glide gone, its own place.
-    const now = element && glide.current ? getComputedStyle(element).transform : "none";
-    glide.current?.cancel();
-    glide.current = null;
-    const box = nucleus.current?.getBoundingClientRect();
-    if (!inBar || !element || !box) return;
-    if (motionStill()) return open ? undefined : done();
-    const bar = element.getBoundingClientRect();
-    if (bar.width === 0) return open ? undefined : done();
-    const atHome = `translate(${box.left - bar.left}px, ${box.top - above() - bar.top}px) scale(${box.width / bar.width})`;
-    const from = now !== "none" ? now : open ? atHome : "none";
-    const going = element.animate(
-      [
-        { transformOrigin: "0 0", transform: from },
-        { transformOrigin: "0 0", transform: open ? "none" : atHome },
-      ],
-      {
-        duration: motionMs("--matter-motion-move", 220),
-        easing: motionToken("--matter-ease-move") || "ease-in-out",
-        fill: open ? "none" : "forwards",
-      },
-    );
-    glide.current = going;
-    if (!open) going.onfinish = () => done();
-  }, [nucleus, art, inBar, open]);
+/** The colour of the point of light the mark warps through: its own, as bright
+ * as it is lit. */
+function flashOf(inks: StreamInks, state: MarkState): string {
+  const paints = inks.paints[inkFor(state)];
+  const paint = shapeFor(state) === "pulsar" ? paints.at(-1) : paints[2];
+  return paint ? `rgb(${paint.join(" ")})` : "currentColor";
 }
 
 /** In the hand the windows under home take no keys and are read to no one: it
@@ -288,6 +259,10 @@ function useHomeHolds(open: boolean) {
     };
   }, [open]);
 }
+
+/** How near a card's place is to the mark's own for the mark to be simply
+ * there: a narrow window's card opens out of the mark. */
+const NEAR = 40;
 
 /**
  * What the open bar holds: the windows under it take no keys (`inert`), so
@@ -342,8 +317,10 @@ function useBarHolds(open: boolean, mark: RefObject<HTMLButtonElement | null>) {
  * dictation listens) and whether it needs the person colours them; the
  * pointer on it, or its menu open, makes it larger. Click opens `children`:
  * on a desktop the bar, centred over the windows, which a scrim dims, the
- * mark's art gliding to over it (`useGlideToBar`) while its button and what
- * hangs from it stay in the row; filling a compact page, home. With no window
+ * mark's art warping to over it (`useWarp`) while its button stays in the
+ * row; filling a compact page, home. While a card shows, the mark is in the
+ * place the card keeps for it (`markSeat`), and its button with it; in the
+ * hand the button stays in the bar, the way home. With no window
  * or card up, it opens by itself, the bar without its scrim, and can be
  * closed as usual. It moves up to MARK_FPS frames a second, only while it is
  * shown, and stops where it is while nothing happens and the person is in
@@ -372,6 +349,7 @@ export function Nucleus({
   dictation,
   voice,
   onHold,
+  cardTop = 0,
 }: {
   palette: ThemePalette;
   /** Its accessible name, with what needs the person if anything does. */
@@ -382,7 +360,7 @@ export function Nucleus({
    * leaving the focus to that. */
   children: (close: () => void, handOver: () => void) => ReactNode;
   working: boolean;
-  waiting: boolean;
+  waiting: MarkState["waiting"];
   notified: boolean;
   trouble: MarkState["trouble"];
   /** Quarks' updates wait: a dot beside the mark, whose own look stays for
@@ -417,6 +395,8 @@ export function Nucleus({
   voice: () => number;
   /** In the hand, what holding it opens. */
   onHold?: (() => void) | undefined;
+  /** Where the page's cards start, which moves the mark with one. */
+  cardTop?: number;
 }) {
   const [opened, setOpen] = useState(() => kept?.shown ?? false);
   // Whether the bar showing is the empty stage's, untouched: the first word
@@ -458,17 +438,44 @@ export function Nucleus({
   }, [opened, fills]);
   const [hovering, setHovering] = useState(false);
   const panel = useRef<HTMLElement>(null);
-  const [inBar, setInBar] = useState(false);
-  if (barred && open && !inBar) setInBar(true);
-  if (!barred && inBar) setInBar(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [lost, onLost] = useReducer((count: number) => count + 1, 0);
   const nucleus = useRef<HTMLDivElement>(null);
   const art = useRef<HTMLSpanElement>(null);
-  const { width } = place;
-  const inRow = place.at !== "stage";
+  const figure = useRef<HTMLSpanElement>(null);
+  const flash = useRef<HTMLSpanElement>(null);
+  const { taken, seated } = useSeatPlace(cardTop);
   const inHand = place.at === "bar";
-  useMoveToRow(nucleus, art, inRow);
+  /** The middle of each spot it can be drawn at, and how wide it is there. */
+  const spots = {
+    home: {
+      // On the stage, centred across.
+      x: inHand
+        ? HAND_MARK_MIDDLE
+        : place.canvas.left === null
+          ? window.innerWidth / 2
+          : place.canvas.left + markLayout(place.width, 1).canvas.width / 2,
+      y: place.canvas.top + markLayout(place.width, 1).centre.y,
+      width: place.width,
+    },
+    card: seated && { ...seated, width: seatMark(seated).width },
+    bar: { x: window.innerWidth / 2, width: barMark().width },
+  };
+  const { at: spot, opened: warped } = useWarp(
+    figure,
+    flash,
+    barred && open ? "bar" : taken && spots.card ? "card" : "home",
+    (from, to) => {
+      const { home, card } = spots;
+      const near =
+        !inHand &&
+        from !== "bar" &&
+        to !== "bar" &&
+        card !== null &&
+        Math.hypot(card.x - home.x, card.y - home.y) < NEAR;
+      return near ? null : warpLean(spots[from] ?? home, spots[to] ?? home);
+    },
+  );
   const state: MarkState = {
     working,
     waiting,
@@ -478,11 +485,20 @@ export function Nucleus({
     pointing: (hovering || open) && !inHand,
     dictation,
   };
+  const inBar = spot === "bar";
+  // Its button goes with it to a card; over the bar it stays in the row.
+  const drawn = spot === "card" && seated ? seatMark(seated) : place;
+  const { width } = drawn;
+  const inRow = place.at !== "stage";
+  useMoveToRow(art, inRow);
   const growth = growthFor(state);
   const box = markLayout(width, 1).canvas;
-  const hit = place.hit(growth);
+  /** How wide it is drawn now, over the bar too. */
+  const shown = inBar ? barMark().width : width;
+  const hit = drawn.hit(growth);
   const bar = barMark();
-  useGlideToBar(nucleus, art, { inBar, open, lift: hit.top }, () => setInBar(false));
+  const inks = useThemeInks(palette);
+  const made = `${lost}${inHand ? " in the hand" : ""}`;
   // Under a finger it rests at rest, a phone's battery and its scrolling's
   // frames kept: it moves while an agent works, something waits for the
   // person, or dictation listens. With a mouse it moves as ever while the
@@ -492,7 +508,7 @@ export function Nucleus({
   const here = useSyncExternalStore(hearFocus, inWindow);
   usePaintedMark(canvas, {
     palette,
-    width: inBar ? bar.width : width,
+    width: shown,
     shape: shapeFor(state),
     ink: inkFor(state),
     growth,
@@ -500,7 +516,8 @@ export function Nucleus({
     resting: finger && atRest,
     pausing: !here && atRest,
     voice,
-    lost,
+    warped,
+    made,
     onLost,
   });
 
@@ -669,6 +686,64 @@ export function Nucleus({
     });
   };
 
+  // It starts where the pointer's room does, the art drawn from its canvas's
+  // top above or below: the room's edge, its focus ring's, is then one offset
+  // on the page. At a page zoom each offset is snapped to a layout unit, and
+  // two added could put the ring a fraction outside the row.
+  const placed = {
+    width: box.width,
+    height: box.height,
+    top: drawn.canvas.top + (inHand ? 0 : hit.top),
+    // On the stage, centred across: by its left alone, so the art over the
+    // bar, fixed, is placed by the page and not by this box.
+    left: drawn.canvas.left ?? `calc(50% - ${box.width / 2}px)`,
+  };
+  const drawing = (
+    <span
+      ref={art}
+      className="nucleus-art"
+      aria-hidden="true"
+      data-bar={inBar || undefined}
+      style={
+        inBar
+          ? {
+              width: bar.canvas.width,
+              height: bar.canvas.height,
+              top: `calc(var(--matter-bar-top) - ${bar.above}px)`,
+              left: `calc(50% - ${bar.canvas.width / 2}px)`,
+            }
+          : inHand && spot !== "card"
+            ? {
+                top: `calc(50% + ${place.canvas.top}px)`,
+                left: `calc(50% + ${place.canvas.left}px)`,
+              }
+            : { top: inHand ? 0 : -hit.top }
+      }
+    >
+      <span
+        ref={figure}
+        className="nucleus-figure"
+        style={{ transformOrigin: `50% ${markLayout(shown, 1).centre.y}px` }}
+      >
+        <canvas
+          key={made}
+          ref={canvas}
+          style={inBar ? bar.canvas : { width: box.width, height: box.height }}
+        />
+      </span>
+      <span
+        ref={flash}
+        className="nucleus-flash"
+        style={
+          {
+            top: markLayout(shown, 1).centre.y,
+            width: shown * 1.15,
+            "--nucleus-flash": flashOf(inks, state),
+          } as CSSProperties
+        }
+      />
+    </span>
+  );
   return (
     <>
       <div
@@ -676,52 +751,11 @@ export function Nucleus({
         className="nucleus"
         data-place={place.at}
         data-bar={inBar || undefined}
+        data-seated={(spot === "card" && !inHand) || undefined}
         // In the hand its circle is the bar's own, placed by its styles.
-        style={
-          inHand
-            ? undefined
-            : {
-                width: box.width,
-                height: box.height,
-                // It starts where the pointer's room does, the art drawn from its
-                // canvas's top above or below: the room's edge, its focus ring's, is
-                // then one offset on the page. At a page zoom each offset is snapped
-                // to a layout unit, and two added could put the ring a fraction
-                // outside the row.
-                top: place.canvas.top + hit.top,
-                // On the stage, centred across: by its left alone, so the art over
-                // the bar, fixed, is placed by the page and not by this box.
-                left: place.canvas.left ?? `calc(50% - ${box.width / 2}px)`,
-              }
-        }
+        style={inHand ? undefined : placed}
       >
-        <span
-          ref={art}
-          className="nucleus-art"
-          aria-hidden="true"
-          data-bar={inBar || undefined}
-          style={
-            inBar
-              ? {
-                  width: bar.canvas.width,
-                  height: bar.canvas.height,
-                  top: `calc(var(--matter-bar-top) - ${bar.above}px)`,
-                  left: `calc(50% - ${bar.canvas.width / 2}px)`,
-                }
-              : inHand
-                ? {
-                    top: `calc(50% + ${place.canvas.top}px)`,
-                    left: `calc(50% + ${place.canvas.left}px)`,
-                  }
-                : { top: -hit.top }
-          }
-        >
-          <canvas
-            key={lost}
-            ref={canvas}
-            style={inBar ? bar.canvas : { width: box.width, height: box.height }}
-          />
-        </span>
+        {!inHand && drawing}
         <Tooltip
           label={label}
           shortcut={{
@@ -753,17 +787,32 @@ export function Nucleus({
               noteFocus();
               setOpen(true);
             }}
-          />
+          >
+            {/* Its circle is never empty: Matter's sign holds it meanwhile. */}
+            {inHand && spot === "card" && <Icon name="matter" />}
+          </button>
         </Tooltip>
         {/* Over the bar, the bar's own button says the updates. */}
         {updates && !hidden && !inBar && (
           <span
             className="nucleus-updates-dot"
             aria-hidden="true"
-            style={inHand ? undefined : { top: `calc(50% - ${hit.top}px)`, right: place.dotInset }}
+            style={inHand ? undefined : { top: `calc(50% - ${hit.top}px)`, right: drawn.dotInset }}
           />
         )}
       </div>
+      {/* In the hand the circle stays, to be pressed, and what is drawn in it goes to a card alone. */}
+      {inHand && (
+        <div
+          className="nucleus"
+          data-place={spot === "card" ? "card" : "bar"}
+          data-art=""
+          data-seated={spot === "card" || undefined}
+          style={spot === "card" ? placed : undefined}
+        >
+          {drawing}
+        </div>
+      )}
       {open && barred && (
         <>
           {/* What is open dims behind it; an empty stage has nothing to dim. */}

@@ -12,21 +12,13 @@
 .nucleus[data-bar] {
   z-index: 412;
 }
-/* What stands beside the mark in the title row: a line each, at the row's
-   middle, over the header there, which keeps clear of it. */
-.title-row-beside {
-  position: fixed;
-  z-index: 400;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 0;
-  width: max-content;
+/* In the place a card keeps for it, it is over that card, and with it over the
+   scrim of a dialog (waiting.css). */
+.nucleus[data-seated]:not([data-bar]) {
+  z-index: 407;
 }
-/* A long install name shrinks to the room this row measures for it. */
-.title-row-beside > .install-notice {
-  min-width: 0;
-  width: 100%;
+:root:has(> body > .matter-modal-backdrop) .nucleus[data-seated]:not([data-bar]) {
+  z-index: 2002;
 }
 .nucleus-art {
   position: absolute;
@@ -35,14 +27,42 @@
 .nucleus-art canvas {
   display: block;
 }
+/* What folds as it warps (use-warp.ts), and the light it folds into: a glow
+   with a thin streak across it, as wide as the mark, soft at every size. */
+.nucleus-figure {
+  display: block;
+  width: max-content;
+}
+.nucleus-flash {
+  --flash-half: color-mix(in srgb, var(--nucleus-flash) 45%, transparent);
+  --flash-faint: color-mix(in srgb, var(--nucleus-flash) 12%, transparent);
+  position: absolute;
+  left: 50%;
+  aspect-ratio: 1;
+  opacity: 0;
+  translate: -50% -50%;
+  background:
+    radial-gradient(
+      circle,
+      var(--nucleus-flash) 2%,
+      var(--flash-half) 7%,
+      var(--flash-faint) 14%,
+      transparent 24%
+    ),
+    radial-gradient(
+      50% 2% at 50% 50%,
+      var(--nucleus-flash),
+      var(--flash-half) 45%,
+      var(--flash-faint) 75%,
+      transparent
+    );
+}
 /* Over the open bar, centred across, the page places it (Nucleus.tsx). */
 .nucleus-art[data-bar] {
   position: fixed;
   inset: auto;
 }
 .nucleus-mark {
-  /* What hangs from the mark (a waiting line) is placed by its box. */
-  anchor-name: --matter-mark;
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
@@ -90,11 +110,25 @@
   box-shadow: var(--matter-edge-light), var(--matter-shadow-small);
   transition: opacity var(--matter-motion-quick) var(--matter-ease-out);
 }
+/* What is drawn in it, over it: apart, as it goes to a card without it. */
+.nucleus[data-place="bar"][data-art] {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
 .nucleus[data-place="bar"] .nucleus-mark {
   inset: -1px;
   transform: none;
   border-radius: 26px;
   touch-action: none;
+}
+.nucleus[data-place="bar"] .nucleus-mark > svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: auto;
+  color: var(--matter-text-secondary);
+  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 .nucleus[data-place="bar"]:has(.nucleus-mark:active) {
   background: color-mix(in srgb, var(--matter-text) 8%, var(--matter-raised));

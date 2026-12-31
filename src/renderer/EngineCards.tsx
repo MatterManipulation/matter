@@ -1,8 +1,8 @@
 import { AgentIcon } from "@matter/ui";
+import { ChoiceFeedback, useChoice } from "@matter/ui/host";
 import { useId } from "react";
 import { ENGINE_CHOICES, type EngineId, engineAccountLine, isEngineId } from "../agent/engines.ts";
 import { failureError } from "../sdk/errors.ts";
-import { ChoiceFeedback, useChoice } from "../ui/conversation/Switches.tsx";
 import { FIRST_USE_AHEAD } from "./first-use.ts";
 import { useComputer } from "./on-the-computer.tsx";
 import type { AgentState } from "./shell/agent.ts";

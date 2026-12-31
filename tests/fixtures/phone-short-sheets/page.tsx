@@ -48,7 +48,7 @@ function Home() {
             request={request}
             answer={async () => ({ ok: true })}
             armed
-            actions={<Button size="sm">Later</Button>}
+            carded
             openLink={noop}
           />
         </ModalPanel>
@@ -248,7 +248,10 @@ Object.assign(window, {
     await settle();
     const answering = await read(
       ".confirm-answers button",
-      { send: '.confirm-answers [data-variant="primary"]', later: ".confirm-answers-aside button" },
+      {
+        send: '.confirm-answers [data-variant="primary"]',
+        cancel: '.confirm-answers :not([data-variant="primary"])',
+      },
       ".confirm-row",
     );
     place("picker");

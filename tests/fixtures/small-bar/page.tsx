@@ -1,0 +1,503 @@
+// All of Matter over one computer whose agents ask, tell and install as a test
+// says, to see the small bar where it is drawn: over the title row, with the
+// mark in it.
+import { createRoot } from "react-dom/client";
+import { toast } from "sonner";
+import type { AgentWaiting } from "../../../src/agent/bridge.ts";
+import type { ApprovalView, QuestionView } from "../../../src/agent/view.ts";
+import { saveArea } from "../../../src/home/window-area.ts";
+import { MatterApp } from "../../../src/renderer/App.tsx";
+import { started } from "../../../src/renderer/window-area.ts";
+import { type ConfirmationRequest, MATTER_REQUESTER } from "../../../src/sdk/confirmations.ts";
+import type { FinishedCard, QuarksSnapshot } from "../../../src/sdk/desktop.ts";
+import type { NotificationsView, UnseenNotification } from "../../../src/sdk/notifications.ts";
+import { appearanceSnapshot } from "../../appearance-fixture.ts";
+import { agentBridge, desktopBridge, noQuarkChanges } from "../../bridge-fixture.ts";
+import "../../../src/renderer/index.css";
+
+/** What the page hears as main tells it. */
+function told<T>() {
+  const listeners = new Set<(value: T) => void>();
+  return {
+    subscribe: (listener: (value: T) => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    tell: (value: T) => {
+      for (const listener of [...listeners]) listener(value);
+    },
+  };
+}
+const requests = told<ConfirmationRequest[]>();
+const agents = told<AgentWaiting[]>();
+const finished = told<FinishedCard>();
+const notified = told<UnseenNotification>();
+const notices = told<NotificationsView>();
+const quarks = told<QuarksSnapshot>();
+const NO_QUARKS: QuarksSnapshot = { installed: [], building: [], failed: [] };
+
+let asking: ConfirmationRequest[] = [];
+let waiting: { approvals: ApprovalView[]; questions: QuestionView[] } = {
+  approvals: [],
+  questions: [],
+};
+const owner = { kind: "quark", installation: "code", key: "t1" } as const;
+const tellAsks = () => {
+  requests.tell(asking);
+  agents.tell(
+    waiting.approvals.length + waiting.questions.length === 0
+      ? []
+      : [
+          {
+            owner,
+            quark: { id: "code", title: "Code" },
+            name: "Thread agent",
+            place: "Move sign-in to passkeys",
+            ...waiting,
+          } as unknown as AgentWaiting,
+        ],
+  );
+};
+const asked = new URLSearchParams(location.search);
+const look = appearanceSnapshot();
+const bridge = desktopBridge({
+  platform: asked.get("platform") === "linux" ? "linux" : "darwin",
+  appearance: {
+    snapshot: {
+      ...look,
+      appearance: { ...look.appearance, theme: asked.get("theme") ?? look.appearance.theme },
+    },
+  },
+  confirmations: {
+    snapshot: async () => asking,
+    subscribe: requests.subscribe,
+    resolve: async (resolution) => {
+      asking = asking.filter((request) => request.id !== resolution.id);
+      setTimeout(tellAsks);
+      return { ok: true };
+    },
+  },
+  onFinished: finished.subscribe,
+  notifications: {
+    ...desktopBridge().notifications,
+    subscribe: notices.subscribe,
+    onShow: notified.subscribe,
+  },
+  quarks: { ...noQuarkChanges, subscribe: quarks.subscribe },
+});
+const agent = agentBridge({
+  quarkAgents: { snapshot: async () => [], subscribe: agents.subscribe },
+  act: async (_owner, act) => {
+    const { approvals, questions } = waiting;
+    waiting = {
+      approvals: approvals.filter((each) => act.op !== "answer" || each.id !== act.approval),
+      questions: questions.filter((each) => act.op !== "reply" || each.id !== act.question),
+    };
+    setTimeout(tellAsks);
+    return { ok: true };
+  },
+});
+
+const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+/** Until what moves has arrived: a card opening, the mark folding and then opening. */
+const settle = async () => {
+  for (let still = 0; still < 3; still++) {
+    await frame();
+    const moving = document
+      .getAnimations()
+      .filter(
+        (each) =>
+          each.playState === "running" && Number.isFinite(each.effect?.getComputedTiming().endTime),
+      );
+    if (moving.length) still = 0;
+    await Promise.all(moving.map((each) => each.finished.catch(() => {})));
+  }
+};
+
+const minutes = (many: number) => Date.now() - many * 60_000 - 1000;
+const OPTIONS = [
+  { id: "yes", name: "Allow once", kind: "allow_once" },
+  { id: "always", name: "Always allow pnpm build", kind: "allow_always" },
+  { id: "no", name: "Decline", kind: "reject_once" },
+] as ApprovalView["options"];
+const command = (id: string, input: string, ago = 2) =>
+  ({
+    id,
+    title: "Run a command",
+    toolKind: "execute",
+    input,
+    options: OPTIONS,
+    askedAt: minutes(ago),
+  }) as unknown as ApprovalView;
+const request = (more: Partial<ConfirmationRequest> & { id: string; title: string }) =>
+  ({
+    rows: [],
+    confirmLabel: "Allow",
+    requester: MATTER_REQUESTER,
+    caller: { kind: "matter-agent" },
+    askedAt: minutes(2),
+    ...more,
+  }) as ConfirmationRequest;
+
+const LONG = `security find-identity -v -p codesigning build.keychain && \\
+  codesign --force --options runtime --timestamp \\
+    --entitlements scripts/entitlements.mac.plist \\
+    --sign "Developer ID Application: Cedar (2026)" \\
+    dist/mac-arm64/Cedar.app && \\
+  xcrun notarytool submit dist/Cedar.zip --keychain-profile cedar --wait`;
+
+const failure = (id: string, title: string, reason: string) =>
+  ({
+    id,
+    quark: id,
+    title,
+    kind: "install",
+    by: "agent",
+    source: { kind: "git", url: "https://example.org/x.git", ref: "main" },
+    reason,
+    problem: { message: reason },
+  }) as unknown as QuarksSnapshot["failed"][number];
+const build = (id: string, title: string) =>
+  ({ id, quark: id, title, kind: "install", by: "agent", step: "building" }) as const;
+
+/** What a test, or a look at it, has Matter say. */
+const scenes = {
+  command: () => {
+    waiting = { ...waiting, approvals: [...waiting.approvals, command("c1", "pnpm build --sign")] };
+    tellAsks();
+  },
+  long: () => {
+    waiting = { ...waiting, approvals: [...waiting.approvals, command("c2", LONG, 3)] };
+    tellAsks();
+  },
+  endless: () => {
+    waiting = {
+      ...waiting,
+      approvals: [
+        ...waiting.approvals,
+        command("c3", Array.from({ length: 90 }, (_, at) => `echo step ${at + 1}`).join("\n"), 3),
+      ],
+    };
+    tellAsks();
+  },
+  fields: () => {
+    waiting = {
+      ...waiting,
+      questions: [
+        {
+          id: "q1",
+          askedAt: minutes(1),
+          message: "A few things before Cedar 2.4.0 goes out",
+          fields: [
+            { key: "name", kind: "text", title: "Name of the release", default: "Cedar 2.4.0" },
+            {
+              key: "platforms",
+              kind: "choices",
+              title: "Platforms to build for",
+              default: ["mac", "linux"],
+              options: [
+                {
+                  value: "mac",
+                  title: "macOS",
+                  description: "Signed and notarized, arm64 and x64.",
+                },
+                { value: "linux", title: "Linux", description: "An AppImage and a .deb." },
+                { value: "win", title: "Windows", description: "An installer, unsigned for now." },
+              ],
+            },
+            { key: "tell", kind: "boolean", title: "Tell the beta testers", default: true },
+          ],
+        } as unknown as QuestionView,
+      ],
+    };
+    tellAsks();
+  },
+  pick: () => {
+    waiting = {
+      ...waiting,
+      questions: [
+        {
+          id: "q2",
+          askedAt: minutes(1),
+          fields: [
+            {
+              key: "way",
+              kind: "choice",
+              title: "Sign-in",
+              description: "Which way should people sign in first?",
+              options: [
+                { value: "passkey", title: "Passkey", description: "No password to keep." },
+                { value: "mail", title: "A link by mail" },
+              ],
+            },
+          ],
+        } as unknown as QuestionView,
+      ],
+    };
+    tellAsks();
+  },
+  theme: () => {
+    asking = [
+      ...asking,
+      request({
+        id: "r1",
+        title: "Use Retro 82 in every window?",
+        summary: "It replaces Catppuccin Latte in every window and quark.",
+        confirmLabel: "Use it",
+        askedAt: minutes(4),
+      }),
+    ];
+    tellAsks();
+  },
+  secret: () => {
+    asking = [
+      ...asking,
+      request({
+        id: "r2",
+        title: "Sign in to the App Store?",
+        rows: [{ label: "Account", value: "ada@example.com" }],
+        confirmLabel: "Sign in",
+        input: {
+          label: "Code from your authenticator",
+          secret: true,
+          source: { label: "Get a code", url: "https://appleid.apple.com/" },
+        },
+      } as Parameters<typeof request>[0]),
+    ];
+    tellAsks();
+  },
+  notify: () => {
+    asking = [
+      ...asking,
+      request({
+        id: "r3",
+        title: "Let Notes notify you?",
+        requester: { id: "notes", installation: "notes", title: "Notes" },
+        caller: undefined,
+        notification: { title: "Release checklist finished", body: "Every step is ticked." },
+        confirmLabel: "Allow",
+      } as unknown as Parameters<typeof request>[0]),
+    ];
+    tellAsks();
+  },
+  own: () => {
+    asking = [
+      ...asking,
+      request({
+        id: "r4",
+        title: "Remove Notes?",
+        summary: "Its notes stay in its folder.",
+        confirmLabel: "Remove",
+        danger: true,
+        caller: { kind: "person" },
+      } as unknown as Parameters<typeof request>[0]),
+    ];
+    tellAsks();
+  },
+  news: () => {
+    const unseen: UnseenNotification = {
+      id: `n${Date.now()}`,
+      at: Date.now(),
+      quark: { id: "notes", installation: "notes", title: "Notes" },
+      notification: { title: "Release checklist finished", body: "Every step is ticked." },
+    };
+    notices.tell({ unseen: [unseen], allowed: {} });
+    notified.tell(unseen);
+  },
+  finished: () =>
+    finished.tell({
+      id: `f${Math.random()}`,
+      from: "Code · Move sign-in to passkeys",
+      line: "Sign-in now uses passkeys, with the password kept as a way back in for a month.",
+      conversation: { kind: "quark", installation: "code", key: "t1" },
+    }),
+  installing: () => quarks.tell({ ...NO_QUARKS, building: [build("b1", "Garden planner")] }),
+  failed: () =>
+    quarks.tell({
+      ...NO_QUARKS,
+      building: [build("b1", "Garden planner")],
+      failed: [failure("x1", "Recipes", "One of its packages is missing")],
+    }),
+  failedTwo: () =>
+    quarks.tell({
+      ...NO_QUARKS,
+      failed: [
+        failure("x1", "Recipes", "One of its packages is missing"),
+        failure("x2", "Garden planner", "The internet didn't answer"),
+      ],
+    }),
+  toast: () => toast.success("Opened in a terminal “cedar”"),
+  oops: () => toast.error("The link couldn't be copied"),
+  clear: () => {
+    asking = [];
+    waiting = { approvals: [], questions: [] };
+    tellAsks();
+    quarks.tell(NO_QUARKS);
+    notices.tell({ unseen: [], allowed: {} });
+    toast.dismiss();
+    find('.mark-card button[aria-label="Dismiss"]')?.click();
+  },
+};
+type Scene = keyof typeof scenes;
+
+const box = (element: Element | null | undefined) => {
+  if (!element) return null;
+  const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+  return { left, right, top, bottom, width, height };
+};
+const find = (selector: string) => document.querySelector<HTMLElement>(selector);
+/** What the small bar is now, and where the mark is. */
+const now = () => {
+  const card = find(".mark-card");
+  const middle = (element: Element | null) => {
+    const at = box(element);
+    return at && { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
+  };
+  return {
+    card: box(card),
+    words: card?.textContent ?? null,
+    head: box(find(".mark-card-head")),
+    seat: middle(find(".mark-card-seat")),
+    // In the hand its button stays in the bar, and what is drawn goes alone.
+    mark: middle(find(".nucleus[data-art] .nucleus-flash") ?? find(".nucleus-mark")),
+    button: box(find(".nucleus-mark")),
+    seated: find(".nucleus[data-seated]") !== null,
+    inBar: find(".nucleus")?.hasAttribute("data-bar") ?? false,
+    exact: box(find(".conversation-pending-exact")),
+    answers: box(find(".mark-card .conversation-approval-options")),
+    buttons: [...(card?.querySelectorAll("button") ?? [])].map((button) => ({
+      label: button.getAttribute("aria-label") ?? button.textContent,
+      ...box(button),
+    })),
+    /** Something of the card reaches past its own edge, or scrolls sideways. */
+    spills: [...(card?.querySelectorAll<HTMLElement>("*") ?? [])]
+      .filter((each) => each.scrollWidth > each.clientWidth + 1 && each.clientWidth > 0)
+      .filter((each) => getComputedStyle(each).textOverflow !== "ellipsis")
+      .map((each) => each.className),
+    toast: box(find("[data-sonner-toast]")),
+    menu: box(find(":is(.mark-card, .matter-sheet) .matter-menu")),
+    why: box(find(".conversation-decline-field")),
+    focus: document.activeElement?.className ?? null,
+  };
+};
+
+localStorage.clear();
+const shows = asked.get("windows") ?? "conversation";
+saveArea(started(shows ? (shows.split(",") as ("conversation" | "marketplace")[]) : []));
+createRoot(document.body.appendChild(document.createElement("div"))).render(
+  <MatterApp bridge={bridge} agentBridge={agent} />,
+);
+
+/** The mark on its way to a card and home again: where its spot is in each
+ * frame, how far it leans to the side of it, and how far open it is. */
+async function warp() {
+  const figure = find(".nucleus-figure");
+  const seen: { x: number; open: number; lean: number }[] = [];
+  const watch = async (until: () => boolean) => {
+    for (let at = 0; at < 240; at++) {
+      const x = Math.round(now().mark?.x ?? 0);
+      const [open = 1, , , , lean = 0] =
+        /matrix\((.+)\)/
+          .exec(figure ? getComputedStyle(figure).transform : "")?.[1]
+          ?.split(",")
+          .map(Number) ?? [];
+      seen.push({ x, open, lean });
+      if (until() && !figure?.getAnimations().length) return;
+      await frame();
+    }
+  };
+  const home = Math.round(now().mark?.x ?? 0);
+  scenes.command();
+  await watch(() => now().seated);
+  const seat = Math.round(now().seat?.x ?? 0);
+  scenes.clear();
+  await watch(() => !now().seated && !now().card);
+  return { home, seat, seen };
+}
+
+/** Presses a button of the card, or a choice in its menu, once it takes one. */
+async function press(label: string) {
+  const named = () =>
+    [...document.querySelectorAll<HTMLButtonElement>(":is(.mark-card, .matter-sheet) button")].find(
+      (button) => (button.getAttribute("aria-label") ?? button.textContent) === label,
+    );
+  for (let at = 0; at < 240 && named()?.disabled !== false; at++) await frame();
+  named()?.click();
+  await settle();
+  return now();
+}
+
+/** A question's card as its button `label` takes it off the page: how much of
+ * it shows in each frame after, where, and how much of it moves on its own. */
+async function leaves(label: string) {
+  scenes.command();
+  await settle();
+  const was = box(find(".mark-card"));
+  const named = [...document.querySelectorAll<HTMLButtonElement>(".mark-card button")].find(
+    (button) => (button.getAttribute("aria-label") ?? button.textContent) === label,
+  );
+  for (let at = 0; at < 240 && named?.disabled !== false; at++) await frame();
+  named?.click();
+  const shows: number[] = [];
+  let moving = 0;
+  let last = was;
+  for (let at = 0; at < 60; at++) {
+    await frame();
+    const left = find(".mark-card");
+    if (!left) break;
+    shows.push(Number(getComputedStyle(left).opacity));
+    moving = Math.max(moving, left.getAnimations({ subtree: true }).length);
+    last = box(left);
+  }
+  await settle();
+  const after = box(find(".mark-card"));
+  scenes.clear();
+  await settle();
+  return { was, last, shows, moving, after };
+}
+
+/** The mark in a card's place as the card moves under a second window's
+ * header, and which of the two is over the other under a dialog's scrim. */
+async function moved() {
+  scenes.command();
+  await settle();
+  const before = now();
+  window.dispatchEvent(
+    new KeyboardEvent("keydown", { key: ",", code: "Comma", metaKey: true, bubbles: true }),
+  );
+  for (let at = 0; at < 240 && box(find(".mark-card"))?.top === before.card?.top; at++)
+    await frame();
+  await settle();
+  const after = now();
+  const scrim = document.body.appendChild(document.createElement("div"));
+  scrim.className = "matter-modal-backdrop";
+  const over = (selector: string) => {
+    const element = find(selector);
+    return element ? Number(getComputedStyle(element).zIndex) : 0;
+  };
+  const layers = {
+    scrim: over(".matter-modal-backdrop"),
+    card: over(".mark-card"),
+    mark: over(".nucleus"),
+  };
+  scrim.remove();
+  scenes.clear();
+  await settle();
+  return { before, after, layers };
+}
+
+const small = {
+  leaves,
+  moved,
+  press,
+  say: async (scene: Scene) => {
+    scenes[scene]();
+    await settle();
+    return now();
+  },
+  now,
+  settle,
+  warp,
+};
+export type SmallBar = typeof small;
+Object.assign(window, { small });

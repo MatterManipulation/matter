@@ -68,7 +68,7 @@ Open a step to see its details. Thinking is folded too. Finished steps fold abov
 
 When the agent needs you, such as an approval or an install, it asks over the message box, one thing at a time, with "1 of 3" while more wait. It says what, such as **Run a command**, and the exact command, file or quark. **Allow** and **Decline** answer it; **…** holds what else the agent offers, such as **Allow for this conversation**, and **Decline and say why…**. The first time an agent uses something a quark's allowed action covers, Matter asks you first, on a card of its own: **Turn on "…" for …?**, with the call in one line, where a file goes in full under it, its details under **Details** (the card says how many values a very long list leaves out), and every tool that stays on with it. **Turn on and do this** turns it on and makes that one call; **Keep off** keeps it off, and agents can't ask for it again. You can change it in **Settings → Allowed actions**.
 
-For an edit, **Details** shows a coloured diff. Its file target is relative to the conversation's folder, with the file name in view. If the conversation is out of sight, it waits on [the waiting card](/docs/use/requests#the-waiting-card).
+For an edit, **Details** shows a coloured diff. Its file target is relative to the conversation's folder, with the file name in view. If the conversation is out of sight, it waits on [the waiting card](/docs/use/requests#the-waiting-card), where you can answer it too.
 
 When a quark needs a password or a token, the card asks you for it. What you type goes to the quark, and the agent never sees it.
 

@@ -130,7 +130,11 @@
 }
 /* Its notices come back as it closes, as the desk's own (compact.css). */
 :root:has(.matter-sheets:not([data-leaving], [hidden] *) > .matter-sheet--window)
-  :is(.notification-card:not([data-asks]), [data-sonner-toaster]) {
+  :is(.notification-card, [data-sonner-toaster]),
+/* And the mark in one's place for it. */
+:root:has(.notification-card):has(
+  .matter-sheets:not([data-leaving], [hidden] *) > .matter-sheet--window
+) .nucleus[data-seated] {
   visibility: hidden;
 }
 

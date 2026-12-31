@@ -4,13 +4,23 @@ import { Button, ListState, ProblemNotice } from "@matter/ui";
 import { HandContext, LoopbackContext, QuarkRunsContext, WebPagesContext } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { CSSProperties, ReactNode } from "react";
-import { lazy, Suspense, useCallback, useContext, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from "react";
 import { Toaster } from "sonner";
 import type { AgentBridge } from "../agent/bridge.ts";
 import { saveArea, savedArea } from "../home/window-area.ts";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { type Problem, problemOf } from "../sdk/errors.ts";
 import { WITHOUT_QUARK_WINDOWS } from "../sdk/windows.ts";
+import { Icon } from "../ui/icons.tsx";
 import { WaitingLine } from "../ui/waiting.tsx";
 import type { Device } from "./bridges.ts";
 import { paletteActs, useCommands } from "./Commands.tsx";
@@ -19,6 +29,7 @@ import { DictationLayer, useRecording } from "./dictation/DictationLayer.tsx";
 import { FileSheet } from "./FileSheet.tsx";
 import { FolderChooserSheet } from "./FolderChooser.tsx";
 import { MarkCards, useMarkCards } from "./MarkCards.tsx";
+import { handCardTop } from "./mark-place.ts";
 import { WEB_PAGES_NOWHERE } from "./on-the-computer.tsx";
 import { useFirstOpen } from "./onboarding/use-first-open.ts";
 
@@ -39,7 +50,7 @@ import { type OpensOn, SHOWN_NOW } from "./shell/settings.ts";
 import { useRequest } from "./shell/use-request.ts";
 import { CommandRegisterContext, ShortcutsContext } from "./shortcuts/use-shortcuts.tsx";
 import { stageWindows } from "./stage-windows.ts";
-import { TITLE_ROW_HEIGHT, WINDOW_HEADER_HEIGHT } from "./title-row.ts";
+import { COMPACT_CARD_TOP, cardTop, TITLE_ROW_HEIGHT, WINDOW_HEADER_HEIGHT } from "./title-row.ts";
 import { UpdateAllWhenAsked, useUpdates } from "./Updates.tsx";
 import { useBack } from "./use-back.ts";
 import { useComputerParts } from "./use-computer-parts.tsx";
@@ -55,15 +66,19 @@ import { placedStage, useWindowActions, useWindowStage } from "./use-window-stag
 import { useWaitingAsks, WaitingCard } from "./WaitingCard.tsx";
 import { WindowStage, WindowTray } from "./WindowStage.tsx";
 import { WorkspaceMark } from "./WorkspaceMark.tsx";
-import { cardItems } from "./waiting.ts";
+import { answeredIn, cardItems } from "./waiting.ts";
 import type { WindowArea } from "./window-area.ts";
 import { EMPTY_AREA, opened, withoutQuarkWindows } from "./window-area.ts";
 import { windowContents } from "./window-contents.tsx";
 import { withoutFailing } from "./window-failures.ts";
 import { WINDOW_STATUS_HEIGHT } from "./window-layout.ts";
 
-/** Where notices hang in compact: under the title row (`--notice-top`, compact.css). */
+/** Where small notices show: in the small bar's place, under a card there (`--notice-top`, waiting.css). */
 const NOTICE_TOP = { top: "var(--notice-top)" };
+/** On a narrow page too, in its middle: the toast library insets one from the left alone. */
+const NOTICE_TOP_NARROW = { ...NOTICE_TOP, left: 0, right: 0 };
+/** How a small notice says it went. */
+const NOTICE_ICONS = { success: <Icon name="check" />, error: <Icon name="warning" /> };
 /** Dictation's card as a page on another device takes it: no take of the computer's to record. */
 const NO_TAKE = { kind: "none" } as const;
 
@@ -292,6 +307,14 @@ export function MatterWorkspace({
       workspaceShows,
       markSize: appearance.mark.size,
     });
+  const closeHome = () => backNav.nucleusControl.current?.close();
+  const atHome = inHand && windows.area.home;
+  // One the person picked, by its notice, is answered on its card: home gives way.
+  const { picked } = waitingAsks.dialog;
+  const givesWay = useEffectEvent(() => atHome && closeHome());
+  useEffect(() => {
+    if (picked) givesWay();
+  }, [picked]);
   const cards = useMarkCards({
     registry,
     held,
@@ -302,7 +325,7 @@ export function MatterWorkspace({
     conversation,
     windows,
     opens,
-    closeHome: () => backNav.nucleusControl.current?.close(),
+    closeHome,
   });
   useDesktopSignals({ registry, own, workspaceShows, windows, opens, atHere });
   const updates = useUpdates({ device, own, ownId });
@@ -369,6 +392,7 @@ export function MatterWorkspace({
     buttonsFirst,
     appearance,
     names,
+    drawsIn: conversation.conversations.drawsIn,
     pour,
     pourHome,
   });
@@ -393,13 +417,26 @@ export function MatterWorkspace({
   const dialogItems = cardItems(waitingAsks.waiting, waitingAsks.drawn, (id) =>
     frames.some((frame) => frame.id === id && frame.inSight) ? computerOfWindow(id) : undefined,
   );
+  // Home in the hand lists what conversations ask: no card says it there too.
+  const cardAsks = atHome
+    ? dialogItems.filter((item) => answeredIn(item) === undefined)
+    : dialogItems;
   const card = cards.cardFor({
-    waiting: dialogItems.length > 0 && waitingAsks.dialog.putAway === null,
+    waiting: cardAsks.length > 0 && waitingAsks.dialog.putAway === null,
     installsStepAside: matterAsks.askedMatter && matterAsks.conversationInFront,
   });
   const row = titleRow.withFit(placed.rowFit);
   backNav.drewFront(drawnFront);
-  const holds = { drop: row.mark.drop, beside: row.beside.element };
+  // The small bar's place, by the windows it would lie over.
+  const cardsTop = inHand
+    ? handCardTop(viewport.height, atHome)
+    : compact
+      ? COMPACT_CARD_TOP
+      : cardTop(
+          frames.flatMap((frame) => (frame.onScreen ? [frame.rect] : [])),
+          row.ends,
+          viewport.width,
+        );
   const shell = (
     <div
       className="app-root"
@@ -465,6 +502,31 @@ export function MatterWorkspace({
         </Suspense>
       )}
       {pours.length > 0 && <Pour pours={pours} inks={look.inks} onDone={poured} />}
+      {/* Ahead of the mark, which reads where its card is once the card has moved. */}
+      <MarkCards
+        card={card}
+        top={cardsTop}
+        waiting={() => (
+          <WaitingCard
+            asks={waitingAsks}
+            items={cardAsks}
+            held={held}
+            scopeOf={parts.scopeOf}
+            showConversation={conversation.showConversation}
+            shows={placed.showsConversation}
+            showBar={() => backNav.nucleusControl.current?.show()}
+            closeHome={closeHome}
+          />
+        )}
+        cards={cards}
+        held={held}
+        registry={registry}
+        askToFix={matterAsks.askToFix}
+        reviewUpdates={updates.reviewUpdates}
+        opens={opens}
+        showConversation={conversation.showConversation}
+        closeHome={closeHome}
+      />
       <WorkspaceMark
         palette={theme.palette}
         first={first}
@@ -493,44 +555,10 @@ export function MatterWorkspace({
         compact={compact}
         coarse={coarse}
         nucleusControl={backNav.nucleusControl}
+        cardTop={cardsTop}
         dictation={dictation}
         voice={voice}
         registry={registry}
-      />
-      {/* What stands beside the mark in the title row. */}
-      <div
-        ref={row.beside.ref}
-        className="title-row-beside"
-        style={row.beside.style}
-        data-words={row.beside.words || undefined}
-        hidden={!workspaceShows}
-      />
-      <MarkCards
-        card={card}
-        holds={holds}
-        waiting={() => (
-          <WaitingCard
-            asks={waitingAsks}
-            items={dialogItems}
-            held={held}
-            everyQuark={everyQuark}
-            scopeOf={parts.scopeOf}
-            showConversation={conversation.showConversation}
-            shows={placed.showsConversation}
-            atHome={inHand && windows.area.home}
-            beside={row.beside.element}
-            top={row.mark.drop}
-          />
-        )}
-        cards={cards}
-        held={held}
-        everyQuark={everyQuark}
-        frameState={frameState}
-        registry={registry}
-        askToFix={matterAsks.askToFix}
-        reviewUpdates={updates.reviewUpdates}
-        showConversation={conversation.showConversation}
-        closeHome={() => backNav.nucleusControl.current?.close()}
       />
       <UpdateAllWhenAsked device={device} ask={matterAsks.askMatter} updates={updates} />
       {device.inApp && <DictationLayer recording={recording} />}
@@ -539,11 +567,12 @@ export function MatterWorkspace({
       {toastsMounted && (
         <Toaster
           theme={theme.palette.mode}
-          // Compact, notices hang under the title row, expanded so stacked toasts read without hover (compact.css).
-          {...(compact
-            ? { position: "top-center", offset: NOTICE_TOP, mobileOffset: NOTICE_TOP, expand: true }
-            : { position: "bottom-right" })}
-          richColors
+          position="top-center"
+          offset={NOTICE_TOP}
+          mobileOffset={NOTICE_TOP_NARROW}
+          // Stacked ones read without a pointer over them.
+          expand
+          icons={NOTICE_ICONS}
         />
       )}
     </div>
@@ -559,7 +588,7 @@ export function MatterWorkspace({
       {shell}
     </PageContexts>
   );
-  // The frame's own parts (the mark's menu, the card under it, the first
+  // The frame's own parts (the mark's menu, the small bar, the first
   // open) are the app's own computer's in this slice: they reach it. A page
   // with no computer of its own draws them in no computer's scope.
   return here ? parts.scopeOf(here, page) : page;

@@ -1,20 +1,22 @@
-import { Button, StatusDot } from "@matter/ui";
-import type { CSSProperties } from "react";
+import { Button } from "@matter/ui";
+import { useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { QuarkBuilding, QuarkInstallFailure, QuarksSnapshot } from "../sdk/desktop.ts";
 import { sentence } from "../sdk/errors.ts";
-import { markLayout, STAGE_MARK_WIDTH } from "./nucleus-streams.ts";
+import { MarkCardHead } from "./MarkCardHead.tsx";
+import { leaveToMark } from "./motion.ts";
+import { NotificationCard } from "./NotificationCard.tsx";
 import { canAskToFix } from "./QuarkProblem.tsx";
 import { STEP_WORDS, stoppable, TOOLS_WORDS } from "./quark-build-words.ts";
 
-/** What didn't happen, beside the quark's name. A quark Matter couldn't build
- * again for this Matter has nothing more to say there than its reason, under
- * the card's title. */
-const FAILED: Record<QuarkInstallFailure["kind"], string | undefined> = {
-  install: "Not installed",
-  update: "Not updated",
-  rebuild: undefined,
+/** What didn't happen, after the quark's name, one or several. */
+const FAILED: Record<QuarkInstallFailure["kind"], string> = {
+  install: "couldn't be set up",
+  update: "couldn't be updated",
+  rebuild: "couldn't be made ready for this Matter",
 };
+const failedWords = ({ kind, problem }: QuarkInstallFailure): string =>
+  problem.code === "QUARK_START_FAILED" ? "didn't start" : FAILED[kind];
 
 /** The installs no window shows: the builds an agent, Matter or updates taken
  * together started, the quarks waiting to be built again for this Matter or
@@ -65,179 +67,183 @@ export function unwatchedInstalls(
 }
 
 /** Whether the installs wait for the person, on a failure to fix, update or
- * dismiss: then they hang from the mark as a card, which a quark's
- * notification or a finished turn's card waits behind. Otherwise they only
- * report, on one line beside the mark. */
+ * dismiss: then they are a card, which a quark's notification or a finished
+ * turn waits behind. Otherwise they only report, one line that leaves by
+ * itself as other news does. */
 export const installsAsk = (installs: UnwatchedInstalls | undefined) =>
   installs !== undefined && installs.failed.length > 0;
 
-/** What the card's rows say, on one line. */
-function oneLine({ pass, tools, building, waiting }: UnwatchedInstalls): string {
-  return [
-    ...(pass ? ["Updating your quarks for this Matter"] : []),
+/** What the installs under way say: what they are, and where they stand. */
+function reported({ pass, tools, building, waiting }: UnwatchedInstalls) {
+  const [only] = building;
+  const lone = only && building.length + waiting === 1 ? only : undefined;
+  const steps = [
     ...(tools ? [`${TOOLS_WORDS}…`] : []),
-    ...building.map((build) => `${build.title}: ${STEP_WORDS[build.step]}`),
-    ...(waiting > 0 ? [`${waiting} more waiting`] : []),
-  ].join(" · ");
+    ...(lone ? [] : building).map((build) => `${build.title}: ${STEP_WORDS[build.step]}`),
+    ...(lone && !tools ? [STEP_WORDS[lone.step]] : []),
+    ...(waiting > 0 && building.length > 0 ? [`${waiting} more waiting`] : []),
+  ];
+  return {
+    title: pass
+      ? "Updating your quarks for this Matter"
+      : (lone?.title ?? `Installing ${building.length + waiting} quarks`),
+    about: steps.join(" · ") || undefined,
+  };
+}
+
+/** The installs still under way beside a failure, as one sentence. */
+function others({ building, waiting }: UnwatchedInstalls): string {
+  const more = building.length + waiting;
+  if (more === 0) return "";
+  const [only] = building;
+  return more === 1 && only ? `${only.title} is still installing.` : `${more} more are installing.`;
 }
 
 /**
  * The installs no window shows, an agent's, updates taken together or what
- * Matter builds again, on one glass card hanging from Matter's mark while the
- * person waits on them: first, while Matter's tools are made ready, a row
- * saying so, as every build waits on them; a row for each quark building,
- * with its step, and for each that failed, what it means for them in their
- * words, with its update when that is the way back, or Matter's agent when
- * they can fix it, until dismissed; then how many more wait. A tool's words
- * never show here. While nothing failed it only reports, so it covers no
- * window: it is one line in the title row left of the mark, whole on hover,
- * and the card opens while the focus is in the line or the card (waiting.css).
- * Done, it goes: the quarks run. While a window shows a dialog, it hides.
+ * Matter builds again. Under way they are one line of news, with Cancel while
+ * a lone one can be. Failed they are a card that stays until dismissed: what
+ * it means for the person in their words, with its update when that is the
+ * way back, or Matter's agent when they can fix it; several at once are a row
+ * each. A tool's words never show here. While a window shows a dialog, it
+ * hides (waiting.css).
  */
 export function InstallCard({
   installs,
-  drop,
-  beside,
   onCancel,
   onAskToFix,
   onUpdate,
+  openOf,
   onDismiss,
+  onGone,
 }: {
   installs: UnwatchedInstalls;
-  /** Where what hangs from the mark starts. */
-  drop: number;
-  /** What stands beside the mark in the title row, where its line goes;
-   * none while the mark is on the stage. */
-  beside: HTMLElement | null;
   /** Cancels an install the card shows, by its build's ID. */
   onCancel(id: string): void;
   /** Hands a failure to Matter's agent. */
   onAskToFix(failure: QuarkInstallFailure): void;
   /** Opens these quarks' updates for the person to review. */
   onUpdate(quarkIds: string[]): void;
-  /** Dismisses one failure, by its ID. */
-  onDismiss(id: string): void;
+  /** What opens where a failed quark is, its page or the Marketplace; none
+   * where neither is a window here. */
+  openOf(failure: QuarkInstallFailure): (() => void) | undefined;
+  /** Dismisses failures, by their IDs. */
+  onDismiss(ids: readonly string[]): void;
+  /** The line of installs under way left, by itself or put away. */
+  onGone(): void;
 }) {
-  const { pass, tools, building, waiting, failed, updatable } = installs;
-  const title = pass ? "Updating your quarks for this Matter" : undefined;
-  const all = updatable.length > 1;
-  const reports = !installsAsk(installs);
-  const line = reports ? oneLine(installs) : "";
-  return createPortal(
-    <div
-      role="status"
-      aria-label={title ?? "Installing quarks"}
-      className="install-notice"
-      data-reports={reports || undefined}
-      data-matter-overlay=""
-      style={
-        {
-          "--waiting-top": `${drop}px`,
-          // On the stage it sits beside the mark there.
-          "--mark-middle": `${markLayout(STAGE_MARK_WIDTH, 1).centre.y}px`,
-          "--mark-half": `${STAGE_MARK_WIDTH / 2}px`,
-        } as CSSProperties
-      }
-    >
-      {reports && (
-        <button type="button" className="install-notice-line" title={line}>
-          <StatusDot pulse />
-          <span>{line}</span>
-        </button>
-      )}
-      <section className="notification-card install-card matter-glass">
-        {(title || all) && (
-          <div className="install-card-head">
-            {title && <p className="install-card-title">{title}</p>}
-            {all && (
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() =>
-                  onUpdate(
-                    failed
-                      .filter((failure) => updatable.includes(failure.id))
-                      .map((failure) => failure.quark),
-                  )
-                }
-              >
-                Update all
-              </Button>
-            )}
-          </div>
+  const card = useRef<HTMLElement>(null);
+  const title = useId();
+  const { building, waiting, failed, updatable } = installs;
+  const [first, ...rest] = failed;
+  if (!first) {
+    const { title, about } = reported(installs);
+    const [build] = building;
+    const cancels = build && building.length + waiting === 1 && build.by !== "matter";
+    return (
+      <NotificationCard
+        kind="installs"
+        label={title}
+        title={title}
+        about={about}
+        onDismiss={onGone}
+        onGone={onGone}
+      >
+        {cancels && stoppable(build) && (
+          <Button size="sm" aria-label={`Cancel ${build.title}`} onClick={() => onCancel(build.id)}>
+            Cancel
+          </Button>
         )}
-        <ul className="install-card-rows">
-          {tools && (
-            <li className="install-card-row">
-              <StatusDot pulse />
-              <span className="install-card-name">{TOOLS_WORDS}…</span>
-            </li>
-          )}
-          {building.map((build) => (
-            <li key={build.id} className="install-card-row">
-              <StatusDot pulse />
-              <span className="install-card-name" title={build.title}>
-                {build.title}
-              </span>
-              <span className="install-card-state">{STEP_WORDS[build.step]}</span>
-              {build.by !== "matter" && stoppable(build) && (
-                <Button
-                  variant="link"
-                  aria-label={`Cancel ${build.title}`}
-                  onClick={() => onCancel(build.id)}
-                >
-                  Cancel
-                </Button>
-              )}
+      </NotificationCard>
+    );
+  }
+  const lone = rest.length === 0;
+  const alike = rest.every((failure) => failedWords(failure) === failedWords(first));
+  const updates = failed.filter((failure) => updatable.includes(failure.id));
+  /** What gets a failure right again: its update, or Matter's agent. */
+  const fix = (failure: QuarkInstallFailure) => {
+    const variant = lone ? { variant: "primary" as const } : {};
+    if (updatable.includes(failure.id))
+      return (
+        <Button
+          size="sm"
+          {...variant}
+          aria-label={`Update ${failure.title}`}
+          onClick={() => onUpdate([failure.quark])}
+        >
+          Update
+        </Button>
+      );
+    if (!canAskToFix(failure.problem, failure.source)) return null;
+    return (
+      <Button
+        size="sm"
+        {...variant}
+        aria-label={`Ask Matter to fix ${failure.title}`}
+        onClick={() => onAskToFix(failure)}
+      >
+        Ask Matter to fix it
+      </Button>
+    );
+  };
+  const more = others(installs);
+  return createPortal(
+    <section
+      ref={card}
+      role="status"
+      aria-labelledby={title}
+      className="mark-card notification-card install-card matter-glass"
+      data-kind="installs"
+      data-matter-overlay=""
+    >
+      <MarkCardHead
+        titleId={title}
+        asks
+        title={
+          lone
+            ? `${first.title} ${failedWords(first)}`
+            : `${failed.length} quarks ${alike ? failedWords(first) : "have a problem"}`
+        }
+        onOpen={lone ? openOf(first) : undefined}
+        onAway={() =>
+          leaveToMark(card.current, () => onDismiss(failed.map((failure) => failure.id)))
+        }
+        away="Dismiss"
+      >
+        {updates.length > 1 && (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => onUpdate(updates.map((failure) => failure.quark))}
+          >
+            Update all
+          </Button>
+        )}
+      </MarkCardHead>
+      {lone ? (
+        <div className="mark-card-row">
+          <p className="mark-card-body">{`${sentence(first.reason)} ${more}`.trim()}</p>
+          {fix(first)}
+        </div>
+      ) : (
+        <ul className="mark-card-rows">
+          {failed.map((failure) => (
+            <li key={failure.id} className="mark-card-row">
+              <p className="mark-card-body">
+                <strong>{failure.title}</strong>
+                {alike ? "" : ` ${failedWords(failure)}.`} {sentence(failure.reason)}
+              </p>
+              {fix(failure)}
             </li>
           ))}
-          {failed.map((failure) => {
-            const state =
-              failure.problem.code === "QUARK_START_FAILED" ? undefined : FAILED[failure.kind];
-            return (
-              <li key={failure.id} className="install-card-row">
-                <StatusDot tone="danger" />
-                <span className="install-card-name" title={failure.title}>
-                  {failure.title}
-                </span>
-                {state && <span className="install-card-state">{state}</span>}
-                <p className="install-card-reason">{sentence(failure.reason)}</p>
-                <div className="install-card-actions">
-                  {updatable.includes(failure.id) ? (
-                    <Button
-                      size="sm"
-                      // One filled button a card: Update all, at its head, when it shows.
-                      {...(all ? {} : { variant: "primary" as const })}
-                      aria-label={`Update ${failure.title}`}
-                      onClick={() => onUpdate([failure.quark])}
-                    >
-                      Update
-                    </Button>
-                  ) : canAskToFix(failure.problem, failure.source) ? (
-                    <Button
-                      size="sm"
-                      aria-label={`Ask Matter to fix ${failure.title}`}
-                      onClick={() => onAskToFix(failure)}
-                    >
-                      Ask Matter to fix it
-                    </Button>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Dismiss ${failure.title}`}
-                    onClick={() => onDismiss(failure.id)}
-                  >
-                    Dismiss
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
+          {more && (
+            <li className="mark-card-row">
+              <p className="mark-card-body">{more}</p>
+            </li>
+          )}
         </ul>
-        {waiting > 0 && <p className="install-card-more">{waiting} more waiting</p>}
-      </section>
-    </div>,
-    beside ?? document.body,
+      )}
+    </section>,
+    document.body,
   );
 }

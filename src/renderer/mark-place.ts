@@ -1,4 +1,5 @@
 import { MARK_SIZE } from "../sdk/appearance.ts";
+import type { SeatPlace } from "./mark-seat.ts";
 import {
   markFoot,
   markHit,
@@ -6,15 +7,21 @@ import {
   STAGE_MARK_DROP,
   STAGE_MARK_WIDTH,
 } from "./nucleus-streams.ts";
-import { compactMarkRoom, rowBand, TITLE_ROW_HEIGHT, type TitleRowRoom } from "./title-row.ts";
-import { STAGE_PADDING } from "./window-layout.ts";
+import {
+  COMPACT_CARD_TOP,
+  compactMarkRoom,
+  rowBand,
+  TITLE_ROW_HEIGHT,
+  type TitleRowRoom,
+  WINDOW_HEADER_HEIGHT,
+} from "./title-row.ts";
 
 /** Where Matter's mark is drawn, in CSS pixels on the page: on the stage, top
  * centre, while the first open holds the screen; in the hand, in a circle at
  * the start of the bar at the page's foot; in the title row, at its start and
  * as wide as Settings says, everywhere else. */
 export interface MarkPlace {
-  at: "stage" | "row" | "bar";
+  at: "stage" | "row" | "bar" | "card";
   width: number;
   /** Its canvas's top left; on the stage, its top, centred across; in the bar,
    * from the middle of its circle, which the page's styles place (nucleus.css). */
@@ -24,10 +31,9 @@ export interface MarkPlace {
   /** How far inside the canvas's right edge the updates dot sits, so its right
    * edge aligns with the mark's own end (`end`) at every mark size. */
   dotInset: number;
-  /** Where what hangs from it starts. */
+  /** Where the first open's cards start under it; in the hand, the small bar's
+   * under a window's head. */
   drop: number;
-  /** The left edge of what hangs from it; none on the stage, where it hangs centred. */
-  hang: number | null;
 }
 
 /** How wide the mark is drawn in the row: as Settings says, but in compact
@@ -51,7 +57,6 @@ export function stageMark(): MarkPlace & { middle: number } {
     hit: (growth) => markHit(STAGE_MARK_WIDTH, growth, TITLE_ROW_HEIGHT),
     dotInset: Math.round((canvas.width - extent.width) / 2),
     drop: STAGE_MARK_DROP,
-    hang: null,
     /** How far down the page its shapes' middle is. */
     middle: centre.y,
   };
@@ -94,7 +99,6 @@ export function rowMark(
     middle: { x: left + extent.width / 2, y: middle },
     // Under the row, and under its shapes grown at their largest.
     drop: Math.max(TITLE_ROW_HEIGHT + 6, Math.round(top + markFoot(width) + 6)),
-    hang: Math.max(STAGE_PADDING, left - 8),
     end,
   };
 }
@@ -108,11 +112,20 @@ const HAND_BAR = { side: 12, foot: 8, height: 52 } as const;
 /** How far down the page a window's head reaches in the hand: a list's, the taller. */
 const HAND_HEAD = 56;
 
-/** The mark in the hand, in the bar at the foot of a page `height` tall. What
- * hangs from it hangs under the head instead, across the page. */
-export function handMark(
-  height: number,
-): MarkPlace & { hang: number; middle: { x: number; y: number } } {
+/** The middle of the mark's circle in the hand, from the page's left. */
+export const HAND_MARK_MIDDLE = HAND_BAR.side + HAND_BAR.height / 2;
+/** Under this a page gives its window's head and the mark away (compact.css). */
+const HEADLESS_PAGE = 180;
+
+/** Where the small bar starts in the hand, on a page `height` tall: under the
+ * window's head, or, over home or with no head to keep clear of, at the top. */
+export function handCardTop(height: number, home: boolean): number {
+  if (height < HEADLESS_PAGE) return COMPACT_CARD_TOP;
+  return home ? HAND_BAR.foot : HAND_HEAD + HAND_BAR.foot;
+}
+
+/** The mark in the hand, in the bar at the foot of a page `height` tall. */
+export function handMark(height: number): MarkPlace & { middle: { x: number; y: number } } {
   const { canvas, extent, centre, unit } = markLayout(HAND_MARK_WIDTH, 1);
   return {
     at: "bar",
@@ -120,12 +133,35 @@ export function handMark(
     canvas: { left: -canvas.width / 2, top: -Math.round(centre.y + unit * 0.04) },
     hit: () => ({ top: 0, width: HAND_BAR.height, height: HAND_BAR.height }),
     dotInset: Math.round((canvas.width - extent.width) / 2),
-    drop: HAND_HEAD + HAND_BAR.foot,
-    hang: HAND_BAR.side,
+    drop: handCardTop(height, false),
     middle: {
-      x: HAND_BAR.side + HAND_BAR.height / 2,
+      x: HAND_MARK_MIDDLE,
       y: height - HAND_BAR.foot - HAND_BAR.height / 2,
     },
+  };
+}
+
+/** How wide the mark is drawn in a card's place for it (`.mark-card-seat`):
+ * one that asks shows it as a pulsar, whose thin beam wants more of it. */
+const SEAT_MARK_WIDTH = { asks: 54, tells: 38 } as const;
+
+/** The mark in the place a card keeps for it, its shapes centred on it: as
+ * tall to a press as the card's head. */
+export function seatMark(seat: SeatPlace): MarkPlace {
+  const width = SEAT_MARK_WIDTH[seat.asks ? "asks" : "tells"];
+  const { canvas, extent, centre, unit } = markLayout(width, 1);
+  const top = Math.round(seat.y - (centre.y + unit * 0.04));
+  return {
+    at: "card",
+    width,
+    canvas: { left: Math.round(seat.x - canvas.width / 2), top },
+    hit: (growth) => ({
+      top: seat.y - WINDOW_HEADER_HEIGHT / 2 - top,
+      width: markLayout(width, growth).extent.width,
+      height: WINDOW_HEADER_HEIGHT,
+    }),
+    dotInset: Math.round((canvas.width - extent.width) / 2),
+    drop: seat.y + WINDOW_HEADER_HEIGHT / 2,
   };
 }
 
@@ -147,4 +183,25 @@ export function barMark(): {
     canvas,
     above: Math.round(markFoot(BAR_MARK_WIDTH) + 26),
   };
+}
+
+/** How far the mark leans as it warps (`useWarp`), in CSS pixels, to the
+ * right: `out` of the spot it leaves, and `into` the one it opens at, which it
+ * starts that much short of. */
+export interface WarpLean {
+  out: number;
+  into: number;
+}
+
+/** The lean from one spot to another, each its middle across the page and how
+ * wide the mark is drawn there: half the mark, or a quarter of the way where
+ * that is less, so it never looks like a move. */
+export function warpLean(
+  from: { x: number; width: number },
+  to: { x: number; width: number },
+): WarpLean {
+  const across = to.x - from.x;
+  const lean = ({ width }: { width: number }) =>
+    Math.sign(across) * Math.min(width / 2, Math.abs(across) / 4);
+  return { out: lean(from), into: lean(to) };
 }

@@ -1,3 +1,4 @@
+import { ChoiceFeedback, useChoice } from "@matter/ui/host";
 import { useId } from "react";
 import {
   ACCESS_NAMES,
@@ -9,7 +10,6 @@ import {
   engineChoice,
 } from "../agent/engines.ts";
 import { failureError } from "../sdk/errors.ts";
-import { ChoiceFeedback, useChoice } from "../ui/conversation/Switches.tsx";
 import type { Connection } from "./connections.ts";
 import { type AgentState, useAgent, useAgentAt } from "./shell/agent.ts";
 
