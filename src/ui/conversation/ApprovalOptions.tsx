@@ -258,7 +258,7 @@ export function ApprovalOptions({
                     <div
                       role="menu"
                       aria-label="More choices"
-                      className="matter-menu"
+                      className="matter-menu conversation-approval-menu"
                       onKeyDown={menu.onKeyDown}
                     >
                       {offers.map(item)}

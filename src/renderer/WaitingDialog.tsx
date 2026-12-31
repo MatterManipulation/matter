@@ -5,7 +5,6 @@ import {
   ApprovalTitle,
   ComputerAwayContext,
   ConfirmationForm,
-  onLayers,
   QuestionForm,
   type QuestionReply,
   questionCardTitle,
@@ -16,7 +15,6 @@ import {
   useArmed,
   useEscapeLayer,
   useSheets,
-  within,
 } from "@matter/ui/host";
 import {
   type KeyboardEvent,
@@ -27,7 +25,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import type { ApprovalView, QuestionView } from "../agent/view.ts";
@@ -43,6 +40,7 @@ import { connectionOf } from "./connections.ts";
 import { MarkCardHead } from "./MarkCardHead.tsx";
 import { leaveToMark } from "./motion.ts";
 import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
+import { underSheet, useUnderSheet } from "./under-sheet.ts";
 import {
   type AgentItem,
   answeredIn,
@@ -57,23 +55,6 @@ import {
 const TYPING = "input, textarea, [contenteditable='true']";
 /** Matter's open bar, which lies over the card (Nucleus.tsx). */
 const BAR = "[data-matter-bar]";
-/** What the person opens over the card in the hand (sheet.css): a sheet, or a
- * dialog they can put away; none in a window under home, which hides them. */
-const SHEETS =
-  ":root[data-hand] :is(.matter-sheets, .matter-modal-backdrop:not([data-held])):not([data-leaving], [hidden] *, .matter-workspace[data-home] *)";
-/** Whether a sheet lies over `card` that isn't its own, as its "…" is. */
-const underSheet = (card: HTMLElement | null) =>
-  [...document.querySelectorAll(SHEETS)].some((sheet) => !card || !within(card, sheet));
-/** Tells `heard` as a sheet may have come or gone, or a dialog gone to work. */
-const onSheets = (heard: () => void) => {
-  const stop = onLayers(heard);
-  const work = new MutationObserver(heard);
-  work.observe(document.body, { subtree: true, attributeFilter: ["data-held"] });
-  return () => {
-    stop();
-    work.disconnect();
-  };
-};
 
 /**
  * What waits for the person's answer, on the small bar: one item in full, a
@@ -154,7 +135,7 @@ export function WaitingDialog({
   const detail = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const titleId = useId();
-  const covered = useSyncExternalStore(onSheets, () => underSheet(card.current));
+  const covered = useUnderSheet(card);
   /** Whether the person is answering here: the focus was last in the card, and
    * went only with a button that waits for its answer or goes with its question. */
   const answering = useRef(false);

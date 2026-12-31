@@ -55,8 +55,10 @@ export function ConfirmationForm({
   const computer = useConversationComputer();
   const ask = { kind: "confirmation", id: request.id } as const;
   const [note, setNote, answerTaken] = useAnswerNote(computer, ask);
-  // Kept from before the card went, it opens with it, and takes no focus by itself.
-  const [noting, setNoting] = useState<"kept" | "asked" | false>(note !== "" && "kept");
+  const [noting, setNoting] = useState<"kept" | "asked" | false>(false);
+  // One kept from before the card went, or typed on another form of it, shows
+  // here too, as an answer sends it; it takes no focus by itself.
+  if (note !== "" && !noting) setNoting("kept");
   const noteField = useRef<HTMLTextAreaElement>(null);
   // The field appears because the person asked for it: they type there next.
   useEffect(() => {

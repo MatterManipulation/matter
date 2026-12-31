@@ -252,6 +252,13 @@
   width: auto;
   margin: 6px var(--sheet-side);
 }
+/* An approval's other answers are none of them checked: they start where the sheet does. */
+:root[data-hand] .matter-sheet .conversation-approval-menu > .matter-menu-item {
+  grid-template-columns: minmax(0, 1fr);
+}
+:root[data-hand] .matter-sheet .conversation-approval-menu .matter-menu-check {
+  display: none;
+}
 /* A long list's search stands over it; the list scrolls under it. */
 .matter-sheet-body:has(> .matter-sheet-search) {
   overflow: hidden;

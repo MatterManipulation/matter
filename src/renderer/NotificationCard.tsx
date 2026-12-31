@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "rea
 import { createPortal } from "react-dom";
 import { MarkCardHead } from "./MarkCardHead.tsx";
 import { leaveToMark } from "./motion.ts";
+import { useUnderSheet } from "./under-sheet.ts";
 
 /** How long news stays while nothing holds it. */
 const CARD_MS = 6_000;
@@ -9,8 +10,8 @@ const CARD_MS = 6_000;
 /**
  * One line of news on the small bar: a quark's notification, a turn that
  * ended in another conversation, or installs under way. It leaves by itself
- * after a few seconds unless the pointer or the focus is on it; × leaves at
- * once. Its owner says what each means.
+ * after a few seconds unless the pointer or the focus is on it, or a sheet
+ * over it; × leaves at once. Its owner says what each means.
  */
 export function NotificationCard({
   label,
@@ -38,7 +39,8 @@ export function NotificationCard({
   const [held, setHeld] = useState({ pointer: false, focus: false });
   const card = useRef<HTMLElement>(null);
   const gone = useEffectEvent(() => leaveToMark(card.current, onGone));
-  const holding = held.pointer || held.focus;
+  const covered = useUnderSheet(card);
+  const holding = held.pointer || held.focus || covered;
   // Its few seconds start again once it is let go; newer news is a card of
   // its own (keyed by its ID), with its own.
   useEffect(() => {

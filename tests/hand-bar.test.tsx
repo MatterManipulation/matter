@@ -678,6 +678,23 @@ test("a note for the agent stays typed after a look at home", async () => {
   expect(document.activeElement).not.toBe(note());
 });
 
+test("news that comes while a sheet is open stays until the person could read it", async () => {
+  let tell: (finished: FinishedCard) => void = () => {};
+  await start({ area: three(), onFinished: (given) => (tell = given) });
+  await hold(500);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+  await act(async () => tell({ id: "f", from: "Matter", line: "Done", conversation: MATTER }));
+  await wait(20_000);
+  expect(news()?.textContent).toContain("Done");
+  await pressKey("Escape");
+  await wait(1_000);
+  expect(sheet("Open windows")).toBeNull();
+  expect(news()?.textContent).toContain("Done");
+  await wait(6_000);
+  expect(news()).toBeNull();
+});
+
 /** A view with a dialog of its own, which its button puts to work. */
 function Asking() {
   const [busy, setBusy] = useState(false);

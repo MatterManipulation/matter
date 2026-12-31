@@ -14,6 +14,7 @@ import {
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { secretCard } from "../src/server/agent-secrets.ts";
 import { testFrame } from "../src/testing/test-frame.ts";
+import { ConfirmationForm } from "../src/ui/conversation/ConfirmationForm.tsx";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { QuestionForm } from "../src/ui/conversation/QuestionForm.tsx";
 import { PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
@@ -1171,6 +1172,46 @@ test("in the hand a form on a page left behind keeps no secret, typed there or o
   await sees(false);
   await sees(true);
   expect(values("panel")).toEqual(["example.com", ""]);
+});
+
+test("in the hand a note typed on the card shows in the conversation's form too, which would send it", async () => {
+  const sent: ConfirmationResolution[] = [];
+  const form = (
+    <ConfirmationForm
+      request={request("note", "Deploy?", 1, { caller: { kind: "matter-agent" } })}
+      answer={async (resolution) => {
+        sent.push(resolution);
+        return { ok: true };
+      }}
+      armed
+      openLink={() => {}}
+    />
+  );
+  const { wrap } = testFrame({ hand: true });
+  const draw = (card: boolean) =>
+    act(async () =>
+      root.render(
+        <>
+          <div id="panel">{wrap(form)}</div>
+          {card && <div id="card">{wrap(form)}</div>}
+        </>,
+      ),
+    );
+  const part = (id: string) => document.querySelector<HTMLElement>(`#${id}`);
+  const note = (id: string) => part(id)?.querySelector("textarea");
+  await draw(true);
+  expect(note("panel")).toBeNull();
+  await press(buttonIn(part("card"), "Add a note for the agent"));
+  await typeInto(note("card"), "Only staging");
+  await draw(false);
+  expect(note("panel")?.value).toBe("Only staging");
+  // It raises no keyboard there, and stays a field as its words are taken out.
+  expect(document.activeElement).not.toBe(note("panel"));
+  await typeInto(note("panel"), "");
+  expect(note("panel")?.value).toBe("");
+  await typeInto(note("panel"), "Only tests");
+  await press(buttonIn(part("panel"), "Decline with note") ?? buttonIn(part("panel"), "Decline"));
+  expect(sent).toMatchObject([{ decision: "cancelled", note: "Only tests" }]);
 });
 
 test("a secret typed for an agent's question goes with its card", async () => {
