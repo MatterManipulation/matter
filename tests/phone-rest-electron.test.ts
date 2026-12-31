@@ -96,10 +96,15 @@ describe.skipIf(!drawable)("phone conversation and subagents in Electron", () =>
     expect(scene.readingOpen.readTop).toBe(scene.reading.readTop);
     expect(scene.readingClosed.readTop).toBe(scene.reading.readTop);
     // What Find goes to is read whole: under its bar, over the fade and "Scroll to end".
-    expect(scene.matches.length).toBeGreaterThan(60);
-    for (const { under, over } of scene.matches) {
-      expect(under).toBeGreaterThanOrEqual(0);
-      expect(over).toBeGreaterThanOrEqual(0);
+    // What is read stays where it is as Find comes and goes.
+    for (const { said, opened, closed } of scene.matches) {
+      expect(said.length).toBeGreaterThan(10);
+      for (const { under, over } of said) {
+        expect(under).toBeGreaterThanOrEqual(0);
+        expect(over).toBeGreaterThanOrEqual(0);
+      }
+      expect(Math.abs(opened)).toBeLessThan(1);
+      expect(Math.abs(closed)).toBeLessThan(1);
     }
     // A card answered leaves the last row where it was, over an open box too.
     expect(scene.cardOpen.gap).toBe(scene.card.gap);

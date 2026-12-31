@@ -6345,10 +6345,17 @@
   color: var(--matter-text-secondary);
   cursor: pointer;
 }
-:where(.matter-conversation, .matter-conversation *).conversation-find-button:hover:not(:disabled),
-:where(.matter-conversation, .matter-conversation *).conversation-side-close:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--matter-text) 8%, transparent);
-  color: var(--matter-text);
+/* Only where a pointer hovers: a tap leaves its hover behind. */
+@media (hover: hover) {
+  :where(.matter-conversation, .matter-conversation *).conversation-find-button:hover:not(
+    :disabled
+  ),
+  :where(.matter-conversation, .matter-conversation *).conversation-side-close:hover:not(
+    :disabled
+  ) {
+    background: color-mix(in srgb, var(--matter-text) 8%, transparent);
+    color: var(--matter-text);
+  }
 }
 :where(.matter-conversation, .matter-conversation *).conversation-find-button:disabled {
   opacity: 0.4;

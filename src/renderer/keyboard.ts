@@ -142,8 +142,9 @@ export function closesKeyboardByTap(): () => void {
   const beside = (target: EventTarget | null) => {
     if (target instanceof Element && !target.closest(OWN_TAP)) leaveField();
   };
+  // Heard on its way down too: a part may keep it to itself, as a terminal does.
+  const pressed = () => clearTimeout(owed);
   const press = (event: MouseEvent) => {
-    clearTimeout(owed);
     if (!event.defaultPrevented) beside(event.target);
   };
   const touch = ({
@@ -168,6 +169,7 @@ export function closesKeyboardByTap(): () => void {
   // One that scrolls is cancelled, and never lifts.
   const heard = new AbortController();
   const { signal } = heard;
+  window.addEventListener("mousedown", pressed, { capture: true, signal });
   window.addEventListener("mousedown", press, { signal });
   window.addEventListener("pointerdown", touch, { capture: true, signal });
   window.addEventListener("pointerup", lift, { capture: true, signal });

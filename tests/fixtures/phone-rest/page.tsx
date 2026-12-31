@@ -297,9 +297,16 @@ async function carried(width?: number) {
 }
 /** Goes through what Find finds of `word`: how far each match stands under Find's bar, and over the end of the ink. */
 async function matches(word: string) {
+  const top = () => find(`[data-row="${read}"]`).getBoundingClientRect().top;
+  const log = find('[role="log"]').getBoundingClientRect();
+  const read = [...document.querySelectorAll<HTMLElement>("[data-row]")].find(
+    (row) => row.getBoundingClientRect().bottom > log.top + 60,
+  )?.dataset.row;
+  const was = top();
   runFind(find(".conversation"));
   const drawn = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
   await drawn();
+  const opened = top() - was;
   const field = find(".conversation-find-field") as HTMLInputElement;
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, word);
   field.dispatchEvent(new Event("input", { bubbles: true }));
@@ -315,12 +322,14 @@ async function matches(word: string) {
       under: match.top - find(".conversation-find").getBoundingClientRect().bottom,
       over: ink - match.bottom,
     });
-    named("Next match")?.click();
+    // Closed at the last one: at the first there is nothing over it to give the room back to.
+    if (at < count - 1) named("Next match")?.click();
     await drawn();
   }
+  const before = top();
   named("Close find")?.click();
   await drawn();
-  return said;
+  return { said, opened, closed: top() - before };
 }
 Object.assign(window, {
   atRest,

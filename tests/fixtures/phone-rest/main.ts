@@ -54,7 +54,12 @@ void drawn({ width: 360, height: 780, useContentSize: true }, async (window, fil
   scenes.readingClosed = await settle();
   // Found with the keyboard up, one after the other.
   await size(360, 460);
-  scenes.matches = await run('matches("Words enough")');
+  scenes.matches = [
+    await run('matches("Words enough")'),
+    // The very first words, and words over the end of a line.
+    await run('matches("Question")'),
+    await run('matches("wrap on a phone\'s width. Words enough to wrap on")'),
+  ];
   await size(360, 780);
   await run("toEnd()");
   await settle();

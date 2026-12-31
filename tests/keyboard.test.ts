@@ -271,6 +271,13 @@ test("a tap an iPhone follows with no mouse's press closes the keyboard all the 
     vi.advanceTimersByTime(1000);
     expect(document.activeElement).toBe(one("textarea"));
 
+    // Kept to itself, as a terminal keeps the one that lets go of its words.
+    one("p").addEventListener("mousedown", (event) => event.stopPropagation(), { once: true });
+    finger("p");
+    tap("p");
+    vi.advanceTimersByTime(1000);
+    expect(document.activeElement).toBe(one("textarea"));
+
     // On a button, or dragged, it is no tap beside the field.
     finger("button i");
     vi.advanceTimersByTime(1000);

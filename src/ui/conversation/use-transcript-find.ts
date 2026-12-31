@@ -5,6 +5,8 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { focusBack } from "../focus-back.ts";
 import type { ConversationMatch } from "./find.ts";
 import { drawnForFind } from "./find-owner.ts";
+import { laidOutTop } from "./transcript-geometry.ts";
+
 export function useTranscriptFind({
   scroller,
   inView,
@@ -36,19 +38,33 @@ export function useTranscriptFind({
       if (!element || !range || typeof range.getBoundingClientRect !== "function") return;
       setFollowing(false);
       kept.current = undefined;
-      const top = range.getBoundingClientRect().top - element.getBoundingClientRect().top;
+      const match = range.getBoundingClientRect();
+      const top = match.top - element.getBoundingClientRect().top;
       const ink = inInk();
-      // Its line whole.
-      if (top < ink.top || top > ink.bottom - 24)
+      // Its lines whole.
+      if (top < ink.top || top + Math.max(24, match.height) > ink.bottom)
         place(element, element.scrollTop + top - inView() / 3);
     },
     [inView, inInk, place, setFollowing, kept, scroller],
   );
+  /** On a compact page Find has room of its own over the first words, which
+   * comes and goes with it: what is read stays where it is. */
+  const stay = () => {
+    const element = scroller.current;
+    if (!element || !Number.parseFloat(getComputedStyle(element).scrollPaddingTop)) return;
+    const row = [...element.querySelectorAll<HTMLElement>("[data-row]")].find(
+      (each) => laidOutTop(each, element) + each.offsetHeight > element.scrollTop,
+    );
+    if (row) kept.current = { row, at: laidOutTop(row, element) - element.scrollTop };
+  };
   /** Matter's Find command, for this conversation (`findOwner`): it searches
    * it, earlier rows included. The shell's shortcut registry decides when. */
   const findKey = useEffectEvent(() => {
     setFollowing(false);
-    if (finding === 0) foundFrom.current = document.activeElement;
+    if (finding === 0) {
+      foundFrom.current = document.activeElement;
+      stay();
+    }
     setFinding((times) => times + 1);
   });
   useEffect(() => {
@@ -62,6 +78,7 @@ export function useTranscriptFind({
     setFoundFold((before) => ({ keys: new Set(match?.folds ?? []), at: before.at + 1 }));
   };
   const closeFind = () => {
+    stay();
     setFinding(0);
     setFindMatch(undefined);
     setFoundFold((before) => ({ keys: new Set(), at: before.at + 1 }));

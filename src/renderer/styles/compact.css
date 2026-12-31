@@ -523,8 +523,9 @@
 .app-root[data-compact] .conversation-transcript {
   scroll-padding-bottom: calc(var(--conversation-dock-height, 0px) + 72px);
 }
-/* And of Find, as wide as the page over its top. */
+/* And of Find, as wide as the page over its top: the first words have room under it. */
 .app-root[data-compact] .conversation:has(.conversation-find) .conversation-transcript {
+  padding-top: 52px;
   scroll-padding-top: 52px;
 }
 
