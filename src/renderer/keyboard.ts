@@ -134,28 +134,31 @@ const PRESS_MS = 150;
  * that keeps the focus where it is, as a terminal's screen does, says so at
  * the mouse's press, which a tap ends in. An iPhone leaves that press out when
  * the tap changed what the page shows, a button's hover too: the finger's own
- * tap counts then.
+ * tap counts then, unless a part answers that itself, which it says at the
+ * finger's press or its touch's end (`preventDefault`). A tap that gave a field
+ * the focus, as on a slide's words, is no tap beside it.
  */
 export function closesKeyboardByTap(): () => void {
   let down: { id: number; at: number; x: number; y: number } | undefined;
   let owed: ReturnType<typeof setTimeout> | undefined;
+  /** What had the focus as the press came, and what a part may have answered of it. */
+  let before: { held: Element | null; told: Event[] } | undefined;
   const beside = (target: EventTarget | null) => {
+    if (before && before.held !== document.activeElement) return;
     if (target instanceof Element && !target.closest(OWN_TAP)) leaveField();
+  };
+  const tappedBeside = (target: EventTarget | null) => {
+    if (!before?.told.some((event) => event.defaultPrevented)) beside(target);
   };
   // Heard on its way down too: a part may keep it to itself, as a terminal does.
   const pressed = () => clearTimeout(owed);
   const press = (event: MouseEvent) => {
     if (!event.defaultPrevented) beside(event.target);
   };
-  const touch = ({
-    pointerId: id,
-    pointerType,
-    isPrimary,
-    timeStamp: at,
-    clientX: x,
-    clientY: y,
-  }: PointerEvent) => {
+  const touch = (event: PointerEvent) => {
+    const { pointerId: id, pointerType, isPrimary, timeStamp: at, clientX: x, clientY: y } = event;
     clearTimeout(owed);
+    before = { held: document.activeElement, told: [event] };
     down = pointerType === "touch" && isPrimary ? { id, at, x, y } : undefined;
   };
   const lift = ({ pointerId, timeStamp, clientX, clientY, target }: PointerEvent) => {
@@ -164,7 +167,7 @@ export function closesKeyboardByTap(): () => void {
       timeStamp - down.at < TAP_MS &&
       Math.hypot(clientX - down.x, clientY - down.y) < TAP_SLOP;
     down = undefined;
-    if (tapped) owed = setTimeout(beside, PRESS_MS, target);
+    if (tapped) owed = setTimeout(tappedBeside, PRESS_MS, target);
   };
   // One that scrolls is cancelled, and never lifts.
   const heard = new AbortController();
@@ -173,6 +176,11 @@ export function closesKeyboardByTap(): () => void {
   window.addEventListener("mousedown", press, { signal });
   window.addEventListener("pointerdown", touch, { capture: true, signal });
   window.addEventListener("pointerup", lift, { capture: true, signal });
+  window.addEventListener("touchend", (event) => before?.told.push(event), {
+    capture: true,
+    passive: true,
+    signal,
+  });
   return () => {
     clearTimeout(owed);
     heard.abort();
