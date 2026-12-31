@@ -13,17 +13,23 @@ type Look = Record<string, Seen> & { home: Seen };
 // The small bar as the person sees it: all of Matter drawn over a computer
 // that asks, tells and installs, in one Electron launch.
 describe.skipIf(!drawable)("the small bar in Electron", () => {
-  let measured: Record<
-    "wide" | "two" | "phone" | "narrow" | "short" | "side" | "atHome" | "homeSide" | "homeLow",
-    Look
-  > & {
+  let measured: Record<"wide" | "two" | "phone" | "narrow" | "short" | "side" | "atHome", Look> & {
     warp: Awaited<ReturnType<SmallBar["warp"]>>;
     moved: Awaited<ReturnType<SmallBar["moved"]>>;
     atWork: Awaited<ReturnType<SmallBar["atWork"]>>;
     sunk: Awaited<ReturnType<SmallBar["sinks"]>>;
+    beside: {
+      scene: string;
+      tight: ReturnType<SmallBar["besideNow"]>;
+      whole: ReturnType<SmallBar["besideNow"]>;
+    }[];
     overBox: Awaited<ReturnType<SmallBar["overBox"]>>;
     homeSunk: Awaited<ReturnType<SmallBar["sinks"]>>;
-  } & Record<"underMark" | "underPage", Awaited<ReturnType<SmallBar["covered"]>>> &
+  } & Record<
+      "atHomeLines" | "homeSideLines",
+      Record<string, Awaited<ReturnType<SmallBar["overHome"]>>>
+    > &
+    Record<"underMark" | "underPage", Awaited<ReturnType<SmallBar["covered"]>>> &
     Record<"typedUpright", Awaited<ReturnType<SmallBar["typing"]>>> & {
       typed: (ReturnType<SmallBar["typedNow"]> & { scene: string })[];
       turned: ReturnType<SmallBar["typedNow"]>;
@@ -113,19 +119,30 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     expect(phone.home.button).toMatchObject({ left: 12, width: 52, height: 52, bottom: 752 });
   });
 
-  test("on a phone's home news stands over the quarks' tiles, over the bar where it has no room there, and a card that asks stays at the foot", () => {
-    const { atHome, homeSide, homeLow } = measured;
-    for (const look of [atHome, homeSide])
+  test("on a phone's home a line of news lies on nothing: home keeps its room over the tiles, and scrolls whole where it is short of it", () => {
+    for (const [name, look] of [
+      ["upright", measured.atHomeLines],
+      ["side", measured.homeSideLines],
+    ] as const)
       for (const scene of LINES) {
-        const { card, tiles } = seen(look, scene);
-        expect(tiles?.height, scene).toBeGreaterThan(80);
-        expect([scene, card.bottom]).toEqual([scene, (tiles?.top ?? 0) - 8]);
-        expect(card.top, scene).toBeGreaterThanOrEqual(0);
+        const said = look[scene];
+        if (!said) throw new Error(`No line for ${scene}`);
+        const { without, start, end } = said;
+        for (const { line, activity, lines, tiles } of [start, end]) {
+          const at = `${scene} ${name}`;
+          expect(tiles?.height, at).toBeGreaterThan(80);
+          expect(line?.bottom, at).toBeCloseTo((tiles?.top ?? 0) - 8, 0);
+          expect(line?.top, at).toBeGreaterThanOrEqual(activity?.bottom ?? 760);
+          expect(line?.top, at).toBeGreaterThanOrEqual(lines?.bottom ?? 760);
+        }
+        // Its tiles stay where they were; what needs the person gives the room, and scrolls.
+        if (name === "upright") expect(start.tiles, scene).toEqual(without);
+        // At its end all of them, over the bar.
+        expect(end.tiles?.bottom, scene).toBeLessThanOrEqual(name === "side" ? 296 : 688);
+        expect(end.rows, scene).toBe(3);
+        expect(end.last?.bottom, scene).toBeLessThanOrEqual(end.activity?.bottom ?? 0);
       }
-    // The bar is lower on its side.
-    for (const scene of LINES)
-      expect([scene, seen(homeLow, scene).card.bottom]).toEqual([scene, 200 - 64]);
-    expect(seen(atHome, "turnOn").card.bottom).toBe(752);
+    expect(seen(measured.atHome, "turnOn").card.bottom).toBe(752);
     // Put away, it sinks from where it stood.
     const { was, tops, after } = measured.homeSunk;
     expect(tops.length).toBeGreaterThan(3);
@@ -134,6 +151,21 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     expect(tops).toEqual(tops.toSorted((a, b) => a - b));
     expect(tops.at(-1)).toBeGreaterThan(600);
     expect(after).toBeNull();
+  });
+
+  test("on a phone with no room for what is asked the card is its foot, with nothing to answer by, and whole again with the room", () => {
+    expect(measured.beside).toHaveLength(3);
+    for (const { scene, tight, whole } of measured.beside) {
+      expect(tight.presses, scene).toEqual(["Put away", "Open Move sign-in to passkeys"]);
+      expect(tight.thing, scene).toBe(0);
+      expect(tight.card?.bottom, scene).toBeLessThanOrEqual((tight.dock?.top ?? 0) - 8);
+      expect(tight.who?.bottom, scene).toBeLessThanOrEqual(tight.card?.bottom ?? 0);
+      expect(tight.who?.height, scene).toBeGreaterThanOrEqual(40);
+      expect(whole.same, scene).toBe(true);
+      expect(whole.thing, scene).toBeGreaterThanOrEqual(42);
+      expect(whole.presses, scene).toContain("Decline");
+      if (scene === "long") expect(whole.presses).toContain("Allow");
+    }
   });
 
   test("on a phone a tall card over the message box ends under the system's bar, with its grip, its first lines and the edges behind it", () => {

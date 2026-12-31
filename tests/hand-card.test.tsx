@@ -555,6 +555,37 @@ test("its other answers are rows where its name can't open the conversation itse
   expect(buttonIn(card(), "Open Fix the date test")).not.toBeNull();
 });
 
+test("a card with no room for two lines of what is asked is tight, by the room it has as it stands, and whole again with more", async () => {
+  /** What the card's thing would show of its 200 px, and what is typed in. */
+  let shown = 0;
+  const sized = (name: "clientHeight" | "scrollHeight", px: () => number) =>
+    vi.spyOn(HTMLElement.prototype, name, "get").mockImplementation(function (this: HTMLElement) {
+      return this.matches(".hand-card-thing") ? px() : 0;
+    });
+  const spies = [sized("clientHeight", () => shown), sized("scrollHeight", () => 200)];
+  const field = document.body.appendChild(document.createElement("textarea"));
+  onTestFinished(() => {
+    field.remove();
+    for (const spy of spies) spy.mockRestore();
+  });
+  field.focus();
+  await draw([inThread("t1", "Fix the date test")]);
+  const tight = () => card()?.parentElement?.hasAttribute("data-tight");
+  expect(tight()).toBe(true);
+  const foot = card()?.querySelector(".hand-card-foot");
+  shown = 48;
+  await act(async () => void window.dispatchEvent(new Event("resize")));
+  expect(tight()).toBe(false);
+  expect(card()?.querySelector(".hand-card-foot")).toBe(foot);
+  // The next that asks is read anew.
+  shown = 20;
+  await draw([inThread("t2", "Back off on failure")]);
+  expect(tight()).toBe(true);
+  // They stop typing: the page has the room.
+  await act(async () => field.blur());
+  expect(tight()).toBe(false);
+});
+
 test("a card keeps over the bar the person types in, under a field further up, and back once they stop", async () => {
   const page = { height: 800, foot: 800, top: 0 };
   expect(besideField({ top: 720, bottom: 800 }, page, true)).toEqual({ lift: 88, most: 704 });

@@ -673,6 +673,64 @@ async function typing() {
   return { ...typedNow(), circle: [before, shows()] };
 }
 
+/** On a phone's home, three that need the person and a line of news for `scene`:
+ * where the line is among what home shows, from its start and scrolled to its end. */
+async function overHome(scene: Scene) {
+  scenes.command();
+  scenes.long();
+  scenes.endless();
+  await settle();
+  const without = box(find(".hand-home-tiles"));
+  scenes[scene]();
+  await settle();
+  const look = () => ({
+    line: box(find(CARD)),
+    activity: box(find(".hand-home-activity")),
+    lines: box(find(".hand-home-lines")),
+    tiles: box(find(".hand-home-tiles")),
+  });
+  const start = look();
+  for (const scroller of [".hand-home", ".hand-home-activity"]) find(scroller)?.scrollBy(0, 1e6);
+  await frame();
+  await frame();
+  const rows = document.querySelectorAll(".hand-home-row");
+  const end = { ...look(), rows: rows.length, last: box(rows[rows.length - 1]) };
+  find(".hand-home")?.scrollTo(0, 0);
+  scenes.clear();
+  await settle();
+  return { without, start, end };
+}
+
+/** On a phone on its side the person types in the page's message box as an
+ * agent asks for `scene`: the card with the little its keyboard leaves. */
+async function askedBeside(scene: Scene, top: number) {
+  document.documentElement.style.setProperty("--matter-inset-top", `${top}px`);
+  const dock = document.body.appendChild(document.createElement("div"));
+  dock.className = "conversation-dock";
+  dock.style.cssText = `position: fixed; inset: auto 0 0; height: 92px`;
+  dock.appendChild(document.createElement("textarea")).focus();
+  scenes[scene]();
+  await settle();
+  asksBeside = find(CARD);
+  return besideNow();
+}
+let asksBeside: HTMLElement | null = null;
+/** What of that card is there to see and to press, and whether it is the one it was. */
+const besideNow = () => {
+  const card = find(CARD);
+  const there = (part: string) =>
+    [...(card?.querySelectorAll<HTMLElement>(part) ?? [])].filter((each) => each.checkVisibility());
+  return {
+    same: card !== null && card === asksBeside,
+    card: box(card),
+    foot: box(find(`${CARD} .hand-card-foot`)),
+    who: box(find(`${CARD} .hand-card-who`)),
+    dock: box(find("body > .conversation-dock")),
+    presses: there("button").map((each) => each.getAttribute("aria-label") ?? each.textContent),
+    thing: there(".hand-card-thing")[0]?.clientHeight ?? 0,
+  };
+};
+
 /** On an iPhone, three that ask, the longest first, as the person types in the
  * page's message box over its keyboard: where the card is between the box and
  * the system's bar. */
@@ -706,7 +764,9 @@ const typedNow = () => ({
 });
 
 const small = {
+  askedBeside,
   atWork,
+  besideNow,
   covered,
   leaves,
   moved,
@@ -718,6 +778,7 @@ const small = {
   },
   now,
   overBox,
+  overHome,
   settle,
   sinks,
   typedNow,

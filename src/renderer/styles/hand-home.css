@@ -47,10 +47,6 @@
   animation-timeline: scroll(self);
   animation-range: calc(100% - 24px) 100%;
 }
-/* Under a line of news (hand-card.css) its last row still scrolls clear. */
-:root:has(.hand-card[data-line]) .hand-home-activity > :last-child {
-  margin-bottom: 80px;
-}
 /* One line of what goes on always shows: past that, home scrolls whole. */
 .app-root[data-hand] .nucleus-panel[data-fills] > .hand-home {
   overflow-y: auto;
@@ -427,6 +423,20 @@
 /* A line of news stands over them (hand-card.css), but not over what the search finds in their place. */
 .app-root[data-hand] .nucleus-panel:not(:has(.palette-list)) > .hand-home > .hand-home-tiles {
   anchor-name: --home-tiles;
+}
+/* Its room is kept free over them, 8 px round it: what goes on gives it, or home scrolls. */
+@supports (bottom: anchor(top)) {
+  :root:has(.hand-card-layer:not([data-leaving]) > .hand-card[data-line])
+    .hand-home
+    > .hand-home-tiles {
+    margin-top: 80px;
+  }
+  /* Why something failed has two lines. */
+  :root:has(.hand-card-layer:not([data-leaving]) > .hand-card[data-failed])
+    .hand-home
+    > .hand-home-tiles {
+    margin-top: 92px;
+  }
 }
 :is(.app-root[data-hand], .hand-sheet) .hand-home-tiles .nucleus-tile-row {
   grid-template-columns: repeat(5, minmax(0, 1fr));

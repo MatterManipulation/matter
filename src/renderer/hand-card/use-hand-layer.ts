@@ -9,6 +9,8 @@ const FOOT = ".matter-dock-foot, .conversation-dock";
 /** How far a card keeps from a field, and the least room it takes under one. */
 const CLEAR = 8;
 const LEAST_UNDER = 220;
+/** Two lines of what a card asks, the least it is answered by. */
+const LEAST_READ = 42;
 
 /** Where a card may stand while the person types in `field`, in a page `height`
  * tall whose system's bar ends at `top` and whose other, or keyboard, starts at `foot`: over the field, or, one
@@ -25,12 +27,21 @@ export function besideField(
     : { lift: height - field.top + CLEAR, most: field.top - top - 2 * CLEAR };
 }
 
+/** Whether a card, as tall as it may be, shows too little of what it asks to
+ * answer it: neither two lines of it nor all there is. */
+function isTight(layer: HTMLElement): boolean {
+  const thing = layer.querySelector(".hand-card-thing");
+  return thing !== null && thing.clientHeight < Math.min(thing.scrollHeight, LEAST_READ);
+}
+
 /** Keeps the card in `layer` off the field of the page the person types in,
  * until they type there no more: its own fields, and a sheet's over it, are
- * none of the page's. */
+ * none of the page's. With too little room left it is its foot alone (`data-tight`). */
 function keepOffField(layer: HTMLElement): () => void {
   const place = () => {
     const field = document.activeElement;
+    // Read as it is whole.
+    layer.removeAttribute("data-tight");
     if (
       !field?.matches(TYPED) ||
       layer.contains(field) ||
@@ -52,6 +63,7 @@ function keepOffField(layer: HTMLElement): () => void {
     );
     layer.style.setProperty("--card-lift", `${lift}px`);
     layer.style.setProperty("--card-most", `${most}px`);
+    layer.toggleAttribute("data-tight", isTight(layer));
   };
   place();
   // A field that loses the focus to nothing leaves it on the body a moment later.
@@ -59,6 +71,8 @@ function keepOffField(layer: HTMLElement): () => void {
   // The keyboard's room may be the page's own inset, set on its root (keyboard.ts).
   const root = new MutationObserver(place);
   root.observe(document.documentElement, { attributeFilter: ["style"] });
+  // What it asks changed, or the next that asks came.
+  root.observe(layer, { childList: true, subtree: true });
   // What is typed makes its bar taller.
   document.addEventListener("input", place);
   document.addEventListener("focusin", place);

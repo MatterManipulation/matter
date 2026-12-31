@@ -97,6 +97,13 @@
   min-height: 0;
 }
 
+/* No room to read what is asked (use-hand-layer.ts): it isn't answered here.
+   Its foot says who asks what, and opens the conversation. */
+.hand-card-layer[data-tight]
+  :is(.hand-card-thing, .hand-card-note, .hand-card-row, .hand-card-circle) {
+  display: none;
+}
+
 /* ── The name in the foot ── */
 .hand-card-name {
   display: flex;
@@ -584,8 +591,8 @@
 }
 
 /* ── News: one line over the bar ──
-   At home it stands over the quarks' tiles, none under it, where the page has the
-   room. Fixed, as they are: only so does it know where they start. */
+   At home it stands over the quarks' tiles, in room of its own (hand-home.css),
+   and scrolls with them. Fixed, as they are: only so does it know where they start. */
 .hand-card[data-line] {
   --line-over-bar: max(var(--matter-bar-room), var(--card-lift, 0px));
   position: fixed;
@@ -596,11 +603,7 @@
 @supports (bottom: anchor(top)) {
   .hand-card[data-line] {
     position-anchor: --home-tiles;
-    position-try-fallbacks: --line-over-bar;
-    bottom: max(var(--line-over-bar), anchor(top, -8px) + 8px);
-  }
-  @position-try --line-over-bar {
-    bottom: var(--line-over-bar);
+    bottom: max(var(--card-lift, 0px), anchor(top, calc(var(--matter-bar-room) - 8px)) + 8px);
   }
 }
 .hand-card[data-line] > .hand-card-face {
@@ -689,6 +692,21 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .hand-card[data-kind="installs"
   .hand-card-field > .matter-field {
     height: 44px;
   }
+}
+
+/* Its foot alone is as tall as a press on it wants, or, with less, as its two lines. */
+.hand-card-layer[data-tight] .hand-card-grip {
+  height: 12px;
+  padding-top: 4px;
+}
+.hand-card-layer[data-tight] .hand-card-foot {
+  flex: 0 1 48px;
+  min-height: 40px;
+  padding-block: 0;
+}
+.hand-card-layer[data-tight] .hand-card-who {
+  align-self: stretch;
+  min-height: 0;
 }
 
 /* An iPhone on its side makes a page's words larger as it likes; Android's own

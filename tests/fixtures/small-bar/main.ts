@@ -29,10 +29,11 @@ const LOOKS: Look[] = [
   // A phone on its side.
   { name: "side", size: [800, 360], touch: true, scenes: ["command"] },
   { name: "island", size: [402, 874], touch: true, scenes: [] },
-  // Home on a phone, on its side, and there with no room over its tiles.
-  { name: "atHome", size: [360, 760], touch: true, query: HOME, scenes: ["turnOn", ...LINES] },
-  { name: "homeSide", size: [800, 360], touch: true, query: HOME, scenes: LINES },
-  { name: "homeLow", size: [800, 200], touch: true, query: HOME, scenes: LINES },
+  // An S23 on its side, its keyboard up.
+  { name: "beside", size: [780, 191], touch: true, scenes: [] },
+  // Home on a phone, and on its side.
+  { name: "atHome", size: [360, 760], touch: true, query: HOME, scenes: ["turnOn"] },
+  { name: "homeSide", size: [780, 360], touch: true, query: HOME, scenes: [] },
 ];
 
 void drawn({ width: 200, height: 200 }, async (_window, file) => {
@@ -106,6 +107,33 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
       await web.executeJavaScript("small.settle()");
       // Last: what is put away stays so.
       measured.sunk = await web.executeJavaScript('small.sinks("command", ".hand-card-grip")');
+    }
+    if (query === HOME) {
+      const lines: Record<string, unknown> = {};
+      for (const scene of LINES)
+        lines[scene] = await web.executeJavaScript(`small.overHome("${scene}")`);
+      measured[`${name}Lines`] = lines;
+    }
+    if (name === "beside") {
+      const beside: unknown[] = [];
+      for (const [scene, top] of [
+        ["long", 0],
+        ["long", 26],
+        ["pick", 26],
+      ] as const) {
+        const tight = await web.executeJavaScript(`small.askedBeside("${scene}", ${top})`);
+        // The keyboard goes.
+        window.setContentSize(size[0], 360);
+        await web.executeJavaScript("small.settle()");
+        const whole = await web.executeJavaScript("small.besideNow()");
+        beside.push({ scene, tight, whole });
+        await web.executeJavaScript(
+          'document.querySelector("body > .conversation-dock").remove(); small.say("clear")',
+        );
+        window.setContentSize(...size);
+        await web.executeJavaScript("small.settle()");
+      }
+      measured.beside = beside;
     }
     if (name === "island") measured.overBox = await web.executeJavaScript("small.overBox()");
     if (name === "atHome")
