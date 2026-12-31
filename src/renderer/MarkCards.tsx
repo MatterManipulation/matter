@@ -252,10 +252,6 @@ export function MarkCards({
     waiting,
     installs: {
       askerOf: (id) => askerOf(quarks.find((quark) => quark.manifest.id === id)),
-      openAll: () => {
-        closeHome?.();
-        showSettings({ target: { page: "quarks" }, on: SHOWN_NOW });
-      },
       onCancel: (id) => {
         const on = installedOn.get(id);
         const matter = on === undefined ? undefined : connectionOf(held, on)?.matter;

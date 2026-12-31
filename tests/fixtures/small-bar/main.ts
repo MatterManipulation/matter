@@ -19,7 +19,7 @@ const LOOKS: Look[] = [
     query: "windows=conversation,marketplace",
     scenes: ["command"],
   },
-  { name: "phone", size: [360, 760], touch: true, scenes: [...ASKS, ...NEWS] },
+  { name: "phone", size: [360, 760], touch: true, scenes: [...ASKS, "turnOn", ...NEWS] },
   // As narrow, with a mouse.
   { name: "narrow", size: [360, 760], scenes: [...ASKS, ...NEWS] },
   // A phone with its keyboard up.

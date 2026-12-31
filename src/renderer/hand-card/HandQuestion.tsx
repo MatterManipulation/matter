@@ -2,11 +2,13 @@ import { TextField } from "@matter/ui";
 import {
   Circle,
   fitsFoot,
+  HandCardNote,
   HandCardThing,
   ownOf,
   type QuestionReply,
   Typed,
   useArmed,
+  useComputerAway,
   useQuestionAnswer,
 } from "@matter/ui/host";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
@@ -78,6 +80,7 @@ export function HandQuestion({
   const settled = useArmed(true, String(at));
   const its = useQuestionAnswer({ question, conversation, reply, armed: armed && settled });
   const { draft, held, sending, send, answer, unfit, ready, trouble } = its;
+  const away = useComputerAway();
   const field = fields[at];
   const last = at >= fields.length - 1;
   const heading = useId();
@@ -149,7 +152,7 @@ export function HandQuestion({
               <Typed
                 field={field}
                 value={value}
-                invalid={false}
+                invalid={its.touched.has(field.key) && unfit.has(field.key)}
                 disabled={sending !== undefined}
                 describedBy={words.heading ? heading : undefined}
                 onChange={(typed) => its.change(field.key, typed)}
@@ -180,6 +183,7 @@ export function HandQuestion({
                     words={own}
                     asked={owning === field.key}
                     disabled={sending !== undefined}
+                    onFocus={() => setOwning(field.key)}
                     onChange={(typed) => its.writeOwn(field, typed)}
                   />
                 ) : (
@@ -194,19 +198,15 @@ export function HandQuestion({
                 ))}
             </fieldset>
           ))}
-        {trouble && (
-          <p className="hand-card-trouble" role={trouble.role}>
-            {trouble.said}
-          </p>
-        )}
       </HandCardThing>
+      {trouble && <HandCardNote trouble={trouble.role}>{trouble.said}</HandCardNote>}
       {foot(
         words.says,
         <>
           <Circle
             icon="close"
             label="Decline"
-            dim={sending !== undefined}
+            dim={sending !== undefined || away}
             held={held}
             onPress={() => void send({ action: "decline" })}
           />
@@ -215,7 +215,7 @@ export function HandQuestion({
               icon="check"
               tone="yes"
               label={last ? "Send" : "Next"}
-              dim={sending !== undefined || !goesOn}
+              dim={sending !== undefined || away || !goesOn}
               held={held}
               onPress={next}
             />
@@ -270,6 +270,7 @@ function OwnWords({
   words,
   asked,
   disabled,
+  onFocus,
   onChange,
 }: {
   field: QuestionField;
@@ -277,6 +278,8 @@ function OwnWords({
   /** The person opened it: they type there next. Words kept from before take no focus. */
   asked: boolean;
   disabled: boolean;
+  /** Typed in, it stays their field though they empty it. */
+  onFocus(): void;
   onChange(words: string): void;
 }) {
   const typed = useRef<HTMLInputElement>(null);
@@ -293,6 +296,7 @@ function OwnWords({
         enterKeyHint="done"
         placeholder="In your own words"
         aria-label={`Your own answer: ${field.title}`}
+        onFocus={onFocus}
         onChange={(event) => onChange(event.target.value)}
       />
     </div>

@@ -26,7 +26,7 @@ export const declineOf = ({
 /** What the person answers a request Matter holds with, however it is drawn:
  * the value only they can type, the name typed to confirm, a note for the
  * agent, and the one way an answer goes. One main didn't take says why
- * (`trouble`) and leaves the request as it was. `armed` false holds it. */
+ * (`troubles`) and leaves the request as it was. `armed` false holds it. */
 export function useRequestAnswer({
   request,
   answer,
@@ -118,11 +118,11 @@ export function useRequestAnswer({
     value: [inputValue, setInputValue] as const,
     typed: [typed, setTyped] as const,
     sending,
-    trouble: said
-      ? { said, role: "alert" as const }
-      : lost && !sending
-        ? { said: lostLine(lost, lostSent), role: "status" as const }
-        : undefined,
+    /** What to say of an answer that went lost, and of one refused. */
+    troubles: [
+      ...(lost && !sending ? [{ said: lostLine(lost, lostSent), role: "status" as const }] : []),
+      ...(said ? [{ said, role: "alert" as const }] : []),
+    ],
     setProblem,
     away,
     ready: armed && !sending && inputSatisfied && typedSatisfied,

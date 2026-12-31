@@ -166,18 +166,23 @@
 .hand-card-exact + .hand-card-exact {
   margin-top: 10px;
 }
-.hand-card-quiet,
-.hand-card-trouble {
+.hand-card-quiet {
   margin: 0;
   padding: 0 var(--card-side) 8px;
   color: var(--matter-text-secondary);
   font: var(--matter-size-small) / 1.4 var(--matter-font);
   overflow-wrap: anywhere;
 }
-:is(.hand-card-exact, .conversation-diff) + :is(.hand-card-quiet, .hand-card-trouble) {
+/* What bears on the answer, over the foot: nothing scrolls it away. */
+.hand-card-note {
+  flex: none;
+  margin: 0;
   padding: 8px var(--card-side) 0;
+  color: var(--matter-text-secondary);
+  font: var(--matter-size-small) / 1.4 var(--matter-font);
+  overflow-wrap: anywhere;
 }
-.hand-card-trouble {
+.hand-card-note[data-trouble] {
   color: var(--matter-danger);
 }
 /* An edit reaches the card's sides, with no box of its own. */
@@ -305,7 +310,10 @@
   color: var(--matter-text);
   font: var(--matter-size-body) / 1.3 var(--matter-font);
 }
-.hand-card-field > .matter-field:focus {
+.hand-card-field > .matter-field[data-invalid] {
+  border-color: var(--matter-danger);
+}
+.hand-card-field > .matter-field:not([data-invalid]):focus {
   border-color: var(--matter-accent);
   outline: none;
   box-shadow: none;
@@ -430,8 +438,14 @@
 .hand-card-facts .confirm-diffs {
   margin: 0 calc(-1 * var(--card-side));
 }
+/* Its room to press takes none from the line it ends. */
 .hand-card-facts .confirm-details-toggle {
   min-height: var(--matter-target);
+  margin-block: -12px;
+}
+/* On the desk it shares a row with the answers, and grows along it. */
+.hand-card-facts .confirm-remembered {
+  flex: none;
 }
 
 /* ── A plain row over the foot: an answer more ── */
@@ -505,7 +519,7 @@
   gap: 2px;
   min-width: 0;
 }
-/* What is asked is never cut to one line: an answer rests on it. */
+/* An answer rests on what is asked: what doesn't fit here (`fitsFoot`) stands whole over it. */
 .hand-card-says {
   display: -webkit-box;
   overflow: hidden;
@@ -585,6 +599,22 @@
 }
 .hand-card[data-failed] .hand-card-says {
   -webkit-line-clamp: 2;
+}
+.hand-failures {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hand-failure {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px var(--sheet-side);
+}
+.hand-failure-why {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  overflow-wrap: anywhere;
 }
 /* A dialog holds the person: installs wait under it, and come back as it goes. */
 body:has(.matter-modal-backdrop:not([hidden] *)) .hand-card[data-kind="installs"] {

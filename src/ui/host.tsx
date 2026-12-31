@@ -99,10 +99,12 @@ export {
 } from "./hand.ts";
 export {
   type Asker,
+  AskerRing,
   Circle,
   doing,
   fitsFoot,
   HandCardFoot,
+  HandCardNote,
   HandCardRow,
   HandCardThing,
   type Wants,
@@ -138,7 +140,6 @@ export {
 } from "./scope.tsx";
 export { SegmentedControl } from "./segmented.tsx";
 export { Sheet, useSheetMotion, useSheets } from "./sheet.tsx";
-export { showField } from "./sheet-motion.ts";
 export { pageInHand } from "./use-compact.ts";
 export {
   LoopbackContext,

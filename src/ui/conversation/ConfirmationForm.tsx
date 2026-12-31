@@ -50,7 +50,7 @@ export function ConfirmationForm({
     value: [inputValue, setInputValue],
     typed: [typed, setTyped],
     sending,
-    trouble,
+    troubles,
     setProblem,
     away,
     ready,
@@ -200,11 +200,11 @@ export function ConfirmationForm({
           </label>
         )}
         {sending ? <p className="confirm-note-status">Sending your answer…</p> : null}
-        {trouble && (
-          <p className="confirm-note-status" data-error="true" role={trouble.role}>
-            {trouble.said}
+        {troubles.map(({ said, role }) => (
+          <p key={role} className="confirm-note-status" data-error="true" role={role}>
+            {said}
           </p>
-        )}
+        ))}
       </div>
       <div className="confirm-answers">
         {permission && (

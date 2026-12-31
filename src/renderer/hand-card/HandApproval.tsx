@@ -3,6 +3,8 @@ import {
   asksTo,
   Circle,
   Diff,
+  fitsFoot,
+  HandCardNote,
   HandCardRow,
   HandCardThing,
   keyed,
@@ -10,6 +12,7 @@ import {
   optionRoles,
   useApprovalAnswer,
   useApprovalFacts,
+  useComputerAway,
 } from "@matter/ui/host";
 import type { ReactNode } from "react";
 import type { ApprovalView } from "../../agent/view.ts";
@@ -48,6 +51,9 @@ export function HandApproval({
     armed,
   });
   const { allow, decline, more } = optionRoles(approval.options);
+  // Its computer away nothing goes, and the circles say so.
+  const away = useComputerAway();
+  const says = asksTo(approval, what);
   const careful = approval.toolKind === "delete" || approval.defaultToNo === true;
   const changes = diffs.length > 0 || patches.length > 0;
   // How far allowing goes, where it is more than this once.
@@ -56,6 +62,7 @@ export function HandApproval({
     <div className="matter-conversation hand-card-ask" {...capture}>
       <HandCardThing>
         {on}
+        {!fitsFoot(says) && <p className="hand-card-heading">{says}</p>}
         {what.outside && <p className="hand-card-quiet">Outside {what.outside.path}</p>}
         {what.aside && <p className="hand-card-quiet">{what.aside}</p>}
         {what.named && <p className="hand-card-quiet">{what.named}</p>}
@@ -68,13 +75,9 @@ export function HandApproval({
         {exact && !changes && <pre className="hand-card-exact">{edit ? full : exact}</pre>}
         {/* An edit reads best as its diff; its raw input says the same again. */}
         {input !== undefined && !changes && <pre className="hand-card-exact">{input}</pre>}
-        {allows && allows !== "Allow" && <p className="hand-card-quiet">{allows}</p>}
-        {trouble && (
-          <p className="hand-card-trouble" role={trouble.role}>
-            {trouble.said}
-          </p>
-        )}
       </HandCardThing>
+      {allows && allows !== "Allow" && <HandCardNote>✓ {allows}</HandCardNote>}
+      {trouble && <HandCardNote trouble={trouble.role}>{trouble.said}</HandCardNote>}
       {!hasConversation &&
         more.map((option) => (
           <HandCardRow
@@ -87,13 +90,13 @@ export function HandApproval({
           </HandCardRow>
         ))}
       {foot(
-        asksTo(approval, what),
+        fitsFoot(says) ? says : "Asks for permission",
         <>
           {decline && (
             <Circle
               icon="close"
               label={decline.name}
-              dim={sending}
+              dim={sending || away}
               held={!armed}
               onPress={() => void pick(decline.id)}
             />
@@ -103,7 +106,7 @@ export function HandApproval({
               icon="check"
               tone="yes"
               label={allowLabel(allow)}
-              dim={sending}
+              dim={sending || away}
               held={!armed}
               onKeyDown={noEnter(careful)}
               onPress={() => void pick(allow.id)}

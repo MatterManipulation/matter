@@ -4,6 +4,7 @@ import {
   declineOf,
   doing,
   freshPressOnly,
+  HandCardNote,
   HandCardRow,
   HandCardThing,
   noEnter,
@@ -31,17 +32,20 @@ export function HandRequest({
   request,
   armed,
   on,
+  heading,
   answer,
   foot,
 }: {
   request: ConfirmationRequest;
   armed: boolean;
   on: ReactNode;
+  /** What is asked, where the foot has no room for it. */
+  heading: string | undefined;
   answer(resolution: ConfirmationResolution): Promise<RequestAnswered>;
   foot(circles: ReactNode): ReactNode;
 }) {
   const its = useRequestAnswer({ request, answer, armed });
-  const { sending, away, ready, careful, trouble, send } = its;
+  const { sending, away, ready, careful, troubles, send } = its;
   const { permission, input, typeToConfirm, alternative } = request;
   const staysOn = useId();
   // The person's own can be let go at once.
@@ -54,6 +58,7 @@ export function HandRequest({
     <div className="matter-conversation hand-card-ask" {...its.capture}>
       <HandCardThing>
         {on}
+        {heading && <p className="hand-card-heading">{heading}</p>}
         <div className="hand-card-facts">
           {permission ? (
             <PermissionFacts
@@ -93,12 +98,16 @@ export function HandRequest({
             />
           </label>
         )}
-        {trouble && (
-          <p className="hand-card-trouble" role={trouble.role}>
-            {trouble.said}
-          </p>
-        )}
       </HandCardThing>
+      {/* Turned on, it may do what was asked too: only its answer says so. */}
+      {permission && request.confirmLabel !== "Turn on" && (
+        <HandCardNote>✓ {request.confirmLabel}</HandCardNote>
+      )}
+      {troubles.map(({ said, role }) => (
+        <HandCardNote key={said} trouble={role}>
+          {said}
+        </HandCardNote>
+      ))}
       {alternative && (
         <HandCardRow
           held={!ready}
@@ -121,7 +130,7 @@ export function HandRequest({
           />
           <Circle
             {...doing(request.confirmLabel, request.danger)}
-            dim={sending || lacks}
+            dim={sending || away || lacks}
             held={!armed}
             onKeyDown={enter}
             onPress={() => {
@@ -152,6 +161,7 @@ function TypedValue({
   const { source } = input;
   return (
     <>
+      {input.placeholder && <p className="hand-card-quiet">{input.label}</p>}
       <div className="hand-card-field" data-masked={masked || undefined}>
         <input
           className="matter-field"

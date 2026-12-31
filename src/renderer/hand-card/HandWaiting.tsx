@@ -9,6 +9,7 @@ import {
   type Wants,
 } from "@matter/ui/host";
 import { type ReactNode, type Ref, useContext, useId } from "react";
+import { namedPlace } from "../../sdk/agent-label.ts";
 import {
   agentFrom,
   type ConfirmationRequest,
@@ -142,12 +143,13 @@ export function Asked({
   );
   if (item.kind === "confirmation") {
     const { request } = item;
-    const { says, stated, ...who } = whoAsks(request, askers);
+    const { says, stated, heading, ...who } = whoAsks(request, askers);
     return (
       <HandRequest
         request={stated}
         armed={armed}
         on={computer}
+        heading={heading}
         answer={(resolution) => answer(item, resolution)}
         foot={(circles) => foot(who, says, circles)}
       />
@@ -156,7 +158,7 @@ export function Asked({
   const conversation = conversationOf(item.owner);
   const who = {
     asker: askers.agentOf(conversation),
-    title: item.owner.kind === "matter-agent" ? "Matter" : item.owner.name,
+    title: conversationName(item.owner),
   };
   return item.kind === "approval" ? (
     <HandApproval
@@ -181,40 +183,70 @@ export function Asked({
   );
 }
 
+/** An agent's conversation, by the name home has for it. */
+const conversationName = (owner: AgentItem["owner"]): string =>
+  owner.kind === "matter-agent"
+    ? "Matter"
+    : owner.kind === "quark"
+      ? (namedPlace(owner.quark.title, owner.place) ?? owner.name)
+      : owner.name;
+
 /** Who asks for a request, as the foot says it: in a conversation, its name
  * over what is asked; in none, what is asked over who does. The person's own
  * asks nobody: its few words of what it takes stand there, and not over it too
  * (`stated`, what the card still states). */
-function whoAsks(request: ConfirmationRequest, askers: ReturnType<typeof useAskers>) {
+function whoAsks(
+  request: ConfirmationRequest,
+  askers: ReturnType<typeof useAskers>,
+): {
+  asker: Asker;
+  wants: Wants;
+  title: string;
+  whole?: boolean;
+  says: string;
+  /** What is asked, where the foot has no room for it. */
+  heading?: string | undefined;
+  stated: ConfirmationRequest;
+} {
   const { caller, requester, title, summary } = request;
   const posture = postureOf(caller);
   const wants: Wants = posture === "agent" ? "permission" : "none";
-  if (caller?.kind === "matter-agent" || caller?.kind === "quark-agent")
+  const own = requester.id === MATTER_REQUESTER.id;
+  if (caller?.kind === "matter-agent" || caller?.kind === "quark-agent") {
+    // Whose act it is, where it isn't Matter's: the ring says only whose agent asks.
+    const asks = own ? title : `${requester.title}: ${title}`;
     return {
       asker: askers.agentOf(
         caller.kind === "quark-agent" ? caller.conversation : { kind: "matter" },
       ),
       wants,
-      title: caller.kind === "quark-agent" ? caller.name : "Matter",
-      says: title,
+      title:
+        caller.kind === "quark-agent"
+          ? (askers.nameOf(caller.conversation) ?? caller.name)
+          : "Matter",
+      says: fitsFoot(asks) ? asks : "Asks for permission",
+      heading: fitsFoot(asks) ? undefined : asks,
       stated: request,
     };
+  }
   const asker = askers.quarkOf(requester.installation);
   if (posture === "person" && summary && fitsFoot(summary)) {
     const { summary: _said, ...stated } = request;
     return { asker, wants, title, whole: true, says: summary, stated };
   }
-  const own = requester.id === MATTER_REQUESTER.id;
   const agent =
     caller?.kind === "outside"
       ? "an agent outside Matter"
       : caller?.kind === "computer"
         ? agentFrom(caller.name)
         : undefined;
-  const says = !agent
-    ? requester.title
-    : own
-      ? `${agent.charAt(0).toUpperCase()}${agent.slice(1)} asks`
-      : `${requester.title} asks, for ${agent}`;
+  // Matter's card turning an action on names who asks in words of its own.
+  const says = request.permission
+    ? request.permission.askedBy
+    : !agent
+      ? requester.title
+      : own
+        ? `${agent.charAt(0).toUpperCase()}${agent.slice(1)} asks`
+        : `${requester.title} asks, for ${agent}`;
   return { asker, wants, title, whole: true, says, stated: request };
 }

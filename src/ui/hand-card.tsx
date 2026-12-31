@@ -23,7 +23,7 @@ const FOOT_WORDS_MAX = 60;
 export const fitsFoot = (words: string): boolean =>
   words.length <= FOOT_WORDS_MAX && !words.includes("\n");
 
-function AskerRing({ asker, wants }: { asker: Asker; wants: Wants }) {
+export function AskerRing({ asker, wants }: { asker: Asker; wants: Wants }) {
   return (
     <span
       className="hand-card-ring"
@@ -173,6 +173,20 @@ export function HandCardThing({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+/** What bears on the answer itself, right over the foot, where nothing scrolls
+ * it away: how far ✓ goes, or that an answer didn't go. */
+export const HandCardNote = ({
+  trouble,
+  children,
+}: {
+  trouble?: "alert" | "status";
+  children: ReactNode;
+}) => (
+  <p className="hand-card-note" data-trouble={trouble && ""} role={trouble}>
+    {children}
+  </p>
+);
 
 /** An answer more, a plain row over the foot. */
 export function HandCardRow({

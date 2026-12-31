@@ -59,14 +59,7 @@ export interface UnderTheMarkActions {
   waiting(): ReactNode;
   installs: Pick<
     Parameters<typeof InstallCard>[0],
-    | "onCancel"
-    | "onAskToFix"
-    | "onUpdate"
-    | "openOf"
-    | "openAll"
-    | "askerOf"
-    | "onDismiss"
-    | "onGone"
+    "onCancel" | "onAskToFix" | "onUpdate" | "openOf" | "askerOf" | "onDismiss" | "onGone"
   >;
   notification: {
     /** Whose it is, by its ring in the hand. */

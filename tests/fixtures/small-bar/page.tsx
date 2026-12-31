@@ -283,6 +283,35 @@ const scenes = {
     ];
     tellAsks();
   },
+  turnOn: () => {
+    asking = [
+      ...asking,
+      request({
+        id: "r5",
+        title: "Turn on “Export design files” for Screens?",
+        confirmLabel: "Turn on",
+        declineLabel: "Keep off",
+        deliberate: true,
+        requester: { id: "screens", installation: "screens", title: "Screens" },
+        caller: { kind: "outside", name: "Codex" },
+        permission: {
+          quark: "Screens",
+          action: "Export design files",
+          asks: true,
+          askedBy: "Codex, outside Matter",
+          call: {
+            title: "Export a design",
+            fields: [
+              { name: "file", value: "sample" },
+              { name: "to", value: "/home/ada/Downloads/sample.png" },
+            ],
+          },
+          covers: [{ title: "Export a design", asks: true }],
+        },
+      } as unknown as Parameters<typeof request>[0]),
+    ];
+    tellAsks();
+  },
   own: () => {
     asking = [
       ...asking,
@@ -372,6 +401,18 @@ const now = () => {
     /** The phone's card: its foot, and what it is about over it. */
     foot: box(find(`${CARD} .hand-card-foot`)),
     thing: box(find(`${CARD} .hand-card-thing`)),
+    /** How far down its words, fields and links reach, whatever box words stand in. */
+    stated: Math.max(
+      0,
+      ...[...document.querySelectorAll(`${CARD} .hand-card-thing :is(p, li, pre, dd, input, a)`)]
+        .filter((each) => !each.matches(".matter-sr-only"))
+        .map((each) => {
+          if (each.matches("input, a")) return each.getBoundingClientRect().bottom;
+          const words = document.createRange();
+          words.selectNodeContents(each);
+          return words.getBoundingClientRect().bottom;
+        }),
+    ),
     buttons: [...(card?.querySelectorAll("button") ?? [])].map((button) => ({
       label: button.getAttribute("aria-label") ?? button.textContent,
       ...box(button),

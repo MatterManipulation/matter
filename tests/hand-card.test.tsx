@@ -12,6 +12,7 @@ import type { AgentItem, WaitingItem } from "../src/renderer/waiting.ts";
 import { type ConfirmationRequest, MATTER_REQUESTER } from "../src/sdk/confirmations.ts";
 import type { QuarkInstallFailure } from "../src/sdk/desktop.ts";
 import { ApprovalPending } from "../src/ui/conversation/ApprovalCard.tsx";
+import { ComputerAwayContext } from "../src/ui/conversation/away.ts";
 import { forgetQuestionDrafts } from "../src/ui/conversation/question-drafts.ts";
 import { dismissTop } from "../src/ui/escape-core.ts";
 import { ConfirmModal } from "../src/ui/index.tsx";
@@ -65,7 +66,7 @@ let did: unknown[] = [];
 beforeEach(() => {
   did = [];
 });
-const draw = (items: readonly WaitingItem[], approves = true) =>
+const draw = (items: readonly WaitingItem[], approves = true, away = false) =>
   act(async () =>
     root.render(
       <WaitingDialog
@@ -80,6 +81,7 @@ const draw = (items: readonly WaitingItem[], approves = true) =>
         go={(conversation) => did.push(["open", conversation])}
         shows={() => false}
         onMore={() => {}}
+        scope={(_computer, part) => <ComputerAwayContext value={away}>{part}</ComputerAwayContext>}
       />,
     ),
   );
@@ -135,9 +137,10 @@ test("an answer that didn't reach the agent says so and can be sent again", asyn
   await draw([inThread("t1", "Fix the date test")], false);
   await settle();
   await press(buttonIn(card(), "Allow"));
-  expect(card()?.querySelector('[role="alert"]')?.textContent).toBe(
-    "The answer didn't reach the agent.",
-  );
+  const said = card()?.querySelector('[role="alert"]');
+  expect(said?.textContent).toBe("The answer didn't reach the agent.");
+  // Over the foot, where no long command scrolls it away.
+  expect(said?.closest(".hand-card-thing")).toBeNull();
   await press(buttonIn(card(), "Allow"));
   expect(did).toEqual([
     ["t1", "yes"],
@@ -266,6 +269,10 @@ test("Something else… opens the field in its row, and ✓ sends the words, dim
   const field = card()?.querySelector("input");
   expect(document.activeElement).toBe(field);
   expect(circles()).toEqual(["Decline", "Send dim"]);
+  await typeInto(field, "Lark");
+  // Emptied to write it anew, it stays their field.
+  await typeInto(field, "");
+  expect(card()?.querySelector("input")).toBe(field);
   await typeInto(field, "Skylark");
   expect(circles()).toEqual(["Decline", "Send"]);
   await press(buttonIn(card(), "Send"));
@@ -346,7 +353,63 @@ test("a request from outside Matter says so, with nothing to open; one in a conv
   expect(did).toEqual([{ id: "r", decision: "confirmed" }]);
   await draw([request({ id: "r2", caller: { kind: "matter-agent" } })]);
   expect(named(card(), "aria-labelledby")).toBe("Matter Add a marketplace?");
+  // Whose act it is, where it isn't Matter's own.
+  const jira = { id: "jira", installation: "j", title: "Jira" };
+  const agents = { caller: { kind: "matter-agent" }, requester: jira } as const;
+  await draw([request({ id: "r3", title: "Delete 3 issues?", ...agents })]);
+  expect(named(card(), "aria-labelledby")).toBe("Matter Jira: Delete 3 issues?");
+  // Too long for the foot, it is whole over it.
+  const long = "Move every issue of the spring board to the archive and close its sprint?";
+  await draw([request({ id: "r4", title: long, ...agents })]);
+  expect(named(card(), "aria-labelledby")).toBe("Matter Asks for permission");
+  expect(card()?.querySelector(".hand-card-heading")?.textContent).toBe(`Jira: ${long}`);
+  await draw([request({ id: "r2", caller: { kind: "matter-agent" } })]);
   expect(buttonIn(card(), "Open Matter")).not.toBeNull();
+});
+
+test("with its computer away the circles are dim, and nothing goes", async () => {
+  await draw([inThread("t1", "Fix the date test")], true, true);
+  await settle();
+  expect(circles()).toEqual(["Decline dim", "Allow dim"]);
+  await press(buttonIn(card(), "Allow"));
+  expect(did).toEqual([]);
+});
+
+const turnOn = (confirmLabel: string) =>
+  draw([
+    request({
+      title: "Turn on “Change your notes” for Notes?",
+      rows: [],
+      confirmLabel,
+      declineLabel: "Keep off",
+      deliberate: true,
+      requester: { id: "notes", installation: "notes", title: "Notes" },
+      permission: {
+        quark: "Notes",
+        action: "Change your notes",
+        asks: false,
+        askedBy: "Cursor, outside Matter",
+        call: { title: "Add a note", fields: [{ name: "title", value: "Launch" }] },
+        covers: [{ title: "Add a note", asks: false }],
+      },
+    }),
+  ]);
+
+test("a card turning an allowed action on says who asks, what stays on and what its yes does", async () => {
+  await turnOn("Turn on and do this");
+  expect(named(card(), "aria-labelledby")).toBe(
+    "Turn on “Change your notes” for Notes? Cursor, outside Matter",
+  );
+  for (const words of ["Launch", "Until you turn it off", "Keep off is remembered"])
+    expect(card()?.textContent).toContain(words);
+  expect(card()?.querySelector(".hand-card-note")?.textContent).toBe("✓ Turn on and do this");
+  expect(circles()).toEqual(["Keep off", "Turn on and do this"]);
+});
+
+test("a yes that only turns it on says nothing its title doesn't", async () => {
+  await turnOn("Turn on");
+  expect(card()?.querySelector(".hand-card-note")).toBeNull();
+  expect(circles()).toEqual(["Keep off", "Turn on"]);
 });
 
 test("a secret is typed hidden, and ✓ is dim until there is something", async () => {
@@ -546,7 +609,6 @@ const installs = (value: Partial<UnwatchedInstalls>) =>
         onAskToFix={(failed) => did.push(["fix", failed.id])}
         onUpdate={(ids) => did.push(["update", ids])}
         openOf={(failed) => () => did.push(["open", failed.id])}
-        openAll={() => did.push("open all")}
         onDismiss={(ids) => did.push(["dismiss", ids])}
         onGone={() => did.push("gone")}
       />,
@@ -572,14 +634,20 @@ test("installing says what it does, with ✕ while it can stop; failed stays, it
   await press(buttonIn(news(), "Update Draw"));
   await installs({ failed: [failure("draw", "Draw"), failure("notes", "Notes")] });
   expect(news()?.textContent).toContain("2 quarks didn't installDraw, Notes");
+  // One still under way is said beside them.
+  await installs({ building, failed: [failure("draw", "Draw"), failure("notes", "Notes")] });
+  expect(news()?.textContent).toContain("Draw, Notes. Screens is still installing.");
   await press(buttonIn(news(), "Open 2 quarks didn't install"));
+  const list = document.querySelector(".matter-sheet");
+  expect(list?.textContent).toContain("NotesNo connection to GitHub.");
+  await press(buttonIn(list, "Ask Matter to fix Notes"));
   await press(buttonIn(news(), "Dismiss"));
   expect(did).toEqual([
     ["cancel", "b"],
     ["fix", "draw"],
     ["open", "draw"],
     ["update", ["draw"]],
-    "open all",
+    ["fix", "notes"],
     ["dismiss", ["draw", "notes"]],
   ]);
 });

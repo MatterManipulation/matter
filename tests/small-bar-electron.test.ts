@@ -72,8 +72,10 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
 
   test("on a phone what waits is at the page's foot in the bar's place, news is one line over the bar, and neither has a place for the mark", () => {
     const { phone } = measured;
-    for (const scene of ["command", "long", "endless", "fields", "secret", "theme"]) {
-      const { card, foot, thing } = seen(phone, scene);
+    for (const scene of ["command", "long", "endless", "fields", "secret", "theme", "turnOn"]) {
+      const { card, foot, thing, stated } = seen(phone, scene);
+      // As tall as what it states, and no more.
+      expect((thing?.bottom ?? 0) - stated, scene).toBeLessThanOrEqual(8);
       expect([scene, card.left, card.right, card.bottom]).toEqual([scene, 8, 352, 752]);
       // About 60 % of the page at the most, its foot whole under what scrolls.
       expect(card.height, scene).toBeLessThanOrEqual(760 * 0.6 + 1);
