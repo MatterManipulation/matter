@@ -417,13 +417,14 @@ export function MatterWorkspace({
   const dialogItems = cardItems(waitingAsks.waiting, waitingAsks.drawn, (id) =>
     frames.some((frame) => frame.id === id && frame.inSight) ? computerOfWindow(id) : undefined,
   );
-  // Home in the hand lists what conversations ask: no card says it there too. Over
-  // a page that asks something itself, only the person's own request shows: one at a time.
+  // Home in the hand lists what conversations ask: no card says it there too. Over a
+  // page that asks something itself, one at a time: only the person's own request
+  // shows, or the one they picked.
   const asksInPlace = inHand && dialogItems.length < waitingAsks.waiting.length;
   const cardAsks = atHome
     ? dialogItems.filter((item) => answeredIn(item) === undefined)
     : asksInPlace
-      ? dialogItems.filter(isPersons)
+      ? dialogItems.filter((item) => isPersons(item) || item.id === waitingAsks.dialog.called)
       : dialogItems;
   const card = cards.cardFor({
     waiting: cardAsks.length > 0 && waitingAsks.dialog.putAway === null,

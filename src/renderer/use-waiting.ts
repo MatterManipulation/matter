@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { Connection } from "./connections.ts";
 import { arrived, itemId, type WaitingItem } from "./waiting.ts";
 
@@ -22,6 +22,16 @@ export function useWaiting(
   if (putAway !== null && arrived(waiting, putAway)) setPutAway(null);
   /** The request a clicked notification named, picked as the queue shows. */
   const [picked, setPicked] = useState<{ id: string | null } | null>(null);
+  /** The ask the person picked last, past the pick's own time: on a phone it shows
+   * over a page that asks too, until it is answered or put away. */
+  const [called, setCalled] = useState<string>();
+  const pick = (id: string | null) => {
+    setPutAway(null);
+    setPicked({ id });
+    // A notice of several opens on the oldest.
+    setCalled(id ?? waiting[0]?.id);
+  };
+  const noticed = useEffectEvent(pick);
   useEffect(() => {
     if (!picked) return;
     const timer = setTimeout(() => setPicked(null), PICK_MS);
@@ -29,10 +39,7 @@ export function useWaiting(
   }, [picked]);
   useEffect(() => {
     const stops = held.map(({ matter, computer }) =>
-      matter.onShowWaiting((id) => {
-        setPutAway(null);
-        setPicked({ id: id === null ? null : itemId(computer.id, id) });
-      }),
+      matter.onShowWaiting((id) => noticed(id === null ? null : itemId(computer.id, id))),
     );
     return () => {
       for (const stop of stops) stop();
@@ -41,16 +48,15 @@ export function useWaiting(
   return {
     putAway,
     picked,
+    called,
     show: () => setPutAway(null),
     /** Shows the card at the item `id`, as a notification's click does. */
-    pick: (id: string) => {
-      setPutAway(null);
-      setPicked({ id });
-    },
+    pick,
     later: () => {
       setPutAway(new Set(waiting.map((item) => item.id)));
       // Picked once: what arrives next shows as anything unpicked does.
       setPicked(null);
+      setCalled(undefined);
     },
   };
 }

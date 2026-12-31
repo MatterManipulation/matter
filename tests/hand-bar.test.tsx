@@ -723,44 +723,56 @@ const OUTSIDE: ConfirmationRequest = {
 };
 const news = () => document.querySelector(".hand-card[data-line]");
 
-test("a conversation that asks on the page is the one ask: another's card comes once it is answered, and takes no second tap", async () => {
-  const LINT = activity(2, "approval");
-  const [push] = ASKS.approvals;
-  if (!push) throw new Error("unreachable");
-  const other: AgentWaiting = {
-    ...ASKS,
-    owner: LINT.owner,
-    name: LINT.name,
-    approvals: [{ ...push, id: "lint", askedAt: 0, title: "pnpm lint", input: "pnpm lint" }],
-  };
-  let answered = () => {};
-  // The page draws what its own conversation asks, until it is answered there.
-  const Asking = () => {
-    const [asks, setAsks] = useState(true);
-    answered = () => setAsks(false);
+/** Another agent's ask, and a page that draws its own conversation's (`PUSH`)
+ * while `asks` says it does. */
+const LINT = activity(2, "approval");
+const OTHER: AgentWaiting = {
+  ...ASKS,
+  owner: LINT.owner,
+  name: LINT.name,
+  approvals: ASKS.approvals.map((push) => ({
+    ...push,
+    id: "lint",
+    askedAt: 0,
+    title: "pnpm lint",
+    input: "pnpm lint",
+  })),
+};
+function asking(from: boolean) {
+  let set: (asks: boolean) => void = () => {};
+  const View = () => {
+    const [asks, setAsks] = useState(from);
+    set = setAsks;
     return (
       <PendingPanel
         onOpenLink={() => {}}
         asks={
           asks
-            ? [{ request: { owner: ASKS.owner, kind: "approval" as const, approval: push } }]
+            ? ASKS.approvals.map((approval) => ({
+                request: { owner: ASKS.owner, kind: "approval" as const, approval },
+              }))
             : []
         }
         calls={new Map()}
       />
     );
   };
+  return { View, asks: (now: boolean) => set(now) };
+}
+
+test("a conversation that asks on the page is the one ask: another's card comes once it is answered, and takes no second tap", async () => {
+  const page = asking(true);
   let ask: (waiting: AgentWaiting[]) => void = () => {};
   let request: (requests: ConfirmationRequest[]) => void = () => {};
   const acts: AgentPersonAct[] = [];
   await start({
     area: started([quarkWindow("q1")]),
     agents: [PUSH, LINT],
-    waiting: [other, ASKS],
+    waiting: [OTHER, ASKS],
     onWaiting: (hear) => (ask = hear),
     onRequests: (hear) => (request = hear),
     onAct: (act) => acts.push(act),
-    View: Asking,
+    View: page.View,
   });
   expect(document.querySelector('[aria-label="Waiting for your answer"]')).not.toBeNull();
   expect(card()).toBeNull();
@@ -783,8 +795,8 @@ test("a conversation that asks on the page is the one ask: another's card comes 
   // Answered in its place, the next one's ✓ stands where Allow was pressed.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await act(async () => {
-    answered();
-    ask([other]);
+    page.asks(false);
+    ask([OTHER]);
   });
   expect(card()?.textContent).toContain("pnpm lint");
   await act(async () => void vi.advanceTimersByTime(500));
@@ -793,6 +805,92 @@ test("a conversation that asks on the page is the one ask: another's card comes 
   await act(async () => void vi.advanceTimersByTime(200));
   await press(buttonIn(card(), "Allow"));
   expect(acts).toEqual([{ op: "answer", approval: "lint", option: "allow" }]);
+});
+
+test.each([
+  ["a tapped notice", "notice"],
+  ["a line on Home whose conversation has no place", "line"],
+])("the ask of %s shows over a page that asks too, until it is answered", async (_, by) => {
+  let ask: (waiting: AgentWaiting[]) => void = () => {};
+  let show: (id: string | null) => void = () => {};
+  await start({
+    area: started([quarkWindow("q1")]),
+    agents: [PUSH, LINT],
+    waiting: [OTHER, ASKS],
+    onWaiting: (hear) => (ask = hear),
+    onNotice: (given) => (show = given),
+    View: asking(true).View,
+  });
+  expect(card()).toBeNull();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  if (by === "notice") await act(async () => show(null));
+  else {
+    await press(mark());
+    await press(row("you"));
+  }
+  expect(home()).toBeNull();
+  expect(card()?.textContent).toContain("pnpm lint");
+  // The pick's own time runs out; what they picked stays.
+  await act(async () => void vi.advanceTimersByTime(5_000));
+  expect(card()?.textContent).toContain("pnpm lint");
+  // Answered, the page's is the one ask again, though another agent's comes.
+  const [lint] = OTHER.approvals;
+  if (!lint) throw new Error("unreachable");
+  await act(async () =>
+    ask([ASKS, { ...OTHER, approvals: [{ ...lint, id: "next", askedAt: 9 }] }]),
+  );
+  expect(card()).toBeNull();
+});
+
+test("one picked over a page that asks and put away stays away", async () => {
+  let show: (id: string | null) => void = () => {};
+  await start({
+    area: started([quarkWindow("q1")]),
+    agents: [PUSH, LINT],
+    waiting: [OTHER, ASKS],
+    onNotice: (given) => (show = given),
+    View: asking(true).View,
+  });
+  await act(async () => show(null));
+  await press(buttonIn(card(), "Put away"));
+  expect(card()).toBeNull();
+});
+
+test("words half typed to another agent's question are there when its card is back, once the page's own ask is answered", async () => {
+  const naming: AgentWaiting = {
+    ...OTHER,
+    approvals: [],
+    questions: [
+      {
+        id: "name",
+        kind: "agent",
+        askedAt: 0,
+        message: "What is it called?",
+        fields: [{ key: "a", kind: "text", title: "Name", required: true }],
+      },
+    ],
+  };
+  const page = asking(false);
+  let ask: (waiting: AgentWaiting[]) => void = () => {};
+  await start({
+    area: started([quarkWindow("q1")]),
+    agents: [PUSH, LINT],
+    waiting: [naming],
+    onWaiting: (hear) => (ask = hear),
+    View: page.View,
+  });
+  const field = () => card()?.querySelector<HTMLInputElement>("input, textarea");
+  await typeInto(field(), "Harb");
+  await act(async () => {
+    page.asks(true);
+    ask([naming, ASKS]);
+  });
+  expect(card()).toBeNull();
+  await act(async () => {
+    page.asks(false);
+    ask([naming]);
+  });
+  expect(field()?.value).toBe("Harb");
 });
 
 test("a sheet the person opens keeps the card under it out of reach, and Back closes the sheet alone", async () => {
