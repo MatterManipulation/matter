@@ -10,16 +10,17 @@ const FOOT = ".matter-dock-foot, .conversation-dock";
 const CLEAR = 8;
 const LEAST_UNDER = 220;
 
-/** Where a card may stand while the person types at `field`, in a page `height`
- * tall: over the bar the field is part of, or, the field being further up,
- * under it, or over it where there is no room. `lift` is how far over the
- * page's foot it starts, and `most` how tall it may be. */
+/** Where a card may stand while the person types in `field`, in a page `height`
+ * tall whose system's bar or keyboard starts at `foot`: over the field, or, one
+ * further up that is no bar's (`atFoot`), under it where there is room. `lift`
+ * is how far over the page's end it starts, and `most` how tall it may be. */
 export function besideField(
   field: { readonly top: number; readonly bottom: number },
-  height: number,
+  { height, foot }: { height: number; foot: number },
+  atFoot: boolean,
 ): { lift: number; most: number } {
-  const under = height - field.bottom - 2 * CLEAR;
-  return under >= LEAST_UNDER
+  const under = foot - field.bottom - 2 * CLEAR;
+  return !atFoot && under >= LEAST_UNDER
     ? { lift: 0, most: under }
     : { lift: height - field.top + CLEAR, most: field.top - 2 * CLEAR };
 }
@@ -39,9 +40,14 @@ function keepOffField(layer: HTMLElement): () => void {
       layer.style.removeProperty("--card-most");
       return;
     }
+    const bar = field.closest(FOOT);
+    const height = window.innerHeight;
+    // The page's own bottom inset, which its styles give the layer.
+    const inset = Number.parseFloat(getComputedStyle(layer).paddingBottom) || 0;
     const { lift, most } = besideField(
-      (field.closest(FOOT) ?? field).getBoundingClientRect(),
-      window.innerHeight,
+      (bar ?? field).getBoundingClientRect(),
+      { height, foot: height - inset },
+      bar !== null,
     );
     layer.style.setProperty("--card-lift", `${lift}px`);
     layer.style.setProperty("--card-most", `${most}px`);

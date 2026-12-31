@@ -9,25 +9,25 @@ import { createRoot } from "react-dom/client";
 import type { Device } from "../../../src/renderer/bridges.ts";
 import type { Connection } from "../../../src/renderer/connections.ts";
 import { FolderChooserSheet } from "../../../src/renderer/FolderChooser.tsx";
+import { HandOwnRequest } from "../../../src/renderer/hand-card/HandOwnRequest.tsx";
 import { choosingAtom } from "../../../src/renderer/shell/chooser.ts";
 import { deviceAtom } from "../../../src/renderer/shell/registry.tsx";
 import type { ConfirmationRequest } from "../../../src/sdk/confirmations.ts";
 import { AgentPicker } from "../../../src/ui/conversation/AgentPicker.tsx";
-import { ConfirmationForm } from "../../../src/ui/conversation/ConfirmationForm.tsx";
 import { all, drawBoard, find, frame } from "../phone-page/drawn.tsx";
 import "../../../src/renderer/index.css";
 
 const noop = () => {};
 const names = (what: string) => Array.from({ length: 12 }, (_, at) => `${what} ${at}`);
 
-/** An agent's request with more facts than a phone's side shows. */
+/** A request of the person's own with more facts than a phone's side shows. */
 const request = {
   id: "send",
   title: "Send the notes?",
   rows: names("Fact").map((label) => ({ label, value: "Words" })),
   confirmLabel: "Send",
   requester: { id: "notes", title: "Notes", installation: "notes" },
-  caller: { kind: "matter-agent" },
+  caller: { kind: "person" },
   askedAt: 0,
 } as ConfirmationRequest;
 
@@ -38,21 +38,17 @@ function Home() {
   place = setAt;
   if (at === "request")
     return (
-      <ModalBackdrop onClose={noop}>
-        <ModalPanel
-          width="medium"
-          aria-label="Send the notes?"
-          className="matter-confirm-modal matter-conversation"
-        >
-          <ConfirmationForm
-            request={request}
-            answer={async () => ({ ok: true })}
-            armed
-            carded
-            openLink={noop}
-          />
-        </ModalPanel>
-      </ModalBackdrop>
+      <HandOwnRequest
+        item={{ computer: "studio", id: "send", askedAt: 0, kind: "confirmation", request }}
+        on={undefined}
+        away={false}
+        answers={{
+          answer: async () => ({ ok: true }),
+          approve: async () => true,
+          reply: async () => true,
+        }}
+        onLater={noop}
+      />
     );
   return at === "picker" ? (
     <div className="matter-conversation conversation-composer">
@@ -247,11 +243,8 @@ Object.assign(window, {
     place("request");
     await settle();
     const answering = await read(
-      ".confirm-answers button",
-      {
-        send: '.confirm-answers [data-variant="primary"]',
-        cancel: '.confirm-answers :not([data-variant="primary"])',
-      },
+      '[aria-label="Cancel"]',
+      { send: '[aria-label="Send"]', cancel: '[aria-label="Cancel"]' },
       ".confirm-row",
     );
     place("picker");

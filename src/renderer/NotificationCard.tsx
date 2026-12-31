@@ -33,6 +33,7 @@ export function NotificationCard({
   onDismiss,
   onGone,
   asker = { kind: "matter" },
+  name = title,
   act,
   children,
 }: {
@@ -47,6 +48,8 @@ export function NotificationCard({
   onGone(): void;
   /** Whose news it is, by its ring in the hand. */
   asker?: Asker;
+  /** What it is of, in the hand, where that says more than its title. */
+  name?: string;
   /** Its round act in the hand. */
   act?: ReactNode;
   /** A button of its own, before Open. */
@@ -82,7 +85,7 @@ export function NotificationCard({
       <HandNews
         {...line}
         asker={asker}
-        title={title}
+        title={name}
         says={[who, about].filter(Boolean).join(" · ")}
         onOpen={onOpen}
         onAway={onDismiss}

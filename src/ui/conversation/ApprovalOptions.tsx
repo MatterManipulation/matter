@@ -23,15 +23,15 @@ const HOLD_MS = 600;
  * it, a moment after it showed otherwise, and a moment again after it moved
  * to another `place` (what stands before it changed), so a click meant for
  * what was there before can't answer it. What calls it is keyed by its
- * item's ID, so each item waits a moment of its own. */
-export function useArmed(held: boolean, place = ""): boolean {
+ * item's ID, so each item waits a moment of its own, `ms` long. */
+export function useArmed(held: boolean, place = "", ms = HOLD_MS): boolean {
   /** The place it last waited its moment in. */
   const [waited, setWaited] = useState<string>();
   useEffect(() => {
     if (waited === place) return;
-    const timer = setTimeout(() => setWaited(place), HOLD_MS);
+    const timer = setTimeout(() => setWaited(place), ms);
     return () => clearTimeout(timer);
-  }, [waited, place]);
+  }, [waited, place, ms]);
   return waited === place || !held;
 }
 

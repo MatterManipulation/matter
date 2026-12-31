@@ -1,10 +1,11 @@
 // The parts of a card at the foot of the page in the hand, which Matter's own
 // cards (renderer/hand-card) and the kit's confirm (`ConfirmModal`) share: who
 // asks and two circles, always in the same place, under the thing itself.
-import type { KeyboardEventHandler, ReactNode } from "react";
+import { type KeyboardEventHandler, type ReactNode, useEffect, useRef } from "react";
 import { AgentIcon } from "./AgentIcon.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { QuarkIcon } from "./QuarkIcon.tsx";
+import { showField } from "./sheet-motion.ts";
 
 /** Whose card it is, as its ring draws it: an agent by its own mark, a quark
  * by its icon in its colour, else Matter's sign. */
@@ -153,10 +154,25 @@ export function HandCardFoot({
   );
 }
 
-/** What a card is about, over its foot: it scrolls there, the foot staying. */
-export const HandCardThing = ({ children }: { children: ReactNode }) => (
-  <div className="hand-card-thing">{children}</div>
-);
+/** What a card is about, over its foot: it scrolls there, the foot staying, and
+ * the field typed in stays in sight. A phone turned with its keyboard up lays
+ * the page out more than once, the last time with no word of it to the page:
+ * its own size tells. */
+export function HandCardThing({ children }: { children: ReactNode }) {
+  const thing = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const it = thing.current;
+    if (!it || typeof ResizeObserver === "undefined") return;
+    const sized = new ResizeObserver(() => showField(it));
+    sized.observe(it);
+    return () => sized.disconnect();
+  }, []);
+  return (
+    <div ref={thing} className="hand-card-thing">
+      {children}
+    </div>
+  );
+}
 
 /** An answer more, a plain row over the foot. */
 export function HandCardRow({

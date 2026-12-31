@@ -421,10 +421,14 @@ test("the kit's confirm has the same foot in the hand, a name to type over it", 
 });
 
 test("a card keeps over the bar the person types in, under a field further up, and back once they stop", async () => {
-  expect(besideField({ top: 420, bottom: 500 }, 500)).toEqual({ lift: 88, most: 404 });
-  expect(besideField({ top: 100, bottom: 140 }, 500)).toEqual({ lift: 0, most: 344 });
-  // The keyboard up under a field in the middle: over it is where there is room.
-  expect(besideField({ top: 240, bottom: 280 }, 440)).toEqual({ lift: 208, most: 224 });
+  const page = { height: 800, foot: 800 };
+  expect(besideField({ top: 720, bottom: 800 }, page, true)).toEqual({ lift: 88, most: 704 });
+  expect(besideField({ top: 100, bottom: 140 }, page, false)).toEqual({ lift: 0, most: 644 });
+  // The keyboard's room is none of the page's: over the bar still, and over a
+  // field in the middle, with no room left under it.
+  const typing = { height: 800, foot: 500 };
+  expect(besideField({ top: 376, bottom: 500 }, typing, true)).toEqual({ lift: 432, most: 360 });
+  expect(besideField({ top: 300, bottom: 340 }, typing, false)).toEqual({ lift: 508, most: 284 });
   const dock = document.body.appendChild(document.createElement("div"));
   onTestFinished(() => dock.remove());
   dock.className = "conversation-dock";
@@ -494,6 +498,23 @@ test("news is one line: a press opens it, Dismiss puts it away, and it leaves by
   await press(buttonIn(news(), "Dismiss"));
   await act(async () => void vi.advanceTimersByTime(6_100));
   expect(did).toEqual(["open", "dismissed", "gone"]);
+});
+
+test("a turn that ended is under its conversation's name", async () => {
+  await act(async () =>
+    root.render(
+      <NotificationCard
+        kind="finished"
+        label="Code: There are 48,213 photos"
+        title="Code"
+        name="Count the photos"
+        about="There are 48,213 photos"
+        onDismiss={() => {}}
+        onGone={() => {}}
+      />,
+    ),
+  );
+  expect(news()?.textContent).toContain("Count the photosThere are 48,213 photos");
 });
 
 const failure = (id: string, title: string, more: Partial<QuarkInstallFailure> = {}) =>

@@ -243,12 +243,12 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
         reaches: true,
       });
       expect(at.refused, `a save that failed at ${height}`).toBe(true);
-      expect(at.answering, `a request at ${height}`).toEqual({
+      // What it states scrolls over its foot, which stays.
+      expect(at.answering, `a request at ${height}`).toMatchObject({
         typing: { send: true, cancel: true },
         scrolled: { send: true, cancel: true },
         last: true,
-        scrolling: ["sheet"],
-        reaches: true,
+        scrolling: ["hand-card-thing"],
       });
       expect(at.entered, `a folder gone into at ${height}`).toBe(0);
       expect(at.searching, `searching at ${height}`).toMatchObject({

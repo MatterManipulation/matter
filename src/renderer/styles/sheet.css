@@ -658,6 +658,15 @@
   }
 }
 
+/* A dialog that has the sheet's own head (HandChooser.tsx). */
+:root[data-hand] .matter-modal-content > .matter-sheet-head {
+  margin-inline: calc(-1 * var(--sheet-side));
+  padding-block-end: 0;
+}
+.matter-sheet-head > h2.matter-sheet-name {
+  margin: 0;
+}
+
 /* ── A phone on its side, its keyboard up or not ──
    A part that scrolls by itself is what gives way there, down to nothing: each
    part has its own height and the sheet scrolls as one, what is typed to find a

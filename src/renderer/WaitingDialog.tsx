@@ -54,6 +54,9 @@ import {
 
 /** Where the person types, which nothing takes the keys from. */
 const TYPING = "input, textarea, [contenteditable='true']";
+/** How long after a sheet closes a card under it takes no press: a phone's
+ * second tap comes up to half a second after the first, its click later yet. */
+const SECOND_TAP_MS = 800;
 /** Matter's open bar, which lies over the card (Nucleus.tsx). */
 const BAR = "[data-matter-bar]";
 
@@ -139,7 +142,7 @@ export function WaitingDialog({
   const covered = useUnderSheet(card);
   // A second tap, meant for the sheet that just closed, is no answer.
   const closed = useClosedSheets();
-  const settled = useArmed(closed > 0, String(closed));
+  const settled = useArmed(closed > 0, String(closed), SECOND_TAP_MS);
   /** Whether the person is answering here: the focus was last in the card, and
    * went only with a button that waits for its answer or goes with its question. */
   const answering = useRef(false);

@@ -77,6 +77,8 @@ export interface UnderTheMarkActions {
   };
   finished: {
     asker?: Asker;
+    /** Its conversation's own name, which the hand's line has over what it says. */
+    name?: string | undefined;
     open(finished: FinishedCard): void;
     gone(): void;
   };
@@ -118,7 +120,7 @@ export function drawUnderTheMark(card: Card, actions: UnderTheMarkActions) {
     }
     case "finished": {
       const { finished } = card;
-      const { asker, open, gone } = actions.finished;
+      const { asker, name, open, gone } = actions.finished;
       return (
         <GivesFocusBack key={`finished:${finished.id}`}>
           <NotificationCard
@@ -126,6 +128,7 @@ export function drawUnderTheMark(card: Card, actions: UnderTheMarkActions) {
             label={`${finished.from}: ${finished.line}`}
             title={finished.from}
             about={finished.line}
+            {...(name ? { name } : {})}
             {...(asker ? { asker } : {})}
             onOpen={() => open(finished)}
             onDismiss={gone}

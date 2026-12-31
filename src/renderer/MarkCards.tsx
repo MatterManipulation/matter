@@ -301,7 +301,12 @@ export function MarkCards({
       gone: clearCard,
     },
     finished: {
-      ...(finished ? { asker: ended.agentOf(finished.conversation) } : {}),
+      ...(finished
+        ? {
+            asker: ended.agentOf(finished.conversation),
+            name: ended.nameOf(finished.conversation),
+          }
+        : {}),
       open: () => {
         setFinishedCard(null);
         // Opened while its computer is still held: one gone took its card with it.

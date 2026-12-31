@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import { type Asker, quarkHue } from "@matter/ui/host";
+import { namedPlace } from "../../sdk/agent-label.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
 import type { ShownConversation } from "../../sdk/desktop.ts";
 import type { PlacedQuark } from "../connections.ts";
@@ -24,12 +25,15 @@ export function useAskers(computer: string) {
   const quarks = useAtomValue(quarksOfAtom(computer));
   const quarkOf = (which: string | undefined): Asker =>
     askerOf(quarks.find((each) => each.manifest.id === which || each.installation === which));
+  const activityOf = (conversation: ConversationAddress | ShownConversation) =>
+    conversation.kind === "quark"
+      ? activity.find(
+          ({ owner }) =>
+            owner.installation === conversation.installation && owner.key === conversation.key,
+        )
+      : undefined;
   const engineOf = (conversation: ConversationAddress | ShownConversation) => {
-    if (conversation.kind === "quark")
-      return activity.find(
-        ({ owner }) =>
-          owner.installation === conversation.installation && owner.key === conversation.key,
-      )?.engine;
+    if (conversation.kind === "quark") return activityOf(conversation)?.engine;
     // A helper may run on another engine than the conversation it works for.
     if (conversation.kind === "helper")
       return view?.linked?.find(({ helper }) => helper.helper === conversation.helper)?.engine;
@@ -37,6 +41,11 @@ export function useAskers(computer: string) {
   };
   return {
     quarkOf,
+    /** A conversation's own name, as home has it; none for one the page has no fact of. */
+    nameOf(conversation: ShownConversation): string | undefined {
+      const its = activityOf(conversation);
+      return its && (namedPlace(its.quark.title, its.place) ?? its.name);
+    },
     agentOf(conversation: ConversationAddress | ShownConversation): Asker {
       const engine = engineOf(conversation);
       if (engine) return { kind: "agent", engine };

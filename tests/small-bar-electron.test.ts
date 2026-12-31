@@ -15,12 +15,12 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     warp: Awaited<ReturnType<SmallBar["warp"]>>;
     moved: Awaited<ReturnType<SmallBar["moved"]>>;
     atWork: Awaited<ReturnType<SmallBar["atWork"]>>;
-  } & Record<"underMark" | "underPage" | "underOwn", Awaited<ReturnType<SmallBar["covered"]>>> &
-    Record<
-      "secretTyped" | "fieldsTyped" | "typedUpright",
-      Awaited<ReturnType<SmallBar["typing"]>>
-    > &
-    Record<"answered" | "putAway" | "putAwayOnPhone", Awaited<ReturnType<SmallBar["leaves"]>>>;
+    sunk: Awaited<ReturnType<SmallBar["sinks"]>>;
+  } & Record<"underMark" | "underPage", Awaited<ReturnType<SmallBar["covered"]>>> &
+    Record<"typedUpright", Awaited<ReturnType<SmallBar["typing"]>>> & {
+      typed: (ReturnType<SmallBar["typedNow"]> & { scene: string })[];
+      turned: ReturnType<SmallBar["typedNow"]>;
+    } & Record<"answered" | "putAway", Awaited<ReturnType<SmallBar["leaves"]>>>;
   let folder = "";
   let stop: (() => Promise<void>) | undefined;
   afterAll(async () => {
@@ -63,14 +63,48 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     expect(measured.wide.toast?.toast).toMatchObject({ top: 11 });
   });
 
-  test("in a narrow window it opens over the title row, on a phone under the window's head, 12 px in from each side", () => {
-    for (const [look, top] of [
-      ["narrow", 2],
-      ["phone", 64],
-    ] as const)
-      for (const scene of cards(measured[look])) {
-        const { card } = seen(measured[look], scene);
-        expect([scene, card.top, card.left, card.right]).toEqual([scene, top, 12, 348]);
+  test("in a narrow window it opens over the title row, 12 px in from each side", () => {
+    for (const scene of cards(measured.narrow)) {
+      const { card } = seen(measured.narrow, scene);
+      expect([scene, card.top, card.left, card.right]).toEqual([scene, 2, 12, 348]);
+    }
+  });
+
+  test("on a phone what waits is at the page's foot in the bar's place, news is one line over the bar, and neither has a place for the mark", () => {
+    const { phone } = measured;
+    for (const scene of ["command", "long", "endless", "fields", "secret", "theme"]) {
+      const { card, foot, thing } = seen(phone, scene);
+      expect([scene, card.left, card.right, card.bottom]).toEqual([scene, 8, 352, 752]);
+      // About 60 % of the page at the most, its foot whole under what scrolls.
+      expect(card.height, scene).toBeLessThanOrEqual(760 * 0.6 + 1);
+      expect(foot?.bottom, scene).toBeLessThanOrEqual(card.bottom);
+      expect(thing?.bottom, scene).toBeLessThanOrEqual((foot?.top ?? 0) + 1);
+    }
+    for (const scene of ["news", "finished", "installing", "failed", "failedTwo"]) {
+      const { card } = seen(phone, scene);
+      expect([scene, card.left, card.right, card.bottom]).toEqual([scene, 12, 348, 760 - 72]);
+      expect(card.height, scene).toBeLessThanOrEqual(84);
+    }
+    expect(seen(phone, "news").card.height).toBe(64);
+    // The mark is in its circle, whatever shows.
+    for (const scene of cards(phone)) {
+      expect(phone[scene]).toMatchObject({ seat: null, seated: false });
+      expect(phone[scene]?.button).toEqual(phone.home.button);
+    }
+    expect(phone.home.button).toMatchObject({ left: 12, width: 52, height: 52, bottom: 752 });
+  });
+
+  test("on a phone the circles are 46 px, never cut, and in the same place on every card that has both", () => {
+    for (const look of [measured.phone, measured.short, measured.side])
+      for (const scene of ["command", "long", "endless", "secret", "theme"]) {
+        if (!look[scene]) continue;
+        const { buttons, card } = seen(look, scene);
+        const [no, yes] = buttons.slice(-2);
+        for (const circle of [no, yes])
+          expect(circle, scene).toMatchObject({ width: 46, height: 46 });
+        expect(card.right - (yes?.right ?? 0), scene).toBe(13);
+        expect((yes?.left ?? 0) - (no?.right ?? 0), scene).toBe(8);
+        expect(yes?.bottom, scene).toBeLessThan(card.bottom);
       }
   });
 
@@ -91,7 +125,7 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
   });
 
   test("a card is never taller than the page, and its head and its answers stay in sight however long it is", () => {
-    const heights = { wide: 860, phone: 760, narrow: 760, short: 380 } as const;
+    const heights = { wide: 860, narrow: 760 } as const;
     for (const [look, height] of Object.entries(heights))
       for (const scene of cards(measured[look as keyof typeof heights])) {
         const now = seen(measured[look as keyof typeof heights], scene);
@@ -107,19 +141,15 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
       }
   });
 
-  test("a card's menu opens under its button, over nothing it asks, and on a phone from the page's foot; the reason to decline has a narrow card's width", () => {
+  test("a card's menu opens under its button, over nothing it asks; the reason to decline has a narrow card's width", () => {
     for (const look of [measured.wide, measured.narrow]) {
       const { menu, buttons, card } = seen(look, "more");
       const more = buttons.find(({ label }) => label === "More choices");
       expect(menu?.top).toBeGreaterThanOrEqual(more?.bottom ?? Number.POSITIVE_INFINITY);
       expect(menu?.left).toBeGreaterThanOrEqual(card.left);
     }
-    const { menu, card } = seen(measured.phone, "more");
-    expect(menu?.top).toBeGreaterThan(card.bottom);
-    for (const look of [measured.phone, measured.narrow]) {
-      const { why, card } = seen(look, "why");
-      expect(why?.width).toBeGreaterThan(card.width * 0.85);
-    }
+    const { why, card } = seen(measured.narrow, "why");
+    expect(why?.width).toBeGreaterThan(card.width * 0.85);
   });
 
   test("a small notice is in the page's middle, and clear of the answers of a card as tall as the page", () => {
@@ -130,6 +160,8 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     ] as const) {
       const alone = look.toast?.toast;
       expect(((alone?.left ?? 0) + (alone?.right ?? 0)) / 2).toBeCloseTo(width / 2, 0);
+      // The phone's card is at the page's other end.
+      if (look === measured.phone) continue;
       const { toast, buttons } = seen(look, "over");
       const allow = buttons.find(({ label }) => label === "Allow");
       expect(toast?.bottom).toBeLessThan(allow?.top ?? 0);
@@ -137,12 +169,11 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
   });
 
   test("the mark is in each card's place for it, and at home when none shows", () => {
-    for (const look of [measured.wide, measured.narrow, measured.phone]) {
+    for (const look of [measured.wide, measured.narrow]) {
       for (const scene of cards(look)) {
         const { mark, seat, seated } = seen(look, scene);
         expect([scene, seated]).toEqual([scene, true]);
         expect(Math.abs((mark?.x ?? 0) - (seat?.x ?? 0)), scene).toBeLessThanOrEqual(1);
-        // Its shapes' middle is drawn a little over its button's, which a phone's leaves behind.
         expect(Math.abs((mark?.y ?? 0) - (seat?.y ?? 0)), scene).toBeLessThanOrEqual(2);
       }
       expect(look.home).toMatchObject({ card: null, seated: false });
@@ -151,20 +182,13 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     }
   });
 
-  test("on a phone its button stays in the bar at the foot, whatever card shows", () => {
-    const { phone } = measured;
-    expect(phone.home.button).toMatchObject({ left: 12, width: 52, height: 52, bottom: 752 });
-    for (const scene of cards(phone)) expect(phone[scene]?.button).toEqual(phone.home.button);
-  });
-
   test("on a phone a sheet the person opens is over the card, which takes no press until the sheet is gone, nor a second tap meant for it", () => {
     for (const { before, under, leaving, sinking, second, after } of [
       measured.underMark,
       measured.underPage,
-      measured.underOwn,
     ]) {
       expect(before).toBe("Allow");
-      expect(under).toMatch(/matter-sheet-scrim|matter-dialog-backdrop-btn/);
+      expect(under).toBe("sheet");
       expect(leaving).toBe(true);
       expect(sinking).not.toBe("Allow");
       expect(second).not.toBe("Allow");
@@ -172,22 +196,33 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     }
   });
 
-  test("on a phone a card stays over a dialog at work, which may wait on it, and the card's own sheet is over both", () => {
-    const { dialog, card, mark, sheet } = measured.atWork;
-    expect(card).toBeGreaterThan(dialog);
-    expect(mark).toBeGreaterThan(card);
-    expect(sheet).toBeGreaterThan(mark);
+  test("on a phone a card stays over a dialog at work, which may wait on it", () => {
+    expect(measured.atWork.card).toBeGreaterThan(measured.atWork.dialog);
   });
 
-  test("on a phone on its side, its keyboard up, a card takes the head's room, what is typed and an answer in view", () => {
-    for (const { height, card, field, answers } of [measured.secretTyped, measured.fieldsTyped]) {
-      expect(height).toBe(152);
+  test("on a phone on its side what is typed and the foot are whole over its keyboard, however little it leaves, and as the phone turns", () => {
+    expect(measured.typed.map(({ height }) => height)).toEqual([
+      150, 162, 191, 220, 150, 162, 191, 220,
+    ]);
+    for (const { scene, height, card, field, foot } of [
+      ...measured.typed,
+      { scene: "turned", ...measured.turned },
+    ]) {
+      const at = `${scene} at ${height}`;
       // Under the system's bar.
-      expect(card?.top).toBe(28);
-      expect(field?.top).toBeGreaterThanOrEqual(card?.top ?? Number.POSITIVE_INFINITY);
-      expect(field?.bottom).toBeLessThanOrEqual(answers?.top ?? 0);
-      expect(answers?.bottom).toBeLessThanOrEqual(card?.bottom ?? 0);
+      expect(card?.top, at).toBeGreaterThanOrEqual(26);
+      expect(field?.top, at).toBeGreaterThanOrEqual(card?.top ?? Number.POSITIVE_INFINITY);
+      expect(field?.bottom, at).toBeLessThanOrEqual((foot?.top ?? 0) + 1);
+      expect(foot?.bottom, at).toBeLessThanOrEqual(card?.bottom ?? 0);
+      expect(card?.bottom, at).toBeLessThanOrEqual(height);
     }
+  });
+
+  test("on a phone a card put away sinks, as a sheet does, and is gone", () => {
+    const { was, tops, after } = measured.sunk;
+    expect(tops).toEqual([...tops].sort((one, other) => one - other));
+    expect(tops.at(-1)).toBeGreaterThan((was?.top ?? 0) + 40);
+    expect(after).toBeNull();
   });
 
   test("on a phone the mark's circle steps aside for what is typed in a card, as for every field", () => {
@@ -220,11 +255,7 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
   });
 
   test("a card answered or put away fades once, all of it as one, a little upwards, and is gone", () => {
-    for (const { was, last, shows, moving, after } of [
-      measured.answered,
-      measured.putAway,
-      measured.putAwayOnPhone,
-    ]) {
+    for (const { was, last, shows, moving, after } of [measured.answered, measured.putAway]) {
       // Never back once it goes.
       expect(shows).toEqual([...shows].sort((one, other) => other - one));
       expect(shows.at(-1)).toBeLessThan(0.6);
