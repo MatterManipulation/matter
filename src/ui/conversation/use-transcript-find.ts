@@ -48,10 +48,11 @@ export function useTranscriptFind({
     [inView, inInk, place, setFollowing, kept, scroller],
   );
   /** On a compact page Find has room of its own over the first words, which
-   * comes and goes with it: what is read stays where it is. */
+   * comes and goes with it: what is read stays where it is, or the row already
+   * kept there. */
   const stay = () => {
     const element = scroller.current;
-    if (!element || !Number.parseFloat(getComputedStyle(element).scrollPaddingTop)) return;
+    if (kept.current || !element?.closest("[data-compact]")) return;
     const row = [...element.querySelectorAll<HTMLElement>("[data-row]")].find(
       (each) => laidOutTop(each, element) + each.offsetHeight > element.scrollTop,
     );
