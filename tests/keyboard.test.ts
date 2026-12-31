@@ -26,6 +26,7 @@ beforeEach(() => {
   document.body.innerHTML = `
     <main tabindex="-1"><p>Words</p><button><i>Act</i></button><canvas></canvas><div contenteditable><b>edited</b></div><input id="far" /></main>
     <div class="matter-dock-foot"><section class="matter-dock"><b>beside</b><input id="near" /></section></div>
+    <button class="conversation-latest">Scroll to end</button>
     <div class="conversation-dock"><textarea></textarea></div>
     <div class="nucleus" data-place="bar"></div>`;
   height(FULL);
@@ -65,6 +66,25 @@ test("what stands at the foot rises by the keyboard's own curve, from the system
   expect(room()).toBe("");
 });
 
+test("Scroll to end goes with the box under it, in the middle as it stands", () => {
+  one("textarea").focus();
+  window.matterKeyboard?.([0, KEYBOARD], FULL, 285);
+  expect(motions.get(one(".conversation-latest"))?.translate).toEqual(
+    [0, KEYBOARD].map((height) => at(height).replace(/^0/, "-50%")),
+  );
+});
+
+test("the caret is out of sight while its field moves with the keyboard", () => {
+  const field = one("textarea");
+  field.focus();
+  window.matterKeyboard?.([0, KEYBOARD], FULL, 285);
+  expect(field.style.caretColor).toBe("transparent");
+  // It moves no more, whatever has the focus by then.
+  one("button").focus();
+  window.matterKeyboard?.([KEYBOARD], FULL);
+  expect(field.style.caretColor).toBe("");
+});
+
 test("what a window or a page out of sight has at its foot stays where it is", () => {
   document.body.insertAdjacentHTML(
     "beforeend",
@@ -72,7 +92,7 @@ test("what a window or a page out of sight has at its foot stays where it is", (
   );
   one("#near").focus();
   window.matterKeyboard?.([0, KEYBOARD], FULL, 285, Date.now());
-  expect(motions.size).toBe(3);
+  expect(motions.size).toBe(4);
 });
 
 test("once the keyboard rests its room is the page's own inset, with nothing left to move", () => {
@@ -164,6 +184,29 @@ test("what goes with the keyboard hears it once, after its first step", async ()
   stopHearing();
 });
 
+test("dragged down by a finger it goes only once it is let go to go", async () => {
+  const gone = vi.fn();
+  stop.push(onKeyboardGone(gone));
+  one("#near").focus();
+  window.matterKeyboard?.([KEYBOARD], FULL);
+  for (const height of [250, 150, 60]) {
+    window.matterKeyboard?.([height], FULL, 1, undefined, KEYBOARD);
+    expect(moved()[0]?.translate).toEqual([at(height), at(height)]);
+  }
+  await putOff();
+  expect(gone).not.toHaveBeenCalled();
+  // Let go high, it comes back up.
+  window.matterKeyboard?.([200], FULL, 1, undefined, KEYBOARD);
+  window.matterKeyboard?.([KEYBOARD], FULL);
+  await putOff();
+  expect(gone).not.toHaveBeenCalled();
+  // Let go low, it goes.
+  window.matterKeyboard?.([60], FULL, 1, undefined, KEYBOARD);
+  window.matterKeyboard?.([40], FULL, 1, undefined, 0);
+  await putOff();
+  expect(gone).toHaveBeenCalledOnce();
+});
+
 test("stopped, it lets go of everything", () => {
   window.matterKeyboard?.([KEYBOARD], FULL);
   for (const each of stop.splice(0)) each();
@@ -194,6 +237,49 @@ test("a tap whose part keeps the focus itself, as a terminal's does, leaves it",
   one("p").addEventListener("mousedown", (event) => event.preventDefault());
   tap("p");
   expect(document.activeElement).toBe(one("textarea"));
+});
+
+/** A finger down on `selector` and up again, `moved` pixels on, as a phone tells it before any mouse's press. */
+const finger = (selector: string, moved = 0) => {
+  const to = (type: string, clientY: number) =>
+    one(selector).dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerId: 7,
+        pointerType: "touch",
+        isPrimary: true,
+        clientY,
+      }),
+    );
+  to("pointerdown", 100);
+  to("pointerup", 100 + moved);
+};
+
+test("a tap an iPhone follows with no mouse's press closes the keyboard all the same", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    one("textarea").focus();
+    finger("p");
+    vi.advanceTimersByTime(1000);
+    expect(document.activeElement).toBe(document.body);
+
+    // Its press comes, and the part keeps the focus: the finger's tap says nothing more.
+    one("textarea").focus();
+    one("p").addEventListener("mousedown", (event) => event.preventDefault());
+    finger("p");
+    tap("p");
+    vi.advanceTimersByTime(1000);
+    expect(document.activeElement).toBe(one("textarea"));
+
+    // On a button, or dragged, it is no tap beside the field.
+    finger("button i");
+    vi.advanceTimersByTime(1000);
+    finger("p", 40);
+    vi.advanceTimersByTime(1000);
+    expect(document.activeElement).toBe(one("textarea"));
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test.each(["#near", "#far", "textarea"])("the keyboard put away, %s lets the focus go", (field) => {

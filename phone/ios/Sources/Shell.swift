@@ -156,6 +156,9 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
     private let keyboardTop = UIView()
     private var matterFoot: NSLayoutConstraint?
     private var keyboardEnd: CGFloat = 0
+    /// Where the page last heard its top is.
+    private var keyboardTold: CGFloat = 0
+    private var keyboardCame = false
     /// A view has its whole page bare: the system's bars go with the page's own.
     private var bare = false {
         didSet {
@@ -233,6 +236,7 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        keyboardDragged()
         scan?.preview.frame = view.bounds
         if let orientation = view.window?.windowScene?.interfaceOrientation {
             scan?.orient(orientation)
@@ -366,6 +370,7 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         matterFoot?.constant = -keyboardRoom(given: given, next: keyboardEnd, followed: pairing == nil)
         // A motion that begins starts on the layer's own clock.
         keyboardTop.layer.timeOffset = 0
+        keyboardCame = false
         // Under pairing, the keyboard is pairing's own: Matter's page follows none.
         guard pairing == nil, keyboardFrames == nil else { return }
         keyboardFrames = CADisplayLink(target: self, selector: #selector(keyboardFrame))
@@ -382,12 +387,15 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         // The page draws what it hears two frames later: its layer's clock says where the keyboard will be then.
         keyboardTop.layer.timeOffset = keyboardBegun ? 2 * link.duration : 0
         tellKeyboard((keyboardTop.layer.presentation() ?? keyboardTop.layer).frame.minY, moving: true)
+        if keyboardCame, keyboardStill { settleKeyboard() }
     }
 
+    private var keyboardStill: Bool { (keyboardTop.layer.animationKeys() ?? []).isEmpty }
+
+    /// Turned back midway, or let go by a finger, it can be said to have come while it still moves.
     @objc private func keyboardSettled() {
-        // Turned back midway, the motion before says it is done as the next is made.
-        guard keyboardBegun else { return }
-        settleKeyboard()
+        keyboardCame = true
+        if keyboardStill { settleKeyboard() }
     }
 
     /// Asks for no more frames, and tells the page where the keyboard comes to rest: gone, under pairing.
@@ -399,8 +407,17 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         tellKeyboard(pairing == nil ? keyboardTop.frame.minY : view.bounds.maxY, moving: false)
     }
 
+    /// Under a finger the keyboard moves with no notice of it: only its layout guide says where it is.
+    private func keyboardDragged() {
+        let top = keyboardTop.frame.minY
+        guard pairing == nil, keyboardFrames == nil, keyboardStill, top != keyboardTold else { return }
+        tellKeyboard(top, moving: view.bounds.maxY - top != keyboardEnd)
+    }
+
     private func tellKeyboard(_ top: CGFloat, moving: Bool) {
-        let script = keyboardAt(height: max(0, view.bounds.maxY - top), page: view.bounds.height, moving: moving)
+        keyboardTold = top
+        let script = keyboardAt(height: max(0, view.bounds.maxY - top), page: view.bounds.height,
+                                end: moving ? keyboardEnd : nil)
         matter?.evaluateJavaScript(script) { [weak self] follows, _ in
             guard let self, pairing == nil, follows as? Bool != true, let matterFoot else { return }
             matterFoot.constant = min(matterFoot.constant, -keyboardEnd)
@@ -422,7 +439,6 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
         browser.navigationDelegate = self
         browser.isOpaque = false
         browser.scrollView.contentInsetAdjustmentBehavior = .never
-        browser.scrollView.keyboardDismissMode = .interactive
         #if DEBUG
         browser.isInspectable = true
         #endif
@@ -1267,6 +1283,16 @@ private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewD
 
 /// WebKit asks the web view for the bar over the keyboard, its arrows and Done. Matter shows none.
 private final class PageView: WKWebView {
+    /// A finger that drags down onto the keyboard takes it along. Each part of the page that scrolls has a scroll
+    /// view of its own, made as it first has more than its room: the one under the finger is told as it comes down.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        for view in sequence(first: hit ?? self, next: \.superview) {
+            (view as? UIScrollView)?.keyboardDismissMode = .interactive
+        }
+        return hit
+    }
+
     override var inputAccessoryView: UIView? { nil }
 }
 

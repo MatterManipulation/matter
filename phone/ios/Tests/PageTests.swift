@@ -428,7 +428,8 @@ final class PageTests: XCTestCase {
     }
 
     func testThePageHearsWhereTheKeyboardIs() {
-        XCTAssertEqual(keyboardAt(height: 300.5, page: 874, moving: true), "window.matterKeyboard?.([300.5], 874.0, 1)")
-        XCTAssertEqual(keyboardAt(height: 0, page: 874, moving: false), "window.matterKeyboard?.([0.0], 874.0)")
+        XCTAssertEqual(keyboardAt(height: 300.5, page: 874, end: 0),
+                       "window.matterKeyboard?.([300.5], 874.0, 1, undefined, 0.0)")
+        XCTAssertEqual(keyboardAt(height: 0, page: 874, end: nil), "window.matterKeyboard?.([0.0], 874.0)")
     }
 }

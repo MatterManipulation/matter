@@ -7,7 +7,8 @@ func keyboardRoom(given: CGFloat, next: CGFloat, followed: Bool) -> CGFloat {
 }
 
 /// Tells the page how high the keyboard's top is over its foot, and how tall the page is without it.
-/// While it moves, each height is a way of one millisecond; at rest, none.
-func keyboardAt(height: CGFloat, page: CGFloat, moving: Bool) -> String {
-    "window.matterKeyboard?.([\(height)], \(page)\(moving ? ", 1" : ""))"
+/// While it moves, each height is a way of one millisecond, and `end` the height it comes to rest at: under
+/// a finger, the one it last rested at. At rest, neither.
+func keyboardAt(height: CGFloat, page: CGFloat, end: CGFloat?) -> String {
+    "window.matterKeyboard?.([\(height)], \(page)\(end.map { ", 1, undefined, \($0)" } ?? ""))"
 }
