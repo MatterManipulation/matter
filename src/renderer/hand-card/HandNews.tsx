@@ -1,4 +1,4 @@
-import { type Asker, HandCardFoot } from "@matter/ui/host";
+import { type Asker, HandCardFoot, SECOND_TAP_MS, useArmed } from "@matter/ui/host";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { createPortal } from "react-dom";
 import { useHandLayer } from "./use-hand-layer.ts";
@@ -6,7 +6,8 @@ import { useHandLayer } from "./use-hand-layer.ts";
 /**
  * One line of news on the phone, over the bar: what it is about over what it
  * says. A press on it opens where it is from, and a finger's way down puts it
- * away (`onAway`); `children` is its one round act, where it has one.
+ * away (`onAway`); `children` is its one round act, where it has one. It may
+ * come where an answer was just pressed: a second tap there is none of its own.
  */
 export function HandNews({
   ref,
@@ -27,9 +28,17 @@ export function HandNews({
   children?: ReactNode;
 } & Omit<ComponentProps<"section">, "ref" | "className" | "title">) {
   const layer = useHandLayer(onAway);
+  const settled = useArmed(true, "", SECOND_TAP_MS);
   return createPortal(
     <div ref={layer} className="hand-card-layer" data-matter-overlay="">
-      <section ref={ref} className="hand-card" data-line="" role="status" {...section}>
+      <section
+        ref={ref}
+        className="hand-card"
+        data-line=""
+        data-settling={settled ? undefined : ""}
+        role="status"
+        {...section}
+      >
         <div className="hand-card-face">
           <HandCardFoot
             asker={asker}

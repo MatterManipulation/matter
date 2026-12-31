@@ -25,6 +25,7 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     }[];
     least: ReturnType<SmallBar["besideNow"]>;
     seconds: ({ scene: string; by: string } & Awaited<ReturnType<SmallBar["taken"]>>)[];
+    newsTaps: Record<"early" | "late", ReturnType<SmallBar["newsNow"]>>;
     overBox: Awaited<ReturnType<SmallBar["overBox"]>>;
     homeSunk: Awaited<ReturnType<SmallBar["sinks"]>>;
   } & Record<
@@ -198,6 +199,13 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
       expect(more, at).toHaveLength(1);
       expect(more[0], at).toBeGreaterThan(400);
     }
+  });
+
+  test("on a phone a line of news takes no press as it comes, where a second tap may be, and opens at one after", () => {
+    const { early, late } = measured.newsTaps;
+    expect(early).toEqual({ pressed: [null], shows: true });
+    expect(late.pressed).toEqual([null, expect.stringMatching(/^Open /)]);
+    expect(late.shows).toBe(false);
   });
 
   test("on a phone a tall card over the message box ends under the system's bar, with its grip, its first lines and the edges behind it", () => {

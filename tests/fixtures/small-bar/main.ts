@@ -144,6 +144,18 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
         seconds.push({ scene, by, ...(await web.executeJavaScript("small.taken()")) });
       }
       measured.seconds = seconds;
+      // News comes where an answer was: a second tap at once, and a press once it could be read.
+      const { came, x, y } = await web.executeJavaScript("small.newsComes()");
+      const until = (ms: number) => new Promise((done) => setTimeout(done, came + ms - Date.now()));
+      await until(400);
+      await tap(x, y);
+      await until(700);
+      const early = await web.executeJavaScript("small.newsNow()");
+      await until(1_000);
+      await tap(x, y);
+      await until(1_300);
+      measured.newsTaps = { early, late: await web.executeJavaScript("small.newsNow()") };
+      await web.executeJavaScript("small.newsOver()");
       // Last: what is put away stays so.
       measured.sunk = await web.executeJavaScript('small.sinks("command", ".hand-card-grip")');
     }

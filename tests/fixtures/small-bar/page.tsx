@@ -693,6 +693,30 @@ async function standsOver(scene: Scene, part: string) {
   if (!at) throw new Error(`No ${part} on ${scene}`);
   return { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
 }
+/** On a phone, a line of news as it comes: where its middle is, and what each tap on it presses. */
+let pressed: (string | null)[] = [];
+const hears = (event: Event) => {
+  const button = event.target instanceof Element ? event.target.closest("button") : null;
+  pressed.push(button && (button.getAttribute("aria-label") ?? button.textContent));
+};
+async function newsComes() {
+  pressed = [];
+  document.addEventListener("click", hears, true);
+  scenes.finished();
+  while (!find(".hand-card[data-line]")) await frame();
+  const came = Date.now();
+  await settle();
+  const at = box(find(".hand-card[data-line]"));
+  if (!at) throw new Error("No news");
+  return { came, x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
+}
+/** What the taps pressed so far, and whether the line is there. */
+const newsNow = () => ({ pressed: [...pressed], shows: find(".hand-card[data-line]") !== null });
+const newsOver = async () => {
+  document.removeEventListener("click", hears, true);
+  scenes.clear();
+  await settle();
+};
 /** How far down the page took each tap, once the card has gone. */
 const takenThere = async () => {
   const gone = find(":is(.hand-card, .hand-card-sheet)") === null;
@@ -815,6 +839,9 @@ const small = {
   settle,
   sinks,
   standsOver,
+  newsComes,
+  newsNow,
+  newsOver,
   taken: takenThere,
   typedNow,
   typing,

@@ -667,9 +667,16 @@ test("news is one line: a press opens it, Dismiss puts it away, and it leaves by
   );
   expect(news()?.getAttribute("role")).toBe("status");
   expect(news()?.textContent).toContain("Checklist finishedNotes · Every step is ticked.");
+  // As it comes, a second tap meant for what stood there is none of its own.
+  expect(news()?.hasAttribute("data-settling")).toBe(true);
+  await act(async () => void vi.advanceTimersByTime(800));
+  expect(news()?.hasAttribute("data-settling")).toBe(false);
   await press(buttonIn(news(), "Open Checklist finished"));
   await press(buttonIn(news(), "Dismiss"));
-  await act(async () => void vi.advanceTimersByTime(6_100));
+  // Its six seconds are from when it came.
+  await act(async () => void vi.advanceTimersByTime(5_100));
+  expect(did).toEqual(["open", "dismissed"]);
+  await act(async () => void vi.advanceTimersByTime(200));
   expect(did).toEqual(["open", "dismissed", "gone"]);
 });
 
