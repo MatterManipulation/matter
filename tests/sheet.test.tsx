@@ -8,7 +8,8 @@ import {
   Tooltip,
 } from "@matter/ui";
 import { act, type ReactNode, useRef, useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createPortal } from "react-dom";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { useActionMenu } from "../src/ui/action-menu.tsx";
 import { useResting } from "../src/ui/conversation/use-resting.ts";
 import { dismissTop } from "../src/ui/escape-core.ts";
@@ -579,6 +580,40 @@ function scriptedMotion(still: boolean) {
   return asked;
 }
 afterEach(() => void Reflect.deleteProperty(Element.prototype, "animate"));
+
+test("a choice on a card over a dialog at work keeps the focus in its own sheet", async () => {
+  document.documentElement.toggleAttribute("data-hand", true);
+  onTestFinished(() => void document.documentElement.removeAttribute("data-hand"));
+  await act(async () =>
+    root.render(
+      <>
+        <ModalBackdrop onClose={() => {}} dismissible={false}>
+          <ModalPanel width="narrow" aria-label="Saving">
+            <button type="button">Wait</button>
+          </ModalPanel>
+        </ModalBackdrop>
+        {createPortal(
+          <section data-matter-overlay="">
+            <MenuField
+              label="Region"
+              value="eu"
+              options={[
+                { value: "eu", label: "Europe" },
+                { value: "us", label: "America" },
+              ]}
+              onChange={() => {}}
+            />
+          </section>,
+          document.body,
+        )}
+      </>,
+    ),
+  );
+  await press(document.querySelector('[data-matter-overlay] [aria-label="Region"]'));
+  const sheet = document.querySelector(".matter-sheets");
+  expect(sheet).not.toBeNull();
+  expect(sheet?.contains(document.activeElement)).toBe(true);
+});
 
 test("it sinks as it closes, out of every reach, then is gone; with less motion it only fades", async () => {
   for (const still of [false, true]) {

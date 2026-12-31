@@ -2,9 +2,9 @@
 // The bar at the foot of the page in the hand: where the mark is, home and the
 // way back from it, the open windows its hold shows, a finger's way along the
 // bar, and home itself. And that a narrow window with a mouse has none of it.
-import { WindowDock } from "@matter/ui";
+import { ModalBackdrop, ModalPanel, WindowDock } from "@matter/ui";
 import { WindowRouteContext } from "@matter/ui/host";
-import { act, useContext, useEffect } from "react";
+import { act, useContext, useEffect, useState } from "react";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { AgentWaiting, QuarkAgentActivity } from "../src/agent/bridge.ts";
 import type { AgentView } from "../src/agent/view.ts";
@@ -12,13 +12,14 @@ import { saveArea, savedArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { started, type WindowArea, withPage } from "../src/renderer/window-area.ts";
 import type { AgentStanding } from "../src/sdk/agent-state.ts";
+import type { ConfirmationRequest } from "../src/sdk/confirmations.ts";
 import type { QuarkConversationTarget } from "../src/sdk/conversations.ts";
 import type { FinishedCard, ShownConversation } from "../src/sdk/desktop.ts";
 import type { PaletteIndex } from "../src/sdk/palette.ts";
 import { viewOf } from "./agent-store-fixture.tsx";
 import { agentBridge, desktopBridge } from "./bridge-fixture.ts";
 import { ONE_SCREEN_VIEWS, oneScreen } from "./one-screen.ts";
-import { buttonIn, press, typeInto } from "./page-controls.ts";
+import { buttonIn, press, pressKey, typeInto } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { quarkOf, quarkWindow, stateOf, WITH_WINDOW } from "./window-fixture.ts";
 
@@ -68,10 +69,12 @@ async function start({
   coarse = true,
   published = [],
   waiting = [],
+  requests = [],
   linked = [],
   draws,
   onShow = () => {},
   onWaiting = () => {},
+  onRequests = () => {},
   onNotice = () => {},
   onFinished = () => {},
   View: Shown = View,
@@ -83,6 +86,8 @@ async function start({
   coarse?: boolean;
   published?: PaletteIndex[];
   waiting?: AgentWaiting[];
+  /** What Matter itself holds for the person. */
+  requests?: ConfirmationRequest[];
   linked?: AgentView["linked"];
   /** The conversation every quark's window draws, as `AgentConversation` says it does. */
   draws?: QuarkConversationTarget;
@@ -90,6 +95,8 @@ async function start({
   onShow?: (show: (conversation: ShownConversation) => void) => void;
   /** Given what an agent's ask that arrives later calls. */
   onWaiting?: (hear: (waiting: AgentWaiting[]) => void) => void;
+  /** Given what a request that arrives later calls. */
+  onRequests?: (hear: (requests: ConfirmationRequest[]) => void) => void;
   /** Given what a clicked notice of an ask calls. */
   onNotice?: (show: (id: string | null) => void) => void;
   /** Given what a turn that ended calls. */
@@ -114,6 +121,14 @@ async function start({
         bridge={desktopBridge({
           platform: "darwin",
           state: async () => stateOf(...all),
+          confirmations: {
+            snapshot: async () => requests,
+            subscribe: (listener) => {
+              onRequests(listener);
+              return () => {};
+            },
+            resolve: async () => ({ ok: true }),
+          },
           onShowWaiting: (show) => {
             onNotice(show);
             return () => {};
@@ -563,6 +578,161 @@ test("a clicked notice of an ask goes from home to its card", async () => {
   await act(async () => show(null));
   expect(home()).toBeNull();
   expect(card()?.textContent).toContain("git push");
+});
+
+/** What an agent of another program asks: it is in no conversation here. */
+const OUTSIDE: ConfirmationRequest = {
+  id: "outside",
+  title: "Add a repository?",
+  rows: [],
+  confirmLabel: "Add",
+  askedAt: 2,
+  requester: { id: "code", installation: "code", title: "Code" },
+  caller: { kind: "outside" },
+};
+const news = () => document.querySelector(".notification-card");
+
+test("a sheet the person opens keeps the card under it out of reach, and Back closes the sheet alone", async () => {
+  await start({ area: three(), agents: [PUSH], waiting: [ASKS] });
+  expect(card()?.hasAttribute("inert")).toBe(false);
+  await hold(500);
+  expect(sheet("Open windows")).not.toBeNull();
+  expect(card()?.hasAttribute("inert")).toBe(true);
+  await act(async () => void window.matterBack?.());
+  await vi.waitFor(() => expect(sheet("Open windows")).toBeNull());
+  expect(card()?.textContent).toContain("git push");
+  expect(card()?.hasAttribute("inert")).toBe(false);
+});
+
+test("a card that comes while a sheet is open waits under it: the focus and Escape are the sheet's", async () => {
+  let ask: (requests: ConfirmationRequest[]) => void = () => {};
+  await start({ area: three(), onRequests: (hear) => (ask = hear) });
+  await hold(500);
+  const had = document.activeElement;
+  expect(sheet("Open windows")?.contains(had)).toBe(true);
+  await act(async () => ask([OUTSIDE]));
+  expect(card()?.textContent).toContain("Add a repository?");
+  expect(card()?.hasAttribute("inert")).toBe(true);
+  expect(document.activeElement).toBe(had);
+  await pressKey("Escape");
+  await vi.waitFor(() => expect(sheet("Open windows")).toBeNull());
+  expect(card()?.textContent).toContain("Add a repository?");
+  expect(card()?.hasAttribute("inert")).toBe(false);
+});
+
+test("a card's own sheet leaves the card as it is, and its button has the focus again", async () => {
+  await start({ area: three(), agents: [PUSH], waiting: [ASKS] });
+  const more = () => buttonIn(card(), "More choices");
+  await vi.waitFor(() => expect(more()?.disabled).toBe(false));
+  await press(more());
+  expect(document.querySelector(".matter-sheets")).not.toBeNull();
+  expect(card()?.hasAttribute("inert")).toBe(false);
+  await pressKey("Escape");
+  expect(document.activeElement).toBe(more());
+});
+
+test("why the person declines stays typed after a look at home, and goes with the answer", async () => {
+  let ask: (waiting: AgentWaiting[]) => void = () => {};
+  await start({
+    area: three(),
+    agents: [PUSH],
+    waiting: [ASKS],
+    onWaiting: (listener) => (ask = listener),
+  });
+  const reason = () => card()?.querySelector<HTMLInputElement>(".conversation-decline-field");
+  const more = () => buttonIn(card(), "More choices");
+  await vi.waitFor(() => expect(more()?.disabled).toBe(false));
+  await press(more());
+  await press(
+    [...document.querySelectorAll('.matter-sheets [role="menuitem"]')].find(
+      (each) => each.textContent === "Decline and say why…",
+    ),
+  );
+  await typeInto(reason(), "Open a pull request instead");
+  await press(mark());
+  expect(card()).toBeNull();
+  await press(mark());
+  expect(reason()?.value).toBe("Open a pull request instead");
+  // It raises no keyboard the person didn't ask for.
+  expect(document.activeElement).not.toBe(reason());
+  await vi.waitFor(() => expect(buttonIn(card(), "Decline")?.disabled).toBe(false));
+  await press(buttonIn(card(), "Decline"));
+  await act(async () => ask([]));
+  await act(async () => ask([ASKS]));
+  expect(card()?.textContent).toContain("git push");
+  expect(reason()).toBeNull();
+});
+
+test("a note for the agent stays typed after a look at home", async () => {
+  await start({
+    area: three(),
+    requests: [{ ...OUTSIDE, caller: { kind: "matter-agent" } } as ConfirmationRequest],
+  });
+  const note = () => card()?.querySelector("textarea");
+  await press(buttonIn(card(), "Add a note for the agent"));
+  await typeInto(note(), "Only the public one");
+  await press(mark());
+  expect(card()).toBeNull();
+  await press(mark());
+  expect(note()?.value).toBe("Only the public one");
+  expect(document.activeElement).not.toBe(note());
+});
+
+/** A view with a dialog of its own, which its button puts to work. */
+function Asking() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <ModalBackdrop onClose={() => {}} dismissible={!busy}>
+      <ModalPanel width="narrow" aria-label="New deck">
+        <button type="button" onClick={() => setBusy(true)}>
+          Save
+        </button>
+      </ModalPanel>
+    </ModalBackdrop>
+  );
+}
+
+test("a dialog left in a window under home keeps nothing from home's card", async () => {
+  await start({ area: three(), requests: [OUTSIDE], View: Asking });
+  await vi.waitFor(() => expect(card()?.hasAttribute("inert")).toBe(true));
+  await act(async () => window.matterBack?.());
+  await press(mark());
+  expect(home()).not.toBeNull();
+  expect(card()?.textContent).toContain("Add a repository?");
+  expect(card()?.hasAttribute("inert")).toBe(false);
+});
+
+test("a dialog that goes to work gives back the card it may wait on", async () => {
+  await start({ area: started([quarkWindow("q1")]), requests: [OUTSIDE], View: Asking });
+  await vi.waitFor(() => expect(card()?.hasAttribute("inert")).toBe(true));
+  await press(buttonIn(sheet("New deck"), "Save"));
+  expect(card()?.hasAttribute("inert")).toBe(false);
+});
+
+test("a request in no conversation is said once at home: by its card, or, put away, by its line", async () => {
+  let tell: (finished: FinishedCard) => void = () => {};
+  await start({
+    area: three(),
+    agents: [PUSH],
+    waiting: [ASKS],
+    requests: [OUTSIDE],
+    onFinished: (given) => (tell = given),
+  });
+  await press(mark());
+  expect(card()?.textContent).toContain("Add a repository?");
+  expect(lines("you")).toEqual(["approval 1"]);
+  await press(buttonIn(card(), "Put away"));
+  expect(card()).toBeNull();
+  expect(lines("you")).toEqual(["Code, for an agent outside Matter", "approval 1"]);
+  // Nothing holds news back then.
+  await act(async () => tell({ id: "f", from: "Matter", line: "Done", conversation: MATTER }));
+  expect(news()?.textContent).toContain("Done");
+  await press(
+    [...(group("you")?.querySelectorAll(".hand-home-row") ?? [])].find((each) =>
+      each.textContent?.includes("Add a repository?"),
+    ),
+  );
+  expect(card()?.textContent).toContain("Add a repository?");
 });
 
 test("the mark is drawn in the card, and its circle stays in the bar, the way home", async () => {

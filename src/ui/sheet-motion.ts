@@ -30,6 +30,12 @@ const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").ma
 const animates = () =>
   typeof Element.prototype.animate === "function" && document.visibilityState === "visible";
 
+/** The keyboard took room from the page: the field typed in, in `root`, stays in sight. */
+export function showField(root: Element): void {
+  const field = document.activeElement;
+  if (field?.matches(FIELD) && root.contains(field)) field.scrollIntoView?.({ block: "nearest" });
+}
+
 /** A pull past where the sheet goes: ever less of it, over the sheet's `height`. */
 const resisted = (pull: number, height: number) => (1 - 1 / ((pull * 0.55) / height + 1)) * height;
 
@@ -194,11 +200,7 @@ export function sheetMotion(
     ];
   };
   const ended = (event: TouchEvent) => letGo(event.timeStamp);
-  // The keyboard took room from the page: the field typed in stays in sight.
-  const resized = () => {
-    const field = document.activeElement;
-    if (field?.matches(FIELD) && root.contains(field)) field.scrollIntoView?.({ block: "nearest" });
-  };
+  const resized = () => showField(root);
   // The finger held on a thing to open it lifts over the sheet that rose under
   // it: that click, whose press was elsewhere, is none of the sheet's.
   let pressed = false;

@@ -5,15 +5,18 @@ import {
   ApprovalTitle,
   ComputerAwayContext,
   ConfirmationForm,
+  onLayers,
   QuestionForm,
   type QuestionReply,
   questionCardTitle,
   type RequestAnswered,
   ROW,
   type ShownAsk,
+  showField,
   useArmed,
   useEscapeLayer,
   useSheets,
+  within,
 } from "@matter/ui/host";
 import {
   type KeyboardEvent,
@@ -24,6 +27,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import type { ApprovalView, QuestionView } from "../agent/view.ts";
@@ -53,6 +57,23 @@ import {
 const TYPING = "input, textarea, [contenteditable='true']";
 /** Matter's open bar, which lies over the card (Nucleus.tsx). */
 const BAR = "[data-matter-bar]";
+/** What the person opens over the card in the hand (sheet.css): a sheet, or a
+ * dialog they can put away; none in a window under home, which hides them. */
+const SHEETS =
+  ":root[data-hand] :is(.matter-sheets, .matter-modal-backdrop:not([data-held])):not([data-leaving], [hidden] *, .matter-workspace[data-home] *)";
+/** Whether a sheet lies over `card` that isn't its own, as its "…" is. */
+const underSheet = (card: HTMLElement | null) =>
+  [...document.querySelectorAll(SHEETS)].some((sheet) => !card || !within(card, sheet));
+/** Tells `heard` as a sheet may have come or gone, or a dialog gone to work. */
+const onSheets = (heard: () => void) => {
+  const stop = onLayers(heard);
+  const work = new MutationObserver(heard);
+  work.observe(document.body, { subtree: true, attributeFilter: ["data-held"] });
+  return () => {
+    stop();
+    work.disconnect();
+  };
+};
 
 /**
  * What waits for the person's answer, on the small bar: one item in full, a
@@ -64,7 +85,8 @@ const BAR = "[data-matter-bar]";
  * IPC, or Matter's agent), and answering one shows the next oldest.
  * Agent work leaves the window usable. A person's own confirmation holds
  * the window with the shared modal scrim, focus and Escape handling; in the
- * hand it is the one sheet, as every confirm of theirs is.
+ * hand it is the one sheet, as every confirm of theirs is. There a sheet the
+ * person opens lies over the card, which is out of reach until it is gone.
  * Nothing typed lands in an agent's card by accident: what a conversation out
  * of sight asks takes no focus, nor does anything while the person types.
  * With the focus on the item, Enter moves into it (a question's first option,
@@ -132,6 +154,7 @@ export function WaitingDialog({
   const detail = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const titleId = useId();
+  const covered = useSyncExternalStore(onSheets, () => underSheet(card.current));
   /** Whether the person is answering here: the focus was last in the card, and
    * went only with a button that waits for its answer or goes with its question. */
   const answering = useRef(false);
@@ -156,13 +179,13 @@ export function WaitingDialog({
   // What a conversation out of sight asks: Open goes there.
   const asked = !item || started ? undefined : answeredIn(item);
   const where = asked && item && !shows(asked, item.computer) ? asked : undefined;
-  // One that came while Matter's bar is open lies under it: Escape is the bar's.
+  // One that came while Matter's bar or a sheet is open lies under it: Escape is that one's.
   useEscapeLayer(later, item !== undefined && (!started || itemAway), () =>
-    !started && document.querySelector(BAR) ? card.current : null,
+    !started && (document.querySelector(BAR) || underSheet(card.current)) ? card.current : null,
   );
   // The item shown changed (the one before was answered, or the card just
   // opened): a focus left on nothing goes to the item, but not one the person
-  // types with, one in Matter's open bar, nor for what they weren't looking at
+  // types with, one in Matter's open bar or a sheet over it, nor for what they weren't looking at
   // and didn't pick, unless they were answering here.
   const shownId = item?.id;
   const picked = shownId !== undefined && shownId === chosen;
@@ -170,11 +193,19 @@ export function WaitingDialog({
   useEffect(() => {
     const active = document.activeElement;
     if (started || !shownId || card.current?.contains(active)) return;
-    if (active?.closest(BAR)) return;
+    if (active?.closest(BAR) || underSheet(card.current)) return;
     if (elsewhere && !(answering.current && active === document.body)) return;
     if (!picked && active?.matches(TYPING)) return;
     detail.current?.focus();
   }, [shownId, started, elsewhere, picked]);
+  useEffect(() => {
+    if (!sheets) return;
+    const resized = () => {
+      if (card.current) showField(card.current);
+    };
+    window.addEventListener("resize", resized);
+    return () => window.removeEventListener("resize", resized);
+  }, [sheets]);
   // Put away or answered last, the focus it took goes back where it was.
   useLayoutEffect(() => {
     if (started) return;
@@ -255,6 +286,7 @@ export function WaitingDialog({
       role="dialog"
       aria-label="Waiting for you"
       aria-modal={started ? true : undefined}
+      inert={!started && covered}
       className="mark-card waiting-card matter-glass"
       data-matter-overlay=""
       onFocus={() => {

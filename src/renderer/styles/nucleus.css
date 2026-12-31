@@ -13,11 +13,11 @@
   z-index: 412;
 }
 /* In the place a card keeps for it, it is over that card, and with it over the
-   scrim of a dialog (waiting.css). */
+   scrim of a dialog, but in the hand (waiting.css). */
 .nucleus[data-seated]:not([data-bar]) {
   z-index: 407;
 }
-:root:has(> body > .matter-modal-backdrop) .nucleus[data-seated]:not([data-bar]) {
+:root:not([data-hand]):has(> body > .matter-modal-backdrop) .nucleus[data-seated]:not([data-bar]) {
   z-index: 2002;
 }
 .nucleus-art {
@@ -143,8 +143,9 @@
   visibility: hidden;
   opacity: 0;
 }
-/* It steps aside while the person types, in the bar or anywhere on the page: the bar has its room. */
-.app-root:has(
+/* It steps aside while the person types, in the bar, anywhere on the page or in a card
+   over it: the bar has its room. */
+:root:has(
     :is(
         input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
         textarea,

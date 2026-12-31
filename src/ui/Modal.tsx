@@ -141,12 +141,13 @@ function trapTab(event: KeyboardEvent): void {
 /** Focus that lands outside the dialog holding its place, and outside Matter's own cards, goes
  *  back into it. A window's dialog holds its own window alone: the others stay free. */
 function holdFocus(event: FocusEvent): void {
-  const root = holder(event.target);
-  if (refocusing || !root || inOverlay(event.target)) return;
-  if (event.target instanceof Node && root.contains(event.target)) return;
-  // In the hand a choice's sheet, opened from inside it, is drawn beside it.
-  if (event.target instanceof Element && event.target.closest(".matter-sheets"))
-    if (within(root, event.target)) return;
+  const { target } = event;
+  const root = holder(target);
+  if (refocusing || !root || inOverlay(target)) return;
+  if (target instanceof Node && root.contains(target)) return;
+  // In the hand a choice's sheet, opened from inside it or from a card, is drawn beside it.
+  if (target instanceof Element && target.closest(".matter-sheets"))
+    if ([root, ...document.querySelectorAll(OVERLAY)].some((part) => within(part, target))) return;
   refocusing = true;
   focusInto(root);
   refocusing = false;
@@ -284,6 +285,8 @@ export function ModalBackdrop({
     <div
       ref={overlay}
       className={`dialog-backdrop matter-modal-backdrop${sheet ? " matter-modal-backdrop--sheet" : ""}`}
+      // At work: a card it may wait on stays over it (sheet.css).
+      data-held={!dismissible || undefined}
       {...mark}
     >
       <DialogBackdrop label={label} onClose={onClose} dismissible={dismissible} />

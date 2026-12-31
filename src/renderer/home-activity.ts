@@ -53,11 +53,16 @@ function asks(item: WaitingItem): string {
 
 /** Home's lines in the hand: what needs the person, longest waiting first and
  * what failed after them, and what works, in the menu's own order. What waits
- * for them in no conversation listed, as Matter's own card, is a line of its own. */
+ * for them in no conversation listed, as Matter's own card, is a line of its own.
+ * What a card over home says now (`carded`) has none: put away, it has one again. */
 export function homeActivity(
-  active: readonly On<ActiveConversation>[],
+  going: readonly On<ActiveConversation>[],
   waiting: readonly WaitingItem[],
+  carded: readonly WaitingItem[] = [],
 ): { readonly needs: readonly HomeRow[]; readonly works: readonly HomeRow[] } {
+  const active = going.filter(
+    ({ owner, computer }) => !carded.some((item) => rowOf(item, owner, computer)),
+  );
   const lineOf = (conversation: On<ActiveConversation>): HomeRow => {
     const { owner, computer, thing, title, state, since, engine } = conversation;
     const item = waiting.find((each) => rowOf(each, owner, computer));
@@ -83,6 +88,7 @@ export function homeActivity(
   const loose = waiting
     .filter(
       (item) =>
+        !carded.includes(item) &&
         !active.some((each) => groupOf(each.state) === 0 && rowOf(item, each.owner, each.computer)),
     )
     .map((item): HomeRow => {

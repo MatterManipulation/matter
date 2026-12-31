@@ -486,7 +486,103 @@ async function moved() {
   return { before, after, layers };
 }
 
+/** What a press at the middle of the card's Allow would land on. */
+const underAllow = () => {
+  const allow = [...document.querySelectorAll(".mark-card button")].find(
+    (each) => each.textContent === "Allow",
+  );
+  const at = box(allow);
+  const hit = at && document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+  return hit === allow ? "Allow" : (hit?.className ?? null);
+};
+
+/** On a phone, a sheet the person opens while a question's card waits, by a
+ * hold of the mark (over all of Matter) or the page's own "…" (in its window):
+ * what a press on Allow lands on before, under it, as it sinks, and after. */
+async function covered(by: "mark" | "page") {
+  scenes.command();
+  await settle();
+  const before = underAllow();
+  if (by === "page") find('.hand-head [aria-label^="More for"]')?.click();
+  else {
+    const mark = find(".nucleus-mark");
+    const at = box(mark);
+    if (!mark || !at) throw new Error("No mark");
+    const touch = new Touch({
+      identifier: 1,
+      target: mark,
+      clientX: at.left + 9,
+      clientY: at.top + 9,
+    });
+    const event = (type: string, touches: Touch[]) =>
+      mark.dispatchEvent(
+        new TouchEvent(type, { bubbles: true, cancelable: true, touches, changedTouches: [touch] }),
+      );
+    event("touchstart", [touch]);
+    await new Promise((done) => setTimeout(done, 700));
+    event("touchend", []);
+  }
+  await settle();
+  const under = underAllow();
+  find(".matter-sheet-scrim, .matter-modal-backdrop > .matter-dialog-backdrop-btn")?.click();
+  await frame();
+  const leaving = find("[data-leaving]") !== null;
+  const sinking = underAllow();
+  await settle();
+  const after = underAllow();
+  scenes.clear();
+  await settle();
+  return { before, under, leaving, sinking, after };
+}
+
+/** On a phone, a dialog at work, which can't be closed: the card it may wait on
+ * is over it, and the card's own sheet over both. */
+async function atWork() {
+  scenes.command();
+  await settle();
+  const dialog = document.body.appendChild(document.createElement("div"));
+  dialog.className = "matter-modal-backdrop";
+  dialog.dataset.held = "";
+  await press("More choices");
+  const layer = (selector: string) => Number(getComputedStyle(find(selector) ?? dialog).zIndex);
+  const layers = {
+    dialog: layer(".matter-modal-backdrop"),
+    card: layer(".mark-card"),
+    mark: layer(".nucleus[data-seated]"),
+    sheet: layer("body > .matter-sheets"),
+  };
+  find(".matter-sheet-scrim")?.click();
+  await settle();
+  dialog.remove();
+  scenes.clear();
+  await settle();
+  return layers;
+}
+
+/** The person types in a card, or goes on to as their keyboard comes up: where its field and its answers are, and whether
+ * the mark's circle shows, before and as they do. */
+async function typing() {
+  const shows = () => {
+    const mark = find('.nucleus[data-place="bar"]');
+    return mark?.checkVisibility({ visibilityProperty: true });
+  };
+  const before = shows();
+  const field = document.querySelector<HTMLInputElement>(".mark-card input");
+  for (let at = 0; at < 240 && field?.disabled; at++) await frame();
+  field?.focus();
+  await settle();
+  return {
+    height: window.innerHeight,
+    circle: [before, shows()],
+    card: box(find(".mark-card")),
+    field: box(field),
+    answers: box(find(".mark-card :is(.confirm-answers, .question-actions)")),
+  };
+}
+
 const small = {
+  atWork,
+  covered,
   leaves,
   moved,
   press,
@@ -497,6 +593,7 @@ const small = {
   },
   now,
   settle,
+  typing,
   warp,
 };
 export type SmallBar = typeof small;

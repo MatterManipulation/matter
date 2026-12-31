@@ -19,6 +19,7 @@ import { enterSends, NO_KEYS } from "./composing.ts";
 import { Diff, keyed } from "./Diff.tsx";
 import { ConversationHostContext, useConversationComputer } from "./host.ts";
 import { lostLine, useLostAnswer } from "./lost-answers.ts";
+import { useAnswerNote } from "./question-drafts.ts";
 import { COMPUTER_DIDNT_ANSWER } from "./unknown-outcome.ts";
 import { useFinger } from "./use-finger.ts";
 
@@ -51,12 +52,15 @@ export function ConfirmationForm({
 }) {
   const finger = useFinger();
   const touch = useFingerAnswer();
-  const [note, setNote] = useState("");
-  const [noting, setNoting] = useState(false);
+  const computer = useConversationComputer();
+  const ask = { kind: "confirmation", id: request.id } as const;
+  const [note, setNote, answerTaken] = useAnswerNote(computer, ask);
+  // Kept from before the card went, it opens with it, and takes no focus by itself.
+  const [noting, setNoting] = useState<"kept" | "asked" | false>(note !== "" && "kept");
   const noteField = useRef<HTMLTextAreaElement>(null);
   // The field appears because the person asked for it: they type there next.
   useEffect(() => {
-    if (noting) noteField.current?.focus();
+    if (noting === "asked") noteField.current?.focus();
   }, [noting]);
   const [inputValue, setInputValue] = useState("");
   const [shown, setShown] = useState(false);
@@ -107,11 +111,14 @@ export function ConfirmationForm({
     setSending(false);
     if (answered === "unreached") setProblem("unreached");
     else if (!answered.ok) setProblem(answered.problem ?? "ended");
-    else went();
+    else {
+      answerTaken();
+      went();
+    }
   };
   // An answer its computer went away with: it says so while the request
   // still waits there, and goes again only at a press.
-  const lost = useLostAnswer(useConversationComputer(), { kind: "confirmation", id: request.id });
+  const lost = useLostAnswer(computer, ask);
   const lostSent =
     lost?.sent.kind === "confirmation"
       ? lost.sent.resolution.decision === "confirmed"
@@ -237,7 +244,7 @@ export function ConfirmationForm({
             </label>
           ) : (
             !carded && (
-              <button type="button" className="confirm-add-note" onClick={() => setNoting(true)}>
+              <button type="button" className="confirm-add-note" onClick={() => setNoting("asked")}>
                 Add a note for the agent
               </button>
             )
@@ -315,7 +322,7 @@ export function ConfirmationForm({
             <button
               type="button"
               className="matter-menu-button conversation-approval-more"
-              onClick={() => setNoting(true)}
+              onClick={() => setNoting("asked")}
             >
               <Icon name="more" />
             </button>

@@ -24,6 +24,8 @@ const LOOKS: Look[] = [
   { name: "narrow", size: [360, 760], scenes: [...ASKS, ...NEWS] },
   // A phone with its keyboard up.
   { name: "short", size: [360, 380], touch: true, scenes: ["command", "long", "secret"] },
+  // A phone on its side.
+  { name: "side", size: [800, 360], touch: true, scenes: ["command"] },
 ];
 
 void drawn({ width: 200, height: 200 }, async (_window, file) => {
@@ -74,8 +76,31 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
       // Last: what is put away stays so.
       measured.putAway = await web.executeJavaScript('small.leaves("Put away")');
     }
-    if (name === "phone")
+    if (name === "phone") {
+      measured.underMark = await web.executeJavaScript('small.covered("mark")');
+      measured.underPage = await web.executeJavaScript('small.covered("page")');
+      await web.executeJavaScript('small.say("secret")');
+      measured.typedUpright = await web.executeJavaScript("small.typing()");
+      await web.executeJavaScript('small.say("clear")');
+      measured.atWork = await web.executeJavaScript("small.atWork()");
       measured.putAwayOnPhone = await web.executeJavaScript('small.leaves("Put away")');
+    }
+    if (name === "side") {
+      for (const scene of ["secret", "fields"]) {
+        await web.executeJavaScript(`small.say("${scene}")`);
+        await web.executeJavaScript("small.typing()");
+        // Its keyboard comes up, which takes of the page's height; the system's bar has its own.
+        await web.executeJavaScript(
+          'document.documentElement.style.setProperty("--matter-inset-top", "26px")',
+        );
+        window.setContentSize(size[0], 152);
+        await web.executeJavaScript("small.settle()");
+        measured[`${scene}Typed`] = await web.executeJavaScript("small.typing()");
+        await web.executeJavaScript('small.say("clear")');
+        window.setContentSize(...size);
+        await web.executeJavaScript("small.settle()");
+      }
+    }
     window.destroy();
   }
   await new Promise<void>((done) =>

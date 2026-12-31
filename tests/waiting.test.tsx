@@ -13,6 +13,7 @@ import {
 } from "../src/sdk/confirmations.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { secretCard } from "../src/server/agent-secrets.ts";
+import { testFrame } from "../src/testing/test-frame.ts";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { QuestionForm } from "../src/ui/conversation/QuestionForm.tsx";
 import { PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
@@ -1115,6 +1116,61 @@ test("a question drawn twice at once has one secret, whichever form it was typed
   await act(async () => root.render(null));
   await act(async () => root.render(<Form id="card" />));
   expect(values("card")).toEqual(["old.example", ""]);
+});
+
+test("in the hand a form on a page left behind keeps no secret, typed there or on the card; in another app it does", async () => {
+  const question = {
+    id: "keys",
+    kind: "form" as const,
+    askedAt: asked(1),
+    message: "Sign in where?",
+    fields: [
+      { key: "site", kind: "text" as const, title: "Site", required: false },
+      {
+        key: "token",
+        kind: "text" as const,
+        title: "Token",
+        required: false,
+        secret: true as const,
+      },
+    ],
+  };
+  const owner = { kind: "quark", installation: "board", key: "builder", record: "life-1" } as const;
+  const form = <QuestionForm question={question} conversation={owner} reply={async () => true} />;
+  const { wrap, ...frame } = testFrame({ hand: true });
+  const draw = (card: boolean) =>
+    act(async () =>
+      root.render(
+        <>
+          <div id="panel">{wrap(form)}</div>
+          {card && <div id="card">{form}</div>}
+        </>,
+      ),
+    );
+  const inputs = (id: string) => document.querySelectorAll<HTMLInputElement>(`#${id} input`);
+  const values = (id: string) => [...inputs(id)].map(({ value }) => value);
+  const sees = (inSight: boolean) => act(async () => frame.setInSight(inSight));
+  // Back at the list, it is typed on the card, which is then put away.
+  await draw(false);
+  await sees(false);
+  await draw(true);
+  await typeInto(inputs("card")[0], "example.com");
+  await typeInto(inputs("card")[1], "hunter22");
+  await draw(false);
+  expect(values("panel")).toEqual(["example.com", ""]);
+  await sees(true);
+  expect(values("panel")).toEqual(["example.com", ""]);
+  // Copied from another app, half of it typed: that is no leaving.
+  await typeInto(inputs("panel")[1], "hunter22");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  await sees(false);
+  hidden.mockRestore();
+  await sees(true);
+  expect(values("panel")).toEqual(["example.com", "hunter22"]);
+  // Typed there and left for the list, it goes too.
+  await sees(false);
+  await sees(true);
+  expect(values("panel")).toEqual(["example.com", ""]);
 });
 
 test("a secret typed for an agent's question goes with its card", async () => {

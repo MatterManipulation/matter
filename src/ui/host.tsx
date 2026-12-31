@@ -91,6 +91,7 @@ export {
 } from "./location.tsx";
 export { idOf, isInert, MenuLevel, type MenuRow, offOf, signOf } from "./menu-level.tsx";
 export type { PageGrip } from "./page-motion.ts";
+export { within } from "./popover.ts";
 // A window's port and the failure it answers: the host's wire, which a
 // quark's test reaches only through `testWindowPort`.
 export type { QuarkWindowPort, WindowFailure } from "./port.ts";
@@ -110,6 +111,7 @@ export {
 export { SegmentedControl } from "./segmented.tsx";
 // The one sheet, for what Matter's own page opens outside a window's view.
 export { Sheet, useSheets } from "./sheet.tsx";
+export { showField } from "./sheet-motion.ts";
 export { pageInHand } from "./use-compact.ts";
 export {
   LoopbackContext,

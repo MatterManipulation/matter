@@ -125,6 +125,26 @@ test("what waits in no conversation listed is a line of its own, by when it was 
   expect(needs[0]?.engine).toBeUndefined();
 });
 
+test("what a card says now has no line, nor has the helper of another computer's that asks it", () => {
+  const helper = {
+    kind: "helper",
+    id: "h1",
+    parent: { kind: "computer", device: "laptop", conversation: "c1" },
+  } as unknown as Extract<ActiveConversation["owner"], { kind: "helper" }>;
+  const items = waitingItems("studio", [], null, [
+    { owner: helper, name: "Tests", approvals: [approval("a", {})], questions: [] } as never,
+    asked("Passkeys", { questions: [question("q", "Which one?")] }),
+  ]);
+  const active = [
+    { ...conversation("Tests", "approval", 5), owner: helper },
+    conversation("Passkeys", "input", 10),
+  ];
+  const titles = (carded: typeof items) =>
+    homeActivity(active, items, carded).needs.map(({ title }) => title);
+  expect(titles([])).toEqual(["Tests", "Passkeys"]);
+  expect(titles(items.filter((item) => item.kind === "approval"))).toEqual(["Passkeys"]);
+});
+
 test("a conversation of the same address on another computer isn't the one that asks", () => {
   const { needs } = homeActivity(
     [conversation("Passkeys", "approval", 10, "laptop")],

@@ -11,10 +11,16 @@ type Look = Record<string, Seen> & { home: Seen };
 // The small bar as the person sees it: all of Matter drawn over a computer
 // that asks, tells and installs, in one Electron launch.
 describe.skipIf(!drawable)("the small bar in Electron", () => {
-  let measured: Record<"wide" | "two" | "phone" | "narrow" | "short", Look> & {
+  let measured: Record<"wide" | "two" | "phone" | "narrow" | "short" | "side", Look> & {
     warp: Awaited<ReturnType<SmallBar["warp"]>>;
     moved: Awaited<ReturnType<SmallBar["moved"]>>;
-  } & Record<"answered" | "putAway" | "putAwayOnPhone", Awaited<ReturnType<SmallBar["leaves"]>>>;
+    atWork: Awaited<ReturnType<SmallBar["atWork"]>>;
+  } & Record<"underMark" | "underPage", Awaited<ReturnType<SmallBar["covered"]>>> &
+    Record<
+      "secretTyped" | "fieldsTyped" | "typedUpright",
+      Awaited<ReturnType<SmallBar["typing"]>>
+    > &
+    Record<"answered" | "putAway" | "putAwayOnPhone", Awaited<ReturnType<SmallBar["leaves"]>>>;
   let folder = "";
   let stop: (() => Promise<void>) | undefined;
   afterAll(async () => {
@@ -149,6 +155,41 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     const { phone } = measured;
     expect(phone.home.button).toMatchObject({ left: 12, width: 52, height: 52, bottom: 752 });
     for (const scene of cards(phone)) expect(phone[scene]?.button).toEqual(phone.home.button);
+  });
+
+  test("on a phone a sheet the person opens is over the card, which takes no press until the sheet is gone", () => {
+    for (const { before, under, leaving, sinking, after } of [
+      measured.underMark,
+      measured.underPage,
+    ]) {
+      expect(before).toBe("Allow");
+      expect(under).toMatch(/matter-sheet-scrim|matter-dialog-backdrop-btn/);
+      expect(leaving).toBe(true);
+      expect(sinking).not.toBe("Allow");
+      expect(after).toBe("Allow");
+    }
+  });
+
+  test("on a phone a card stays over a dialog at work, which may wait on it, and the card's own sheet is over both", () => {
+    const { dialog, card, mark, sheet } = measured.atWork;
+    expect(card).toBeGreaterThan(dialog);
+    expect(mark).toBeGreaterThan(card);
+    expect(sheet).toBeGreaterThan(mark);
+  });
+
+  test("on a phone on its side, its keyboard up, a card takes the head's room, what is typed and an answer in view", () => {
+    for (const { height, card, field, answers } of [measured.secretTyped, measured.fieldsTyped]) {
+      expect(height).toBe(152);
+      // Under the system's bar.
+      expect(card?.top).toBe(28);
+      expect(field?.top).toBeGreaterThanOrEqual(card?.top ?? Number.POSITIVE_INFINITY);
+      expect(field?.bottom).toBeLessThanOrEqual(answers?.top ?? 0);
+      expect(answers?.bottom).toBeLessThanOrEqual(card?.bottom ?? 0);
+    }
+  });
+
+  test("on a phone the mark's circle steps aside for what is typed in a card, as for every field", () => {
+    expect(measured.typedUpright.circle).toEqual([true, false]);
   });
 
   test("the mark warps: it folds where it is, leaning towards where it goes, and opens there from that side, never drawn between", () => {

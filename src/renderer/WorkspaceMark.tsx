@@ -60,6 +60,7 @@ export function WorkspaceMark({
   agentsWork,
   waitingAsks: { waiting, dialog },
   dialogItems,
+  onCard,
   card,
   visible,
   drawnFront,
@@ -103,6 +104,8 @@ export function WorkspaceMark({
   waitingAsks: ReturnType<typeof useWaitingAsks>;
   /** What the waiting dialog shows (`cardItems`). */
   dialogItems: readonly WaitingItem[];
+  /** Of those, what its card says now; none while it doesn't show. */
+  onCard: readonly WaitingItem[];
   /** The small bar's card (`underTheMark`). */
   card: ReturnType<typeof underTheMark>;
   /** The open windows drawn. */
@@ -321,6 +324,7 @@ export function WorkspaceMark({
                       ? {
                           hand: {
                             waiting,
+                            onCard,
                             onItem: (item: WaitingItem) =>
                               dialogItems.some(({ id }) => id === item.id)
                                 ? dialog.pick(item.id)

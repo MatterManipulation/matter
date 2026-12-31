@@ -429,7 +429,7 @@ export function MatterWorkspace({
   backNav.drewFront(drawnFront);
   // The small bar's place, by the windows it would lie over.
   const cardsTop = inHand
-    ? handCardTop(viewport.height, atHome)
+    ? handCardTop(atHome)
     : compact
       ? COMPACT_CARD_TOP
       : cardTop(
@@ -533,6 +533,7 @@ export function MatterWorkspace({
         agentsWork={agentsWork}
         waitingAsks={waitingAsks}
         dialogItems={dialogItems}
+        onCard={card.kind === "waiting" ? cardAsks : []}
         card={card}
         visible={placed.visible}
         drawnFront={drawnFront}

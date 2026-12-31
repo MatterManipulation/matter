@@ -12,6 +12,7 @@ import { optionRoles } from "./asked-what.ts";
 import { enterSends, NO_KEYS } from "./composing.ts";
 import { useConversationComputer } from "./host.ts";
 import { lostLine, useLostAnswer } from "./lost-answers.ts";
+import { useAnswerNote } from "./question-drafts.ts";
 import type { ConversationApproval as ApprovalView } from "./types.ts";
 import { useFinger } from "./use-finger.ts";
 
@@ -83,10 +84,13 @@ export function ApprovalOptions({
   const named = useId();
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string>();
-  const [declining, setDeclining] = useState(false);
   const finger = useFinger();
   const touch = useFingerAnswer();
-  const [note, setNote] = useState("");
+  const computer = useConversationComputer();
+  const ask = conversation && ({ owner: conversation, kind: "approval", id: approval.id } as const);
+  const [note, setNote, answered] = useAnswerNote(computer, ask);
+  // Kept from before the card went, it opens with it, and takes no focus by itself.
+  const [declining, setDeclining] = useState<"kept" | "asked" | false>(note !== "" && "kept");
   // A second click can land before `sending` disables the buttons.
   const answering = useRef(false);
   const reason = useRef<HTMLInputElement>(null);
@@ -104,21 +108,21 @@ export function ApprovalOptions({
     setSending(true);
     setFailed(undefined);
     // One that went with its computer's socket says so, kept above the card (`sendAnswer`).
-    if (await answer(option, why).catch(() => false)) return went();
+    if (await answer(option, why).catch(() => false)) {
+      answered();
+      return went();
+    }
     answering.current = false;
     setSending(false);
     setFailed("The answer didn't reach the agent.");
   };
-  const lost = useLostAnswer(
-    useConversationComputer(),
-    conversation && { owner: conversation, kind: "approval", id: approval.id },
-  );
+  const lost = useLostAnswer(computer, ask);
   const sent = lost?.sent.kind === "approval" ? lost.sent.option : undefined;
   const lostSent = approval.options.find((each) => each.id === sent)?.name;
   const careful = approval.toolKind === "delete" || approval.defaultToNo === true;
   // The field takes the focus as it opens; closed, its trigger has it again.
   useEffect(() => {
-    if (declining) reason.current?.focus();
+    if (declining === "asked") reason.current?.focus();
   }, [declining]);
   useEffect(() => {
     if (declining || !backToMore) return;
@@ -147,7 +151,7 @@ export function ApprovalOptions({
       allows: option.kind === "allow_once" || option.kind === "allow_always",
     })),
     ...(decline
-      ? [{ label: "Decline and say why…", run: () => setDeclining(true), allows: false }]
+      ? [{ label: "Decline and say why…", run: () => setDeclining("asked"), allows: false }]
       : []),
   ];
   const item = ({ label, run, allows }: (typeof offers)[number]) => (

@@ -137,7 +137,7 @@
   pointer-events: auto;
 }
 /* The mark steps aside for the words being typed, in the bar or over it, and the bar has its room. */
-.app-root[data-hand]:has(
+:root[data-hand]:has(
     :is(
         input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
         textarea,

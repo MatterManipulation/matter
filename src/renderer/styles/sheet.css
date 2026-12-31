@@ -19,15 +19,24 @@
 :root[data-hand][data-shape="square"] {
   --sheet-radius: 0px;
 }
-/* The page's whole: over the head, the bar and the mark (nucleus.css), under
-   the cards that wait for the person (waiting.css). Fixed, the stage and what
-   it holds would stack apart from the mark, all of it under the mark. */
+/* The page's whole: over the head, the bar, the mark (nucleus.css) and the
+   cards (405, waiting.css), so a tap that puts it away answers nothing under
+   it. Fixed, the stage and what it holds would stack apart from the mark, all
+   of it under the mark. */
 :root[data-hand] :is(.matter-stage, .matter-workspace) {
   position: absolute;
 }
 :root[data-hand] .floating-window-over:has(> .floating-window-sheets > *) {
   /* biome-ignore lint/complexity/noImportantStyles: over the band its window gives it inline. */
+  z-index: 408 !important;
+}
+/* A dialog at work can't be put away, and may wait on what a card asks: it is under the cards. */
+:root[data-hand] .floating-window-over:has(> .floating-window-sheets > [data-held]) {
+  /* biome-ignore lint/complexity/noImportantStyles: over the band its window gives it inline. */
   z-index: 401 !important;
+}
+:root[data-hand] body:has(> .matter-modal-backdrop[data-held]) > .matter-modal-backdrop {
+  z-index: 404;
 }
 .matter-sheets {
   position: fixed;
@@ -753,4 +762,8 @@
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+/* A second tap, as what the first put away still sinks, is no answer either: the card keeps it. */
+:root[data-hand]:has(:is(.matter-sheets, .matter-modal-backdrop)[data-leaving]) .mark-card > * {
+  pointer-events: none;
 }

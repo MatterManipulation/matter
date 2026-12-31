@@ -265,6 +265,8 @@ export function MatterMenu({
         readonly hand?:
           | {
               readonly waiting: readonly WaitingItem[];
+              /** Of those, what the card over home says now. */
+              readonly onCard: readonly WaitingItem[];
               onItem(item: WaitingItem): void;
               isPlaced(conversation: OpensConversation, computer: string): boolean;
               /** Shows the open windows, over home. */
@@ -527,7 +529,7 @@ export function MatterMenu({
       <>
         <div className="nucleus-menu hand-home" role="menu" aria-label="Matter" data-home="">
           <HandHome
-            {...homeActivity(active, inHand.waiting)}
+            {...homeActivity(active, inHand.waiting, inHand.onCard)}
             computerOf={(id) =>
               held.all.length > 1 ? connectionOf(held, id)?.computer : undefined
             }

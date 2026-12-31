@@ -142,8 +142,8 @@
 
 /* While a dialog is open, both show over its scrim (form-primitives.css), and
    the dialog leaves them usable (Modal.tsx): what one asks may be what that
-   dialog waits on. */
-body:has(> .matter-modal-backdrop) > .mark-card {
+   dialog waits on. In the hand what the person opens is over the cards (sheet.css). */
+:root:not([data-hand]) body:has(> .matter-modal-backdrop) > .mark-card {
   z-index: 2001;
 }
 /* The installs' card, only status, hides while a dialog shows: one over all

@@ -8,7 +8,6 @@ import {
   STAGE_MARK_WIDTH,
 } from "./nucleus-streams.ts";
 import {
-  COMPACT_CARD_TOP,
   compactMarkRoom,
   rowBand,
   TITLE_ROW_HEIGHT,
@@ -114,13 +113,10 @@ const HAND_HEAD = 56;
 
 /** The middle of the mark's circle in the hand, from the page's left. */
 export const HAND_MARK_MIDDLE = HAND_BAR.side + HAND_BAR.height / 2;
-/** Under this a page gives its window's head and the mark away (compact.css). */
-const HEADLESS_PAGE = 180;
-
-/** Where the small bar starts in the hand, on a page `height` tall: under the
- * window's head, or, over home or with no head to keep clear of, at the top. */
-export function handCardTop(height: number, home: boolean): number {
-  if (height < HEADLESS_PAGE) return COMPACT_CARD_TOP;
+/** Where the small bar starts in the hand: under the window's head, or over
+ * home at the top. A page too short for its head has it at the top too, by the
+ * one rule that takes the head away (compact.css). */
+export function handCardTop(home: boolean): number {
   return home ? HAND_BAR.foot : HAND_HEAD + HAND_BAR.foot;
 }
 
@@ -133,7 +129,7 @@ export function handMark(height: number): MarkPlace & { middle: { x: number; y: 
     canvas: { left: -canvas.width / 2, top: -Math.round(centre.y + unit * 0.04) },
     hit: () => ({ top: 0, width: HAND_BAR.height, height: HAND_BAR.height }),
     dotInset: Math.round((canvas.width - extent.width) / 2),
-    drop: handCardTop(height, false),
+    drop: handCardTop(false),
     middle: {
       x: HAND_MARK_MIDDLE,
       y: height - HAND_BAR.foot - HAND_BAR.height / 2,
