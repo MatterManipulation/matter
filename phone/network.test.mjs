@@ -57,13 +57,29 @@ function bridge(platform, initiallyOnline, startup = false) {
     },
   };
   window.top = window;
+  // As a WebView has it: there for a secure page, and refusing to be read.
+  const refuses = () =>
+    Promise.reject(new DOMException("Read permission denied.", "NotAllowedError"));
+  const navigator = {
+    clipboard: { read: refuses, readText: refuses },
+    userActivation: { isActive: true },
+  };
   const install = runInNewContext(
     readFileSync(new URL(file, import.meta.url), "utf8"),
     {
+      Blob,
+      ClipboardItem: class {
+        constructor(kinds) {
+          this.types = Object.keys(kinds);
+          this.getType = async (type) => kinds[type];
+        }
+      },
+      DOMException,
       document,
       location: { origin, pathname: "/" },
       MatterPort: port,
       MutationObserver: fakeObserver(observers),
+      navigator,
       window,
     },
     { importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER },
@@ -77,6 +93,14 @@ function bridge(platform, initiallyOnline, startup = false) {
     network: window.matterDevice.network,
     computers: window.matterDevice.computers,
     device: window.matterDevice,
+    clipboard: navigator.clipboard,
+    pressEnds() {
+      navigator.userActivation.isActive = false;
+    },
+    answerClipboard(value) {
+      const { id } = requests.findLast(({ op }) => op === "clipboard");
+      port.onmessage({ data: JSON.stringify({ id, value }) });
+    },
     requests,
     failEntry() {
       entry.dispatchEvent(new Event("error"));
@@ -219,6 +243,43 @@ test("android passes on whether Back would leave the app, each time the page say
   );
 });
 
+test("android reads the clipboard through the app, as text and as an item", async () => {
+  const { clipboard, answerClipboard } = bridge("android", true);
+  const text = clipboard.readText();
+  answerClipboard("one\ntwo");
+  assert.equal(await text, "one\ntwo");
+  const items = clipboard.read();
+  answerClipboard("one");
+  const [item] = await items;
+  assert.deepEqual([...item.types], ["text/plain"]);
+  assert.equal(await (await item.getType("text/plain")).text(), "one");
+});
+
+test("android tells an empty clipboard from one the app keeps from the page", async () => {
+  const { clipboard, answerClipboard } = bridge("android", true);
+  const empty = clipboard.readText();
+  answerClipboard("");
+  assert.equal(await empty, "");
+  const none = clipboard.read();
+  answerClipboard("");
+  assert.equal((await none).length, 0);
+  for (const read of [clipboard.readText, clipboard.read]) {
+    const refused = read();
+    answerClipboard(null);
+    await assert.rejects(refused, { name: "NotAllowedError" });
+  }
+});
+
+test("android asks for the clipboard only at a press", async () => {
+  const { clipboard, pressEnds, requests } = bridge("android", true);
+  pressEnds();
+  for (const read of [clipboard.readText, clipboard.read]) {
+    const refused = assert.rejects(read(), { name: "NotAllowedError" });
+    assert.equal(requests.filter(({ op }) => op === "clipboard").length, 0);
+    await refused;
+  }
+});
+
 for (const platform of ["android", "ios"]) {
   test(`${platform} passes on whether a view has its whole page bare`, () => {
     const { device, requests } = bridge(platform, true);
@@ -319,6 +380,7 @@ test("android sets --matter-inset-* for opted-in pages and omits them for older 
         },
         MatterPort: port,
         MutationObserver: fakeObserver(observers),
+        navigator: {},
         window,
       },
       { importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER },

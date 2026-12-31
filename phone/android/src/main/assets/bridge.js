@@ -162,6 +162,20 @@
     }),
   });
 
+  // A WebView refuses its page the clipboard: the app answers it at the person's press.
+  if (navigator.clipboard) {
+    const readText = async () => {
+      const text = navigator.userActivation?.isActive ? await call("clipboard") : null;
+      if (typeof text !== "string") throw new DOMException("Read permission denied.", "NotAllowedError");
+      return text;
+    };
+    navigator.clipboard.readText = readText;
+    navigator.clipboard.read = async () => {
+      const text = await readText();
+      return text ? [new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }) })] : [];
+    };
+  }
+
   function followAppearance() {
     const root = document.documentElement;
     let lastBackground;

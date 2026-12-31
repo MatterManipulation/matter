@@ -4,6 +4,7 @@ import android.annotation.TargetApi
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.content.Intent
@@ -713,6 +714,10 @@ internal class MatterActivity : Activity() {
                 result(reply, id, null)
                 return
             }
+            "clipboard" -> {
+                result(reply, id, clipboardText())
+                return
+            }
             "share" -> {
                 share(message.optJSONObject("what"), reply, id)
                 return
@@ -1119,6 +1124,13 @@ internal class MatterActivity : Activity() {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.toString()).normalizeScheme())
                 .addCategory(Intent.CATEGORY_BROWSABLE))
         }
+    }
+
+    /** The clipboard's text, empty where it holds none, or null while the page isn't in front: a pairing screen may be over it. */
+    private fun clipboardText(): String? {
+        if (!hasWindowFocus() || pairingView != null) return null
+        val clip = getSystemService(ClipboardManager::class.java).primaryClip ?: return ""
+        return (0 until clip.itemCount).firstNotNullOfOrNull { clip.getItemAt(it).text }?.toString().orEmpty()
     }
 
     private fun feedback(kind: Haptic, view: View?) {

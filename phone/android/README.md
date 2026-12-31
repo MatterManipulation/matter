@@ -42,6 +42,8 @@ While a view has its whole page bare (`window.matterDevice.bare(true)`) the syst
 
 Touch feedback follows Android settings and uses at most one pulse per 100 ms. Pairing gives feedback when a computer is added or refused. External links answer whether Android could open them.
 
+WebView refuses a page the clipboard, so `navigator.clipboard.readText()` and `read()` ask the app, for text alone. `bridge.js` asks only at a press, as the browser counts one (`navigator.userActivation`), and the app answers Matter's own page while it is in front with no pairing screen over it. Anything else is refused with the browser's own `NotAllowedError`. From Android 12 on, the system says so when Matter first reads what another app copied.
+
 The Android Sharesheet accepts text, links and files read from Matter's three served origins. Android gives the receiving app time to open the copy, which expires after ten minutes. Matter receives no completion signal from that app.
 
 File fields open Files or the system photo picker when it can apply the field's image filter. Camera capture is available for fields that accept JPEG. Matter asks for camera access when you choose it and keeps the capture until the page closes or reloads so the field can read it again. Android copies Photos selections into the app’s cache while it has the picker’s grant. The page can open the copy again until it closes or reloads. Android uses the picker’s display name when supplied.
