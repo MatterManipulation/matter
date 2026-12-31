@@ -130,7 +130,6 @@ export function WaitingCard({
         held.all.length > 1 ? connectionOf(held, computer)?.computer.name : undefined
       }
       pick={dialog.picked}
-      onPicked={dialog.onPicked}
       // Put away with it: the bar lists every one, over nothing the card says.
       onMore={() => {
         dialog.later();

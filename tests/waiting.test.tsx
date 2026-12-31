@@ -839,7 +839,9 @@ test("a card that arrives while Matter's bar is open takes neither its focus nor
   expect(heading()).toBe("Deploy web-app?");
   expect(document.activeElement).toBe(button);
   // Nor when a clicked notification names it.
+  expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(true);
   await act(async () => pick?.("deploy"));
+  expect(buttonIn(dialog(), "Deploy")?.disabled).toBe(false);
   expect(document.activeElement).toBe(button);
   await pressKey("Escape", button);
   expect(bar()).toBeNull();
@@ -880,6 +882,54 @@ test("one picked, then left unanswered where it is asked, comes back as one that
   await act(async () => pick?.("a1"));
   await press(buttonIn(dialog(), "Open"));
   expect(dialog()).toBeNull();
+  await act(async () => vi.advanceTimersByTime(3_000));
+  const field = document.createElement("textarea");
+  document.body.append(field);
+  onTestFinished(() => field.remove());
+  field.focus();
+  const close = container.querySelector<HTMLElement>(
+    '[data-window-id="conversation"] [aria-label^="Close"]',
+  );
+  expect(close).not.toBeNull();
+  await act(async () => close?.click());
+  expect(heading()).toBe("Run this command?");
+  expect(document.activeElement).toBe(field);
+  expect(buttonIn(dialog(), "Allow")?.disabled).toBe(true);
+});
+
+test("a clicked notification of a question its conversation shows picks nothing for later", async () => {
+  const { bridge } = desktop();
+  const matterAgent = agent();
+  let pick: ((id: string | null) => void) | undefined;
+  saveArea(started(["conversation"]));
+  await start(
+    {
+      ...bridge,
+      onShowWaiting(next) {
+        pick = next;
+        return () => {};
+      },
+    },
+    matterAgent.bridge,
+  );
+  await matterAgent.approvals([
+    {
+      id: "a1",
+      title: "Run a command",
+      toolKind: "execute",
+      input: "pnpm build",
+      askedAt: asked(1),
+      options: [
+        { id: "yes", name: "Allow once", kind: "allow_once" },
+        { id: "no", name: "Decline", kind: "reject_once" },
+      ],
+    } as ApprovalView,
+  ]);
+  expect(dialog()).toBeNull();
+  await act(async () => pick?.("a1"));
+  expect(dialog()).toBeNull();
+  // The person reads it there a while, then closes the window without answering.
+  await act(async () => vi.advanceTimersByTime(3_000));
   const field = document.createElement("textarea");
   document.body.append(field);
   onTestFinished(() => field.remove());

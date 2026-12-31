@@ -19,7 +19,6 @@ import {
   type ReactNode,
   useContext,
   useEffect,
-  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -79,7 +78,6 @@ export function WaitingDialog({
   go,
   shows,
   pick,
-  onPicked,
   onMore,
   computerOf = () => undefined,
   scope = (_computer, part) => part,
@@ -112,8 +110,6 @@ export function WaitingDialog({
   computerOf?(computer: string): string | undefined;
   /** A request the person picked outside the dialog, from a notification. */
   pick?: { id: string | null } | null;
-  /** The card took `pick`: it counts once. */
-  onPicked?(): void;
   /** Puts the card away and lists what waits, in the bar. */
   onMore(): void;
 }) {
@@ -123,11 +119,8 @@ export function WaitingDialog({
    * (`chosenItem`), though another computer's older ask arrives. */
   const [kept, setKept] = useState<string | null>(null);
   // One notification for several opens on the oldest.
-  const tookPick = useEffectEvent(() => onPicked?.());
   useEffect(() => {
-    if (!pick) return;
-    setChosen(pick.id);
-    tookPick();
+    if (pick) setChosen(pick.id);
   }, [pick]);
   const now = useNow();
   const detail = useRef<HTMLElement>(null);
