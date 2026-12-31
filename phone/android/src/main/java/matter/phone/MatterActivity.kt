@@ -28,6 +28,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.view.animation.AnimationUtils
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
@@ -129,6 +130,7 @@ internal class MatterActivity : Activity() {
     private var keyboardMoves = false
     private val bridgeSource by lazy { assetText("bridge.js") }
     private val haptics = HapticGate()
+    private var pressedAt: Long? = null
     private var lastDefaultPath: NetworkPath? = null
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = onScreen { networkChanged() }
@@ -385,6 +387,20 @@ internal class MatterActivity : Activity() {
             else if (failure != null) showWelcome(failure = failure)
             else refresh(cold = true)
         } else if (page != null && preview == null && startFailure == null) refresh()
+    }
+
+    override fun onUserInteraction() {
+        pressedAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Leaving counts as an interaction too, and may come after the focus is gone. */
+    override fun onUserLeaveHint() {
+        pressedAt = null
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) pressedAt = null
     }
 
     override fun onConfigurationChanged(configuration: Configuration) {
@@ -1126,9 +1142,11 @@ internal class MatterActivity : Activity() {
         }
     }
 
-    /** The clipboard's text, empty where it holds none, or null while the page isn't in front: a pairing screen may be over it. */
+    /** The clipboard's text, empty where it holds none, or null while the page isn't in front (a pairing screen may be over it) or nobody pressed. */
     private fun clipboardText(): String? {
         if (!hasWindowFocus() || pairingView != null) return null
+        val exploring = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+        if (!clipboardReadable(pressedAt, SystemClock.elapsedRealtime(), exploring)) return null
         val clip = getSystemService(ClipboardManager::class.java).primaryClip ?: return ""
         return (0 until clip.itemCount).firstNotNullOfOrNull { clip.getItemAt(it).text }?.toString().orEmpty()
     }

@@ -10,6 +10,18 @@ import org.junit.rules.TemporaryFolder
 class PhoneRulesTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun theClipboardIsReadWithinFiveSecondsOfAPress() {
+        assertTrue(clipboardReadable(pressedAt = 1_000, now = 1_000, exploring = false))
+        assertTrue(clipboardReadable(pressedAt = 1_000, now = 6_000, exploring = false))
+        assertFalse(clipboardReadable(pressedAt = 1_000, now = 6_001, exploring = false))
+        assertFalse(clipboardReadable(pressedAt = null, now = 1_000, exploring = false))
+    }
+
+    @Test fun aScreenReadersClickIsNoPressSoTheClipboardAsksForNone() {
+        assertTrue(clipboardReadable(pressedAt = null, now = 1_000, exploring = true))
+        assertTrue(clipboardReadable(pressedAt = 1_000, now = 60_000, exploring = true))
+    }
+
     @Test fun aLaterComputerWithTheShownFingerprintKeepsThePage() {
         assertEquals("shown", pageToShow("shown", mapOf(0 to "other", 1 to "shown")) { it })
     }

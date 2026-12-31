@@ -42,7 +42,7 @@ While a view has its whole page bare (`window.matterDevice.bare(true)`) the syst
 
 Touch feedback follows Android settings and uses at most one pulse per 100 ms. Pairing gives feedback when a computer is added or refused. External links answer whether Android could open them.
 
-WebView refuses a page the clipboard, so `navigator.clipboard.readText()` and `read()` ask the app, for text alone. `bridge.js` asks only at a press, as the browser counts one (`navigator.userActivation`), and the app answers Matter's own page while it is in front with no pairing screen over it. Anything else is refused with the browser's own `NotAllowedError`. From Android 12 on, the system says so when Matter first reads what another app copied.
+WebView refuses a page the clipboard, so `navigator.clipboard.readText()` and `read()` ask the app, for text alone. `bridge.js` asks only at a press, as the browser counts one (`navigator.userActivation`), and the app answers Matter's own page while it is in front with no pairing screen over it, within 5 seconds of a touch or key it saw itself; leaving the app or losing the focus ends that. A screen reader's click reaches the app as neither, so while one explores by touch the app asks for no press of its own. Anything else is refused with the browser's own `NotAllowedError`. From Android 12 on, the system says so when Matter first reads what another app copied.
 
 The Android Sharesheet accepts text, links and files read from Matter's three served origins. Android gives the receiving app time to open the copy, which expires after ten minutes. Matter receives no completion signal from that app.
 

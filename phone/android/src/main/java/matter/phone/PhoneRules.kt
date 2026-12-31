@@ -102,5 +102,12 @@ internal class HapticGate {
     }
 }
 
+/** As long as a browser counts a press. */
+private const val PRESS_MS = 5_000L
+
+/** Whether the page may read the clipboard now. A screen reader's click reaches no activity as a press, so none is asked while it explores by touch. */
+internal fun clipboardReadable(pressedAt: Long?, now: Long, exploring: Boolean): Boolean =
+    exploring || (pressedAt != null && now - pressedAt <= PRESS_MS)
+
 internal fun openExternal(raw: String, launch: (URI) -> Boolean): Boolean =
     externalLink(raw)?.let(launch) ?: false
