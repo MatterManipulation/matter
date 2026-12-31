@@ -431,6 +431,7 @@ export function MatterWorkspace({
       : kept;
   const card = cards.cardFor({
     waiting: cardAsks.length > 0 && (inHand || putAway === null),
+    asksInPlace,
     installsStepAside: matterAsks.askedMatter && matterAsks.conversationInFront,
   });
   const row = titleRow.withFit(placed.rowFit);

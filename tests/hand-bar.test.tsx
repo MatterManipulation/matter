@@ -1013,6 +1013,39 @@ test("news that comes while a sheet is open stays until the person could read it
   expect(news()).toBeNull();
 });
 
+test("news waits while the page itself asks, and comes with its whole time once that is answered, after another's card", async () => {
+  const page = asking(true);
+  let tell: (finished: FinishedCard) => void = () => {};
+  let ask: (waiting: AgentWaiting[]) => void = () => {};
+  await start({
+    area: started([quarkWindow("q1")]),
+    agents: [PUSH, LINT],
+    waiting: [ASKS],
+    onFinished: (given) => (tell = given),
+    onWaiting: (hear) => (ask = hear),
+    View: page.View,
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+  await act(async () => tell({ id: "f", from: "Matter", line: "Done", conversation: MATTER }));
+  expect(news()).toBeNull();
+  await wait(20_000);
+  expect(news()).toBeNull();
+  // Answered as another's ask waits: that one's card goes first.
+  await act(async () => {
+    page.asks(false);
+    ask([OTHER]);
+  });
+  expect(card()?.textContent).toContain("pnpm lint");
+  expect(news()).toBeNull();
+  await act(async () => ask([]));
+  expect(news()?.textContent).toContain("Done");
+  await wait(5_000);
+  expect(news()?.textContent).toContain("Done");
+  await wait(1_500);
+  expect(news()).toBeNull();
+});
+
 /** A view with a dialog of its own, which its button puts to work. */
 function Asking() {
   const [busy, setBusy] = useState(false);

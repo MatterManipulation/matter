@@ -160,11 +160,13 @@ export function useMarkCards({
   // replaying it can skip.
   const cardFor = ({
     waiting,
+    asksInPlace,
     installsStepAside,
-  }: Pick<Parameters<typeof underTheMark>[0], "waiting" | "installsStepAside">) =>
+  }: Pick<Parameters<typeof underTheMark>[0], "waiting" | "asksInPlace" | "installsStepAside">) =>
     underTheMark({
       shows: workspaceShows,
       waiting,
+      asksInPlace,
       installs: unwatched,
       installsStepAside,
       installsRead,
