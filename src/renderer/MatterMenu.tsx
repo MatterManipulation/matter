@@ -39,6 +39,7 @@ import { useShortcutRegistry } from "./shortcuts/use-shortcuts.tsx";
 import { updateCountAtom } from "./update-plan.ts";
 import { useTrying } from "./use-trying.ts";
 import { TitleIcon } from "./WindowFrame.tsx";
+import { askLine, lineWho, rowOf, type WaitingItem } from "./waiting.ts";
 import type { WindowId } from "./window-area.ts";
 import { WINDOW_LAYOUTS, type WindowLayout } from "./window-layout.ts";
 import { titleText, type WindowTitle } from "./window-places.ts";
@@ -203,6 +204,7 @@ export function MatterMenu({
   conversationName,
   onAddQuarks,
   onWaiting,
+  asks = [],
   onNotification,
   updates,
   onUpdates,
@@ -233,6 +235,8 @@ export function MatterMenu({
   onAddQuarks: () => void;
   /** Opens what waits for the person; absent while nothing does. */
   onWaiting?: () => void;
+  /** Everything that waits for the person, and what a press on it opens. */
+  asks?: readonly { readonly item: WaitingItem; show(): void }[];
   /** Opens what the newest unseen notification is about; absent while none is unseen. */
   onNotification?: () => void;
   updates: string | undefined;
@@ -339,8 +343,13 @@ export function MatterMenu({
             : undefined;
   /** A conversation that waits for the person has its own row under "Needs
    * you", which opens it: the status line doesn't say it a second time. */
-  const waitingListed =
-    onWaiting !== undefined && conversations.some((each) => AGENT_STANDS_ON_PERSON.has(each.state));
+  const standing = conversations.filter((each) => AGENT_STANDS_ON_PERSON.has(each.state));
+  // What none of those rows stands for has its own: a quark's request, or one
+  // an agent's call raised as it works.
+  const listedAsks = asks.filter(
+    ({ item }) => !standing.some(({ owner, computer }) => rowOf(item, owner, computer)),
+  );
+  const waitingListed = onWaiting !== undefined && standing.length + listedAsks.length > 0;
   const status =
     !waitingListed &&
     (heading.attention || summary.tone === "active" || onWaiting !== undefined || !!onNotification);
@@ -452,8 +461,14 @@ export function MatterMenu({
             </div>
           )}
           {details && <StatusDetails items={summary.items} act={act} />}
-          {conversations.length > 0 && (
+          {conversations.length + listedAsks.length > 0 && (
             <ConversationActivity
+              asks={listedAsks.map(({ item, show }) => ({
+                id: item.id,
+                who: lineWho(item).who,
+                title: askLine(item),
+                show: act(show),
+              }))}
               conversations={conversations.map((conversation) => ({
                 ...conversation,
                 name:

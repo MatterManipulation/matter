@@ -1,8 +1,8 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import type { AgentControlResult } from "../../sdk/agent-controls.ts";
-import type { QuestionDraft } from "../../sdk/agent-questions.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
 import type { ConversationControls } from "./controls.ts";
+import { forgetQuestionDrafts } from "./question-drafts.ts";
 
 type Side = Extract<ConversationAddress, { kind: "side" }>;
 
@@ -65,13 +65,11 @@ type SideLane = ReturnType<typeof sideLane>;
 
 /**
  * What is kept of each computer's conversations while they aren't drawn: the
- * side question open beside each, and what the person had chosen or typed on
- * the questions waiting in them, by question. Ended, each side question is
- * closed; a lane or drafts asked for after are new.
+ * side question open beside each. Ended, each is closed; a lane asked for
+ * after is new.
  */
 export class ConversationKeeps {
   private readonly sides = new Map<string, SideLane>();
-  private readonly drafts = new Map<string, Map<string, QuestionDraft>>();
   private readonly listeners = new Set<() => void>();
   private readonly changed = () => {
     for (const listener of [...this.listeners]) listener();
@@ -97,15 +95,6 @@ export class ConversationKeeps {
     return this.sides.get(JSON.stringify([computer, conversation]))?.shown();
   }
 
-  /** The drafts of the questions waiting on `computer`, by question. */
-  questionDrafts(computer: string): Map<string, QuestionDraft> {
-    const known = this.drafts.get(computer);
-    if (known) return known;
-    const made = new Map<string, QuestionDraft>();
-    this.drafts.set(computer, made);
-    return made;
-  }
-
   /** Ends what is kept of every computer `keep` doesn't name, or of all. */
   end(keep: (computer: string) => boolean = () => false) {
     let ended = false;
@@ -116,7 +105,6 @@ export class ConversationKeeps {
       this.sides.delete(key);
       ended = true;
     }
-    for (const computer of this.drafts.keys()) if (!keep(computer)) this.drafts.delete(computer);
     if (ended) this.changed();
   }
 }
@@ -128,10 +116,10 @@ export const useWindowKeeps = () => useContext(KeepsContext);
 
 /**
  * Keeps, for the conversation window drawn inside it, each computer's side
- * questions and question drafts while another computer's conversation is
- * shown: what is in its keyed pane goes with a switch, what is here doesn't.
- * Each ends with this, as the window closes, or once its computer is no
- * longer among `computers` (those it can show; null while not known).
+ * questions while another computer's conversation is shown: what is in its
+ * keyed pane goes with a switch, what is here doesn't. Each ends with this, as
+ * the window closes, or once its computer is no longer among `computers` (those
+ * it can show; null while not known), and so do that computer's question drafts.
  */
 export function KeptPerComputer({
   computers,
@@ -143,7 +131,10 @@ export function KeptPerComputer({
   const [keeps] = useState(() => new ConversationKeeps());
   useEffect(() => () => keeps.end(), [keeps]);
   useEffect(() => {
-    if (computers) keeps.end((computer) => computers.has(computer));
+    if (!computers) return;
+    const shows = (computer: string) => computers.has(computer);
+    keeps.end(shows);
+    forgetQuestionDrafts(shows);
   }, [keeps, computers]);
   return <KeepsContext value={keeps}>{children}</KeepsContext>;
 }

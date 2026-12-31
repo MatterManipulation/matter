@@ -61,39 +61,37 @@ app.whenReady().then(async () => {
     await window.loadFile(join(fixtureDir, "page.html"));
     const palettes = appearanceSnapshot().themes.map((theme) => theme.palette);
 
-    // 1) Waiting-line and card arrows + Later real presses.
-    const chipControls = [];
+    // 1) Real presses on the small bar's buttons, over the title row.
+    const cardControls = [];
     for (const density of ["comfortable", "compact"] as const) {
       const zoom = pageZoom(density);
       window.webContents.setZoomFactor(zoom);
       window.setContentSize(1440, 700);
       await window.webContents.executeJavaScript(`window.atSize(${1440 / zoom}, ${700 / zoom})`);
-      for (const card of [false, true]) {
-        await window.webContents.executeJavaScript(`window.drawChipControls(${card})`);
-        const controls = [];
-        for (const label of ["Next request", "Previous request", "Later"]) {
-          await painted(window.webContents);
-          const point = await window.webContents.executeJavaScript(
-            `window.chipPoint(${JSON.stringify(label)})`,
-          );
-          if (point.region !== "no-drag") {
-            controls.push({ label, ...point, pressed: null });
-            continue;
-          }
-          const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) };
-          window.webContents.sendInputEvent({ type: "mouseMove", ...position });
-          click(window.webContents, position);
-          const pressed = await window.webContents.executeJavaScript(
-            `window.chipPressed(${JSON.stringify(label)})`,
-          );
-          controls.push({ label, ...point, pressed });
+      await window.webContents.executeJavaScript("window.drawCardControls()");
+      const controls = [];
+      for (const label of ["1 more waiting", "Open", "Put away"]) {
+        await painted(window.webContents);
+        const point = await window.webContents.executeJavaScript(
+          `window.cardPoint(${JSON.stringify(label)})`,
+        );
+        if (point.region !== "no-drag") {
+          controls.push({ label, ...point, pressed: null });
+          continue;
         }
-        chipControls.push({ density, card, controls });
-        await window.webContents.executeJavaScript("window.clearChipControls()");
+        const position = { x: Math.round(point.x * zoom), y: Math.round(point.y * zoom) };
+        window.webContents.sendInputEvent({ type: "mouseMove", ...position });
+        click(window.webContents, position);
+        const pressed = await window.webContents.executeJavaScript(
+          `window.cardPressed(${JSON.stringify(label)})`,
+        );
+        controls.push({ label, ...point, pressed });
       }
+      cardControls.push({ density, controls });
+      await window.webContents.executeJavaScript("window.clearCardControls()");
     }
 
-    // 2) Real pointer hover + click across header controls, tabs, mark and chip.
+    // 2) Real pointer hover + click across header controls, tabs, mark and the small bar.
     const pointers = [];
     for (const density of ["comfortable", "compact"] as const) {
       const zoom = pageZoom(density);
@@ -483,7 +481,7 @@ app.whenReady().then(async () => {
 
     await write(
       process.stdout,
-      `${JSON.stringify({ chipControls, paneTabs, belowNative, pointers, pageView, chooser, questionRoom, sheetHead })}\n`,
+      `${JSON.stringify({ cardControls, paneTabs, belowNative, pointers, pageView, chooser, questionRoom, sheetHead })}\n`,
     );
   } catch (error) {
     exitCode = 1;

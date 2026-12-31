@@ -65,17 +65,21 @@ const DECLINE = "reject";
 /** The request OpenCode's `asked` is, on the call `call` names when Matter
  * reported it, in a session whose folder is `folder`. Only allowing once is
  * offered: OpenCode's "always" saves a rule in its own store, beyond Matter's
- * modes and past this conversation. */
+ * modes and past this conversation. OpenCode names the commands of a line
+ * apart, without what joins them: `command` is the line itself, where the call
+ * said it. */
 export function approvalOf(
   asked: Asked,
   call: string | undefined,
   servers: readonly string[],
   folder: string,
+  command?: string,
 ): ApprovalRequest {
   const mcp = mcpOf(asked.action, servers);
   const patches = filePatches(asked.metadata);
   const resources = asked.resources.filter((resource) => resource !== "*");
-  const input = patches ?? (resources.length ? resources.join("\n") : undefined);
+  const line = asked.action === "shell" ? command : undefined;
+  const input = patches ?? line ?? (resources.length ? resources.join("\n") : undefined);
   return {
     id: asked.id,
     ...(call ? { call } : {}),

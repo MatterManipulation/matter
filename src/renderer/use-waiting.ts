@@ -37,6 +37,10 @@ export function useWaiting(
       setPutAway(null);
       setPicked({ id });
     },
-    later: () => setPutAway(new Set(waiting.map((item) => item.id))),
+    later: () => {
+      setPutAway(new Set(waiting.map((item) => item.id)));
+      // Picked once: what arrives next shows as anything unpicked does.
+      setPicked(null);
+    },
   };
 }

@@ -2,6 +2,7 @@ import type { ShownAsk } from "@matter/ui/host";
 import type { AgentWaiting, OwnAgentWaiting, QuarkAgentWaiting } from "../agent/bridge.ts";
 import type { ApprovalView, QuestionView } from "../agent/view.ts";
 import { namedPlace, quarkAgentLine } from "../sdk/agent-label.ts";
+import { questionTitle } from "../sdk/agent-questions.ts";
 import {
   askedIn,
   type ConfirmationRequest,
@@ -16,6 +17,7 @@ import {
   targetKey,
 } from "../sdk/conversations.ts";
 import type { ShownConversation } from "../sdk/desktop.ts";
+import { stepOf } from "../ui/conversation/tool-steps.ts";
 import { withoutKey } from "../without-key.ts";
 import type { WindowId } from "./window-area.ts";
 
@@ -224,6 +226,23 @@ export const farAskOf = (
       sameTree(item.owner.owner.parent, root.parent),
   );
 
+/** Whether `owner`'s row in the mark's menu, on `computer`, stands for `item`:
+ * the conversation it is answered in, or the tree another computer started. */
+export function rowOf(
+  item: WaitingItem,
+  owner: ShownConversation | HelperConversation,
+  computer: string,
+): boolean {
+  if (computer !== item.computer) return false;
+  if (owner.kind === "helper") return farAskOf([item], owner, computer) !== undefined;
+  const where = answeredIn(item);
+  return owner.kind === "quark"
+    ? where?.kind === "quark" &&
+        where.installation === owner.installation &&
+        where.key === owner.key
+    : where?.kind === "matter";
+}
+
 /** An item as its conversation's panel says it draws it, which Open puts in front there. */
 export const shownAskOf = (item: WaitingItem): ShownAsk =>
   item.kind === "confirmation"
@@ -279,8 +298,8 @@ export function answeredIn(item: WaitingItem): ShownConversation | undefined {
     : { kind: "matter" };
 }
 
-/** Whose an item is, named once, and the conversation it is in, as the line
- * beside the mark says them. */
+/** Whose an item is, named once, and the conversation it is in, as its card
+ * says them. */
 export function lineWho(item: WaitingItem): { who: string; conversation?: string } {
   if (item.kind === "confirmation" && item.request.permission)
     return { who: item.request.permission.askedBy };
@@ -290,7 +309,11 @@ export function lineWho(item: WaitingItem): { who: string; conversation?: string
   }
   const { owner } = item;
   if (owner.kind === "matter-agent") return { who: "Matter's agent" };
-  if (owner.kind === "own") return { who: "Matter's agent", conversation: owner.name };
+  // A helper's name says whose it is, and from which computer it was started.
+  if (owner.kind === "own")
+    return owner.owner.kind === "helper"
+      ? { who: owner.name }
+      : { who: "Matter's agent", conversation: owner.name };
   const [who, conversation] = quarkAgentLine(
     owner.quark.title,
     namedPlace(owner.quark.title, owner.place) ?? owner.name,
@@ -312,6 +335,19 @@ export function chosenItem(
   if (picked) return picked;
   const before = items.find((item) => item.id === shown);
   return (before && items.find((item) => item.computer === before.computer)) ?? items[0];
+}
+
+/** What an item asks, in the words that name it where one line does: a
+ * request's title, then the first thing it states, which tells two alike apart
+ * ("Add a marketplace? github.com/mira/quarks"). */
+export function askLine(item: WaitingItem): string {
+  if (item.kind === "confirmation") {
+    const [first] = item.request.rows;
+    // As written, a path's or a name's own marks included.
+    const [line] = first?.value.trim().split("\n", 1) ?? [];
+    return line ? `${item.request.title} ${line}` : item.request.title;
+  }
+  return item.kind === "question" ? questionTitle(item.question) : stepOf(item.approval).label;
 }
 
 /** Whether the dialog opens by itself: something arrived that wasn't there

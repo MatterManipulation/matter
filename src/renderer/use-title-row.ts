@@ -1,16 +1,7 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useState } from "react";
-import { flushSync } from "react-dom";
+import { useEffect, useState } from "react";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { rowMark, shownMarkWidth, stageMark } from "./mark-place.ts";
-import {
-  ROW_CHIP_SIGN,
-  rowEnds,
-  rowMarkLeft,
-  rowMiddle,
-  rowWithChip,
-  type TitleRowFit,
-  titleRowRoom,
-} from "./title-row.ts";
+import { rowEnds, rowMarkLeft, type TitleRowFit, titleRowRoom } from "./title-row.ts";
 
 /** What Chromium tells a page whose title bar Electron draws the window's
  * buttons over (`titleBarOverlay`, off a Mac); not in TypeScript's DOM types. */
@@ -67,8 +58,8 @@ function useTitleRowRoom(
   return room;
 }
 
-/** Native geometry is read before layout; withFit reads that layout's one
- * answer to place the chip and keep the headers clear of it. */
+/** Native geometry is read before layout; `withFit` takes that layout's one
+ * answer, which keeps the headers clear of the mark. */
 export function useTitleRow({
   width,
   bridge,
@@ -85,25 +76,6 @@ export function useTitleRow({
   compact: boolean;
 }) {
   const room = useTitleRowRoom(width, bridge);
-  const [beside, setBeside] = useState<HTMLElement | null>(null);
-  const [occupied, setOccupied] = useState(0);
-  // The host sizes to its in-flow chip. Fixed cards contribute no width.
-  // Its cap comes from the hypothetical layout, independent of this read,
-  // so measuring the chip cannot change whether headers use the row.
-  useLayoutEffect(() => {
-    if (!beside || !inRow) {
-      setOccupied(0);
-      return;
-    }
-    const read = () => setOccupied(beside.getBoundingClientRect().width);
-    read();
-    if (typeof ResizeObserver === "undefined") return;
-    // A new chip must keep controls clear in this frame, before Chromium
-    // paints and publishes its native drag regions.
-    const observer = new ResizeObserver(() => flushSync(read));
-    observer.observe(beside);
-    return () => observer.disconnect();
-  }, [beside, inRow]);
   const inTheRow = rowMark(
     rowMarkLeft(room, compact),
     shownMarkWidth(size, room, compact),
@@ -113,35 +85,9 @@ export function useTitleRow({
   const mark = inRow ? inTheRow : onStage;
   // Where what pours from the mark starts, and what goes home to it lands.
   const middle = inRow ? inTheRow.middle : { x: width / 2, y: onStage.middle };
-  // What hangs from the mark is drawn apart from the shell (portals), so it
-  // reads where to hang from the page's root.
-  const { hang } = mark;
-  useLayoutEffect(() => {
-    const root = document.documentElement.style;
-    if (hang === null) {
-      root.removeProperty("--mark-hang-left");
-    } else {
-      root.setProperty("--mark-hang-left", `${hang}px`);
-    }
-  }, [hang]);
   return {
     middle,
     bare: rowEnds(room, inTheRow.end, width),
-    withFit: (fit: TitleRowFit) => ({
-      room,
-      mark,
-      ends: rowWithChip(fit.bare, occupied),
-      beside: {
-        ...fit.chip,
-        ref: setBeside,
-        element: inRow ? beside : null,
-        style: {
-          left: fit.bare.start,
-          top: rowMiddle(compact),
-          maxWidth: fit.chip.maxWidth,
-          "--title-row-chip-min": `${ROW_CHIP_SIGN}px`,
-        } as CSSProperties,
-      },
-    }),
+    withFit: (fit: TitleRowFit) => ({ room, mark, ends: fit.bare }),
   };
 }

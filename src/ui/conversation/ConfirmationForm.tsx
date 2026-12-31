@@ -1,13 +1,4 @@
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   CONFIRMATION_NOTE_MAX,
   type ConfirmationRequest,
@@ -41,13 +32,14 @@ export type RequestAnswered = { ok: true } | { ok: false; problem?: Problem };
  * types, a note for the agent when one can go, and the answer, which goes to
  * main through `answer`. One answer goes at a time; one main didn't take says
  * why and leaves the request as it was. `armed` false holds the answers, as a
- * card that just appeared does; `actions` stand apart before them.
+ * card that just appeared does. On a card of its own (`carded`), whose row
+ * holds the answers too, a note is behind "…" at their end.
  */
 export function ConfirmationForm({
   request,
   answer,
   armed,
-  actions,
+  carded = false,
   openLink,
 }: {
   request: ConfirmationRequest;
@@ -55,7 +47,7 @@ export function ConfirmationForm({
   armed: boolean;
   /** Opens a source's link in the person's browser, as the page in front of them opens links. */
   openLink(url: string): void | Promise<void>;
-  actions?: ReactNode;
+  carded?: boolean;
 }) {
   const finger = useFinger();
   const touch = useFingerAnswer();
@@ -94,7 +86,7 @@ export function ConfirmationForm({
   const typedSatisfied = !request.typeToConfirm || typed === request.typeToConfirm;
   const ready = armed && !sending && inputSatisfied && typedSatisfied;
   // Its computer away, nothing it holds is answered, a cancel included: what
-  // is typed stays, and its way out is the card's own (Later).
+  // is typed stays, and its way out is the card's own ×.
   const away = useComputerAway();
   const send = async (decision: "confirmed" | "cancelled", alternative?: true) => {
     if (answering.current || away) return;
@@ -244,9 +236,11 @@ export function ConfirmationForm({
               />
             </label>
           ) : (
-            <button type="button" className="confirm-add-note" onClick={() => setNoting(true)}>
-              Add a note for the agent
-            </button>
+            !carded && (
+              <button type="button" className="confirm-add-note" onClick={() => setNoting(true)}>
+                Add a note for the agent
+              </button>
+            )
           ))}
         {request.typeToConfirm && (
           <label className="confirm-note">
@@ -279,12 +273,10 @@ export function ConfirmationForm({
         ) : null}
       </div>
       <div className="confirm-answers">
-        {permission ? (
+        {permission && (
           <span className="confirm-answers-aside confirm-remembered" id={remembered}>
             Keep off is remembered: agents can't ask for this again.
           </span>
-        ) : (
-          actions && <span className="confirm-answers-aside">{actions}</span>
         )}
         <Button
           size="sm"
@@ -318,6 +310,17 @@ export function ConfirmationForm({
         >
           {request.confirmLabel}
         </Button>
+        {carded && !noting && takesNote(request) && (
+          <Tooltip label="Add a note for the agent">
+            <button
+              type="button"
+              className="matter-menu-button conversation-approval-more"
+              onClick={() => setNoting(true)}
+            >
+              <Icon name="more" />
+            </button>
+          </Tooltip>
+        )}
       </div>
     </form>
   );
@@ -338,6 +341,12 @@ function RequestFacts({ request }: { request: ConfirmationRequest }) {
             <span key={source}>{sourceIcon(source)}</span>
           ))}
         </div>
+      ) : null}
+      {/* A quark's first notification, which it asks to be let show. */}
+      {request.notification ? (
+        <p className="confirm-rows-summary confirm-sample">
+          <strong>{request.notification.title}</strong> {request.notification.body}
+        </p>
       ) : null}
       {request.summary ? <p className="confirm-rows-summary">{request.summary}</p> : null}
       <dl className="confirm-facts">

@@ -59,7 +59,7 @@ const shownNotificationAtom = Atom.family((computer: string) =>
     ),
   ),
 );
-/** The notification on the card under the mark: the one that arrived last
+/** The notification on the small bar: the one that arrived last
  * while Matter was in front, until it is seen, here or anywhere. Written
  * with null to put the card away. */
 export const notificationCardAtom = Atom.family((computer: string) =>
@@ -82,7 +82,7 @@ export const quarkChangesAtom = Atom.family((computer: string) =>
   valueOr(quarkChanges(computer), undefined),
 );
 /** The failed installs the person dismissed, by ID, while Matter's window
- * runs: the card under the mark and Settings → Quarks hide them alike. (In
+ * runs: the small bar and Settings → Quarks hide them alike. (In
  * an object: an atom made from a set would read it as a stream of values.) */
 const NONE_DISMISSED: { readonly ids: ReadonlySet<string> } = { ids: new Set() };
 export const dismissedInstallsAtom = Atom.keepAlive(Atom.make(NONE_DISMISSED));

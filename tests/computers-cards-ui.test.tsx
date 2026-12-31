@@ -203,16 +203,16 @@ test("a card from another computer never takes the one in front from under the p
   const studio = computer(STUDIO, "studio");
   await both(mac, studio);
   await mac.ask([deploy(10, "site")]);
-  expect(card()?.querySelector(".waiting-title")?.textContent).toBe("Deploy site?");
+  expect(card()?.querySelector(".mark-card-title")?.textContent).toBe("Deploy site?");
   // The Studio comes back with an ask its clock says is older.
   await studio.ask([deploy(1, "docs")]);
-  expect(card()?.querySelector(".waiting-title")?.textContent).toBe("Deploy site?");
-  expect(card()?.querySelector('[role="status"]')?.textContent).toBe("2 of 2");
+  expect(card()?.querySelector(".mark-card-title")?.textContent).toBe("Deploy site?");
+  expect(card()?.querySelector('button[aria-label="1 more waiting"]')).not.toBeNull();
   // Answered, the card goes on to what waits.
   await armed();
   await act(async () => buttonIn(card(), "Deploy")?.click());
   await mac.ask([]);
-  expect(card()?.querySelector(".waiting-title")?.textContent).toBe("Deploy docs?");
+  expect(card()?.querySelector(".mark-card-title")?.textContent).toBe("Deploy docs?");
 });
 
 test("a request from each computer shows once on the card, names its computer, and its answer reaches only that computer, the other's window in front", async () => {
@@ -224,15 +224,15 @@ test("a request from each computer shows once on the card, names its computer, a
   // Both computers hold a request of the same ID.
   await mac.ask([deploy(1)]);
   await studio.ask([deploy(2)]);
-  expect(card()?.querySelector('[role="status"]')?.textContent).toBe("1 of 2");
-  expect(card()?.querySelector(".waiting-who")?.textContent).toContain("·\u00a0mac");
+  expect(card()?.querySelector('button[aria-label="1 more waiting"]')).not.toBeNull();
+  expect(card()?.querySelector(".mark-card-who")?.textContent).toContain("· mac");
   await armed();
   await act(async () => buttonIn(card(), "Deploy")?.click());
   expect(mac.answers).toEqual([{ id: "deploy", decision: "confirmed" }]);
   expect(studio.answers).toEqual([]);
   await mac.ask([]);
-  expect(card()?.querySelector('[role="status"]')).toBeNull();
-  expect(card()?.querySelector(".waiting-who")?.textContent).toContain("·\u00a0studio");
+  expect(card()?.querySelector('button[aria-label$=" more waiting"]')).toBeNull();
+  expect(card()?.querySelector(".mark-card-who")?.textContent).toContain("· studio");
   await armed();
   await act(async () => buttonIn(card(), "Deploy")?.click());
   expect(studio.answers).toEqual([{ id: "deploy", decision: "confirmed" }]);

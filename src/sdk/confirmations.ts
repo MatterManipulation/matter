@@ -90,9 +90,9 @@ export const requestedBy = (request: {
 export type Asker = () => Promise<RequestCaller>;
 
 /** What a request's card offers, from who is behind it. An agent reads the
- * note the person declines with, and can wait: Later. The person asked from
+ * note the person declines with, and can wait, put away. The person asked from
  * their own window, so it is theirs to answer now: Cancel, which Escape
- * presses. Otherwise nobody reads a note, and Later puts it away. */
+ * presses. Otherwise nobody reads a note, and it can be put away. */
 export type Posture = "agent" | "person" | "nobody";
 
 export function postureOf(caller: RequestCaller | undefined): Posture {

@@ -23,12 +23,13 @@ const none: MarkFacts = {
   waiting: false,
   installs: undefined,
   installsStepAside: false,
+  installsRead: false,
   notification: null,
   finished: null,
 };
 const kind = (facts: Partial<MarkFacts>) => underTheMark({ ...none, ...facts }).kind;
 
-test("one card hangs from the mark, the first of waiting, a failed install, a notification, a finished turn, installs that only report", () => {
+test("the small bar is one card, the first of waiting, a failed install, a notification, a finished turn, installs that only report", () => {
   const all: Partial<MarkFacts> = {
     waiting: true,
     installs: failing,
@@ -43,8 +44,13 @@ test("one card hangs from the mark, the first of waiting, a failed install, a no
   expect(kind({})).toBe("none");
 });
 
-test("nothing hangs while the first open has the screen, and installs step aside while Matter's agent is asked to fix them", () => {
+test("nothing shows while the first open has the screen, and installs step aside while Matter's agent is asked to fix them", () => {
   expect(kind({ shows: false, waiting: true, notification })).toBe("none");
   expect(kind({ installs: failing, installsStepAside: true, notification })).toBe("notification");
   expect(kind({ installs: reporting, installsStepAside: true })).toBe("none");
+});
+
+test("installs under way are read once; one that fails still asks", () => {
+  expect(kind({ installs: reporting, installsRead: true })).toBe("none");
+  expect(kind({ installs: failing, installsRead: true })).toBe("failedInstall");
 });

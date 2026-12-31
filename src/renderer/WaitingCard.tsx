@@ -6,12 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import type { AgentPersonAct } from "../sdk/agent-controls.ts";
 import type { ShownConversation } from "../sdk/desktop.ts";
 import type { Problem } from "../sdk/errors.ts";
-import {
-  type Connection,
-  type Connections,
-  connectionOf,
-  type PlacedQuark,
-} from "./connections.ts";
+import { type Connection, type Connections, connectionOf } from "./connections.ts";
 import { unreached } from "./shell/computers.ts";
 import { waitingAtom } from "./shell/facts.ts";
 import { connectionsAtom } from "./shell/registry.tsx";
@@ -71,41 +66,36 @@ export function useWaitingAsks(registry: AtomRegistry.AtomRegistry, held: Connec
 type WaitingAsks = ReturnType<typeof useWaitingAsks>;
 
 /**
- * The waiting dialog as it hangs from the mark: each answer to its own
- * computer, each card drawn in its computer's scope.
+ * The waiting dialog on the small bar: each answer to its own computer, each
+ * card drawn in its computer's scope.
  */
 export function WaitingCard({
   asks: { answerOn, answerAgent, dialog },
   items,
   held,
-  everyQuark,
   scopeOf,
   showConversation,
   shows,
-  beside,
-  top,
+  showBar,
+  closeHome,
 }: {
   asks: WaitingAsks;
   /** What the card shows (`cardItems`). */
   items: readonly WaitingItem[];
   held: Connections;
-  everyQuark: readonly PlacedQuark[];
   /** Draws a part in a held computer's scope. */
   scopeOf(connection: Connection, part: ReactNode): ReactNode;
   showConversation(conversation: ShownConversation, on: string): void;
   /** Whether a window of the conversation's own on its computer is in sight. */
   shows(conversation: ShownConversation, computer: string): boolean;
-  beside: HTMLElement | null;
-  top: number;
+  /** Opens the bar, or home, which lists what waits. */
+  showBar(): void;
+  /** Closes a phone's home, which would lie over the conversation Open goes to. */
+  closeHome(): void;
 }) {
   return (
     <WaitingDialog
-      beside={beside}
       items={items}
-      iconOf={(computer, quarkId) =>
-        everyQuark.find((quark) => quark.computer === computer && quark.manifest.id === quarkId)
-          ?.iconUrl
-      }
       scope={(computer, part) => {
         const connection = connectionOf(held, computer);
         return connection ? scopeOf(connection, part) : part;
@@ -132,6 +122,7 @@ export function WaitingCard({
       onLater={dialog.later}
       go={(conversation, computer, ask) => {
         askInFront(computer, ask);
+        closeHome();
         showConversation(conversation, computer);
       }}
       shows={shows}
@@ -139,7 +130,11 @@ export function WaitingCard({
         held.all.length > 1 ? connectionOf(held, computer)?.computer.name : undefined
       }
       pick={dialog.picked}
-      top={top}
+      // Put away with it: the bar lists every one, over nothing the card says.
+      onMore={() => {
+        dialog.later();
+        showBar();
+      }}
     />
   );
 }

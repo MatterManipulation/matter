@@ -234,7 +234,7 @@ Yield Palette.publish(entries, { search? }) from @matter/sdk/backend to replace 
       text: `# Telling the person or an agent
 - yield* Person.notify({ title, body?, key?, place? }) shows the person a notification, succeeding once Matter has it; a later one with the same key replaces it, and place: Palette.open(views.entry, { id }) is where its Open goes. It fails NOTIFICATIONS_OFF once they declined, NOTIFICATIONS_LIMIT past ${QUARK_NOTIFICATIONS_PER_MINUTE} a minute, examples/notify. A decision is a confirmation instead (topic asking).
 - yield* Agents.tell("matter", text) tells Matter's agent what to look at; Agents.tell(agent, text) the agent behind a call, (yield* Call).agent, kept as it came. Past ${MATTER_AGENT_NOTES_PER_MINUTE} a minute fails AGENT_NOTES_LIMIT; no agent chosen in Matter yet, AGENT_NO_ENGINE (nothing is kept for later); an absent Matter's agent or one outside Matter, AGENT_UNAVAILABLE; one gone, AGENT_GONE. Agents's changes stream says when one is gone or works otherwise.
-- The first notification asks Allow, Decline or Later on the notification card. A told message starts with its first line and opens to Markdown when there is more to read.
+- The first notification asks the person Allow or Decline, showing it; they may put that away and answer later. A told message starts with its first line and opens to Markdown when there is more to read.
 - In a window, client.handToDraft({ to?, items, images? }) puts what the window collected into an agent's draft: to is Call.agent.id of the Matter or quark agent to hand to. An agent outside Matter has no conversation here.`,
     },
     watch: {

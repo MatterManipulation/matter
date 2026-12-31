@@ -33,6 +33,11 @@ export function useArmed(held: boolean, place = ""): boolean {
   return waited === place || !held;
 }
 
+/** What allowing once is called: "Allow", unless the engine's name for it
+ * says how far it goes ("Allow for this turn"). */
+const allowLabel = ({ name }: ApprovalView["options"][number]): string =>
+  /^(allow|yes)( once)?$/i.test(name) ? "Allow" : name;
+
 /** Keeps Enter, pressed for something else, from taking a dangerous answer. */
 export const noEnter = (danger: boolean) => (event: KeyboardEvent) => {
   if (danger && event.key === "Enter") event.preventDefault();
@@ -56,6 +61,7 @@ export function ApprovalOptions({
   answer,
   armed = true,
   aside,
+  carded = false,
   conversation,
 }: {
   approval: ApprovalView;
@@ -69,6 +75,9 @@ export function ApprovalOptions({
   armed?: boolean;
   /** What starts the row, before the options. */
   aside?: ReactNode;
+  /** On a card of its own, whose one row holds what is asked too: Decline has
+   * an edge, and whatever else there is to answer is behind "…". */
+  carded?: boolean;
 }) {
   const named = useId();
   const [sending, setSending] = useState(false);
@@ -130,21 +139,6 @@ export function ApprovalOptions({
       {label}
     </Button>
   );
-  const item = (label: string, act: () => void) => (
-    <button
-      key={label}
-      type="button"
-      role="menuitem"
-      className="matter-menu-item"
-      onClick={() => {
-        menu.close();
-        act();
-      }}
-    >
-      <span className="matter-menu-check" aria-hidden="true" />
-      <span className="matter-menu-name">{label}</span>
-    </button>
-  );
   const offers = [
     ...rest.map((option) => ({
       label: option.name,
@@ -155,7 +149,23 @@ export function ApprovalOptions({
       ? [{ label: "Decline and say why…", run: () => setDeclining(true), allows: false }]
       : []),
   ];
-  const only = offers.length === 1 ? offers[0] : undefined;
+  const item = ({ label, run, allows }: (typeof offers)[number]) => (
+    <button
+      key={label}
+      type="button"
+      role="menuitem"
+      className="matter-menu-item"
+      onKeyDown={noEnter(careful && allows)}
+      onClick={() => {
+        menu.close();
+        run();
+      }}
+    >
+      <span className="matter-menu-check" aria-hidden="true" />
+      <span className="matter-menu-name">{label}</span>
+    </button>
+  );
+  const only = offers.length === 1 && !carded ? offers[0] : undefined;
   return (
     <>
       {declining && decline ? (
@@ -202,7 +212,7 @@ export function ApprovalOptions({
           <span className="conversation-approval-buttons">
             {decline &&
               button("decline", decline.name, {
-                variant: "ghost",
+                ...(carded ? {} : { variant: "ghost" as const }),
                 onClick: () => void pick(decline.id),
               })}
             {only &&
@@ -213,12 +223,12 @@ export function ApprovalOptions({
                 onClick: only.run,
               })}
             {allow &&
-              button("allow", allow.kind === "allow_once" ? "Allow" : allow.name, {
+              button("allow", allowLabel(allow), {
                 variant: "primary",
                 onKeyDown: noEnter(careful),
                 onClick: () => void pick(allow.id),
               })}
-            {offers.length > 1 && (
+            {offers.length > 0 && !only && (
               <span ref={menu.wrap} className="matter-menu-field">
                 <Tooltip label="More choices">
                   <button
@@ -245,7 +255,7 @@ export function ApprovalOptions({
                     className="matter-menu"
                     onKeyDown={menu.onKeyDown}
                   >
-                    {offers.map((offer) => item(offer.label, offer.run))}
+                    {offers.map(item)}
                   </div>
                 )}
               </span>

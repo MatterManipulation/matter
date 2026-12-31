@@ -40,7 +40,7 @@ A quark that needs a newer Matter keeps running as it is. After you restart from
 | Matter's agent | When you ask the agent to change it. |
 | Matter, as [Appearance](#appearance) is | With Matter. |
 
-When a Matter update needs it, Matter builds your quarks again, the ones you're using first. A line beside the mark says what is building; click it for the rest. One that failed shows as a card under the mark, with **Ask Matter to fix it**.
+When a Matter update needs it, Matter builds your quarks again, the ones you're using first. A line at the top of Matter says what is building, for a few seconds. One that failed shows there as a card that stays, with **Ask Matter to fix it**.
 
 ### A marketplace quark you changed
 

@@ -51,6 +51,33 @@ export function Head({
   );
 }
 
+/** What an approval asks, in the words that title it: with the folder it
+ * reaches outside of, where it does. */
+function AskedTitle({ what }: { what: ReturnType<typeof askedWhat> }) {
+  return (
+    <>
+      {what.title}
+      {what.outside && (
+        <>
+          {" "}
+          <code className="conversation-pending-folder" title={what.outside.path}>
+            {what.outside.name}
+          </code>
+        </>
+      )}
+    </>
+  );
+}
+
+/** An approval's title on a card that says the rest under it: a command it
+ * shows whole is asked about, anything else is named as the panel names it. */
+export function ApprovalTitle({ approval }: { approval: ApprovalView }) {
+  const quarkTools = useContext(ConversationHostContext)?.quarks?.tool;
+  const what = askedWhat(approval, undefined, quarkTools);
+  const command = approval.toolKind === "execute" && what.exact && !what.outside && !approval.mcp;
+  return command ? "Run this command?" : <AskedTitle what={what} />;
+}
+
 /** What an agent asks to do, said as what it is and the exact thing, with
  * its engine's options at the row's end. */
 export function ApprovalPending({
@@ -61,7 +88,7 @@ export function ApprovalPending({
   armed,
   answer,
   folder,
-  later,
+  titledBy,
   conversation,
 }: {
   approval: ApprovalView;
@@ -73,14 +100,16 @@ export function ApprovalPending({
   armed: boolean;
   answer(option: string, note?: string): Promise<boolean>;
   folder: string | undefined;
-  /** Where it can be put away, as the mark's card can: first in its row. */
-  later?: ReactNode;
+  /** The ID of the title a card of its own already says it under
+   * (`ApprovalTitle`): what is asked isn't said again here. */
+  titledBy?: string;
 }) {
   const host = useContext(ConversationHostContext);
   const quarkTools = host?.quarks?.tool;
   const what = askedWhat(approval, step, quarkTools, folder);
   const { owner } = stepOf(step ?? approval, quarkTools);
-  const about = useId();
+  const own = useId();
+  const about = titledBy ?? own;
   const [details, setDetails] = useState(false);
   // What the request carries beyond what the panel shows: an edit's patch, what a quark's call takes.
   const carried = approval.input ?? step?.input;
@@ -103,41 +132,41 @@ export function ApprovalPending({
           })),
     [edit, diffs.length, carried, folder],
   );
+  // Away from its conversation nothing else says what a call takes: a card
+  // of its own shows it, not only under Details.
+  const alone = titledBy !== undefined && !what.aside && !edit ? carried?.trim() : undefined;
   const exact =
     edit && what.exact
       ? what.exact
           .split("\n")
           .map((path) => targetPath(path, folder).short)
           .join(", ")
-      : what.exact;
+      : (what.exact ?? alone);
   const full = edit ? what.exact : undefined;
-  const input = carried !== undefined && carried.trim() !== what.exact ? carried : undefined;
+  const input = carried !== undefined && carried.trim() !== exact ? carried : undefined;
   const opens = diffs.length > 0 || input !== undefined || full !== undefined;
   return (
     <>
-      <Head
-        icon={<StepIcon owner={owner} kind={step?.toolKind ?? approval.toolKind} />}
-        about={about}
-        title={
-          <>
-            {what.title}
-            {what.outside && (
-              <>
-                {" "}
-                <code className="conversation-pending-folder" title={what.outside.path}>
-                  {what.outside.name}
-                </code>
-              </>
-            )}
-          </>
-        }
-        tool={what.aside}
-        whose={whose}
-        count={count}
-      />
+      {titledBy === undefined ? (
+        <Head
+          icon={<StepIcon owner={owner} kind={step?.toolKind ?? approval.toolKind} />}
+          about={about}
+          title={<AskedTitle what={what} />}
+          tool={what.aside}
+          whose={whose}
+          count={count}
+        />
+      ) : (
+        what.aside && <p className="conversation-pending-named">{what.aside}</p>
+      )}
       {what.named && <p className="conversation-pending-named">{what.named}</p>}
       {exact && (
-        <pre className="conversation-pending-exact" data-path={edit ? "" : undefined} title={full}>
+        <pre
+          className="conversation-pending-exact"
+          data-path={edit ? "" : undefined}
+          data-lines={exact.includes("\n") || undefined}
+          title={full}
+        >
           {edit ? <bdi>{exact}</bdi> : exact}
         </pre>
       )}
@@ -159,21 +188,19 @@ export function ApprovalPending({
         about={about}
         answer={answer}
         armed={armed}
+        carded={titledBy !== undefined}
         conversation={conversation}
         aside={
-          <>
-            {later}
-            {opens && (
-              <button
-                type="button"
-                className="conversation-details"
-                aria-expanded={details}
-                onClick={() => setDetails(!details)}
-              >
-                Details <Chevron direction="right" />
-              </button>
-            )}
-          </>
+          opens && (
+            <button
+              type="button"
+              className="conversation-details"
+              aria-expanded={details}
+              onClick={() => setDetails(!details)}
+            >
+              Details <Chevron direction="right" />
+            </button>
+          )
         }
       />
     </>

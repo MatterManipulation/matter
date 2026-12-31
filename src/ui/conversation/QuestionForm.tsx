@@ -1,7 +1,6 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx
 import {
   type KeyboardEvent,
-  type ReactNode,
   useEffect,
   useEffectEvent,
   useId,
@@ -11,7 +10,6 @@ import {
 } from "react";
 import {
   answerFrom,
-  draftOf,
   ownWords,
   picksOf,
   type QuestionAnswer,
@@ -31,6 +29,8 @@ import { enterSends, NO_KEYS } from "./composing.ts";
 import { useConversationComputer } from "./host.ts";
 import { answerWords, lostLine, useLostAnswer } from "./lost-answers.ts";
 import { Menu, OwnWordsField, ROW, type Row, Rows, stepRows, Typed } from "./QuestionFields.tsx";
+import { questionCardTitle } from "./question-card-title.ts";
+import { dropQuestionDraft, useQuestionDraft } from "./question-drafts.ts";
 import type { ConversationQuestion as QuestionView } from "./types.ts";
 import { useFinger } from "./use-finger.ts";
 
@@ -114,16 +114,17 @@ function useReplies(reply: (reply: QuestionReply) => Promise<boolean>, armed: bo
  * card of one question go in the message box where one is lent (`box`), in
  * a field of the card's own otherwise. One reply goes at a time and comes
  * back, saying so, when it didn't reach the agent. `armed` false holds what
- * sends, as a card that just appeared does; `actions` sit in the head.
+ * sends, as a card that just appeared does. On a card with a title of its own
+ * (`titledBy`) it has no head: Decline stands beside Send, and what the title
+ * says whole isn't said again.
  */
 export function QuestionForm({
   question,
   reply,
   armed = true,
-  actions,
+  titledBy,
   whose,
   count = 1,
-  kept,
   settled = false,
   box,
   takesFocus = false,
@@ -131,18 +132,17 @@ export function QuestionForm({
 }: {
   question: QuestionView;
   /** The conversation whose agent asks it, on the computer it is drawn for:
-   * an answer lost on the way there says so (`sendAnswer`). */
+   * an answer lost on the way there says so (`sendAnswer`), and the question
+   * drawn again has what the person had chosen or typed (`useQuestionDraft`). */
   conversation?: ConversationAddress | undefined;
   reply(reply: QuestionReply): Promise<boolean>;
   armed?: boolean;
-  actions?: ReactNode;
+  /** The ID of the card's title (`questionCardTitle`), where it has one. */
+  titledBy?: string;
   /** Who asks, where it isn't the conversation's own agent: a subagent. */
   whose?: string | undefined;
   /** How many wait, this one first. */
   count?: number;
-  /** Where its draft is kept by whoever draws it, so the same question drawn
-   * again starts from what the person had chosen or typed. */
-  kept?: Map<string, QuestionDraft>;
   /** Answered elsewhere: it shows what the person had, with nothing to send. */
   settled?: boolean;
   box?: AnswerBox | undefined;
@@ -153,16 +153,17 @@ export function QuestionForm({
   const { fields } = question;
   const form = useRef<HTMLFormElement>(null);
   const finger = useFinger();
-  const [draft, setDraft] = useState<QuestionDraft>(
-    () => kept?.get(question.id) ?? draftOf(fields),
-  );
+  const computer = useConversationComputer();
+  const ask = conversation && ({ owner: conversation, kind: "question", id: question.id } as const);
+  const [draft, setDraft] = useQuestionDraft(computer, ask, fields);
   const [folded, setFolded] = useState(false);
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
-  const { sending, failed, send, capture } = useReplies(reply, armed);
-  const lost = useLostAnswer(
-    useConversationComputer(),
-    conversation && { owner: conversation, kind: "question", id: question.id },
-  );
+  const { sending, failed, send, capture } = useReplies(async (next) => {
+    const taken = await reply(next);
+    if (taken && ask) dropQuestionDraft(computer, ask);
+    return taken;
+  }, armed);
+  const lost = useLostAnswer(computer, ask);
   const lostSent =
     lost?.sent.kind === "question"
       ? lost.sent.reply.action === "accept"
@@ -185,6 +186,9 @@ export function QuestionForm({
   const lifted =
     single && !wordsOf(single, isForm).name ? wordsOf(single, isForm).asked : undefined;
   const liftedId = useId();
+  /** The card's title already says it: the form's message, or a lone field's words. */
+  const titled = titledBy !== undefined && questionCardTitle(question).whole;
+  const saidIn = titledBy === undefined ? lifted !== undefined && liftedId : titled && titledBy;
   // The box takes the own words of a card that asks one thing, never a
   // secret's: the box shows what is typed.
   const ownSingle = single ? ownOf(single, draft[single.key]) : undefined;
@@ -199,11 +203,7 @@ export function QuestionForm({
   }, [held]);
   const change = (key: string, value: Value) => {
     clearTimeout(beat.current);
-    setDraft((current) => {
-      const next = { ...current, [key]: value };
-      kept?.set(question.id, next);
-      return next;
-    });
+    setDraft(key, value);
     setTouched((current) => new Set(current).add(key));
   };
   const submit = () => {
@@ -302,7 +302,8 @@ export function QuestionForm({
   // A press answers a lone single choice, unless its own words are typed in
   // the card; anything else is sent with Send.
   const typedHere = ownSingle !== undefined && !lent && ownSingle.trim() !== "";
-  const footed = !settled && (!pressSends || typedHere);
+  const sends = !pressSends || typedHere;
+  const footed = !settled && (sends || titledBy !== undefined);
   return (
     <form
       ref={form}
@@ -315,29 +316,30 @@ export function QuestionForm({
         submit();
       }}
     >
-      <Head
-        name={single ? wordsOf(single, isForm).name : undefined}
-        asked={questionTitle(question)}
-        lifted={lifted === undefined ? undefined : { words: lifted, id: liftedId }}
-        folded={folded}
-        settled={settled}
-        held={held}
-        whose={whose}
-        count={count}
-        actions={actions}
-        onFold={() => setFolded(!folded)}
-        onDecline={() => void send({ action: "decline" })}
-      />
+      {titledBy === undefined && (
+        <Head
+          name={single ? wordsOf(single, isForm).name : undefined}
+          asked={questionTitle(question)}
+          lifted={lifted === undefined ? undefined : { words: lifted, id: liftedId }}
+          folded={folded}
+          settled={settled}
+          held={held}
+          whose={whose}
+          count={count}
+          onFold={() => setFolded(!folded)}
+          onDecline={() => void send({ action: "decline" })}
+        />
+      )}
       {!folded && (
         <div className="question-body">
-          {question.message && <p className="question-message">{question.message}</p>}
+          {question.message && !titled && <p className="question-message">{question.message}</p>}
           {fields.map((field) => (
             <Field
               key={field.key}
               field={field}
               isForm={isForm}
-              named={field !== single}
-              askedIn={field === single && lifted !== undefined ? liftedId : undefined}
+              named={field !== single || (titledBy !== undefined && isForm)}
+              askedIn={field === single && !(titled && isForm) && saidIn ? saidIn : undefined}
               value={draft[field.key]}
               invalid={touched.has(field.key) && unfit.has(field.key)}
               held={held}
@@ -354,15 +356,22 @@ export function QuestionForm({
       {/* Outside the questions, which scroll where the card has no room. */}
       {!folded && footed && (
         <div className="question-actions">
-          <Button
-            size="sm"
-            type="submit"
-            variant="primary"
-            busy={sending?.action === "accept"}
-            disabled={sending === undefined && (held || !ready)}
-          >
-            {sending?.action === "accept" ? "Sending…" : "Send"}
-          </Button>
+          {titledBy !== undefined && (
+            <Button size="sm" disabled={held} onClick={() => void send({ action: "decline" })}>
+              Decline
+            </Button>
+          )}
+          {sends && (
+            <Button
+              size="sm"
+              type="submit"
+              variant="primary"
+              busy={sending?.action === "accept"}
+              disabled={sending === undefined && (held || !ready)}
+            >
+              {sending?.action === "accept" ? "Sending…" : "Send"}
+            </Button>
+          )}
         </div>
       )}
       {lost && sending === undefined ? (
@@ -380,10 +389,9 @@ export function QuestionForm({
   );
 }
 
-/** The card's head, one row: the question's short name
+/** The panel's head, one row: the question's short name
  * (folded, its words beside it), or a lone question's own words where it has
- * no name (`lifted`); a fold; who asks and how many wait; what the host adds;
- * and × to decline. */
+ * no name (`lifted`); a fold; who asks and how many wait; and × to decline. */
 function Head({
   name,
   asked,
@@ -393,7 +401,6 @@ function Head({
   held,
   whose,
   count,
-  actions,
   onFold,
   onDecline,
 }: {
@@ -405,7 +412,6 @@ function Head({
   held: boolean;
   whose: string | undefined;
   count: number;
-  actions: ReactNode;
   onFold(): void;
   onDecline(): void;
 }) {
@@ -435,7 +441,6 @@ function Head({
         </span>
       )}
       {count > 1 && <span className="question-count">1 of {count}</span>}
-      {actions}
       {!settled && (
         <Tooltip label="Decline">
           <Button
@@ -491,7 +496,7 @@ function Field({
   const askedId = useId();
   const name = words.name;
   const labelledBy = name ? nameId : (askedIn ?? (words.asked ? askedId : undefined));
-  const describedBy = name && words.asked ? askedId : undefined;
+  const describedBy = name && words.asked ? (askedIn ?? askedId) : undefined;
   const sent = sending?.action === "accept" ? picksOf(sending.content[field.key])[0] : undefined;
   const shared = { held, sent, settled, labelledBy, describedBy, onPress };
   const control =

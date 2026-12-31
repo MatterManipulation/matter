@@ -48,23 +48,41 @@
   box-shadow: var(--matter-focus-ring);
 }
 
-/* ━━ Toasts: the toast library reads its palette from these. Its own
-   stylesheet, injected after Matter's, sets a black or white palette and a
-   system face per theme on [data-sonner-toaster][data-sonner-theme]: this
-   outranks it, so every toast is Matter's in every theme. ━━ */
+/* ━━ Small notices, in the small bar's place and look: words with a mark of
+   how it went, as wide as they are. The toast library's own stylesheet,
+   injected after Matter's, sets a black or white palette and a system face
+   per theme on [data-sonner-toaster][data-sonner-theme]: this outranks it, so
+   every notice is Matter's in every theme. ━━ */
 :root [data-sonner-toaster][data-sonner-theme] {
-  --normal-bg: var(--matter-raised);
-  --normal-border: var(--matter-border);
+  /* Solid: they lie over the page's words and buttons. */
+  --normal-bg: var(--matter-solid-window);
+  --normal-border: var(--matter-glass-edge);
   --normal-text: var(--matter-text);
-  /* Solid, as the plain toast is: they lie over the page's words and buttons. */
-  --success-bg: color-mix(in srgb, var(--matter-ok) 10%, var(--matter-raised));
-  --success-border: color-mix(in srgb, var(--matter-ok) 30%, transparent);
-  --success-text: var(--matter-ok);
-  --error-bg: color-mix(in srgb, var(--matter-danger) 10%, var(--matter-raised));
-  --error-border: color-mix(in srgb, var(--matter-danger) 30%, transparent);
-  --error-text: var(--matter-danger);
   font-family: var(--matter-font);
-  font-size: 11px;
+}
+:root:not([data-glass]) [data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--matter-raised);
+}
+:root [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled="true"] {
+  left: 50%;
+  right: auto;
+  width: max-content;
+  min-height: 40px;
+  max-width: min(560px, calc(100vw - 24px - var(--safe-left) - var(--safe-right)));
+  padding: 10px 16px 10px 14px;
+  border-radius: var(--matter-radius-window);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-over);
+  font-size: 13px;
+  translate: -50% 0;
+}
+:root [data-sonner-toaster][data-sonner-theme] [data-description] {
+  color: var(--matter-text-secondary);
+}
+:root [data-sonner-toaster] [data-type="success"] [data-icon] {
+  color: var(--matter-ok);
+}
+:root [data-sonner-toaster] [data-type="error"] [data-icon] {
+  color: var(--matter-danger);
 }
 :root [data-sonner-toaster][data-sonner-theme] [data-sonner-toast] button {
   font-family: inherit;

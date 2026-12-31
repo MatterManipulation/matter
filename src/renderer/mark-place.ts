@@ -1,4 +1,5 @@
 import { MARK_SIZE } from "../sdk/appearance.ts";
+import type { SeatPlace } from "./mark-seat.ts";
 import {
   markFoot,
   markHit,
@@ -6,8 +7,13 @@ import {
   STAGE_MARK_DROP,
   STAGE_MARK_WIDTH,
 } from "./nucleus-streams.ts";
-import { compactMarkRoom, rowBand, TITLE_ROW_HEIGHT, type TitleRowRoom } from "./title-row.ts";
-import { STAGE_PADDING } from "./window-layout.ts";
+import {
+  compactMarkRoom,
+  rowBand,
+  TITLE_ROW_HEIGHT,
+  type TitleRowRoom,
+  WINDOW_HEADER_HEIGHT,
+} from "./title-row.ts";
 
 /** Where Matter's mark is drawn, in CSS pixels on the page: on the stage, top
  * centre, while the first open holds the screen; in the title row, at its
@@ -21,10 +27,8 @@ export interface MarkPlace {
   /** How far inside the canvas's right edge the updates dot sits, so its right
    * edge aligns with the mark's own end (`end`) at every mark size. */
   dotInset: number;
-  /** Where what hangs from it starts. */
+  /** Where the first open's cards start under it. */
   drop: number;
-  /** The left edge of what hangs from it; none on the stage, where it hangs centred. */
-  hang: number | null;
 }
 
 /** How wide the mark is drawn in the row: as Settings says, but in compact
@@ -47,7 +51,6 @@ export function stageMark(): MarkPlace & { middle: number } {
     hit: (growth) => markHit(STAGE_MARK_WIDTH, growth, TITLE_ROW_HEIGHT),
     dotInset: Math.round((canvas.width - extent.width) / 2),
     drop: STAGE_MARK_DROP,
-    hang: null,
     /** How far down the page its shapes' middle is. */
     middle: centre.y,
   };
@@ -89,8 +92,30 @@ export function rowMark(
     middle: { x: left + extent.width / 2, y: middle },
     // Under the row, and under its shapes grown at their largest.
     drop: Math.max(TITLE_ROW_HEIGHT + 6, Math.round(top + markFoot(width) + 6)),
-    hang: Math.max(STAGE_PADDING, left - 8),
     end,
+  };
+}
+
+/** How wide the mark is drawn in a card's place for it (`.mark-card-seat`):
+ * one that asks shows it as a pulsar, whose thin beam wants more of it. */
+const SEAT_MARK_WIDTH = { asks: 54, tells: 38 } as const;
+
+/** The mark in the place a card keeps for it, its shapes centred on it: as
+ * tall to a press as the card's head. */
+export function seatMark(seat: SeatPlace): MarkPlace {
+  const width = SEAT_MARK_WIDTH[seat.asks ? "asks" : "tells"];
+  const { canvas, extent, centre, unit } = markLayout(width, 1);
+  const top = Math.round(seat.y - (centre.y + unit * 0.04));
+  return {
+    width,
+    canvas: { left: Math.round(seat.x - canvas.width / 2), top },
+    hit: (growth) => ({
+      top: seat.y - WINDOW_HEADER_HEIGHT / 2 - top,
+      width: markLayout(width, growth).extent.width,
+      height: WINDOW_HEADER_HEIGHT,
+    }),
+    dotInset: Math.round((canvas.width - extent.width) / 2),
+    drop: seat.y + WINDOW_HEADER_HEIGHT / 2,
   };
 }
 

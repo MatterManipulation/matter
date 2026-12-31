@@ -22,11 +22,13 @@ The swirl of particles at the start of the top row. Click it, or tap ⌘ twice (
 | Warning | Something waits for your answer, a quark needs setting up or reports a problem, or a notification is unseen. |
 | Danger | Dictation is listening, or a quark has failed and nothing waits for your answer. |
 
+Something to tell you or to ask you shows on a card at the top of Matter. The mark leaves its place, opens in the card, and goes back once the card has gone. It does the same when you open the menu.
+
 A dot beside the mark means updates are waiting for Matter, quarks or agent programs. Change the mark's size with **Galaxy size** in **Settings → Appearance**.
 
 ## Matter's menu
 
-Conversations that need you, failed or are working appear above the quark tiles, grouped under **Needs you**, **Failed** and **Working**. Each row names its conversation and shows how it stands with how long: **Pending approval**, **Awaiting input** or **Needs setup** under **Needs you**; **Failed** under **Failed**; and **Working**, **Connecting**, **Waiting** (when waiting on helpers, background work or a quark's task) or **Plan ready** under **Working**. Click a row to open the conversation. **Show N more** reveals the rest after six rows. Finished conversations leave this list.
+Conversations that need you, failed or are working appear above the quark tiles, grouped under **Needs you**, **Failed** and **Working**. Each row names its conversation and shows how it stands with how long: **Pending approval**, **Awaiting input** or **Needs setup** under **Needs you**; **Failed** under **Failed**; and **Working**, **Connecting**, **Waiting** (when waiting on helpers, background work or a quark's task) or **Plan ready** under **Working**. Click a row to open the conversation. A request that belongs to no conversation has a row under **Needs you** too: click it for its card. **Show N more** reveals the rest after six rows. Finished conversations leave this list.
 
 A tile for each quark with a window: click one to open it. A lit tile is open, and a tinted one needs you. Type to [search Matter](#search-matter).
 
