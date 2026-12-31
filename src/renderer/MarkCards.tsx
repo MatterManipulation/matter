@@ -1,16 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react/Hooks";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { toast } from "sonner";
 import type { FinishedCard, ShownConversation } from "../sdk/desktop.ts";
 import type { UnseenNotification } from "../sdk/notifications.ts";
-import {
-  type Connections,
-  connectionOf,
-  type PlacedQuark,
-  type PlacedState,
-} from "./connections.ts";
+import { type Connections, connectionOf } from "./connections.ts";
 import { dismissedInstallsAtom, withDismissed } from "./shell/facts.ts";
 import { installsAtom, noticeCardAtom, type On, unseenAtom } from "./shell/notices.ts";
 import { connectionsAtom } from "./shell/registry.tsx";
@@ -26,7 +21,7 @@ import { planReusing } from "./window-requests.ts";
 type WindowArea = ReturnType<typeof useWindowArea>;
 
 /**
- * What hangs from the mark besides the waiting dialog, and what it tells the
+ * What the small bar says besides what waits for an answer, and what it tells the
  * computers: which quark's window is in front (each computer hears its own),
  * a quark's notification and where it takes the person, a turn that ended
  * in another conversation, and the installs of every computer held. One card
@@ -115,6 +110,9 @@ export function useMarkCards({
   const dismissFailure = useAtomSet(dismissedInstallsAtom);
   // The installs of every computer the page holds, on one card.
   const { installs: unwatched, computerOf: installedOn } = useAtomValue(installsAtom);
+  // Their line, once read, stays away until all that is under way is done.
+  const [installsRead, setInstallsRead] = useState(false);
+  if (installsRead && !unwatched) setInstallsRead(false);
   // A notification opens its quark's window at its place. A quark with no
   // window says it on its page, where the person reads and dismisses each.
   const openNotification = (unseen: On<UnseenNotification>) => {
@@ -157,6 +155,7 @@ export function useMarkCards({
       waiting,
       installs: unwatched,
       installsStepAside,
+      installsRead,
       notification: carded && {
         ...carded,
         quark: { ...carded.quark, title: saidBy(carded.quark.title, carded.computer) },
@@ -175,18 +174,19 @@ export function useMarkCards({
     setFinishedCard,
     installedOn,
     dismissFailure,
+    readInstalls: () => setInstallsRead(true),
     openNotification,
     cardFor,
   };
 }
 
 /**
- * The card under the mark, as `cardFor` chose it: each card's actions, the
- * waiting dialog drawn as `waiting` draws it.
+ * The small bar's card, as `cardFor` chose it, `top` pixels down the page:
+ * each card's actions, the waiting dialog drawn as `waiting` draws it.
  */
 export function MarkCards({
   card,
-  holds,
+  top,
   waiting,
   cards: {
     carded,
@@ -196,36 +196,44 @@ export function MarkCards({
     setFinishedCard,
     installedOn,
     dismissFailure,
+    readInstalls,
     openNotification,
   },
   held,
-  everyQuark,
-  frameState,
   registry,
   askToFix,
   reviewUpdates,
+  opens: { openForPerson, showSettings },
   showConversation,
   closeHome,
 }: {
   card: ReturnType<typeof underTheMark>;
-  holds: Parameters<typeof drawUnderTheMark>[1];
+  /** Where the page's cards start (`cardTop`). */
+  top: number;
   waiting(): ReactNode;
   cards: ReturnType<typeof useMarkCards>;
   held: Connections;
-  everyQuark: readonly PlacedQuark[];
-  /** Matter's state as the frame draws it. */
-  frameState: PlacedState;
   registry: AtomRegistry.AtomRegistry;
   askToFix(problem: string, on: OpensOn): void;
   reviewUpdates(quarkIds: readonly string[]): void;
+  opens: ReturnType<typeof usePersonOpens>;
   showConversation(conversation: ShownConversation, on: string): void;
   /** Closes phone Home when the person explicitly opens a conversation or fix from a card. */
   closeHome?: () => void;
 }) {
-  const quarkIconOf = (installation: string) =>
-    everyQuark.find((quark) => quark.installation === installation)?.iconUrl ??
-    frameState.quarks.find((quark) => quark.installation === installation)?.iconUrl;
-  return drawUnderTheMark(card, holds, {
+  // The cards are drawn in the page's body and small notices keep under them,
+  // so where they start is the page's to read (waiting.css).
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty(
+      "--mark-card-top",
+      `calc(${top}px + var(--safe-top))`,
+    );
+  }, [top]);
+  useLayoutEffect(
+    () => () => void document.documentElement.style.removeProperty("--mark-card-top"),
+    [],
+  );
+  return drawUnderTheMark(card, {
     waiting,
     installs: {
       onCancel: (id) => {
@@ -235,17 +243,32 @@ export function MarkCards({
       },
       onAskToFix: (failure) => {
         const on = installedOn.get(failure.id);
+        closeHome?.();
         askToFix(
           `${failure.title}: ${failure.reason}`,
           on === undefined ? SHOWN_NOW : { computer: on },
         );
       },
       onUpdate: reviewUpdates,
-      onDismiss: (id) => dismissFailure((dismissed) => withDismissed(dismissed, id)),
+      // An installed quark's page; for one that isn't, the Marketplace, where
+      // the computer it failed on is the one the Marketplace is of.
+      openOf: (failure) => {
+        const on = installedOn.get(failure.id);
+        const install = failure.kind === "install";
+        if (install && (on === undefined || on !== held.here?.computer.id)) return undefined;
+        return () => {
+          closeHome?.();
+          if (install) return openForPerson("marketplace");
+          showSettings({
+            target: { quark: failure.quark },
+            on: on === undefined ? SHOWN_NOW : { computer: on },
+          });
+        };
+      },
+      onDismiss: (ids) => dismissFailure((dismissed) => ids.reduce(withDismissed, dismissed)),
+      onGone: readInstalls,
     },
     notification: {
-      iconUrl: (shown) =>
-        everyQuark.find((quark) => quark.installation === shown.quark.installation)?.iconUrl,
       open: () => {
         clearCard();
         if (carded) openNotification(carded);
@@ -257,10 +280,6 @@ export function MarkCards({
       gone: clearCard,
     },
     finished: {
-      iconUrl: (turn) =>
-        turn.conversation.kind === "quark"
-          ? quarkIconOf(turn.conversation.installation)
-          : undefined,
       open: () => {
         setFinishedCard(null);
         // Opened while its computer is still held: one gone took its card with it.

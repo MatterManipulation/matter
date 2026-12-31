@@ -244,7 +244,13 @@ function reduce(table: Table, event: Event): Step {
         {
           kind: "approve",
           session,
-          request: approvalOf(event.data, known, table.servers, table.folder),
+          request: approvalOf(
+            event.data,
+            known,
+            table.servers,
+            table.folder,
+            known && field(table.calls.get(known)?.input, "command"),
+          ),
         },
       ]);
     }

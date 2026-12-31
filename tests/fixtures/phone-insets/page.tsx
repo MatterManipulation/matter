@@ -1,7 +1,9 @@
 import type { CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { MarkCardHead } from "../../../src/renderer/MarkCardHead.tsx";
 import { Palette } from "../../../src/renderer/palette/Palette.tsx";
+import { COMPACT_CARD_TOP } from "../../../src/renderer/title-row.ts";
 import type { AgentEntry } from "../../../src/sdk/agent-entries.ts";
 import { AgentConversationView } from "../../../src/ui/conversation/AgentConversationView.tsx";
 import "../../../src/renderer/index.css";
@@ -100,15 +102,18 @@ flushSync(() =>
         </fieldset>
       </div>
       <div
-        className="waiting-card matter-glass"
-        style={{ "--waiting-top": "54px" } as CSSProperties}
+        className="mark-card waiting-card matter-glass"
+        style={
+          { "--mark-card-top": `calc(${COMPACT_CARD_TOP}px + var(--safe-top))` } as CSSProperties
+        }
       >
         <div className="waiting-detail">
-          <div className="waiting-who">
-            <span className="waiting-asker">Code, for an agent outside Matter</span>
-            <span className="waiting-when">just now</span>
-          </div>
-          <h2 className="waiting-title">Add 1 repository?</h2>
+          <MarkCardHead
+            title="Add 1 repository?"
+            who="Code, for an agent outside Matter"
+            when="just now"
+            onAway={() => {}}
+          />
           <form className="matter-conversation confirm-form">
             <div className="confirm-rows">
               <p className="confirm-rows-summary">Code makes its own copy of each repository.</p>
@@ -118,9 +123,6 @@ flushSync(() =>
               </label>
             </div>
             <div className="confirm-answers">
-              <button type="button" className="matter-button" data-size="sm">
-                Later
-              </button>
               <button type="button" className="matter-button" data-size="sm">
                 Decline with note
               </button>

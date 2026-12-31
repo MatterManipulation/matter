@@ -247,7 +247,6 @@ test("the person's own request on a computer away is put away when dismissed, ne
           items={[
             { kind: "confirmation", id: asked.id, askedAt: 1, request: asked, computer: STUDIO.id },
           ]}
-          iconOf={() => undefined}
           answer={async (_item, resolution) => {
             answered.push(resolution);
             return { ok: true };
@@ -257,7 +256,7 @@ test("the person's own request on a computer away is put away when dismissed, ne
           onLater={() => void later.push(true)}
           go={() => {}}
           shows={() => false}
-          top={60}
+          onMore={() => {}}
         />
       </RegistryContext.Provider>,
     ),

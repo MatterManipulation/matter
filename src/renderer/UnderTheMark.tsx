@@ -12,7 +12,7 @@ const cardOf = (node: EventTarget | null) =>
 
 /**
  * Around one card: where the focus came into it from, which gets it back
- * when the card goes while the focus is in it, as after its Dismiss or Later.
+ * when the card goes while the focus is in it, as after its ×.
  * The card is drawn elsewhere (a portal); React's focus events reach here
  * all the same.
  */
@@ -58,32 +58,22 @@ export interface UnderTheMarkActions {
   waiting(): ReactNode;
   installs: Pick<
     Parameters<typeof InstallCard>[0],
-    "onCancel" | "onAskToFix" | "onUpdate" | "onDismiss"
+    "onCancel" | "onAskToFix" | "onUpdate" | "openOf" | "onDismiss" | "onGone"
   >;
   notification: {
-    iconUrl(notification: UnseenNotification): string | undefined;
     open(notification: UnseenNotification): void;
     dismiss(notification: UnseenNotification): void;
     gone(): void;
   };
   finished: {
-    iconUrl(finished: FinishedCard): string | undefined;
     open(finished: FinishedCard): void;
     gone(): void;
   };
 }
 
-/** Where what the mark holds goes: under it from `drop`, and beside it in the
- * title row (`beside`, none while the mark is on the stage). */
-interface MarkHolds {
-  drop: number;
-  beside: HTMLElement | null;
-}
-
-/** The one card hanging from Matter's mark (`underTheMark`), drawn: called
- * as the page draws, with no component of its own to draw again at each push. */
-export function drawUnderTheMark(card: Card, mark: MarkHolds, actions: UnderTheMarkActions) {
-  const top = mark.drop;
+/** The one card on the small bar (`underTheMark`), drawn: called as the page
+ * draws, with no component of its own to draw again at each push. */
+export function drawUnderTheMark(card: Card, actions: UnderTheMarkActions) {
   switch (card.kind) {
     case "none":
       return null;
@@ -93,25 +83,20 @@ export function drawUnderTheMark(card: Card, mark: MarkHolds, actions: UnderTheM
     case "installing":
       return (
         <GivesFocusBack key="installs">
-          <InstallCard
-            installs={card.installs}
-            drop={mark.drop}
-            beside={mark.beside}
-            {...actions.installs}
-          />
+          <InstallCard installs={card.installs} {...actions.installs} />
         </GivesFocusBack>
       );
     case "notification": {
       const { notification } = card;
-      const { iconUrl, open, dismiss, gone } = actions.notification;
+      const { open, dismiss, gone } = actions.notification;
+      const { title, body } = notification.notification;
       return (
         <GivesFocusBack key={`notification:${notification.id}`}>
           <NotificationCard
-            from={notification.quark.title}
-            title={notification.notification.title}
-            body={notification.notification.body}
-            iconUrl={iconUrl(notification)}
-            top={top}
+            label={`${notification.quark.title}: ${title}`}
+            title={title}
+            who={notification.quark.title}
+            about={body}
             onOpen={() => open(notification)}
             onDismiss={() => dismiss(notification)}
             onGone={gone}
@@ -121,15 +106,14 @@ export function drawUnderTheMark(card: Card, mark: MarkHolds, actions: UnderTheM
     }
     case "finished": {
       const { finished } = card;
-      const { iconUrl, open, gone } = actions.finished;
+      const { open, gone } = actions.finished;
       return (
         <GivesFocusBack key={`finished:${finished.id}`}>
           <NotificationCard
-            from={finished.from}
             kind="finished"
-            title={finished.line}
-            iconUrl={iconUrl(finished)}
-            top={top}
+            label={`${finished.from}: ${finished.line}`}
+            title={finished.from}
+            about={finished.line}
             onOpen={() => open(finished)}
             onDismiss={gone}
             onGone={gone}

@@ -19,8 +19,9 @@ const SHAPES: readonly Shape[] = ["galaxy", "blackHole", "pulsar", "star"];
 export interface MarkState {
   /** Matter's agent is on a turn. */
   working: boolean;
-  /** The agent or a quark is waiting for the person to answer. */
-  waiting: boolean;
+  /** The agent or a quark is waiting for the person to answer, or the small
+   * bar says an install `failed`. */
+  waiting: boolean | "failed";
   /** A quark has a notification the person hasn't seen yet. */
   notified: boolean;
   /** Something is wrong that can wait for the menu: a quark that failed
@@ -42,7 +43,8 @@ export function shapeFor({ working, waiting, dictation }: MarkState): Shape {
 export function inkFor({ waiting, notified, trouble, dictation }: MarkState): Ink {
   // Red while the microphone is open, as dictation's card and ring are.
   if (dictation) return dictation === "listening" ? "danger" : "accent";
-  return waiting ? "warn" : (trouble ?? (notified ? "warn" : "accent"));
+  if (waiting) return waiting === "failed" ? "danger" : "warn";
+  return trouble ?? (notified ? "warn" : "accent");
 }
 
 /** How much larger than at rest it shows: with the pointer on it or its menu
@@ -400,6 +402,16 @@ export function turnTo(
   streams.shown = { from: shownAt(streams, t), since: t };
   streams.shape = shape;
   streams.since = t;
+}
+
+/** What the streams were turning to is what they are at `t`: whoever sees
+ * them next sees that, and not the flow there. */
+export function arrive(streams: Streams, t: number): void {
+  const since = t - TAIL - MORPH;
+  streams.since = since;
+  streams.ink = { ...streams.ink, since };
+  streams.shown = { ...streams.shown, since };
+  streams.growth = { ...streams.growth, since };
 }
 
 /** Whether every turn, colour and growth has flowed by `t`: what moves after is

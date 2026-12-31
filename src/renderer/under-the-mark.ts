@@ -2,9 +2,9 @@ import type { FinishedCard } from "../sdk/desktop.ts";
 import type { UnseenNotification } from "../sdk/notifications.ts";
 import { installsAsk, type UnwatchedInstalls } from "./InstallCard.tsx";
 
-/** What could hang from Matter's mark now. */
+/** What the small bar could say now. */
 export interface MarkFacts {
-  /** The workspace shows: while the first open has the screen, nothing hangs. */
+  /** The workspace shows: while the first open has the screen, nothing does. */
   shows: boolean;
   /** Something waits for the person's answer, and they haven't put it away. */
   waiting: boolean;
@@ -13,24 +13,26 @@ export interface MarkFacts {
   /** Matter's agent was asked to fix one, in its conversation in front: the
    * installs step aside while the person talks about them there. */
   installsStepAside: boolean;
+  /** Their line, under way, has been read: it left by itself, or was put away. */
+  installsRead: boolean;
   /** A quark's notification, shown as it arrived. */
   notification: UnseenNotification | null;
   /** A turn that ended in a conversation not in front. */
   finished: FinishedCard | null;
 }
 
-/** The one card that hangs from Matter's mark. */
+/** The one card on the small bar. */
 export type UnderTheMark =
   | { readonly kind: "waiting" }
   | { readonly kind: "failedInstall"; readonly installs: UnwatchedInstalls }
   | { readonly kind: "notification"; readonly notification: UnseenNotification }
   | { readonly kind: "finished"; readonly finished: FinishedCard }
-  /** Installs that only report: a line beside the mark, which opens as a card. */
+  /** Installs that only report: one line, which leaves by itself. */
   | { readonly kind: "installing"; readonly installs: UnwatchedInstalls }
   | { readonly kind: "none" };
 
 /**
- * Which card hangs from the mark: one, the first of these that has something
+ * Which card the small bar is: one, the first of these that has something
  * to say, in order of how much it waits on the person. What waits for an
  * answer; an install that failed; a notification; a finished turn; installs
  * that only report. The others wait their turn, as they are, and show once
@@ -45,6 +47,6 @@ export function underTheMark(facts: MarkFacts): UnderTheMark {
     return { kind: "failedInstall", installs: ownInstalls };
   if (facts.notification) return { kind: "notification", notification: facts.notification };
   if (facts.finished) return { kind: "finished", finished: facts.finished };
-  if (ownInstalls) return { kind: "installing", installs: ownInstalls };
+  if (ownInstalls && !facts.installsRead) return { kind: "installing", installs: ownInstalls };
   return { kind: "none" };
 }

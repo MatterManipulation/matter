@@ -19,7 +19,7 @@ export const FIGURES: Record<string, string> = {
     "asks",
     {
       title: "Matter",
-      lines: ["shows a card", "in the conversation", "or under the mark"],
+      lines: ["shows a card", "in the conversation", "or at the top"],
       matter: true,
     },
     { title: "You", lines: ["answer it"] },
@@ -61,7 +61,7 @@ export const FIGURES: Record<string, string> = {
   "quark-notification": steps([
     { who: "A quark", what: "Has something to tell you." },
     { who: "Matter", what: "The first time, asks you to let it.", matter: true },
-    { who: "The mark", what: "While Matter is in front, it drops from it: Open or Dismiss." },
+    { who: "The top of Matter", what: "While Matter is in front, it shows there a few seconds." },
     { who: "Its Overview", what: "In Settings, where missed ones wait." },
   ]),
   "what-leaves": flow([

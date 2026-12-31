@@ -87,6 +87,7 @@ const waiting = (
     ok: true,
   }),
   onLater = () => {},
+  onMore = () => {},
 ) => (
   <WaitingDialog
     items={requests.map((request) => ({
@@ -96,14 +97,13 @@ const waiting = (
       askedAt: request.askedAt,
       request,
     }))}
-    iconOf={() => undefined}
     answer={(_item, resolution) => answer(resolution)}
     approve={async () => false}
     reply={async () => false}
     onLater={onLater}
     go={() => {}}
     shows={() => false}
-    top={60}
+    onMore={onMore}
   />
 );
 
@@ -160,11 +160,13 @@ test("a person's confirmation takes precedence over older agent work until answe
   expect(byRole("button", "Cancel")).not.toBeNull();
   expect(document.body.textContent).toContain("Restore these files?");
   expect(document.body.textContent).not.toContain("An agent's question");
-  expect(byRole("button", "Next request")).toBeNull();
+  // Theirs to answer before anything else: nothing on it leads elsewhere.
+  for (const name of ["1 more waiting", "Open", "Put away"])
+    expect(byRole("button", name)).toBeNull();
 });
 
-test.each(["Allow", "Decline", "Later"])(
-  "notification consent uses the notification card and offers %s",
+test.each(["Allow", "Decline", "Put away"])(
+  "notification consent is a question like any other, with the notification it asks about, and offers %s",
   async (choice) => {
     const answers: ConfirmationResolution[] = [];
     let later = false;
@@ -190,17 +192,17 @@ test.each(["Allow", "Decline", "Later"])(
         ),
       ),
     );
-    expect(byRole("dialog", "Waiting for you")).toBeNull();
-    const card = byRole("status", "Let Code notify you?");
+    const card = byRole("dialog", "Waiting for you");
     expect(card?.textContent).toContain("Let Code notify you?");
     expect(card?.textContent).toContain("Review ready");
     expect(card?.textContent).toContain("The local changes are ready to read.");
+    // News leaves by itself; a question stays.
     await act(async () => vi.advanceTimersByTime(7_000));
-    expect(byRole("status", "Let Code notify you?")).toBe(card);
+    expect(byRole("dialog", "Waiting for you")).toBe(card);
     await press(byRole("button", choice));
-    expect(later).toBe(choice === "Later");
+    expect(later).toBe(choice === "Put away");
     expect(answers).toEqual(
-      choice === "Later"
+      choice === "Put away"
         ? []
         : [{ id: "consent", decision: choice === "Allow" ? "confirmed" : "cancelled" }],
     );
@@ -247,7 +249,7 @@ test("under a finger, Return in a card's one field answers nothing, a requested 
   expect(answers).toEqual([{ id: request.id, decision: "confirmed", inputValue: "made-up-token" }]);
 });
 
-test("a notification consent still lets the person reach another waiting request", async () => {
+test("a card says how many more wait: a press lists them, and Right on the item shows the next", async () => {
   const consent = {
     ...request,
     id: "consent",
@@ -256,8 +258,22 @@ test("a notification consent still lets the person reach another waiting request
     notification: { title: "Review ready" },
   };
   const other = { ...request, caller: { kind: "outside" as const } };
-  await act(async () => root.render(waiting([consent, other])));
-  expect(byRole("status", "Let Code notify you?")).not.toBeNull();
-  await press(byRole("button", "Next request"));
-  expect(byRole("dialog", "Waiting for you")?.textContent).toContain("Restore these files?");
+  let listed = 0;
+  await act(async () =>
+    root.render(
+      waiting([consent, other], undefined, undefined, () => {
+        listed += 1;
+      }),
+    ),
+  );
+  const card = () => byRole("dialog", "Waiting for you");
+  expect(card()?.querySelector("h2")?.textContent).toBe("Let Code notify you?");
+  await press(byRole("button", "1 more waiting"));
+  expect(listed).toBe(1);
+  await act(async () =>
+    card()
+      ?.querySelector(".waiting-detail")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+  );
+  expect(card()?.querySelector("h2")?.textContent).toBe("Restore these files?");
 });

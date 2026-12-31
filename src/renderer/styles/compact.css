@@ -26,8 +26,6 @@
     var(--matter-raised) max(var(--matter-glass-density), 60%),
     transparent
   );
-  /* Notices hang under the row, over nothing the person is reading or typing. */
-  --notice-top: calc(var(--compact-row) + 8px);
 }
 
 :root:not([data-glass]) .app-root[data-compact] {
@@ -331,11 +329,9 @@
 }
 
 /* Its sheet: over the body and its web pages, the page dimmed behind it, and
-   over the notices under the row, not drawn while it is open. A card that waits
-   for the person's answer stays over it, whatever it is ("data-asks" of a
-   notification's): never hidden, it is never answered unseen. */
-:root:has(.window-sheet:not([hidden] *))
-  :is(.notification-card:not([data-asks]), [data-sonner-toaster]) {
+   over news and notices, not drawn while it is open. A card that waits for the
+   person's answer stays over it: never hidden, it is never answered unseen. */
+:root:has(.window-sheet:not([hidden] *)) :is(.notification-card, [data-sonner-toaster]) {
   visibility: hidden;
 }
 .window-sheet-scrim {
@@ -504,8 +500,9 @@
   scroll-padding-bottom: calc(var(--conversation-dock-height, 0px) + var(--conversation-fade));
 }
 
-/* The mark and what stands beside it keep clear of the system's top and side. */
-.app-root[data-compact] :is(.nucleus[data-place="row"], .title-row-beside) {
+/* The mark keeps clear of the system's top and side; in a card's place for
+   it, the card already does. */
+.app-root[data-compact] .nucleus[data-place="row"]:not([data-seated]) {
   margin-top: var(--compact-top);
   margin-left: var(--compact-left);
 }
@@ -746,11 +743,54 @@
 .nucleus-menu[data-home] .nucleus-tile[data-tone]::after {
   right: calc(50% - 18px);
 }
-/* A notice is solid: nothing behind it reads through its words. */
-.app-root[data-compact] [data-sonner-toaster][data-sonner-theme] {
-  --normal-bg: var(--matter-solid-window);
-  --success-bg: color-mix(in srgb, var(--matter-ok) 10%, var(--matter-solid-window));
-  --error-bg: color-mix(in srgb, var(--matter-danger) 10%, var(--matter-solid-window));
+/* The small bar opens out of the mark, over the title row: who asks goes
+   under its title, home says when, and an answer is its own row, "…" first. */
+:root:has(.app-root[data-compact]) .mark-card-head {
+  min-height: 44px;
+  padding: 2px 2px 2px 12px;
+}
+:root:has(.app-root[data-compact]) .mark-card-title {
+  flex: 1 0 100%;
+}
+:root:has(.app-root[data-compact]) .waiting-card .mark-card-when {
+  display: none;
+}
+:root:has(.app-root[data-compact]) .waiting-detail .conversation-pending-exact,
+:root:has(.app-root[data-compact])
+  .waiting-detail
+  :is(.confirm-answers, .question-actions, .conversation-approval-options) {
+  flex-basis: 100%;
+}
+:root:has(.app-root[data-compact])
+  .waiting-detail
+  :is(.confirm-answers, .question-actions, .conversation-approval-options) {
+  padding-left: 0;
+}
+:root:has(.app-root[data-compact]) .waiting-detail .conversation-approval-buttons {
+  flex: 1;
+}
+/* Its menu starts where "…" does, at the row's start. */
+:root:has(.app-root[data-compact])
+  .waiting-detail
+  .conversation-approval-buttons
+  .matter-menu-field
+  > .matter-menu {
+  right: auto;
+  left: anchor(left);
+}
+/* Why it is declined has the width, its buttons under it. */
+:root:has(.app-root[data-compact]) .waiting-detail .conversation-decline {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+:root:has(.app-root[data-compact]) .waiting-detail .conversation-decline-field {
+  flex: 1 0 100%;
+}
+:root:has(.app-root[data-compact])
+  .waiting-detail
+  :is(.conversation-approval-buttons > .matter-menu-field, .confirm-answers > .matter-menu-button) {
+  order: -1;
+  margin-right: auto;
 }
 
 /* A drawer lying over the window dims what it lies over, as a sheet's scrim
@@ -1253,7 +1293,7 @@
     --home-row: var(--compact-top);
   }
   .app-root[data-compact] .floating-window-header,
-  :root:has(.app-root[data-compact]) :is(.nucleus, .title-row-beside),
+  :root:has(.app-root[data-compact]) .nucleus:not([data-seated]),
   .app-root[data-compact] .conversation-answer-meta {
     display: none;
   }
@@ -1264,14 +1304,6 @@
   .app-root[data-compact] {
     --compact-fade: 0px;
   }
-  :root:has(.app-root[data-compact]) :is(.waiting-card, .notification-card) {
-    top: calc(var(--safe-top) + 2px);
-    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 4px);
-  }
-  :root:has(.app-root[data-compact]) .waiting-card {
-    --waiting-step: 6px;
-    --waiting-inset: 8px;
-  }
   :root:has(.app-root[data-compact]) .waiting-detail .confirm-note {
     margin-top: 2px;
     padding-top: 4px;
@@ -1279,8 +1311,5 @@
   }
   :root:has(.app-root[data-compact]) .waiting-detail .confirm-note-input {
     max-height: 40px;
-  }
-  :root:has(.app-root[data-compact]) .waiting-detail :is(.confirm-answers, .question-actions) {
-    padding-top: 0;
   }
 }

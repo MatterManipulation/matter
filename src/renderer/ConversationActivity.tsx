@@ -48,6 +48,15 @@ export function RowComputer({ of }: { of: RowsComputer | undefined }) {
   );
 }
 
+/** Something waiting for the person's answer that no conversation's row stands
+ * for, such as a quark's own request: who asks, what, and where it is answered. */
+export interface WaitingAsk {
+  readonly id: string;
+  readonly who: string;
+  readonly title: string;
+  show(): void;
+}
+
 /** One line per conversation: a quiet engine mark, whose it is and where,
  * the place cut at its end where the row is short, and its state and time
  * at the right. On home (`computerOf`) it is its name alone, its computer and
@@ -55,11 +64,14 @@ export function RowComputer({ of }: { of: RowsComputer | undefined }) {
  * name where it needs the person. Settled conversations go. */
 export function ConversationActivity({
   conversations,
+  asks = [],
   computerOf,
   onOpen,
   onFarAsk,
 }: {
   conversations: readonly On<ActiveConversation>[];
+  /** What waits for the person that no conversation below stands for. */
+  asks?: readonly WaitingAsk[];
   /** Home's: a row's computer, while there are several. */
   computerOf?: ((computer: string) => RowsComputer | undefined) | undefined;
   onOpen(owner: OpensConversation, computer: string): void;
@@ -67,16 +79,42 @@ export function ConversationActivity({
   onFarAsk(helper: HelperConversation, computer: string): void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  if (!conversations.length) return null;
+  if (!conversations.length && !asks.length) return null;
   const shown = expanded ? conversations : conversations.slice(0, VISIBLE);
   return (
     <fieldset className="nucleus-conversations" aria-label="Conversations">
       {ACTIVITY_GROUPS.map((heading, index) => {
         const group = shown.filter((each) => groupOf(each.state) === index);
-        if (!group.length) return null;
+        const alone = index === 0 ? asks : [];
+        if (!group.length && !alone.length) return null;
         return (
           <fieldset key={heading} className="nucleus-conversations-group" aria-label={heading}>
             <legend className="nucleus-conversations-heading">{heading}</legend>
+            {alone.map(({ id, who, title, show }) => (
+              <button
+                key={id}
+                type="button"
+                role="menuitem"
+                className="nucleus-conversation"
+                data-state="waiting"
+                data-group="person"
+                data-menu-row=""
+                aria-label={`${who}, ${title}`}
+                title={title}
+                onClick={show}
+              >
+                <span className="nucleus-conversation-icon" aria-hidden="true">
+                  <Icon name="question" />
+                </span>
+                <span className="nucleus-conversation-name" aria-hidden="true">
+                  {!computerOf && <span className="nucleus-conversation-quark">{who}</span>}
+                  <span className="nucleus-conversation-place">
+                    {computerOf ? title : `· ${title}`}
+                  </span>
+                  {computerOf && <span className="nucleus-conversation-says">{who}</span>}
+                </span>
+              </button>
+            ))}
             {group.map((conversation) => {
               const { owner, name, title, state, engine, since, computer } = conversation;
               const at = computerOf?.(computer);

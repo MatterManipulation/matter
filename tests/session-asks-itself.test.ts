@@ -190,6 +190,39 @@ it.effect(
         "/work",
       );
       expect(yield* c.host.approve(opencode)).toMatchObject({ unasked: true });
+      // One it does ask the person about carries what the step says it calls:
+      // its card may show away from that step.
+      const close = { quark: "terminal", operation: "close", input: { id: "7" } };
+      yield* c.emit({
+        kind: "tool",
+        turn: p.turn,
+        call: "call_2",
+        report: {
+          title: MATTER_TOOLS.quarkCall,
+          mcp: { server: MATTER_SERVER, tool: MATTER_TOOLS.quarkCall },
+          input: JSON.stringify(close),
+          status: "pending",
+        },
+      });
+      yield* h.whenEntry((entry) => entry.kind === "tool" && entry.input === JSON.stringify(close));
+      const asked = yield* Effect.forkScoped(
+        c.host.approve(
+          opencodeApproval(
+            {
+              sessionID: "ses_root",
+              id: "per_3",
+              action: `${MATTER_SERVER}_${MATTER_TOOLS.quarkCall}`,
+              resources: [],
+            },
+            "call_2",
+            [MATTER_SERVER],
+            "/work",
+          ),
+        ),
+      );
+      const shown = yield* h.whenView((view) => view.approvals.length === 1);
+      expect(shown.approvals[0]?.input).toBe(JSON.stringify(close));
+      yield* Fiber.interrupt(asked);
       // One naming an operation that doesn't ask is asked about as the mode says.
       const other = yield* Effect.forkScoped(
         claude.c.host.approve(

@@ -191,6 +191,11 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
     // A helper is offered no choice of a mode past what it may run in: its
     // card leaves such an option out.
     const options = yield* withinCap(request.options);
+    // What the call takes is on its step where the engine's request leaves it
+    // out (OpenCode's): the approval says it wherever it shows, away from its
+    // step too.
+    const recorded = request.input === undefined && step ? yield* port.latest(step) : undefined;
+    const input = request.input ?? (recorded?.kind === "tool" ? recorded.input : undefined);
     const approval: ApprovalView = {
       id: randomUUID(),
       askedAt: Date.now(),
@@ -202,7 +207,7 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
       title: request.title,
       ...(request.toolKind ? { toolKind: request.toolKind } : {}),
       ...(request.mcp ? { mcp: request.mcp } : {}),
-      ...(request.input ? { input: request.input } : {}),
+      ...(input ? { input } : {}),
       ...(request.diffs ? { diffs: request.diffs } : {}),
       ...(request.outside ? { outside: request.outside } : {}),
       options: options.map(({ mode: _mode, ...option }) => option),
@@ -214,7 +219,7 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
       add(approval.id, { kind: "approval", approval, modes, link: live.link, result }).pipe(
         Effect.andThen(showAsks()),
       ),
-      () => Effect.andThen(describe(approval, step || undefined), Deferred.await(result)),
+      () => Effect.andThen(describe(approval), Deferred.await(result)),
       () => withdraw(approval.id),
     );
   });
@@ -234,17 +239,12 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
   /** Asks main what `approval`'s call of Matter's endpoint would do, apart
    * from the approval, which shows and is answered without it: a line that
    * comes while it still waits takes the place of the tool's title. */
-  const describe = Effect.fn("SessionAsks.describe")(function* (
-    approval: ApprovalView,
-    step: string | undefined,
-  ) {
+  const describe = Effect.fn("SessionAsks.describe")(function* (approval: ApprovalView) {
     const ask = port.deps.describe;
     if (!ask || approval.mcp?.server !== MATTER_SERVER) return;
-    const recorded = approval.input === undefined && step ? yield* port.latest(step) : undefined;
-    const input = approval.input ?? (recorded?.kind === "tool" ? recorded.input : undefined);
     yield* port.spawn(
       Effect.gen(function* () {
-        const line = yield* ask(approval.mcp?.tool ?? "", input);
+        const line = yield* ask(approval.mcp?.tool ?? "", approval.input);
         if (line === undefined || !(yield* asks).has(approval.id)) return;
         yield* Ref.update(described, (lines) => new Map(lines).set(approval.id, line));
         yield* showAsks();

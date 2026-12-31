@@ -12,7 +12,7 @@ import {
   runElectron,
   themeStyle,
 } from "./electron-page.ts";
-import type { chipPoint, chipPressed } from "./fixtures/shared-parts/chip-controls.tsx";
+import type { cardPoint, cardPressed } from "./fixtures/shared-parts/card-controls.tsx";
 import type { askState, pageViewState } from "./fixtures/shared-parts/page-view.tsx";
 import type {
   paneTabPoint,
@@ -32,12 +32,11 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
   "shared controls drawn in Chromium",
   () => {
     let drawn: {
-      chipControls: {
+      cardControls: {
         density: string;
-        card: boolean;
-        controls: (ReturnType<typeof chipPoint> & {
+        controls: (ReturnType<typeof cardPoint> & {
           label: string;
-          pressed: Awaited<ReturnType<typeof chipPressed>> | null;
+          pressed: Awaited<ReturnType<typeof cardPressed>> | null;
         })[];
       }[];
       paneTabs: {
@@ -226,15 +225,14 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       expect(late).toEqual({ typed: "y", focused: true, open: false });
     });
 
-    test("real pointer presses and hover reach every header control, tab, mark and chip at both densities", () => {
+    test("real pointer presses and hover reach every header control and tab, the mark and the small bar at both densities", () => {
       expect(drawn.pointers).toHaveLength(20);
       for (const scene of drawn.pointers) {
-        const compact = scene.density === "compact";
+        // Under the row only where the first window is too narrow for its buttons
+        // beside the mark: a phone's width, or three columns in 1,089 px.
+        const three = scene.density === "compact" && scene.layout === "threeColumns";
         const inRow =
-          !scene.floating &&
-          (scene.nativeWidth === 1440
-            ? compact || !scene.mac
-            : scene.nativeWidth === 980 && scene.layout === "grid" && compact);
+          !scene.floating && (scene.nativeWidth === 1440 || (scene.nativeWidth === 980 && !three));
         expect(
           scene.headers,
           `${scene.density} ${scene.mac} ${scene.nativeWidth} ${scene.layout}`,
@@ -263,26 +261,20 @@ describe.skipIf(process.platform === "linux" && !process.env.DISPLAY)(
       }
     });
 
-    test("real presses on waiting-line and card arrows change the request, and Later puts it away", () => {
-      expect(drawn.chipControls).toHaveLength(4);
-      for (const scene of drawn.chipControls) {
-        expect(scene.controls.map((c) => c.label)).toEqual([
-          "Next request",
-          "Previous request",
-          "Later",
+    test("real presses on the small bar over the title row reach N more, Open and ×, and never drag the window", () => {
+      expect(drawn.cardControls).toHaveLength(2);
+      for (const scene of drawn.cardControls) {
+        expect(scene.controls.map((control) => control.label)).toEqual([
+          "1 more waiting",
+          "Open",
+          "Put away",
         ]);
         for (const control of scene.controls) {
-          const name = `${scene.density} ${scene.card ? "card" : "line"}: ${control.label}`;
+          const name = `${scene.density}: ${control.label}`;
           expect(control.hit, name).toBe(true);
           expect(control.region, `${name}: native hit region`).toBe("no-drag");
-          expect(control.pressed?.clicked, name).toBe(true);
-          expect(control.pressed?.shown, name).toBe(control.label !== "Later");
-          if (control.label !== "Later") {
-            expect(control.y, `${name}: inside the row's band`).toBeLessThan(48);
-            expect(control.pressed?.position).toBe(
-              control.label === "Next request" ? "2 of 2" : "1 of 2",
-            );
-          }
+          expect(control.y, `${name}: inside the row's band`).toBeLessThan(48);
+          expect(control.pressed, name).toEqual({ clicked: true, did: control.label });
         }
       }
     });

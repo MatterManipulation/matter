@@ -4,6 +4,7 @@ import { type DraftPlace, placeKey } from "./draft-place.ts";
 import { forgetKeptDrafts } from "./kept-drafts.ts";
 import { forgetKeptOutboxes } from "./kept-outbox.ts";
 import { forgetLostAnswers } from "./lost-answers.ts";
+import { forgetQuestionDrafts } from "./question-drafts.ts";
 import { forgetStagedAttachments } from "./staged-attachments.ts";
 
 const kept = new Set<Map<string, unknown>>();
@@ -35,5 +36,6 @@ export function forgetConversations() {
   forgetKeptOutboxes();
   forgetAsksInFront();
   forgetLostAnswers();
+  forgetQuestionDrafts();
   forgetStagedAttachments();
 }

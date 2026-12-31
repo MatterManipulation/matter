@@ -27,7 +27,7 @@ If only the saved window layout is unreadable, Matter opens anyway and offers **
 
 Matter's menu names the quark, with **Start again** or **See why**. [When a quark fails](/docs/use/quarks#when-a-quark-fails) covers the rest.
 
-After a Matter update, a quark's windows may say it's getting ready for a while. If that build fails, a card under the mark says why, and the quark's windows offer **Ask Matter to fix it**.
+After a Matter update, a quark's windows may say it's getting ready for a while. If that build fails, a card at the top of Matter says why, and the quark's windows offer **Ask Matter to fix it**.
 
 ## A quark doesn't notify you
 

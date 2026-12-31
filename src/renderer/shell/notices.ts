@@ -41,7 +41,7 @@ const cardsOf = (get: <A>(atom: Atom.Atom<A>) => A) =>
     })
     .sort((a, b) => a.at - b.at);
 
-/** The notification on the card under the mark: the newest any computer's
+/** The notification on the small bar: the newest any computer's
  * Matter said to show while Matter is in front, until it is seen. Written
  * with null to put that card away, on its own computer alone: another's
  * waits its turn. */

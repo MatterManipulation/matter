@@ -137,7 +137,6 @@ function draw(scene: string) {
       <WaitingDialog
         items={items}
         pick={{ id: "turn-on-0" }}
-        iconOf={() => undefined}
         answer={async () => ({ ok: true })}
         approve={async () => true}
         reply={async () => true}
@@ -145,7 +144,7 @@ function draw(scene: string) {
         go={() => {}}
         shows={() => true}
         computerOf={() => undefined}
-        top={54}
+        onMore={() => {}}
       />,
     ),
   );

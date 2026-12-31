@@ -25,7 +25,7 @@ export type QuarkUpdate =
  * What the installer tells the windows, which they draw: the updates the
  * last check found, the quarks taken together whose installs haven't ended,
  * each build running by its own ID, and each failed install by its quark
- * until that quark builds again (the card under Matter's mark shows those no
+ * until that quark builds again (the card at the top of Matter shows those no
  * window started).
  */
 export interface InstallerStatus {

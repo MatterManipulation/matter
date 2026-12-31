@@ -55,18 +55,17 @@
 }
 
 /* These surfaces can reach into the title row, where their controls take
-   the press. The beside-mark host has zero height, so its descendants need
-   their own native holes too, including fixed cards outside its box. */
+   the press. */
 .dialog-backdrop,
 .matter-modal-backdrop,
 .nucleus-panel,
 .bar,
 .bar-scrim,
 .nucleus-mark,
-.title-row-beside,
-.title-row-beside *,
 [data-matter-overlay],
 [data-matter-overlay] *,
+[data-sonner-toaster],
+[data-sonner-toaster] *,
 .conversation-page-frame[open],
 .conversation-page-frame[open] * {
   -webkit-app-region: no-drag;
@@ -94,16 +93,22 @@
     transparent
   );
 }
-/* What opens over the windows (the mark's bar, the cards that
-   wait, notifications, dictation) has text behind it, not the sky: it is
+/* What opens over the windows (the mark's bar, large and small, dictation) has text behind it, not the sky: it is
    solid whatever the glass, so no word behind shows through its own. */
-.matter-glass:is(.nucleus-panel, .bar, .waiting-card, .notification-card, .dictation-card) {
+.matter-glass:is(.nucleus-panel, .bar, .mark-card, .dictation-card) {
   background: var(--matter-solid-window);
+}
+/* A long card's answers stay at its foot, over what scrolls under them. */
+.mark-card {
+  --mark-card-ground: var(--matter-solid-window);
+}
+:root:not([data-glass]) .mark-card {
+  --mark-card-ground: var(--matter-raised);
 }
 /* Solid glass (no data-glass): the windows are that colour themselves, so
    what opens over them is raised, as what floats over a view is. The mark's
    menu filling a compact page lies over no window and keeps the window's. */
-:root:not([data-glass]) .matter-glass:is(.bar, .waiting-card, .notification-card, .dictation-card) {
+:root:not([data-glass]) .matter-glass:is(.bar, .mark-card, .dictation-card) {
   background: var(--matter-raised);
 }
 /* Solid glass: nothing in a conversation shows the words behind it. What

@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  arrive,
+  createStreams,
   inkFor,
   type MarkState,
   markHit,
   markLayout,
   STAGE_MARK_WIDTH,
+  settled,
   shapeFor,
+  turnTo,
 } from "../src/renderer/nucleus-streams.ts";
 import { MARK_SIZE } from "../src/sdk/appearance.ts";
 
@@ -25,6 +29,9 @@ describe("what the mark shows", () => {
     expect([shapeFor(working), inkFor(working)]).toEqual(["blackHole", "accent"]);
     const waiting = { ...working, waiting: true, trouble: "danger" as const };
     expect([shapeFor(waiting), inkFor(waiting)]).toEqual(["pulsar", "warn"]);
+    // An install that failed waits too, in red.
+    const broken = { ...working, waiting: "failed" as const };
+    expect([shapeFor(broken), inkFor(broken)]).toEqual(["pulsar", "danger"]);
     // Trouble that can wait for the menu keeps the shape and tints it.
     const failed = { ...working, trouble: "danger" as const };
     expect([shapeFor(failed), inkFor(failed)]).toEqual(["blackHole", "danger"]);
@@ -53,4 +60,13 @@ describe("where the mark takes the pointer", () => {
         expect(hit.width).toBe(extent.width);
       }
   });
+});
+
+it("opened out of a point, the mark is already what it was turning to", () => {
+  const streams = createStreams(10);
+  turnTo(streams, { shape: "pulsar", ink: "warn", growth: 1 }, 20);
+  expect(settled(streams, 20.1)).toBe(false);
+  arrive(streams, 20.1);
+  expect(settled(streams, 20.1)).toBe(true);
+  expect(streams.shape).toBe("pulsar");
 });
