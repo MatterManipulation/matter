@@ -29,6 +29,7 @@ import {
   type WindowArea,
   withPage,
 } from "../src/renderer/window-area.ts";
+import type { ConfirmationRequest } from "../src/sdk/confirmations.ts";
 import type { QuarkUiModule } from "../src/sdk/contracts.ts";
 import type { DesktopBridge, FinishedCard } from "../src/sdk/desktop.ts";
 import { KIT } from "../src/sdk/kit-version.ts";
@@ -323,6 +324,37 @@ test("Back returns to the list, its row marked and in the focus, both pages kept
   expect(row("south")?.getAttribute("aria-current")).toBe("page");
   expect(document.activeElement).toBe(before.row);
   expect(item().querySelector("[data-kept]")).not.toBeNull();
+});
+
+test("the head's arrow goes back and leaves a card that waits; the system's Back puts the card away first", async () => {
+  const asks: ConfirmationRequest = {
+    id: "outside",
+    title: "Add a repository?",
+    rows: [],
+    confirmLabel: "Add",
+    askedAt: 2,
+    requester: { id: "code", installation: "code", title: "Code" },
+    caller: { kind: "outside" },
+  };
+  await start(atNorth, {
+    confirmations: {
+      snapshot: async () => [asks],
+      subscribe: () => () => {},
+      resolve: async () => ({ ok: true }),
+    },
+  });
+  const card = () => document.querySelector(".hand-card-layer:not([data-leaving]) > .hand-card");
+  const before = card();
+  expect(before?.textContent).toContain("Add a repository?");
+  await press(buttonIn(item(), "Back to Atlas"));
+  await act(async () => motions.finish());
+  expect(shown()).toBe("list");
+  expect(card()).toBe(before);
+  await press(row("south"));
+  await act(async () => motions.finish());
+  expect(await back()).toBe(true);
+  expect(card()).toBeNull();
+  expect(shown()).toBe("item");
 });
 
 test("under a finger the page's field isn't given the focus, which would raise the keyboard", async () => {

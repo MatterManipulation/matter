@@ -893,6 +893,70 @@ test("words half typed to another agent's question are there when its card is ba
   expect(field()?.value).toBe("Harb");
 });
 
+/** What an agent of its own thread asks, as the newest of those that wait. */
+const later = (id: string, n: number): AgentWaiting => ({
+  ...ASKS,
+  owner: activity(n, "approval").owner,
+  name: `approval ${n}`,
+  approvals: ASKS.approvals.map((push) => ({
+    ...push,
+    id,
+    askedAt: n,
+    title: `pnpm ${id}`,
+    input: `pnpm ${id}`,
+  })),
+});
+
+test("what is put away waits on Home alone: the card shows what came since, and counts only that", async () => {
+  let ask: (waiting: AgentWaiting[]) => void = () => {};
+  await start({
+    area: started([quarkWindow("q1")]),
+    agents: [PUSH, LINT, activity(3, "approval"), activity(4, "approval")],
+    waiting: [OTHER, ASKS],
+    onWaiting: (hear) => (ask = hear),
+  });
+  expect(card()?.getAttribute("data-behind")).toBe("1");
+  await press(buttonIn(card(), "Put away"));
+  expect(card()).toBeNull();
+  await act(async () => ask([OTHER, ASKS, later("build", 3)]));
+  expect(card()?.textContent).toContain("pnpm build");
+  expect(card()?.hasAttribute("data-behind")).toBe(false);
+  await act(async () => ask([OTHER, ASKS, later("build", 3), later("docs", 4)]));
+  expect(card()?.textContent).toContain("pnpm build");
+  expect(card()?.getAttribute("data-behind")).toBe("1");
+  // Answered, those put away stay so.
+  await act(async () => ask([OTHER, ASKS]));
+  expect(card()).toBeNull();
+  await press(mark());
+  expect(lines("you")).toHaveLength(4);
+  // One he picks comes back alone, and stays away again once put away.
+  const lint = [...(group("you")?.querySelectorAll<HTMLElement>(".hand-home-row") ?? [])].find(
+    (each) => each.textContent?.includes(LINT.name),
+  );
+  await press(lint);
+  expect(card()?.textContent).toContain("pnpm lint");
+  expect(card()?.hasAttribute("data-behind")).toBe(false);
+  await press(buttonIn(card(), "Put away"));
+  expect(card()).toBeNull();
+});
+
+test("a notice of several opens on the oldest that came since, not on one put away", async () => {
+  let ask: (waiting: AgentWaiting[]) => void = () => {};
+  let show: (id: string | null) => void = () => {};
+  await start({
+    area: started([quarkWindow("q1")]),
+    agents: [PUSH, LINT],
+    waiting: [OTHER],
+    onWaiting: (hear) => (ask = hear),
+    onNotice: (given) => (show = given),
+  });
+  await press(buttonIn(card(), "Put away"));
+  await act(async () => ask([OTHER, later("build", 3), later("docs", 4)]));
+  await act(async () => show(null));
+  expect(card()?.textContent).toContain("pnpm build");
+  expect(card()?.getAttribute("data-behind")).toBe("1");
+});
+
 test("a sheet the person opens keeps the card under it out of reach, and Back closes the sheet alone", async () => {
   await start({ area: three(), agents: [PUSH], waiting: [ASKS] });
   expect(card()?.hasAttribute("inert")).toBe(false);

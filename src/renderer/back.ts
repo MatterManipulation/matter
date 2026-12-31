@@ -56,14 +56,15 @@ export function back(
   return step !== "leave";
 }
 
-/** A head's chevron: the system's Back, so both go the same way. */
-export const goBack = (): void => void window.matterBack?.();
+/** A head's chevron: the system's Back, so both go the same way, but for a card
+ * over the page, which only the system's puts away first. */
+export const goBack = (): void => void window.matterBack?.(true);
 
 declare global {
   interface Window {
     /** Back from the app's shell: true when the page took it, false when
-     * the app may leave (`back`). */
-    matterBack?: () => boolean;
+     * the app may leave (`back`). `arrow`: the one in the page's head. */
+    matterBack?: (arrow?: boolean) => boolean;
     /** The shell's Back gesture as it moves, from 0 to 1, or null once it is
      * called off: true when the page follows it. Its end is `matterBack`. */
     matterBackPreview?: (progress: number | null) => boolean;

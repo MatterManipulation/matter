@@ -79,7 +79,7 @@ export function useBack({
   };
   /** The pages as the system's Back holds them while it moves. */
   const previewed = useRef<PageGrip | undefined>(undefined);
-  const backNow = useEffectEvent((): boolean => {
+  const backNow = useEffectEvent((arrow = false): boolean => {
     const grip = previewed.current;
     previewed.current = undefined;
     // What came on top since goes instead, and the page it held stays.
@@ -87,7 +87,7 @@ export function useBack({
     const { home, scope, ...ways } = here();
     return back(home, {
       ...ways,
-      dismiss: () => dismissTop(scope),
+      dismiss: () => dismissTop(scope, arrow),
       goHome: () => nucleusControl.current?.show(),
     });
   });
@@ -105,7 +105,7 @@ export function useBack({
   });
   const returns = useEffectEvent(() => returning() !== undefined);
   useEffect(() => {
-    window.matterBack = () => backNow();
+    window.matterBack = (arrow) => backNow(arrow);
     window.matterBackPreview = (progress) => previewNow(progress);
     const stop = followEdge({
       front: () => front(),

@@ -122,7 +122,7 @@ export function WaitingCard({
           { op: "reply", question: item.question.id, reply },
         )
       }
-      onLater={dialog.later}
+      onLater={() => dialog.later(items)}
       go={(conversation, computer, ask) => {
         askInFront(computer, ask);
         closeHome();
@@ -136,7 +136,7 @@ export function WaitingCard({
       pick={dialog.picked}
       // Put away with it: the bar lists every one, over nothing the card says.
       onMore={() => {
-        dialog.later();
+        dialog.later(items);
         showBar();
       }}
     />

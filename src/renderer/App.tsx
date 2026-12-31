@@ -420,14 +420,17 @@ export function MatterWorkspace({
   // Home in the hand lists what conversations ask: no card says it there too. Over a
   // page that asks something itself, one at a time: only the person's own request
   // shows, or the one they picked.
+  const { putAway, called } = waitingAsks.dialog;
   const asksInPlace = inHand && dialogItems.length < waitingAsks.waiting.length;
+  // What they put away there waits on Home alone.
+  const kept = inHand ? dialogItems.filter(({ id }) => !putAway?.has(id)) : dialogItems;
   const cardAsks = atHome
-    ? dialogItems.filter((item) => answeredIn(item) === undefined)
+    ? kept.filter((item) => answeredIn(item) === undefined)
     : asksInPlace
-      ? dialogItems.filter((item) => isPersons(item) || item.id === waitingAsks.dialog.called)
-      : dialogItems;
+      ? kept.filter((item) => isPersons(item) || item.id === called)
+      : kept;
   const card = cards.cardFor({
-    waiting: cardAsks.length > 0 && waitingAsks.dialog.putAway === null,
+    waiting: cardAsks.length > 0 && (inHand || putAway === null),
     installsStepAside: matterAsks.askedMatter && matterAsks.conversationInFront,
   });
   const row = titleRow.withFit(placed.rowFit);

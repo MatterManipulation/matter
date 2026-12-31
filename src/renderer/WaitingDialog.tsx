@@ -171,8 +171,12 @@ export function WaitingDialog({
   const where = asked && item && !shows(asked, item.computer) ? asked : undefined;
   // One that came while Matter's bar or a sheet is open lies under it: Escape is that one's.
   const back = () => (stepBack.current ? stepBack.current() : later());
-  useEscapeLayer(back, item !== undefined && (!started || itemAway), () =>
-    !started && (document.querySelector(BAR) || underSheet(card.current)) ? card.current : null,
+  useEscapeLayer(
+    back,
+    item !== undefined && (!started || itemAway),
+    () =>
+      !started && (document.querySelector(BAR) || underSheet(card.current)) ? card.current : null,
+    { aside: true },
   );
   // The item shown changed (the one before was answered, or the card just
   // opened): a focus left on nothing goes to the item, but not one the person
