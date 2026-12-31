@@ -1,4 +1,5 @@
-// How a sheet moves (`sheet.tsx`): it rises, follows the finger that takes it,
+// How a sheet moves (`sheet.tsx`), and a card at the foot of the page in the
+// hand (`HandCard`): it rises, follows the finger that takes it,
 // goes on at the finger's speed once let go, and sinks as it goes.
 
 const RISE_MS = 280;
@@ -18,7 +19,7 @@ const FLICK_PX_MS = 0.5;
 /** The finger's speed is read from its last moves. */
 const SPEED_MS = 100;
 
-const SHEET = ".matter-sheet, .matter-modal-content";
+const SHEET = ".matter-sheet, .matter-modal-content, .hand-card";
 const SCRIM = ".matter-sheet-scrim, .matter-dialog-backdrop-btn";
 /** What takes the sheet wherever its content is scrolled to. */
 const GRIP = ".matter-sheet-handle, .matter-sheet-head, .matter-confirm-title";
@@ -201,6 +202,10 @@ export function sheetMotion(
   };
   const ended = (event: TouchEvent) => letGo(event.timeStamp);
   const resized = () => showField(root);
+  // A phone turned with its keyboard up lays the page out more than once, the
+  // last time with no word of it: heard from the sheet itself.
+  const changed = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(resized);
+  changed?.observe(first);
   // The finger held on a thing to open it lifts over the sheet that rose under
   // it: that click, whose press was elsewhere, is none of the sheet's.
   let pressed = false;
@@ -221,6 +226,7 @@ export function sheetMotion(
   window.addEventListener("resize", resized);
 
   return () => {
+    changed?.disconnect();
     root.removeEventListener("pointerdown", press, true);
     root.removeEventListener("click", click, true);
     root.removeEventListener("touchstart", started);

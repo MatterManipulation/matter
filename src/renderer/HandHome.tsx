@@ -1,5 +1,5 @@
 import { AgentIcon, ComputerMark, ModalBackdrop, ModalPanel } from "@matter/ui";
-import { byFinger, useHand } from "@matter/ui/host";
+import { byFinger, quarkHue, useHand } from "@matter/ui/host";
 import {
   type CSSProperties,
   type ReactNode,
@@ -14,7 +14,6 @@ import { Icon, type IconName } from "../ui/icons.tsx";
 import { Elapsed, type RowsComputer } from "./ConversationActivity.tsx";
 import type { HomeRow } from "./home-activity.ts";
 import { NavIcon } from "./nav-icon.tsx";
-import { quarkHue } from "./quark-mark.tsx";
 import type { WindowId } from "./window-area.ts";
 
 /** Tiles to a row, as the arrows move through them. */

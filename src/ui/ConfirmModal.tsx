@@ -1,6 +1,10 @@
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useContext, useId, useState } from "react";
+import { ConversationHostContext } from "./conversation/host.ts";
+import { Circle, doing, fitsFoot, HandCardFoot, HandCardThing } from "./hand-card.tsx";
 import { ModalBackdrop, ModalPanel } from "./Modal.tsx";
 import { Button } from "./primitives.tsx";
+import { QuarkScopeContext } from "./scope.tsx";
+import { useSheets } from "./sheet.tsx";
 
 type Props = {
   title: string;
@@ -41,6 +45,60 @@ export function ConfirmModal({
   };
   // Typed exactly: the name of what is at stake, character for character.
   const typedEnough = !typeToConfirm || typed === typeToConfirm;
+  const off = confirmDisabled || !typedEnough;
+  const quark = useContext(QuarkScopeContext);
+  const quarks = useContext(ConversationHostContext)?.quarks;
+  const icon = quark ? quarks?.icon(quark.installation) : undefined;
+  const hue = quark ? quarks?.hue?.(quark.installation) : undefined;
+  // In the hand it is the sheet with the foot of the phone's cards: a few words
+  // of what it takes stand there, more of them over it.
+  if (useSheets()) {
+    const few = typeof body === "string" && fitsFoot(body) ? body : undefined;
+    return (
+      <ModalBackdrop onClose={cancel} dismissible={!cancelDisabled} label={`Close ${title}`}>
+        <ModalPanel className="hand-card-sheet" width="medium" aria-labelledby={headingId}>
+          <div className="hand-card-ask">
+            <HandCardThing>
+              {few === undefined && body && <div className="hand-card-body">{body}</div>}
+              {typeToConfirm && (
+                <label className="hand-card-field">
+                  <span className="hand-card-label">
+                    Type <code>{typeToConfirm}</code> to confirm
+                  </span>
+                  <input
+                    className="matter-field"
+                    type="text"
+                    autoComplete="off"
+                    enterKeyHint="done"
+                    data-modal-initial-focus=""
+                    value={typed}
+                    onChange={(event) => setTyped(event.target.value)}
+                  />
+                </label>
+              )}
+            </HandCardThing>
+            <HandCardFoot
+              asker={icon ? { kind: "quark", icon, ...(hue ? { hue } : {}) } : { kind: "matter" }}
+              wants="none"
+              title={title}
+              titleId={headingId}
+              whole
+              says={few}
+            >
+              <Circle
+                icon="close"
+                label={cancelLabel}
+                first={!typeToConfirm}
+                dim={cancelDisabled}
+                onPress={cancel}
+              />
+              <Circle {...doing(confirmLabel, destructive)} dim={off} onPress={onConfirm} />
+            </HandCardFoot>
+          </div>
+        </ModalPanel>
+      </ModalBackdrop>
+    );
+  }
   return (
     <ModalBackdrop onClose={cancel} dismissible={!cancelDisabled} label={`Close ${title}`}>
       <ModalPanel className="matter-confirm-modal" width="medium" aria-labelledby={headingId}>
@@ -79,7 +137,7 @@ export function ConfirmModal({
             className="matter-confirm-action"
             variant={destructive ? "danger" : "primary"}
             data-destructive={destructive || undefined}
-            disabled={confirmDisabled || !typedEnough}
+            disabled={off}
             onClick={onConfirm}
           >
             {confirmLabel}

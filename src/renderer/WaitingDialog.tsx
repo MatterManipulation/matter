@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
-import { ModalBackdrop, ModalPanel, relativeTime, useNow } from "@matter/ui";
+import { ModalBackdrop, relativeTime, useNow } from "@matter/ui";
 import {
   ApprovalPending,
   ApprovalTitle,
@@ -11,7 +11,6 @@ import {
   type RequestAnswered,
   ROW,
   type ShownAsk,
-  showField,
   useArmed,
   useEscapeLayer,
   useSheets,
@@ -37,6 +36,8 @@ import type { ConversationAddress } from "../sdk/conversations.ts";
 import type { ShownConversation } from "../sdk/desktop.ts";
 import { focusBack } from "../ui/focus-back.ts";
 import { connectionOf } from "./connections.ts";
+import { HandOwnRequest } from "./hand-card/HandOwnRequest.tsx";
+import { HandWaiting } from "./hand-card/HandWaiting.tsx";
 import { MarkCardHead } from "./MarkCardHead.tsx";
 import { leaveToMark } from "./motion.ts";
 import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
@@ -65,9 +66,10 @@ const BAR = "[data-matter-bar]";
  * you. Each answer goes to the item's own owner (main's queue over trusted
  * IPC, or Matter's agent), and answering one shows the next oldest.
  * Agent work leaves the window usable. A person's own confirmation holds
- * the window with the shared modal scrim, focus and Escape handling; in the
- * hand it is the one sheet, as every confirm of theirs is. There a sheet the
- * person opens lies over the card, which is out of reach until it is gone.
+ * the window with the shared modal scrim, focus and Escape handling. In the
+ * hand it is a card at the page's foot (`HandWaiting`), and a confirmation of
+ * their own the one sheet, as every confirm of theirs is (`HandOwnRequest`): a
+ * sheet the person opens lies over the card, out of reach until it is gone.
  * Nothing typed lands in an agent's card by accident: what a conversation out
  * of sight asks takes no focus, nor does anything while the person types.
  * With the focus on the item, Enter moves into it (a question's first option,
@@ -129,9 +131,8 @@ export function WaitingDialog({
   }, [pick]);
   const now = useNow();
   const sheets = useSheets();
-  /** The person's own request they put away in the hand, whose cancel is on
-   * its way: its sheet is gone, and back should the cancel not be taken. */
-  const [leaving, setLeaving] = useState<string>();
+  /** One step back inside the phone's card: to the question before. */
+  const stepBack = useRef<(() => void) | null>(null);
   const detail = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const titleId = useId();
@@ -155,7 +156,8 @@ export function WaitingDialog({
     item?.kind === "confirmation" && postureOf(item.request.caller) === "person"
       ? item.request.id
       : undefined;
-  const later = () => leaveToMark(card.current, onLater);
+  // On the phone the card sinks as a sheet does, once it has gone (`HandCard`).
+  const later = () => (sheets ? onLater() : leaveToMark(card.current, onLater));
   // Its computer away, nothing of it is answered, a cancel of the person's
   // own included: the card's way out is to be put away, by Escape too.
   const held = useAtomValue(connectionsAtom);
@@ -164,7 +166,8 @@ export function WaitingDialog({
   const asked = !item || started ? undefined : answeredIn(item);
   const where = asked && item && !shows(asked, item.computer) ? asked : undefined;
   // One that came while Matter's bar or a sheet is open lies under it: Escape is that one's.
-  useEscapeLayer(later, item !== undefined && (!started || itemAway), () =>
+  const back = () => (stepBack.current ? stepBack.current() : later());
+  useEscapeLayer(back, item !== undefined && (!started || itemAway), () =>
     !started && (document.querySelector(BAR) || underSheet(card.current)) ? card.current : null,
   );
   // The item shown changed (the one before was answered, or the card just
@@ -182,14 +185,6 @@ export function WaitingDialog({
     if (!picked && active?.matches(TYPING)) return;
     detail.current?.focus();
   }, [shownId, started, elsewhere, picked]);
-  useEffect(() => {
-    if (!sheets) return;
-    const resized = () => {
-      if (card.current) showField(card.current);
-    };
-    window.addEventListener("resize", resized);
-    return () => window.removeEventListener("resize", resized);
-  }, [sheets]);
   // Put away or answered last, the focus it took goes back where it was.
   useLayoutEffect(() => {
     if (started) return;
@@ -233,35 +228,33 @@ export function WaitingDialog({
   const on = computerOf(item.computer);
   const { who, conversation } = lineWho(item);
   const asker = [who, on].filter(Boolean).join(" · ");
-  if (sheets && started && item.kind === "confirmation") {
-    if (leaving === started && !itemAway) return null;
-    const cancel = () => {
-      setLeaving(started);
-      const back = () => setLeaving(undefined);
-      answer(item, { id: started, decision: "cancelled" }).then(({ ok }) => {
-        if (!ok) back();
-      }, back);
-    };
+  if (sheets) {
+    const answers = { answer, approve, reply };
     return scope(
       item.computer,
-      <ModalBackdrop onClose={itemAway ? later : cancel} label={`Close ${item.request.title}`}>
-        <ModalPanel className="matter-confirm-modal" width="medium" aria-labelledby={titleId}>
-          <div className="matter-sheet-head">
-            <h2 id={titleId} className="matter-sheet-name">
-              {item.request.title}
-            </h2>
-            <span className="matter-sheet-detail">
-              {[asker, conversation].filter(Boolean).join(" · ")}
-            </span>
-          </div>
-          <ConfirmationDetail
-            key={item.id}
-            request={item.request}
-            held={unpicked}
-            answer={(resolution) => answer(item, resolution)}
-          />
-        </ModalPanel>
-      </ModalBackdrop>,
+      started && item.kind === "confirmation" ? (
+        <HandOwnRequest
+          key={item.id}
+          item={item}
+          on={on}
+          away={itemAway}
+          answers={answers}
+          onLater={later}
+        />
+      ) : (
+        <HandWaiting
+          ref={card}
+          item={item}
+          behind={items.length - 1}
+          on={on}
+          inert={covered}
+          settled={settled}
+          stepBack={stepBack}
+          onOpen={where && (() => go(where, item.computer, shownAskOf(item)))}
+          onAway={later}
+          answers={answers}
+        />
+      ),
     );
   }
   const drawn = (
@@ -270,8 +263,6 @@ export function WaitingDialog({
       role="dialog"
       aria-label="Waiting for you"
       aria-modal={started ? true : undefined}
-      inert={!started && covered}
-      data-settling={settled ? undefined : ""}
       className="mark-card waiting-card matter-glass"
       data-matter-overlay=""
       onFocus={() => {

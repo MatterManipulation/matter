@@ -1,8 +1,10 @@
 import { Button } from "@matter/ui";
+import { type Asker, Circle, useSheets } from "@matter/ui/host";
 import { useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { QuarkBuilding, QuarkInstallFailure, QuarksSnapshot } from "../sdk/desktop.ts";
 import { sentence } from "../sdk/errors.ts";
+import { HandNews } from "./hand-card/HandNews.tsx";
 import { MarkCardHead } from "./MarkCardHead.tsx";
 import { leaveToMark } from "./motion.ts";
 import { NotificationCard } from "./NotificationCard.tsx";
@@ -17,6 +19,15 @@ const FAILED: Record<QuarkInstallFailure["kind"], string> = {
 };
 const failedWords = ({ kind, problem }: QuarkInstallFailure): string =>
   problem.code === "QUARK_START_FAILED" ? "didn't start" : FAILED[kind];
+
+/** The same in the hand's one line, which its reason follows. */
+const FAILED_IN_HAND: Record<QuarkInstallFailure["kind"], string> = {
+  install: "didn't install",
+  update: "didn't update",
+  rebuild: "isn't ready for this Matter",
+};
+const failedInHand = ({ kind, problem }: QuarkInstallFailure): string =>
+  problem.code === "QUARK_START_FAILED" ? "didn't start" : FAILED_IN_HAND[kind];
 
 /** The installs no window shows: the builds an agent, Matter or updates taken
  * together started, the quarks waiting to be built again for this Matter or
@@ -106,7 +117,8 @@ function others({ building, waiting }: UnwatchedInstalls): string {
  * it means for the person in their words, with its update when that is the
  * way back, or Matter's agent when they can fix it; several at once are a row
  * each. A tool's words never show here. While a window shows a dialog, it
- * hides (waiting.css).
+ * hides (waiting.css). In the hand each is one line over the bar, several
+ * failures how many, opening where they are.
  */
 export function InstallCard({
   installs,
@@ -114,10 +126,14 @@ export function InstallCard({
   onAskToFix,
   onUpdate,
   openOf,
+  openAll,
+  askerOf = () => ({ kind: "matter" }),
   onDismiss,
   onGone,
 }: {
   installs: UnwatchedInstalls;
+  /** A quark's ring in the hand, by its ID. */
+  askerOf?(quark: string): Asker;
   /** Cancels an install the card shows, by its build's ID. */
   onCancel(id: string): void;
   /** Hands a failure to Matter's agent. */
@@ -127,6 +143,8 @@ export function InstallCard({
   /** What opens where a failed quark is, its page or the Marketplace; none
    * where neither is a window here. */
   openOf(failure: QuarkInstallFailure): (() => void) | undefined;
+  /** Opens where every quark is, several having failed. */
+  openAll?: (() => void) | undefined;
   /** Dismisses failures, by their IDs. */
   onDismiss(ids: readonly string[]): void;
   /** The line of installs under way left, by itself or put away. */
@@ -134,22 +152,31 @@ export function InstallCard({
 }) {
   const card = useRef<HTMLElement>(null);
   const title = useId();
-  const { building, waiting, failed, updatable } = installs;
+  const sheets = useSheets();
+  const { pass, building, waiting, failed, updatable } = installs;
   const [first, ...rest] = failed;
   if (!first) {
     const { title, about } = reported(installs);
     const [build] = building;
-    const cancels = build && building.length + waiting === 1 && build.by !== "matter";
+    const lone = build && building.length + waiting === 1 ? build : undefined;
+    const cancels = lone && lone.by !== "matter" && stoppable(lone);
+    const said = sheets && lone && !pass ? `Installing ${lone.title}` : title;
     return (
       <NotificationCard
         kind="installs"
-        label={title}
-        title={title}
+        label={said}
+        title={said}
         about={about}
+        {...(lone ? { asker: askerOf(lone.quark) } : {})}
         onDismiss={onGone}
         onGone={onGone}
+        act={
+          cancels && (
+            <Circle icon="close" label={`Cancel ${lone.title}`} onPress={() => onCancel(lone.id)} />
+          )
+        }
       >
-        {cancels && stoppable(build) && (
+        {build && cancels && (
           <Button size="sm" aria-label={`Cancel ${build.title}`} onClick={() => onCancel(build.id)}>
             Cancel
           </Button>
@@ -186,6 +213,41 @@ export function InstallCard({
       </Button>
     );
   };
+  if (sheets) {
+    const updates = lone && updatable.includes(first.id);
+    return (
+      <HandNews
+        data-kind="installs"
+        data-failed=""
+        asker={lone ? askerOf(first.quark) : { kind: "matter" }}
+        title={
+          lone
+            ? `${first.title} ${failedInHand(first)}`
+            : `${failed.length} quarks ${alike ? failedInHand(first) : "have a problem"}`
+        }
+        says={lone ? first.reason : failed.map((failure) => failure.title).join(", ")}
+        onOpen={lone ? openOf(first) : openAll}
+        onAway={() => onDismiss(failed.map((failure) => failure.id))}
+      >
+        {updates ? (
+          <Circle
+            icon="reload"
+            label={`Update ${first.title}`}
+            onPress={() => onUpdate([first.quark])}
+          />
+        ) : (
+          lone &&
+          canAskToFix(first.problem, first.source) && (
+            <Circle
+              icon="tool"
+              label={`Ask Matter to fix ${first.title}`}
+              onPress={() => onAskToFix(first)}
+            />
+          )
+        )}
+      </HandNews>
+    );
+  }
   const more = others(installs);
   return createPortal(
     <section

@@ -550,7 +550,7 @@ const ASKS: AgentWaiting = {
 const MATTER = { kind: "matter" } as const;
 const row = (name: "you" | "working") =>
   group(name)?.querySelector<HTMLElement>(".hand-home-row") ?? null;
-const card = () => document.querySelector(".waiting-card");
+const card = () => document.querySelector(".hand-card:not([data-line])");
 
 test("put away for later, an ask of a conversation with no place known here opens its card, not what is there", async () => {
   await start({ area: started([quarkWindow("q1")]), agents: [PUSH], waiting: [ASKS] });
@@ -683,7 +683,7 @@ test("what home lists as waiting holds back no news there", async () => {
   });
   await press(mark());
   await act(async () => tell({ id: "f", from: "Matter", line: "Done", conversation: MATTER }));
-  expect(document.querySelector(".notification-card")?.textContent).toContain("Done");
+  expect(document.querySelector(".hand-card[data-line]")?.textContent).toContain("Done");
   expect(card()).toBeNull();
 });
 
@@ -712,7 +712,7 @@ const OUTSIDE: ConfirmationRequest = {
   requester: { id: "code", installation: "code", title: "Code" },
   caller: { kind: "outside" },
 };
-const news = () => document.querySelector(".notification-card");
+const news = () => document.querySelector(".hand-card[data-line]");
 
 test("a sheet the person opens keeps the card under it out of reach, and Back closes the sheet alone", async () => {
   await start({ area: three(), agents: [PUSH], waiting: [ASKS] });
@@ -726,18 +726,13 @@ test("a sheet the person opens keeps the card under it out of reach, and Back cl
   expect(card()?.hasAttribute("inert")).toBe(false);
 });
 
-test("a card takes no press for a moment once a sheet has closed, its own included", async () => {
+test("a card takes no press for a moment once a sheet has closed", async () => {
   await start({ area: three(), agents: [PUSH], waiting: [ASKS] });
   const settling = () => card()?.hasAttribute("data-settling");
   expect(settling()).toBe(false);
   await hold(500);
   await act(async () => void window.matterBack?.());
   await vi.waitFor(() => expect(sheet("Open windows")).toBeNull());
-  expect(settling()).toBe(true);
-  await vi.waitFor(() => expect(settling()).toBe(false));
-  await press(buttonIn(card(), "More choices"));
-  expect(settling()).toBe(false);
-  await pressKey("Escape");
   expect(settling()).toBe(true);
   await vi.waitFor(() => expect(settling()).toBe(false));
 });
@@ -756,64 +751,6 @@ test("a card that comes while a sheet is open waits under it: the focus and Esca
   await vi.waitFor(() => expect(sheet("Open windows")).toBeNull());
   expect(card()?.textContent).toContain("Add a repository?");
   expect(card()?.hasAttribute("inert")).toBe(false);
-});
-
-test("a card's own sheet leaves the card as it is, and its button has the focus again", async () => {
-  await start({ area: three(), agents: [PUSH], waiting: [ASKS] });
-  const more = () => buttonIn(card(), "More choices");
-  await vi.waitFor(() => expect(more()?.disabled).toBe(false));
-  await press(more());
-  expect(document.querySelector(".matter-sheets")).not.toBeNull();
-  expect(card()?.hasAttribute("inert")).toBe(false);
-  await pressKey("Escape");
-  expect(document.activeElement).toBe(more());
-});
-
-test("why the person declines stays typed after a look at home, and goes with the answer", async () => {
-  let ask: (waiting: AgentWaiting[]) => void = () => {};
-  await start({
-    area: three(),
-    agents: [PUSH],
-    waiting: [ASKS],
-    onWaiting: (listener) => (ask = listener),
-  });
-  const reason = () => card()?.querySelector<HTMLInputElement>(".conversation-decline-field");
-  const more = () => buttonIn(card(), "More choices");
-  await vi.waitFor(() => expect(more()?.disabled).toBe(false));
-  await press(more());
-  await press(
-    [...document.querySelectorAll('.matter-sheets [role="menuitem"]')].find(
-      (each) => each.textContent === "Decline and say why…",
-    ),
-  );
-  await typeInto(reason(), "Open a pull request instead");
-  await press(mark());
-  expect(card()).toBeNull();
-  await press(mark());
-  expect(reason()?.value).toBe("Open a pull request instead");
-  // It raises no keyboard the person didn't ask for.
-  expect(document.activeElement).not.toBe(reason());
-  await vi.waitFor(() => expect(buttonIn(card(), "Decline")?.disabled).toBe(false));
-  await press(buttonIn(card(), "Decline"));
-  await act(async () => ask([]));
-  await act(async () => ask([ASKS]));
-  expect(card()?.textContent).toContain("git push");
-  expect(reason()).toBeNull();
-});
-
-test("a note for the agent stays typed after a look at home", async () => {
-  await start({
-    area: three(),
-    requests: [{ ...OUTSIDE, caller: { kind: "matter-agent" } } as ConfirmationRequest],
-  });
-  const note = () => card()?.querySelector("textarea");
-  await press(buttonIn(card(), "Add a note for the agent"));
-  await typeInto(note(), "Only the public one");
-  await press(mark());
-  expect(card()).toBeNull();
-  await press(mark());
-  expect(note()?.value).toBe("Only the public one");
-  expect(document.activeElement).not.toBe(note());
 });
 
 test("news that comes while a sheet is open stays until the person could read it", async () => {
@@ -890,34 +827,23 @@ test("a request in no conversation is said once at home: by its card, or, put aw
   expect(card()?.textContent).toContain("Add a repository?");
 });
 
-test("the mark is drawn in the card, and its circle stays in the bar, the way home", async () => {
-  // jsdom lays nothing out: a card's place for the mark is one in sight.
-  const laid = vi.spyOn(HTMLElement.prototype, "offsetParent", "get");
-  laid.mockImplementation(function (this: HTMLElement) {
-    return this === document.body ? null : document.body;
-  });
-  onTestFinished(() => laid.mockRestore());
+test("the mark stays in its circle while a card shows", async () => {
   await start({ area: three(), agents: [PUSH], waiting: [ASKS] });
-  const drawn = () => container.querySelector(".nucleus canvas")?.closest(".nucleus");
-  expect(card()?.querySelector("[data-mark-seat]")).not.toBeNull();
-  expect(drawn()?.hasAttribute("data-seated")).toBe(true);
+  expect(card()).not.toBeNull();
+  expect(card()?.querySelector("[data-mark-seat]")).toBeNull();
+  const drawn = container.querySelector(".nucleus canvas")?.closest(".nucleus");
+  expect(drawn?.getAttribute("data-place")).toBe("bar");
   expect(mark()?.closest(".nucleus")?.getAttribute("data-place")).toBe("bar");
-  await press(mark());
-  expect(home()).not.toBeNull();
-  // Home has no card for it: it is back in its circle.
-  expect(card()).toBeNull();
-  expect(drawn()?.getAttribute("data-place")).toBe("bar");
-  expect(container.querySelectorAll(".nucleus canvas")).toHaveLength(1);
 });
 
-test("a card's Open goes to the thread its quark says it is at, never drawn here", async () => {
+test("a card's name goes to the thread its quark says it is at, never drawn here", async () => {
   const opens = { kind: "place", view: "main" } as const;
   await start({
     area: withPage(started([quarkWindow("q1")]), "quark:q1", "list"),
     agents: [{ ...PUSH, opens }],
     waiting: [{ ...ASKS, opens }],
   });
-  await press(buttonIn(card(), "Open"));
+  await press(buttonIn(card(), `Open ${PUSH.name}`));
   await vi.waitFor(() => expect(page()).toBe("item"));
 });
 

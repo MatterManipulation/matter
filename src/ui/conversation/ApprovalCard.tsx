@@ -78,6 +78,59 @@ export function ApprovalTitle({ approval }: { approval: ApprovalView }) {
   return command ? "Run this command?" : <AskedTitle what={what} />;
 }
 
+/** What an approval asks and all it carries, for whatever draws it: the exact
+ * thing (`exact`; an edit's files by their short names, `full` whole), an
+ * edit's changes, and what else the call takes (`input`). */
+export function useApprovalFacts({
+  approval,
+  step,
+  folder,
+  alone,
+}: {
+  approval: ApprovalView;
+  step: ToolEntry | undefined;
+  folder: string | undefined;
+  /** On a card away from its conversation, where nothing else says what a call
+   * takes: that is the exact thing then. */
+  alone: boolean;
+}) {
+  const quarkTools = useContext(ConversationHostContext)?.quarks?.tool;
+  const what = askedWhat(approval, step, quarkTools, folder);
+  const { owner } = stepOf(step ?? approval, quarkTools);
+  // What the request carries beyond what the panel shows: an edit's patch, what a quark's call takes.
+  const carried = approval.input ?? step?.input;
+  const edit = (step?.toolKind ?? approval.toolKind) === "edit";
+  const diffs = useMemo(
+    () =>
+      (approval.diffs ?? step?.diffs ?? []).map((diff) => ({
+        ...diff,
+        path: targetPath(diff.path, folder).full,
+      })),
+    [approval.diffs, step?.diffs, folder],
+  );
+  const patches = useMemo(
+    () =>
+      !edit || diffs.length
+        ? []
+        : editPatches(carried).map((patch) => ({
+            ...patch,
+            path: targetPath(patch.path, folder).full,
+          })),
+    [edit, diffs.length, carried, folder],
+  );
+  const taken = alone && !what.aside && !edit ? carried?.trim() : undefined;
+  const exact =
+    edit && what.exact
+      ? what.exact
+          .split("\n")
+          .map((path) => targetPath(path, folder).short)
+          .join(", ")
+      : (what.exact ?? taken);
+  const full = edit ? what.exact : undefined;
+  const input = carried !== undefined && carried.trim() !== exact ? carried : undefined;
+  return { what, owner, edit, exact, full, diffs, patches, input };
+}
+
 /** What an agent asks to do, said as what it is and the exact thing, with
  * its engine's options at the row's end. */
 export function ApprovalPending({
@@ -104,46 +157,15 @@ export function ApprovalPending({
    * (`ApprovalTitle`): what is asked isn't said again here. */
   titledBy?: string;
 }) {
-  const host = useContext(ConversationHostContext);
-  const quarkTools = host?.quarks?.tool;
-  const what = askedWhat(approval, step, quarkTools, folder);
-  const { owner } = stepOf(step ?? approval, quarkTools);
+  const { what, owner, edit, exact, full, diffs, patches, input } = useApprovalFacts({
+    approval,
+    step,
+    folder,
+    alone: titledBy !== undefined,
+  });
   const own = useId();
   const about = titledBy ?? own;
   const [details, setDetails] = useState(false);
-  // What the request carries beyond what the panel shows: an edit's patch, what a quark's call takes.
-  const carried = approval.input ?? step?.input;
-  const edit = (step?.toolKind ?? approval.toolKind) === "edit";
-  const diffs = useMemo(
-    () =>
-      (approval.diffs ?? step?.diffs ?? []).map((diff) => ({
-        ...diff,
-        path: targetPath(diff.path, folder).full,
-      })),
-    [approval.diffs, step?.diffs, folder],
-  );
-  const patches = useMemo(
-    () =>
-      !edit || diffs.length
-        ? []
-        : editPatches(carried).map((patch) => ({
-            ...patch,
-            path: targetPath(patch.path, folder).full,
-          })),
-    [edit, diffs.length, carried, folder],
-  );
-  // Away from its conversation nothing else says what a call takes: a card
-  // of its own shows it, not only under Details.
-  const alone = titledBy !== undefined && !what.aside && !edit ? carried?.trim() : undefined;
-  const exact =
-    edit && what.exact
-      ? what.exact
-          .split("\n")
-          .map((path) => targetPath(path, folder).short)
-          .join(", ")
-      : (what.exact ?? alone);
-  const full = edit ? what.exact : undefined;
-  const input = carried !== undefined && carried.trim() !== exact ? carried : undefined;
   const opens = diffs.length > 0 || input !== undefined || full !== undefined;
   return (
     <>

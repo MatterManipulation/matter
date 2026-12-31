@@ -2,7 +2,8 @@
      centred over the top of the page where the bar itself opens
      (`cardTop`, title-row.ts). News is its one row; a question goes on under
      it, taller as it needs. Agent work leaves the window usable; a person's
-     own confirmation uses the dialog scrim. ── */
+     own confirmation uses the dialog scrim. In the hand they are a card at the
+     page's foot (hand-card.css). ── */
 :root {
   /* Where small notices show: in the bar's place, and under a card there now.
      With no room for one under it, 140 px higher, over its middle, clear of the
@@ -142,8 +143,8 @@
 
 /* While a dialog is open, both show over its scrim (form-primitives.css), and
    the dialog leaves them usable (Modal.tsx): what one asks may be what that
-   dialog waits on. In the hand what the person opens is over the cards (sheet.css). */
-:root:not([data-hand]) body:has(> .matter-modal-backdrop) > .mark-card {
+   dialog waits on. */
+body:has(> .matter-modal-backdrop) > .mark-card {
   z-index: 2001;
 }
 /* The installs' card, only status, hides while a dialog shows: one over all
@@ -203,10 +204,6 @@ body:has(.matter-modal-backdrop:not([hidden] *)) .mark-card[data-kind="installs"
   min-width: 0;
   max-width: 100%;
   margin: 2px 0 10px;
-}
-/* What is typed in stops over the answers, which its keyboard would else bring it under. */
-:root[data-hand] .waiting-detail > :is(.confirm-form, .question-form, .conversation-pending-body) {
-  scroll-padding-bottom: 68px;
 }
 /* A list, fields, or lines of their own take the width, their answers under
    them; a command or a summary short enough to sit beside its answers does. */

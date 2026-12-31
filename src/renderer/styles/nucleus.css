@@ -13,11 +13,11 @@
   z-index: 412;
 }
 /* In the place a card keeps for it, it is over that card, and with it over the
-   scrim of a dialog, but in the hand (waiting.css). */
+   scrim of a dialog. */
 .nucleus[data-seated]:not([data-bar]) {
   z-index: 407;
 }
-:root:not([data-hand]):has(> body > .matter-modal-backdrop) .nucleus[data-seated]:not([data-bar]) {
+:root:has(> body > .matter-modal-backdrop) .nucleus[data-seated]:not([data-bar]) {
   z-index: 2002;
 }
 .nucleus-art {
@@ -110,25 +110,11 @@
   box-shadow: var(--matter-edge-light), var(--matter-shadow-small);
   transition: opacity var(--matter-motion-quick) var(--matter-ease-out);
 }
-/* What is drawn in it, over it: apart, as it goes to a card without it. */
-.nucleus[data-place="bar"][data-art] {
-  border-color: transparent;
-  background: none;
-  box-shadow: none;
-}
 .nucleus[data-place="bar"] .nucleus-mark {
   inset: -1px;
   transform: none;
   border-radius: 26px;
   touch-action: none;
-}
-.nucleus[data-place="bar"] .nucleus-mark > svg {
-  display: block;
-  width: 22px;
-  height: 22px;
-  margin: auto;
-  color: var(--matter-text-secondary);
-  animation: fade-in var(--matter-motion-arrive) var(--matter-ease-out);
 }
 .nucleus[data-place="bar"]:has(.nucleus-mark:active) {
   background: color-mix(in srgb, var(--matter-text) 8%, var(--matter-raised));

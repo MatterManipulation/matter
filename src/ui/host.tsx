@@ -8,12 +8,25 @@
 export { ComputerGlyph } from "./ComputerMark.tsx";
 export { type ComputerLog, ComputerLogContext } from "./computer-log.ts";
 export { ConversationAt } from "./conversation/AgentConversation.tsx";
-export { ApprovalPending, ApprovalTitle } from "./conversation/ApprovalCard.tsx";
-export { useArmed } from "./conversation/ApprovalOptions.tsx";
+export { ApprovalPending, ApprovalTitle, useApprovalFacts } from "./conversation/ApprovalCard.tsx";
+export {
+  allowLabel,
+  noEnter,
+  useApprovalAnswer,
+  useArmed,
+} from "./conversation/ApprovalOptions.tsx";
 export { askInFront } from "./conversation/ask-in-front.ts";
+export { asksTo, optionRoles } from "./conversation/asked-what.ts";
 export { ComputerAwayContext, useComputerAway } from "./conversation/away.ts";
-export { ConfirmationForm, type RequestAnswered } from "./conversation/ConfirmationForm.tsx";
+export {
+  ConfirmationForm,
+  freshPressOnly,
+  PermissionFacts,
+  type RequestAnswered,
+  RequestFacts,
+} from "./conversation/ConfirmationForm.tsx";
 export { forgetConversationsOf, useConversation } from "./conversation/conversation-store.ts";
+export { Diff, keyed } from "./conversation/Diff.tsx";
 export { findOwner, runFind } from "./conversation/find-owner.ts";
 export { draftFits, handIntoDraft } from "./conversation/handoff.ts";
 export {
@@ -41,8 +54,12 @@ export {
   waitingOn,
 } from "./conversation/outbox.ts";
 export { conversationPlace } from "./conversation/place.ts";
+// The one sheet, for what Matter's own page opens outside a window's view.
+export { Typed } from "./conversation/QuestionFields.tsx";
 export { QuestionForm, type QuestionReply, ROW } from "./conversation/QuestionForm.tsx";
+export { ownOf, useQuestionAnswer } from "./conversation/question-answer.ts";
 export { questionCardTitle } from "./conversation/question-card-title.ts";
+export { declineOf, useRequestAnswer } from "./conversation/request-answer.ts";
 export {
   Choice as ConversationChoice,
   ChoiceFeedback,
@@ -80,6 +97,16 @@ export {
   type Touch,
   useHand,
 } from "./hand.ts";
+export {
+  type Asker,
+  Circle,
+  doing,
+  fitsFoot,
+  HandCardFoot,
+  HandCardRow,
+  HandCardThing,
+  type Wants,
+} from "./hand-card.tsx";
 export { holdFrom } from "./hold.ts";
 export * from "./index.tsx";
 export { KEYBOARD_LEAST, keyboardGoes, onKeyboardGone } from "./keyboard-gone.ts";
@@ -95,6 +122,7 @@ export { within } from "./popover.ts";
 // A window's port and the failure it answers: the host's wire, which a
 // quark's test reaches only through `testWindowPort`.
 export type { QuarkWindowPort, WindowFailure } from "./port.ts";
+export { quarkHue } from "./quark-hue.ts";
 export { type ScheduleEditing, ScheduleEditor } from "./ScheduleEditor.tsx";
 export { SCHEDULE_GROUPS, ScheduleRow, scheduleGroup } from "./ScheduleRow.tsx";
 export {
@@ -109,8 +137,7 @@ export {
   type RunNow,
 } from "./scope.tsx";
 export { SegmentedControl } from "./segmented.tsx";
-// The one sheet, for what Matter's own page opens outside a window's view.
-export { Sheet, useSheets } from "./sheet.tsx";
+export { Sheet, useSheetMotion, useSheets } from "./sheet.tsx";
 export { showField } from "./sheet-motion.ts";
 export { pageInHand } from "./use-compact.ts";
 export {

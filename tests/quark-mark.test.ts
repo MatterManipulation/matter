@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { quarkHue } from "../src/renderer/quark-mark.tsx";
+import { quarkHue } from "../src/ui/quark-hue.ts";
 
 test("a quark keeps its colour, and Matter's own spread over the theme's hues", () => {
   expect(quarkHue("Code")).toBe(quarkHue("Code"));

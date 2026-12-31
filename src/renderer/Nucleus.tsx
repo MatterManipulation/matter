@@ -19,7 +19,6 @@ import {
 } from "react";
 import { type ThemePalette, themeVariables } from "../sdk/appearance.ts";
 import { moveFocus } from "../ui/focus-back.ts";
-import { Icon } from "../ui/icons.tsx";
 import { tabStops } from "../ui/tab-stops.ts";
 import { markNow, onFrames } from "./clock.ts";
 import type { CommandKey } from "./command-key.ts";
@@ -319,8 +318,8 @@ function useBarHolds(open: boolean, mark: RefObject<HTMLButtonElement | null>) {
  * on a desktop the bar, centred over the windows, which a scrim dims, the
  * mark's art warping to over it (`useWarp`) while its button stays in the
  * row; filling a compact page, home. While a card shows, the mark is in the
- * place the card keeps for it (`markSeat`), and its button with it; in the
- * hand the button stays in the bar, the way home. With no window
+ * place the card keeps for it (`markSeat`), and its button with it; the
+ * hand's cards keep none, and it stays in its circle. With no window
  * or card up, it opens by itself, the bar without its scrim, and can be
  * closed as usual. It moves up to MARK_FPS frames a second, only while it is
  * shown, and stops where it is while nothing happens and the person is in
@@ -468,7 +467,6 @@ export function Nucleus({
     (from, to) => {
       const { home, card } = spots;
       const near =
-        !inHand &&
         from !== "bar" &&
         to !== "bar" &&
         card !== null &&
@@ -693,7 +691,7 @@ export function Nucleus({
   const placed = {
     width: box.width,
     height: box.height,
-    top: drawn.canvas.top + (inHand ? 0 : hit.top),
+    top: drawn.canvas.top + hit.top,
     // On the stage, centred across: by its left alone, so the art over the
     // bar, fixed, is placed by the page and not by this box.
     left: drawn.canvas.left ?? `calc(50% - ${box.width / 2}px)`,
@@ -712,12 +710,12 @@ export function Nucleus({
               top: `calc(var(--matter-bar-top) - ${bar.above}px)`,
               left: `calc(50% - ${bar.canvas.width / 2}px)`,
             }
-          : inHand && spot !== "card"
+          : inHand
             ? {
                 top: `calc(50% + ${place.canvas.top}px)`,
                 left: `calc(50% + ${place.canvas.left}px)`,
               }
-            : { top: inHand ? 0 : -hit.top }
+            : { top: -hit.top }
       }
     >
       <span
@@ -751,11 +749,11 @@ export function Nucleus({
         className="nucleus"
         data-place={place.at}
         data-bar={inBar || undefined}
-        data-seated={(spot === "card" && !inHand) || undefined}
+        data-seated={spot === "card" || undefined}
         // In the hand its circle is the bar's own, placed by its styles.
         style={inHand ? undefined : placed}
       >
-        {!inHand && drawing}
+        {drawing}
         <Tooltip
           label={label}
           shortcut={{
@@ -787,10 +785,7 @@ export function Nucleus({
               noteFocus();
               setOpen(true);
             }}
-          >
-            {/* Its circle is never empty: Matter's sign holds it meanwhile. */}
-            {inHand && spot === "card" && <Icon name="matter" />}
-          </button>
+          />
         </Tooltip>
         {/* Over the bar, the bar's own button says the updates. */}
         {updates && !hidden && !inBar && (
@@ -801,18 +796,6 @@ export function Nucleus({
           />
         )}
       </div>
-      {/* In the hand the circle stays, to be pressed, and what is drawn in it goes to a card alone. */}
-      {inHand && (
-        <div
-          className="nucleus"
-          data-place={spot === "card" ? "card" : "bar"}
-          data-art=""
-          data-seated={spot === "card" || undefined}
-          style={spot === "card" ? placed : undefined}
-        >
-          {drawing}
-        </div>
-      )}
       {open && barred && (
         <>
           {/* What is open dims behind it; an empty stage has nothing to dim. */}

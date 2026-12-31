@@ -20,8 +20,8 @@ declare global {
   }
 }
 
-/** What stands at the page's foot in the hand, and so on the keyboard. */
-const AT_FOOT = '.matter-dock-foot, .conversation-dock, .nucleus[data-place="bar"]';
+/** What stands at the page's foot in the hand, and so on the keyboard: a card too. */
+const AT_FOOT = '.matter-dock-foot, .conversation-dock, .nucleus[data-place="bar"], .hand-card';
 /** "Scroll to end", over a conversation's box, which it goes with. */
 const OVER_BOX = ".conversation-latest";
 /** Of those, what a window or a page out of sight has isn't moved. */
