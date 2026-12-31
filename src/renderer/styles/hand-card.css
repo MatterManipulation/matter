@@ -46,7 +46,6 @@
 /* Where an answered one stood, a second tap goes to nothing under it (sheet-motion.ts). */
 .hand-card-place {
   position: fixed;
-  z-index: 405;
 }
 .hand-card-face {
   display: flex;

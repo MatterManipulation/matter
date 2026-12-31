@@ -33,8 +33,9 @@ const ANSWERS = ".hand-card-circle, .hand-card-row, .hand-card-choice";
  * phone's second tap comes up to half a second after the first, its click later yet. */
 export const SECOND_TAP_MS = 800;
 
-/** Keeps the place an answered card stood in from what lies under it, for `ms`. */
-function keepPlace({ left, top, width, height }: DOMRect, ms: number): void {
+/** Keeps the place an answered card stood in from what lies under it, for `ms`: as
+ * high as it was (`zIndex`), over another sheet a confirm came from. */
+function keepPlace({ left, top, width, height }: DOMRect, zIndex: string, ms: number): void {
   const place = document.createElement("div");
   place.className = "hand-card-place";
   Object.assign(place.style, {
@@ -42,6 +43,7 @@ function keepPlace({ left, top, width, height }: DOMRect, ms: number): void {
     top: `${top}px`,
     width: `${width}px`,
     height: `${height}px`,
+    zIndex,
   });
   document.body.append(place);
   setTimeout(() => place.remove(), ms);
@@ -260,10 +262,11 @@ export function sheetMotion(
     const layer = root.parentElement;
     if (!sheet || !layer || gone) return;
     const stood = sheet.getBoundingClientRect();
+    const { zIndex } = getComputedStyle(root);
     const second = answered + SECOND_TAP_MS - performance.now();
     if (second > 0)
       queueMicrotask(() => {
-        if (!root.isConnected) keepPlace(stood, second);
+        if (!root.isConnected) keepPlace(stood, zIndex, second);
       });
     if (!animates()) return;
     caught(sheet);

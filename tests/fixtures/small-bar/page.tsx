@@ -677,9 +677,12 @@ async function typing() {
  * their taps: where the middle of the card's `part` is, once it takes one. */
 let taken: number[] = [];
 async function standsOver(scene: Scene, part: string) {
-  const under = document.body.appendChild(document.createElement("button"));
+  const under = document.createElement("button");
   under.className = "under-the-card";
-  under.style.cssText = "position: fixed; inset: 0; z-index: 300; opacity: 0";
+  // Their own request may lie over another sheet of theirs, as high as it.
+  const level = scene === "own" ? 2000 : 300;
+  under.style.cssText = `position: fixed; inset: 0; z-index: ${level}; opacity: 0`;
+  document.body.prepend(under);
   scenes[scene]();
   await settle();
   // Past the moment its answers wait.
