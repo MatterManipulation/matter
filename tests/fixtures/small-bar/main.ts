@@ -79,6 +79,7 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
     if (name === "phone") {
       measured.underMark = await web.executeJavaScript('small.covered("mark")');
       measured.underPage = await web.executeJavaScript('small.covered("page")');
+      measured.underOwn = await web.executeJavaScript('small.covered("card")');
       await web.executeJavaScript('small.say("secret")');
       measured.typedUpright = await web.executeJavaScript("small.typing()");
       await web.executeJavaScript('small.say("clear")');

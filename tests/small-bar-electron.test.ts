@@ -15,7 +15,7 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     warp: Awaited<ReturnType<SmallBar["warp"]>>;
     moved: Awaited<ReturnType<SmallBar["moved"]>>;
     atWork: Awaited<ReturnType<SmallBar["atWork"]>>;
-  } & Record<"underMark" | "underPage", Awaited<ReturnType<SmallBar["covered"]>>> &
+  } & Record<"underMark" | "underPage" | "underOwn", Awaited<ReturnType<SmallBar["covered"]>>> &
     Record<
       "secretTyped" | "fieldsTyped" | "typedUpright",
       Awaited<ReturnType<SmallBar["typing"]>>
@@ -157,15 +157,17 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     for (const scene of cards(phone)) expect(phone[scene]?.button).toEqual(phone.home.button);
   });
 
-  test("on a phone a sheet the person opens is over the card, which takes no press until the sheet is gone", () => {
-    for (const { before, under, leaving, sinking, after } of [
+  test("on a phone a sheet the person opens is over the card, which takes no press until the sheet is gone, nor a second tap meant for it", () => {
+    for (const { before, under, leaving, sinking, second, after } of [
       measured.underMark,
       measured.underPage,
+      measured.underOwn,
     ]) {
       expect(before).toBe("Allow");
       expect(under).toMatch(/matter-sheet-scrim|matter-dialog-backdrop-btn/);
       expect(leaving).toBe(true);
       expect(sinking).not.toBe("Allow");
+      expect(second).not.toBe("Allow");
       expect(after).toBe("Allow");
     }
   });

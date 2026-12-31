@@ -604,6 +604,22 @@ test("a sheet the person opens keeps the card under it out of reach, and Back cl
   expect(card()?.hasAttribute("inert")).toBe(false);
 });
 
+test("a card takes no press for a moment once a sheet has closed, its own included", async () => {
+  await start({ area: three(), agents: [PUSH], waiting: [ASKS] });
+  const settling = () => card()?.hasAttribute("data-settling");
+  expect(settling()).toBe(false);
+  await hold(500);
+  await act(async () => void window.matterBack?.());
+  await vi.waitFor(() => expect(sheet("Open windows")).toBeNull());
+  expect(settling()).toBe(true);
+  await vi.waitFor(() => expect(settling()).toBe(false));
+  await press(buttonIn(card(), "More choices"));
+  expect(settling()).toBe(false);
+  await pressKey("Escape");
+  expect(settling()).toBe(true);
+  await vi.waitFor(() => expect(settling()).toBe(false));
+});
+
 test("a card that comes while a sheet is open waits under it: the focus and Escape are the sheet's", async () => {
   let ask: (requests: ConfirmationRequest[]) => void = () => {};
   await start({ area: three(), onRequests: (hear) => (ask = hear) });

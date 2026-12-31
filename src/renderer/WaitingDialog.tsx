@@ -40,7 +40,7 @@ import { connectionOf } from "./connections.ts";
 import { MarkCardHead } from "./MarkCardHead.tsx";
 import { leaveToMark } from "./motion.ts";
 import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
-import { underSheet, useUnderSheet } from "./under-sheet.ts";
+import { underSheet, useClosedSheets, useUnderSheet } from "./under-sheet.ts";
 import {
   type AgentItem,
   answeredIn,
@@ -136,6 +136,9 @@ export function WaitingDialog({
   const card = useRef<HTMLElement>(null);
   const titleId = useId();
   const covered = useUnderSheet(card);
+  // A second tap, meant for the sheet that just closed, is no answer.
+  const closed = useClosedSheets();
+  const settled = useArmed(closed > 0, String(closed));
   /** Whether the person is answering here: the focus was last in the card, and
    * went only with a button that waits for its answer or goes with its question. */
   const answering = useRef(false);
@@ -268,6 +271,7 @@ export function WaitingDialog({
       aria-label="Waiting for you"
       aria-modal={started ? true : undefined}
       inert={!started && covered}
+      data-settling={settled ? undefined : ""}
       className="mark-card waiting-card matter-glass"
       data-matter-overlay=""
       onFocus={() => {

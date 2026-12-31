@@ -1,5 +1,5 @@
 import { onLayers, within } from "@matter/ui/host";
-import { type RefObject, useSyncExternalStore } from "react";
+import { type RefObject, useState, useSyncExternalStore } from "react";
 
 /** What the person opens over a card in the hand (sheet.css): a sheet, or a
  * dialog they can put away; none in a window under home, which hides them. */
@@ -24,3 +24,12 @@ const onSheets = (heard: () => void) => {
 /** `underSheet`, as it changes. */
 export const useUnderSheet = (card: RefObject<HTMLElement | null>): boolean =>
   useSyncExternalStore(onSheets, () => underSheet(card.current));
+
+/** How many times what the person opened over the page in the hand, a card's
+ * own sheet included, has closed since. */
+export function useClosedSheets(): number {
+  const open = useSyncExternalStore(onSheets, () => document.querySelector(SHEETS) !== null);
+  const [seen, setSeen] = useState({ open, closed: 0 });
+  if (seen.open !== open) setSeen({ open, closed: seen.closed + (open ? 0 : 1) });
+  return seen.closed;
+}

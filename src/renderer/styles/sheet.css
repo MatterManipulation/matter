@@ -770,7 +770,8 @@
   -webkit-user-select: none;
   user-select: none;
 }
-/* A second tap, as what the first put away still sinks, is no answer either: the card keeps it. */
+/* A second tap, as what the first put away still sinks or a moment after, is no answer either: the card keeps it. */
+:root[data-hand] .mark-card[data-settling] > *,
 :root[data-hand]:has(:is(.matter-sheets, .matter-modal-backdrop)[data-leaving]) .mark-card > * {
   pointer-events: none;
 }

@@ -497,13 +497,15 @@ const underAllow = () => {
 };
 
 /** On a phone, a sheet the person opens while a question's card waits, by a
- * hold of the mark (over all of Matter) or the page's own "…" (in its window):
- * what a press on Allow lands on before, under it, as it sinks, and after. */
-async function covered(by: "mark" | "page") {
+ * hold of the mark (over all of Matter), the page's own "…" (in its window) or
+ * the card's: what a press on Allow lands on before, under it, as it sinks, as
+ * a second tap would come, and after. */
+async function covered(by: "mark" | "page" | "card") {
   scenes.command();
   await settle();
   const before = underAllow();
   if (by === "page") find('.hand-head [aria-label^="More for"]')?.click();
+  else if (by === "card") await press("More choices");
   else {
     const mark = find(".nucleus-mark");
     const at = box(mark);
@@ -525,14 +527,19 @@ async function covered(by: "mark" | "page") {
   await settle();
   const under = underAllow();
   find(".matter-sheet-scrim, .matter-modal-backdrop > .matter-dialog-backdrop-btn")?.click();
+  const closed = performance.now();
+  const at = (ms: number) =>
+    new Promise((done) => setTimeout(done, closed + ms - performance.now()));
   await frame();
   const leaving = find("[data-leaving]") !== null;
   const sinking = underAllow();
-  await settle();
+  await at(450);
+  const second = underAllow();
+  await at(1_000);
   const after = underAllow();
   scenes.clear();
   await settle();
-  return { before, under, leaving, sinking, after };
+  return { before, under, leaving, sinking, second, after };
 }
 
 /** On a phone, a dialog at work, which can't be closed: the card it may wait on
