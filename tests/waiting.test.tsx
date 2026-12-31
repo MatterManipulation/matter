@@ -940,9 +940,26 @@ test("the person answering on the card stays on it for the next question from ou
   const allow = buttonIn(dialog(), "Allow");
   allow?.focus();
   await press(allow);
-  await matterAgent.approvals([ask("test", 1)]);
+  // Waiting for its answer to be taken, the button can't hold the focus.
+  expect(allow?.disabled).toBe(true);
+  await act(async () => allow?.blur());
+  expect(document.activeElement).toBe(document.body);
+  await matterAgent.approvals([ask("test", 1), ask("lint", 0)]);
   expect(dialog()?.querySelector("pre")?.textContent).toBe("pnpm test");
   expect(document.activeElement).toBe(item());
+  // Gone elsewhere while an answer is on its way, they stay there.
+  await armed();
+  const next = buttonIn(dialog(), "Allow");
+  next?.focus();
+  await press(next);
+  await act(async () => next?.blur());
+  const other = document.createElement("button");
+  document.body.append(other);
+  onTestFinished(() => other.remove());
+  other.focus();
+  await matterAgent.approvals([ask("lint", 0)]);
+  expect(dialog()?.querySelector("pre")?.textContent).toBe("pnpm lint");
+  expect(document.activeElement).toBe(other);
 });
 
 test("a question drawn twice at once has one secret, whichever form it was typed in last", async () => {

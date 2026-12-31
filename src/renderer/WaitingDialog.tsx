@@ -133,8 +133,8 @@ export function WaitingDialog({
   const detail = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const titleId = useId();
-  /** Whether the focus was last in the card: a button that goes with its
-   * question takes the focus with it, and says nothing. */
+  /** Whether the person is answering here: the focus was last in the card, and
+   * went only with a button that waits for its answer or goes with its question. */
   const answering = useRef(false);
   const item =
     items.find((item) => item.kind === "confirmation" && item.request.caller?.kind === "person") ??
@@ -172,7 +172,8 @@ export function WaitingDialog({
   useEffect(() => {
     const active = document.activeElement;
     if (started || !shownId || card.current?.contains(active)) return;
-    if (active?.closest(BAR) || (elsewhere && !answering.current)) return;
+    if (active?.closest(BAR)) return;
+    if (elsewhere && !(answering.current && active === document.body)) return;
     if (!picked && active?.matches(TYPING)) return;
     detail.current?.focus();
   }, [shownId, started, elsewhere, picked]);
@@ -229,8 +230,8 @@ export function WaitingDialog({
       onFocus={() => {
         answering.current = true;
       }}
-      onBlur={() => {
-        answering.current = false;
+      onBlur={(event) => {
+        answering.current = event.target.matches(":disabled");
       }}
     >
       <section
