@@ -578,11 +578,25 @@
   pointer-events: none;
 }
 
-/* ── News: one line over the bar ── */
+/* ── News: one line over the bar ──
+   At home it stands over the quarks' tiles, none under it, where the page has the
+   room. Fixed, as they are: only so does it know where they start. */
 .hand-card[data-line] {
+  --line-over-bar: max(var(--matter-bar-room), var(--card-lift, 0px));
+  position: fixed;
   right: calc(12px + var(--safe-right));
-  bottom: max(var(--matter-bar-room), var(--card-lift, 0px));
+  bottom: var(--line-over-bar);
   left: calc(12px + var(--safe-left));
+}
+@supports (bottom: anchor(top)) {
+  .hand-card[data-line] {
+    position-anchor: --home-tiles;
+    position-try-fallbacks: --line-over-bar;
+    bottom: max(var(--line-over-bar), anchor(top, -8px) + 8px);
+  }
+  @position-try --line-over-bar {
+    bottom: var(--line-over-bar);
+  }
 }
 .hand-card[data-line] > .hand-card-face {
   border-radius: 32px;

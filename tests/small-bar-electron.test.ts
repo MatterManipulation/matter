@@ -6,16 +6,22 @@ import { bundleMain, bundleShellPage, drawable, jsonLines, runElectron } from ".
 import type { SmallBar } from "./fixtures/small-bar/page.tsx";
 
 type Seen = ReturnType<SmallBar["now"]>;
+/** The news a line of it tells. */
+const LINES = ["news", "finished", "installing", "failed", "failedTwo"];
 type Look = Record<string, Seen> & { home: Seen };
 
 // The small bar as the person sees it: all of Matter drawn over a computer
 // that asks, tells and installs, in one Electron launch.
 describe.skipIf(!drawable)("the small bar in Electron", () => {
-  let measured: Record<"wide" | "two" | "phone" | "narrow" | "short" | "side", Look> & {
+  let measured: Record<
+    "wide" | "two" | "phone" | "narrow" | "short" | "side" | "atHome" | "homeSide" | "homeLow",
+    Look
+  > & {
     warp: Awaited<ReturnType<SmallBar["warp"]>>;
     moved: Awaited<ReturnType<SmallBar["moved"]>>;
     atWork: Awaited<ReturnType<SmallBar["atWork"]>>;
     sunk: Awaited<ReturnType<SmallBar["sinks"]>>;
+    homeSunk: Awaited<ReturnType<SmallBar["sinks"]>>;
   } & Record<"underMark" | "underPage", Awaited<ReturnType<SmallBar["covered"]>>> &
     Record<"typedUpright", Awaited<ReturnType<SmallBar["typing"]>>> & {
       typed: (ReturnType<SmallBar["typedNow"]> & { scene: string })[];
@@ -82,7 +88,7 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
       expect(foot?.bottom, scene).toBeLessThanOrEqual(card.bottom);
       expect(thing?.bottom, scene).toBeLessThanOrEqual((foot?.top ?? 0) + 1);
     }
-    for (const scene of ["news", "finished", "installing", "failed", "failedTwo"]) {
+    for (const scene of LINES) {
       const { card } = seen(phone, scene);
       expect([scene, card.left, card.right, card.bottom]).toEqual([scene, 12, 348, 760 - 72]);
       expect(card.height, scene).toBeLessThanOrEqual(84);
@@ -94,6 +100,29 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
       expect(phone[scene]?.button).toEqual(phone.home.button);
     }
     expect(phone.home.button).toMatchObject({ left: 12, width: 52, height: 52, bottom: 752 });
+  });
+
+  test("on a phone's home news stands over the quarks' tiles, over the bar where it has no room there, and a card that asks stays at the foot", () => {
+    const { atHome, homeSide, homeLow } = measured;
+    for (const look of [atHome, homeSide])
+      for (const scene of LINES) {
+        const { card, tiles } = seen(look, scene);
+        expect(tiles?.height, scene).toBeGreaterThan(80);
+        expect([scene, card.bottom]).toEqual([scene, (tiles?.top ?? 0) - 8]);
+        expect(card.top, scene).toBeGreaterThanOrEqual(0);
+      }
+    // The bar is lower on its side.
+    for (const scene of LINES)
+      expect([scene, seen(homeLow, scene).card.bottom]).toEqual([scene, 200 - 64]);
+    expect(seen(atHome, "turnOn").card.bottom).toBe(752);
+    // Put away, it sinks from where it stood.
+    const { was, tops, after } = measured.homeSunk;
+    expect(tops.length).toBeGreaterThan(3);
+    expect(tops[0]).toBeGreaterThanOrEqual(was?.top ?? 0);
+    expect(tops[0]).toBeLessThan(760 - 72 - 64);
+    expect(tops).toEqual(tops.toSorted((a, b) => a - b));
+    expect(tops.at(-1)).toBeGreaterThan(600);
+    expect(after).toBeNull();
   });
 
   test("on a phone the circles are 46 px, never cut, and in the same place on every card that has both", () => {

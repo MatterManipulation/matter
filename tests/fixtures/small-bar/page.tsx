@@ -13,6 +13,8 @@ import type { FinishedCard, QuarksSnapshot } from "../../../src/sdk/desktop.ts";
 import type { NotificationsView, UnseenNotification } from "../../../src/sdk/notifications.ts";
 import { appearanceSnapshot } from "../../appearance-fixture.ts";
 import { agentBridge, desktopBridge, noQuarkChanges } from "../../bridge-fixture.ts";
+import { ONE_SCREEN_VIEWS } from "../../one-screen.ts";
+import { quarkOf, stateOf, WITH_WINDOW } from "../../window-fixture.ts";
 import "../../../src/renderer/index.css";
 
 /** What the page hears as main tells it. */
@@ -60,7 +62,21 @@ const tellAsks = () => {
 };
 const asked = new URLSearchParams(location.search);
 const look = appearanceSnapshot();
+/** What home has tiles for. */
+const TILES = "Browser Terminal Code Projects Slides Draw Screens PDF Jira Devices".split(" ");
 const bridge = desktopBridge({
+  ...(asked.has("tiles") && {
+    state: async () =>
+      stateOf(
+        ...TILES.map((title) =>
+          quarkOf(
+            title.toLowerCase(),
+            { ...WITH_WINDOW, title, views: ONE_SCREEN_VIEWS },
+            { run: 1, rendererUrl: `app://matter/quarks/${title}/ui.js` },
+          ),
+        ),
+      ),
+  }),
   platform: asked.get("platform") === "linux" ? "linux" : "darwin",
   appearance: {
     snapshot: {
@@ -422,6 +438,8 @@ const now = () => {
       .filter((each) => each.scrollWidth > each.clientWidth + 1 && each.clientWidth > 0)
       .filter((each) => getComputedStyle(each).textOverflow !== "ellipsis")
       .map((each) => each.className),
+    /** Home's quarks in the hand, while it shows. */
+    tiles: box(find(".hand-home-tiles")),
     toast: box(find("[data-sonner-toast]")),
     menu: box(find(":is(.mark-card, .matter-sheet) .matter-menu")),
     why: box(find(".conversation-decline-field")),
@@ -605,13 +623,13 @@ async function atWork() {
   return layers;
 }
 
-/** The phone's card as it is put away: how far down it is in each frame after. */
-async function sinks() {
-  scenes.command();
+/** The phone's card for `scene` as `away` puts it away: how far down it is in each frame after. */
+async function sinks(scene: Scene, away: string) {
+  scenes[scene]();
   await settle();
   const was = box(find(CARD));
   const tops: number[] = [];
-  find(".hand-card-grip")?.click();
+  find(away)?.click();
   for (let at = 0; at < 60 && find(".hand-card"); at++) {
     tops.push(box(find(".hand-card"))?.top ?? 0);
     await frame();

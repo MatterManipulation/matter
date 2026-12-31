@@ -236,6 +236,7 @@ export function sheetMotion(
     const scrolled = [sheet, ...sheet.querySelectorAll("*")].flatMap((each) =>
       each.scrollTop > 0 ? [[each, each.scrollTop] as const] : [],
     );
+    const { bottom } = getComputedStyle(sheet);
     // React takes it from the page after this; Strict Mode leaves it there.
     queueMicrotask(() => {
       if (root.isConnected || !layer.isConnected) return;
@@ -243,6 +244,8 @@ export function sheetMotion(
       root.dataset.leaving = "";
       // Under what opened as it closed: a confirm over the menu that asked it.
       layer.prepend(root);
+      // There it can't see what it stands over (hand-card.css): it sinks from where it stood.
+      if (sheet.matches(".hand-card")) sheet.style.bottom = bottom;
       for (const [each, top] of scrolled) each.scrollTop = top;
       const away = () => root.remove();
       if (reduced()) fade(1, 0).finished.then(away, away);

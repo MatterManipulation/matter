@@ -10,7 +10,9 @@ interface Look {
   scenes: string[];
 }
 const ASKS = ["command", "long", "endless", "fields", "secret", "theme"];
-const NEWS = ["news", "finished", "installing", "failed", "failedTwo", "toast"];
+const LINES = ["news", "finished", "installing", "failed", "failedTwo"];
+const NEWS = [...LINES, "toast"];
+const HOME = "windows=&tiles=";
 const LOOKS: Look[] = [
   { name: "wide", size: [1280, 860], scenes: [...ASKS, ...NEWS] },
   {
@@ -26,6 +28,10 @@ const LOOKS: Look[] = [
   { name: "short", size: [360, 380], touch: true, scenes: ["command", "long", "secret"] },
   // A phone on its side.
   { name: "side", size: [800, 360], touch: true, scenes: ["command"] },
+  // Home on a phone, on its side, and there with no room over its tiles.
+  { name: "atHome", size: [360, 760], touch: true, query: HOME, scenes: ["turnOn", ...LINES] },
+  { name: "homeSide", size: [800, 360], touch: true, query: HOME, scenes: LINES },
+  { name: "homeLow", size: [800, 200], touch: true, query: HOME, scenes: LINES },
 ];
 
 void drawn({ width: 200, height: 200 }, async (_window, file) => {
@@ -98,8 +104,12 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
       window.setContentSize(...size);
       await web.executeJavaScript("small.settle()");
       // Last: what is put away stays so.
-      measured.sunk = await web.executeJavaScript("small.sinks()");
+      measured.sunk = await web.executeJavaScript('small.sinks("command", ".hand-card-grip")');
     }
+    if (name === "atHome")
+      measured.homeSunk = await web.executeJavaScript(
+        'small.sinks("failed", ".hand-card-face > .matter-sr-only")',
+      );
     if (name === "side") {
       measured.typed = [];
       // What the keyboard leaves of the page: 162 on an S20, 191 on an S23, about 160 on an iPhone.

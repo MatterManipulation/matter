@@ -47,6 +47,10 @@
   animation-timeline: scroll(self);
   animation-range: calc(100% - 24px) 100%;
 }
+/* Under a line of news (hand-card.css) its last row still scrolls clear. */
+:root:has(.hand-card[data-line]) .hand-home-activity > :last-child {
+  margin-bottom: 80px;
+}
 /* One line of what goes on always shows: past that, home scrolls whole. */
 .app-root[data-hand] .nucleus-panel[data-fills] > .hand-home {
   overflow-y: auto;
@@ -419,6 +423,10 @@
 }
 .app-root[data-hand] .hand-home > .hand-home-tiles {
   padding: 4px 8px 0;
+}
+/* A line of news stands over them (hand-card.css), but not over what the search finds in their place. */
+.app-root[data-hand] .nucleus-panel:not(:has(.palette-list)) > .hand-home > .hand-home-tiles {
+  anchor-name: --home-tiles;
 }
 :is(.app-root[data-hand], .hand-sheet) .hand-home-tiles .nucleus-tile-row {
   grid-template-columns: repeat(5, minmax(0, 1fr));
