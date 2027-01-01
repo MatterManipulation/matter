@@ -42,13 +42,14 @@ export const TOOL_NAME_HEADER = { name: "x-matter-tool-identity", value: "1" } a
 export const ECHO_HEADER = { name: "x-matter-echo", word: /^[a-f0-9]{32}$/ } as const;
 
 /** Says the engine behind the requests lists Matter's tools again once they
- * move, as every engine Matter ships does: an install's answer then says a
+ * move, as Claude, Codex and Pi do: an install's answer then says a
  * new quark's tools are listed from the next turn. A word about the client,
  * never a grant. */
 export const TOOLS_FOLLOW_HEADER = { name: "x-matter-tools-follow", value: "1" } as const;
 
-/** Says the engine behind the requests keeps only the tools that fit a budget
- * of its own and drops the rest unsaid, as Antigravity does: its listing has
+/** Says the engine behind the requests pays for each tool it is listed:
+ * Antigravity keeps those that fit a budget of its own and drops the rest
+ * unsaid, and OpenCode sends them all with every request. Its listing has
  * Matter's own tools alone, which fit (`tests/mcp-budget.test.ts`), and a
  * quark's are reached by matter_quark_operations and matter_quark_call. A word
  * about the client, never a grant: a quark's tool called by name still runs. */

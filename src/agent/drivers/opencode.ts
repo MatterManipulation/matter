@@ -38,7 +38,7 @@ import * as Stream from "effect/Stream";
 import { offers } from "../../sdk/agent-choices.ts";
 import { failureAccount } from "../../sdk/errors.ts";
 import { MATTER_SERVER } from "../../sdk/matter-names.ts";
-import { TOOLS_FOLLOW_HEADER } from "../../sdk/tool-names.ts";
+import { OWN_TOOLS_HEADER } from "../../sdk/tool-names.ts";
 import { withoutKey } from "../../without-key.ts";
 import {
   type Catalogue,
@@ -329,10 +329,10 @@ export const driverFromServer = Effect.gen(function* () {
             config: {
               type: "remote",
               url: start.endpoint.url,
-              // OpenCode lists Matter's tools again on MCP's notification.
+              // OpenCode puts every tool it lists in each request: a quark's are reached on demand.
               headers: {
                 Authorization: `Bearer ${start.endpoint.token}`,
-                [TOOLS_FOLLOW_HEADER.name]: TOOLS_FOLLOW_HEADER.value,
+                [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.value,
               },
               oauth: false,
               // Code Mode reports only execute: quark calls would lose their own row and card.

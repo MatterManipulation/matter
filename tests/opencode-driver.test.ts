@@ -22,7 +22,7 @@ import {
 import { driverFromServer } from "../src/agent/drivers/opencode.ts";
 import { MODES } from "../src/agent/drivers/opencode-modes.ts";
 import { OpenCodeServer, type Reply, serverLayer } from "../src/agent/drivers/opencode-server.ts";
-import { TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
+import { OWN_TOOLS_HEADER } from "../src/sdk/tool-names.ts";
 import { accessAsOption, setEveryChoice } from "./every-choice.ts";
 import { fakeHost } from "./fake-engine.ts";
 import { type Entry, fixture, type Made, replay } from "./opencode-replay.ts";
@@ -166,7 +166,7 @@ it.effect(
           url: endpoint.url,
           headers: {
             Authorization: "Bearer test-token",
-            [TOOLS_FOLLOW_HEADER.name]: TOOLS_FOLLOW_HEADER.value,
+            [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.value,
           },
           oauth: false,
           codemode: false,
