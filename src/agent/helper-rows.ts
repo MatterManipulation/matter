@@ -489,8 +489,10 @@ function replyOf(entries: readonly Entry[], turn: string): string {
   return [...words, ...(plan?.kind === "proposal" ? [plan.text] : [])].join("\n\n");
 }
 
-/** The longest answer told whole. */
-const ANSWER_WHOLE_BYTES = 16_000;
+/** The longest answer told whole, and the most a read answers at a time:
+ * under the 10,000 tokens (some 40,000 bytes) Codex cuts a call's answer
+ * to, the least any engine does, with room for what JSON escapes. */
+const ANSWER_WHOLE_BYTES = 32_000;
 
 /** What its parent's agent reads under the line naming how its work ended
  * (`ending`): the mode and options it ran with (so the agent learns the
@@ -541,13 +543,13 @@ export function partialWork(said: string): string | undefined {
   return `What it said before it failed, partial work:\n\n${words}`;
 }
 
-/** How many of its latest lines a read answers, and in how many bytes at
- * most: a task, a dozen steps or so and the replies around them, the usual
- * helper's work, in one answer an agent can afford. A longer line is read
+/** How many of its latest lines a read answers, in at most
+ * `ANSWER_WHOLE_BYTES`: a task, a dozen steps or so and the replies around
+ * them, the usual helper's work, a long report among them read from its
+ * start, in one answer an agent can afford. A longer line is read
  * in pieces of at most `READ_LINE_BYTES`, each counted as a line, so any of
  * it reads whole through the pages. */
 const READ_PAGE = 30;
-const READ_BYTES = 12_000;
 const READ_LINE_BYTES = 4_000;
 
 /** A line of entry `id` in its pieces: the first by that ID, each after it
@@ -660,7 +662,7 @@ export function headOf(
 }
 
 /** What reading a helper answers: its state as its row says it, what it
- * runs on, and its latest lines, newest last, `READ_PAGE` or `READ_BYTES`
+ * runs on, and its latest lines, newest last, `READ_PAGE` or `ANSWER_WHOLE_BYTES`
  * at a time before `before`, with the cursor for those earlier. */
 export function readingOf(
   one: RowOf,
@@ -681,7 +683,7 @@ export function readingOf(
   let size = 0;
   while (from > 0 && end - from < READ_PAGE) {
     const next = Buffer.byteLength(lines[from - 1]?.text ?? "");
-    if (from < end && size + next > READ_BYTES) break;
+    if (from < end && size + next > ANSWER_WHOLE_BYTES) break;
     size += next;
     from -= 1;
   }
