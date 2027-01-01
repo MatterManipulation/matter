@@ -297,12 +297,12 @@ it.live(
       expect(JSON.stringify(await rpc("tools/list", {}, { [TOOL_NAME_HEADER.name]: "2" }))).toBe(
         JSON.stringify(ordinary),
       );
-      const operations = (headers?: Record<string, string>, operation?: string) =>
+      const operations = (headers?: Record<string, string>) =>
         rpc(
           "tools/call",
           {
             name: MATTER_TOOLS.quarkOperations,
-            arguments: { quark: "fixture", ...(operation ? { operation } : {}) },
+            arguments: { quark: "fixture", operation: "get" },
           },
           headers,
         ).then(data);
@@ -313,7 +313,6 @@ it.live(
       expect(JSON.stringify({ operations: annotated.operations.map(unstamped) })).toBe(
         JSON.stringify(plain),
       );
-      expect(await operations(headers, "get")).toEqual(annotated);
       expect(JSON.stringify(await operations())).toBe(JSON.stringify(plain));
       // Asking for a representation cannot make an unserved operation callable.
       const unknown = { name: "matter_not_served", arguments: {} };
@@ -713,10 +712,10 @@ it.live(
           arguments: { quark: "fixture" },
         }),
       );
-      expect(operations.operations).toContainEqual({
-        ...listed.find((tool: { name: string }) => tool.name === "matter_fixture_create_project"),
-        name: "create_project",
-      });
+      const { description } = listed.find(
+        (tool: { name: string }) => tool.name === "matter_fixture_create_project",
+      );
+      expect(operations.operations).toContainEqual({ name: "create_project", description });
       const discovered = data(
         await rpc("tools/call", {
           name: MATTER_TOOLS.quarks,
@@ -799,10 +798,12 @@ it.live(
           name: MATTER_TOOLS.quarkOperations,
           arguments: { quark, ...(operation ? { operation } : {}) },
         }).then(data);
+      // Without one, each by name and description, saying how to have a schema.
       expect(await operations("fixture")).toEqual({
-        operations: listed.map((tool: object) => ({ ...tool, name: "get" })),
+        schema: "Give operation for one's input schema.",
+        operations: listed.map(({ description }: Tool) => ({ name: "get", description })),
       });
-      // One by name, for its schema alone.
+      // One by name, with its schema.
       expect(await operations("fixture", "get")).toEqual({
         operations: listed.map((tool: object) => ({ ...tool, name: "get" })),
       });
