@@ -3,6 +3,7 @@ import { dirname, join, relative, sep } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { QUARK_PACKAGE } from "../../sdk/build/package-manifest.ts";
+import { skillByQuarkCall } from "../../sdk/quark-call.ts";
 import { tryPromiseToEnd } from "../../settled-promise.ts";
 import { EngineStartFailed } from "./engine.ts";
 
@@ -14,20 +15,23 @@ export const antigravitySkillsDir = (userHome: string) =>
 const Plugin = Schema.fromJsonString(Schema.Struct({ name: Schema.String }));
 
 const failed = (cause: unknown) =>
-  new EngineStartFailed({ message: "Matter couldn't give Antigravity the quarks' skills", cause });
+  new EngineStartFailed({ message: "Matter couldn't give the agent the quarks' skills", cause });
 const step = <A>(run: () => Promise<A>) => tryPromiseToEnd({ try: run, catch: failed });
 
 /**
- * The quarks' skills as a folder `agy` finds skills in, in `temp`: a copy of
- * each, named as the other engines name it (`matter-<quark>:<skill>`), since
- * `agy` takes a skill's own name and a project's skill can share it. A folder
+ * The quarks' skills as a folder `engine` finds skills in, in `temp`: a copy
+ * of each, saying how its quark's tools are called, as neither engine lists
+ * them (`skillByQuarkCall`). OpenCode's keeps its folder's name, its ID there.
+ * Antigravity's is named as the other engines name it (`matter-<quark>:<skill>`),
+ * since `agy` takes a skill's own name and a project's skill can share it. A folder
  * given to `agy` is one it may write in unasked, and it follows no link in
  * it: so copies, with no link to a package left in them. What a link leads to
  * outside its package is left out: `agy` would read it unasked.
  */
-export const copySkills = Effect.fn("Antigravity.copySkills")(function* (
+export const copySkills = Effect.fn("Agent.copySkills")(function* (
   temp: string,
   folders: readonly string[],
+  engine: "antigravity" | "opencode",
 ) {
   const root = join(temp, "skills");
   for (const folder of folders) {
@@ -48,7 +52,10 @@ export const copySkills = Effect.fn("Antigravity.copySkills")(function* (
       const skill = join(from, "SKILL.md");
       // No quark's ID holds a dot, so two skills' folders are never one; a
       // Windows folder's name can't hold the colon.
-      const copy = join(root, ".agents", "skills", `${plugin.name}.${entry.name}`);
+      const copy =
+        engine === "opencode"
+          ? join(root, plugin.name, entry.name)
+          : join(root, ".agents", "skills", `${plugin.name}.${entry.name}`);
       yield* step(() =>
         cp(from, copy, {
           recursive: true,
@@ -57,17 +64,19 @@ export const copySkills = Effect.fn("Antigravity.copySkills")(function* (
         }),
       );
       if (!(yield* step(() => within(skill)))) continue;
-      const text = yield* step(() => readFile(skill, "utf8"));
-      yield* step(() =>
-        writeFile(
-          join(copy, "SKILL.md"),
-          text.replace(/^name:.*$/m, () => `name: ${plugin.name}:${entry.name}`),
-        ),
+      const text = skillByQuarkCall(
+        plugin.name.slice("matter-".length),
+        yield* step(() => readFile(skill, "utf8")),
       );
+      const named =
+        engine === "opencode"
+          ? text
+          : text.replace(/^name:.*$/m, () => `name: ${plugin.name}:${entry.name}`);
+      yield* step(() => writeFile(join(copy, "SKILL.md"), named));
     }
     for (const path of left)
       yield* Effect.logWarning(
-        `${plugin.name}'s ${path} leads outside its package: Antigravity's copy leaves it out`,
+        `${plugin.name}'s ${path} leads outside its package: the agent's copy leaves it out`,
       );
   }
   return root;

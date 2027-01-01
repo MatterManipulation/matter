@@ -399,7 +399,9 @@ The password of the garden shed is in references/password.md.
       symlinkSync(join(pkg, "local-skill.md"), join(skills, "local", "SKILL.md"), "file");
 
       const logged: string[] = [];
-      const copied = yield* copySkills(temp, [skills]).pipe(Effect.provide(loggedTo(logged)));
+      const copied = yield* copySkills(temp, [skills], "antigravity").pipe(
+        Effect.provide(loggedTo(logged)),
+      );
 
       const shedCopy = join(copied, ".agents", "skills", "matter-garden.shed");
       const linkedCopy = join(copied, ".agents", "skills", "matter-garden.linked");

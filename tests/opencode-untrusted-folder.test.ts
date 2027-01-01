@@ -1,7 +1,8 @@
 // OpenCode's server for a session that runs nothing its folder brings, as the
 // driver starts it, with the stand-in for `opencode serve`
 // (`fixtures/opencode/serve.mjs`), which echoes how it was started.
-import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -21,6 +22,7 @@ import {
 } from "../src/agent/drivers/opencode-server.ts";
 import { engineLauncherLayer } from "../src/agent/engine-process.ts";
 import { fakeHost } from "./fake-engine.ts";
+import { tempFolder } from "./temp-folder.ts";
 
 const serve = {
   command: process.execPath,
@@ -97,6 +99,17 @@ it.effect(
   "the driver asks for a server that runs nothing its folder brings exactly for a session that says so, for a fork too",
   () =>
     Effect.gen(function* () {
+      const base = yield* Effect.promise(() => tempFolder("opencode-skills"));
+      const installed = join(base, "skills");
+      const write = (path: string, text: string) => {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, text);
+      };
+      write(join(base, ".claude-plugin", "plugin.json"), '{"name":"matter-draw"}');
+      const front = "---\nname: draw\n---\n";
+      write(join(installed, "draw", "SKILL.md"), `${front}\nRead with \`matter_draw_outline\`.\n`);
+      write(join(installed, "colours", "SKILL.md"), `${front}\nNames no tool.\n`);
+      const given: Record<string, string>[] = [];
       const asked: (ServerOptions | undefined)[] = [];
       // A server that records how it was asked for, and doesn't start.
       const recording = Layer.succeed(
@@ -104,14 +117,24 @@ it.effect(
         OpenCodeServer.of({
           start: (_folder, options) =>
             Effect.suspend(() => {
-              asked.push(options);
+              const [folder] = options?.skills ?? [];
+              asked.push(folder ? { ...options, skills: ["copies"] } : options);
+              if (folder)
+                given.push(
+                  Object.fromEntries(
+                    ["draw", "colours"].map((skill) => [
+                      skill,
+                      readFileSync(join(folder, "matter-draw", skill, "SKILL.md"), "utf8"),
+                    ]),
+                  ),
+                );
               return Effect.fail(new EngineStartFailed({ message: "Not started" }));
             }),
         }),
       );
       const driver = yield* driverFromServer.pipe(Effect.provide(recording));
       const start: SessionStart = { folder: "/work", mode: "full-access", choices: {} };
-      const skills = ["/home/q/projects/skills"];
+      const skills = [installed];
       for (const each of [
         { ...start, untrustedFolder: true as const },
         { ...start, untrustedFolder: true as const, skills },
@@ -124,12 +147,20 @@ it.effect(
       yield* Effect.flip(driver.fork({ ...start, from }, fakeHost()));
       expect(asked).toEqual([
         { untrustedFolder: true },
-        { skills, untrustedFolder: true },
+        { skills: ["copies"], untrustedFolder: true },
         {},
-        { skills },
+        { skills: ["copies"] },
         { untrustedFolder: true },
         {},
       ]);
+      // Each a copy under its own name, saying first how to call the tools it names: OpenCode lists none.
+      const line =
+        "Call each `matter_draw_*` tool through `matter_quark_call`, with quark `draw` and, as `operation`, what follows `matter_draw_` in its name.";
+      const copies = {
+        draw: `${front}${line}\n\nRead with \`matter_draw_outline\`.\n`,
+        colours: `${front}\nNames no tool.\n`,
+      };
+      expect(given).toEqual([copies, copies]);
     }).pipe(Effect.scoped),
 );
 

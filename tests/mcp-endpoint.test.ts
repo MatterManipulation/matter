@@ -27,6 +27,7 @@ import { commandLine } from "../src/sdk/commands.ts";
 import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
 import { MATTER_TOOL_NAMES, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
+import { skillByQuarkCall } from "../src/sdk/quark-call.ts";
 import { type AnyMethodRef, SERVICE } from "../src/sdk/service.ts";
 import {
   ECHO_HEADER,
@@ -1236,6 +1237,14 @@ it.live(
       const text: string = (await read("count")).content[0].text;
       expect(text.startsWith("Call matter_fixture_get first.")).toBe(true);
       expect(text).toContain(join("skills", "count"));
+      // An engine listed none of the quarks' tools hears first how to call the ones it names.
+      const unlisted = await rpc(
+        "tools/call",
+        { name: MATTER_TOOLS.skill, arguments: { quark: "fixture", skill: "count" } },
+        { [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.value },
+      );
+      expect(unlisted.content[0].text).toBe(skillByQuarkCall("fixture", text));
+      expect(unlisted.content[0].text).not.toBe(text);
       // The quarks' list names each one's skills; matter_skill reads them.
       const listed = JSON.parse(
         (await rpc("tools/call", { name: MATTER_TOOLS.quarks, arguments: {} })).content[0].text,

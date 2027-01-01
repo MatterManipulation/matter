@@ -250,6 +250,7 @@ export const mcpAnswer = ({
                   caller,
                   asker,
                   ...(follows ? { follows: true as const } : {}),
+                  ...(ownOnly ? { ownOnly: true as const } : {}),
                   ...(engineCall ? { engineCall } : {}),
                 });
               }

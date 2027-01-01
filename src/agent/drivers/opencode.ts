@@ -23,7 +23,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -40,6 +40,8 @@ import { failureAccount } from "../../sdk/errors.ts";
 import { MATTER_SERVER } from "../../sdk/matter-names.ts";
 import { OWN_TOOLS_HEADER } from "../../sdk/tool-names.ts";
 import { withoutKey } from "../../without-key.ts";
+import { tempFolder } from "./antigravity-launch.ts";
+import { copySkills } from "./antigravity-skills.ts";
 import {
   type Catalogue,
   CompactFailed,
@@ -310,8 +312,12 @@ export const driverFromServer = Effect.gen(function* () {
     session: Parameters<typeof opened>[2],
   ) =>
     Effect.gen(function* () {
+      // Made before the server, whose scope ends first: it reads them as it runs.
+      const skills = start.skills?.length
+        ? [yield* copySkills(yield* tempFolder(tmpdir()), start.skills, "opencode")]
+        : [];
       const connection = yield* server.start(start.folder, {
-        ...(start.skills?.length ? { skills: start.skills } : {}),
+        ...(skills.length ? { skills } : {}),
         ...(start.untrustedFolder ? { untrustedFolder: true as const } : {}),
       });
       // Read from before the session exists, so none of its events is missed.
