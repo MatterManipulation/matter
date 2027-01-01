@@ -42,7 +42,7 @@ const openInput = Schema.Struct({
     description: "One of its views; omit to bring its window forward as it is.",
   }),
   params: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)).annotate({
-    description: "In its view's shape; a refusal gives it in full.",
+    description: "In its view's shape: matter_windows has it in short, a refusal in full.",
   }),
   placement: Schema.optionalKey(Schema.Literals(PLACEMENTS)).annotate({
     description:
