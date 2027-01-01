@@ -253,7 +253,7 @@ describe("an agent builds a quark", () => {
       running: true,
       source: { kind: "folder", path: folder },
       tools: ["matter_deploy-watch_checks"],
-      views: { main: { title: "Watch" } },
+      views: { main: "{}" },
       // An agent outside Matter, whose client may keep the tools it listed.
       reach: reachNew(false),
     });

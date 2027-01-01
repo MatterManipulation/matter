@@ -9,6 +9,7 @@ import type { PreparedFolder } from "../installer/folders.ts";
 import type { Installer } from "../installer/installer.ts";
 import type { PreparedInstall } from "../installer/reviews.ts";
 import { misfit } from "../quark-host/dependencies.ts";
+import { viewsInShort } from "../quark-host/view-shape.ts";
 import { isCodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import { MATTER_REQUESTER } from "../sdk/confirmations.ts";
 import type { MatterState, QuarkManifest } from "../sdk/contracts.ts";
@@ -277,13 +278,8 @@ export const agentInstalls = (ports: InstallPorts) => {
         title,
         version,
         source: entry?.source,
-        // The parameter shapes as matter_windows gives them, without the schema's own URL.
-        views: Object.fromEntries(
-          Object.entries(viewsOf(manifest)).map(([name, { title, params }]) => {
-            const { $schema: _schema, ...shape } = params;
-            return [name, { title, params: shape }];
-          }),
-        ),
+        // Their params in short, as matter_windows gives them.
+        views: viewsInShort(viewsOf(manifest)),
         tools: manifest.operations.map((operation) => operation.name),
         running: runs,
         ...(guidance ? { guidance } : {}),

@@ -156,15 +156,8 @@ export const quarkInstallReplySchema = Schema.Union([
           title: Schema.String,
           version: Schema.String,
           source: Schema.Unknown,
-          views: Schema.Record(
-            Schema.String,
-            stripObject(
-              Schema.Struct({
-                title: Schema.String,
-                params: Schema.Record(Schema.String, Schema.Unknown),
-              }),
-            ),
-          ),
+          /** Each view's params in short, by its name. */
+          views: Schema.Record(Schema.String, Schema.String),
           /** Its agent tools' names. */
           tools: Schema.mutable(Schema.Array(Schema.String)),
           running: Schema.Boolean,

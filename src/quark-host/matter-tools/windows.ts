@@ -13,6 +13,7 @@ import { noFields } from "../../sdk/no-fields.ts";
 import { viewsOf } from "../../sdk/views.ts";
 import { WEB_RECORDING_LIMITS } from "../../sdk/web.ts";
 import {
+  type AgentWindow,
   isMatterWindow,
   type MatterWindow,
   notAllowed,
@@ -25,6 +26,7 @@ import {
 import { type WindowAnswer, windowAnswer, windowReplySchema } from "../../sdk/windows-schema.ts";
 import type { JsonCheck } from "../json-check.ts";
 import { MainRequests, type PortFailure, Windows } from "../ports.ts";
+import { viewsInShort } from "../view-shape.ts";
 import { boundedAsk, type MainSilent, refusedContent } from "./main-requests.ts";
 import { type McpRequest, matterTool, publishedState, type ToolKit } from "./table.ts";
 import { computerNamed, screenshotThere } from "./there.ts";
@@ -40,7 +42,7 @@ const openInput = Schema.Struct({
     description: "One of its views; omit to bring its window forward as it is.",
   }),
   params: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)).annotate({
-    description: "In its view's shape.",
+    description: "In its view's shape; a refusal gives it in full.",
   }),
   placement: Schema.optionalKey(Schema.Literals(PLACEMENTS)).annotate({
     description:
@@ -186,18 +188,13 @@ const withoutMeta = ({ $schema: _schema, ...params }: Record<string, unknown>) =
 const windowed = (quarks: readonly QuarkDescriptor[]) =>
   quarks.filter((quark) => quark.enabled && quark.manifest.window);
 
-/** The views each quark agents can open has, with their parameter shapes. */
-const quarkViews = (quarks: readonly QuarkDescriptor[]) =>
-  windowed(quarks).map((quark) => ({
-    id: quark.manifest.id,
-    title: quark.manifest.title,
-    views: Object.fromEntries(
-      Object.entries(viewsOf(quark.manifest)).map(([name, view]) => [
-        name,
-        { title: view.title, params: withoutMeta(view.params) },
-      ]),
-    ),
-  }));
+/** A window as the list gives it: only what isn't as most windows are. */
+const listedWindow = ({ focused, minimized, onScreen, ...window }: AgentWindow) => ({
+  ...window,
+  ...(focused ? { focused } : {}),
+  ...(minimized ? { minimized } : {}),
+  ...(onScreen ? {} : { onScreen }),
+});
 
 /** The window request an agent's open makes: quark, view and params checked
  * here, against the installed manifests, before anything opens; windows,
@@ -309,14 +306,18 @@ const openingThere = (kit: ToolKit, computer: string, input: OpenInput) =>
 /** Matter's tools for the person's windows. */
 export const windowTools = {
   [MATTER_TOOLS.windows]: matterTool<WindowFailure>()({
-    description: `What the person has open: each window's quark, place, state and computer if not here, the layout's placements and each quark's views. Pass a window's params to its quark's tools only if it names no computer.`,
+    description: `What the person has open: each window's quark, place, computer if not here, if focused, minimized or off screen; layout's placements; quarks' views, params in short. Pass a window's params to its quark's tools only if it names no computer.`,
     input: noFields,
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: (_input, _request, kit) =>
       Effect.gen(function* () {
-        const { quarks } = yield* publishedState;
+        const quarks = windowed((yield* publishedState).quarks).map(({ manifest }) => ({
+          id: manifest.id,
+          title: manifest.title,
+          views: viewsInShort(viewsOf(manifest)),
+        }));
         return yield* asked(kit, "list", { action: "list" }, ({ windows, layout }) =>
-          jsonContent({ windows, layout, quarks: quarkViews(quarks) }),
+          jsonContent({ windows: windows.map(listedWindow), layout, quarks }),
         );
       }),
   }),
