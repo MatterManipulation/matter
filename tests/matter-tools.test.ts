@@ -488,13 +488,14 @@ test("a view's params in short name every param, which are optional, and each ch
           labels: Schema.optionalKey(Schema.Array(Schema.String)),
           sides: Schema.optionalKey(Schema.Array(Schema.Literals(["left", "right"]))),
           at: Schema.optionalKey(Schema.NullOr(Schema.Struct({ x: Schema.Finite }))),
+          more: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
         }),
       },
     }),
   );
   expect(viewsInShort(views ?? {})).toEqual({
     thread:
-      '{id: string, panel?: "changes"|"pr", line?: integer, new?: true, labels?: string[], sides?: ("left"|"right")[], at?: {x: number}|null}',
+      '{id: string, panel?: "changes"|"pr", line?: integer, new?: true, labels?: string[], sides?: ("left"|"right")[], at?: {x: number}|null, more?: {[key]: any}}',
   });
 });
 
@@ -893,7 +894,12 @@ test("an open is checked against the quark's views before anything opens", async
     });
   expect(
     await tool("matter_window_open", { quark: "pages", view: "page", params: { slug: 7 } }),
-  ).toMatchObject({ code: "INVALID_PARAMS", guidance: expect.any(String) });
+  ).toMatchObject({
+    code: "INVALID_PARAMS",
+    guidance: expect.any(String),
+    // The view's whole shape, which the list gives in short.
+    params: { properties: { slug: { type: "string" } }, required: ["slug"] },
+  });
   expect(await tool("matter_window_open", { quark: "pages", view: "page" })).toMatchObject({
     code: "INVALID_PARAMS",
   });

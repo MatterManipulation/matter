@@ -19,8 +19,8 @@ function typeText(schema: JsonSchema): string {
     ([name, field]) => `${name}${required.includes(name) ? "" : "?"}: ${typeText(field)}`,
   );
   const others = schema.additionalProperties;
-  if (typeof others === "object" && others !== null)
-    fields.push(`[key]: ${typeText(others as JsonSchema)}`);
+  if (others !== false || schema.patternProperties)
+    fields.push(`[key]: ${typeText((others || {}) as JsonSchema)}`);
   return `{${fields.join(", ")}}`;
 }
 
