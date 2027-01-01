@@ -201,17 +201,21 @@ export function runsOn(engine: EngineId, options: readonly EngineOption[]) {
 /** The start's answer: its name, what it runs on and, when its start named
  * no model, whose that is (`unnamed`), how its reports come and where what
  * each one's first line means is read (the guide's topic subagents), and,
- * once, the tools that act on it, which take that name. No ID: an agent has no reason to print one
- * where the person reads. */
+ * once, the tools that act on it, which take that name. After an earlier
+ * start of the same starter's (`again`) that is a line: it has read the rest.
+ * No ID: an agent has no reason to print one where the person reads. */
 export function startedText(
   name: string,
   engine: EngineId,
   on: readonly (string | undefined)[],
   unnamed?: string,
+  again = false,
 ) {
   const spec = engineSpec(engine);
   const whose = unnamed ? `; the model is ${unnamed}: none was named` : "";
-  return `Subagent "${name}" on ${spec.title} started (${on.filter(Boolean).join(", ")}${whose}). Its reports come as messages from Matter, which wake you: continue other work, and end your turn when none is left; ${MATTER_TOOLS.subagentWait} only when this turn needs its result. What each report's first line means: ${MATTER_TOOLS.quarkGuide} topic subagents. ${nextTools(engine, name, true)}`;
+  const started = `Subagent "${name}" on ${spec.title} started (${on.filter(Boolean).join(", ")}${whose}).`;
+  if (again) return `${started} Its reports wake you, and its tools take its name, as the others'.`;
+  return `${started} Its reports come as messages from Matter, which wake you: continue other work, and end your turn when none is left; ${MATTER_TOOLS.subagentWait} only when this turn needs its result. What each report's first line means: ${MATTER_TOOLS.quarkGuide} topic subagents. ${nextTools(engine, name, true)}`;
 }
 
 /** How an agent sends the helper `name` a message, said where it may want

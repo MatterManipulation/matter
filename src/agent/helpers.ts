@@ -1193,6 +1193,11 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
       },
       state: "running",
     };
+    // An earlier start of its starter's told how reports and tools work.
+    const again = (yield* from.session.transcript()).some(
+      (entry) =>
+        entry.kind === "tool" && entry.subagent?.helper && entry.subagent.state !== "failed",
+    );
     // Its row first: files with no row would be reached by nothing.
     if (!(yield* from.session.helperRow(record.call, row)))
       return yield* new SubagentUnknown({ words: `${title} subagent didn't start` });
@@ -1226,6 +1231,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
         networkWords(engine, mode),
       ],
       input.choices?.[MODEL_OPTION] === undefined ? unnamed : undefined,
+      again,
     );
     return { text: [started, plan?.told].filter(Boolean).join("\n\n"), failed: false };
   });
