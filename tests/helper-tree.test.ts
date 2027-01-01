@@ -766,10 +766,10 @@ it.effect("a wait dropped as its report is kept for it leaves the report to a me
 const LINE = /^"Review" on Codex \(.+\): done\.\n\n€+0 .+\n\nRead it with matter_subagent_read\.$/s;
 
 it.effect.each(["message", "wait", "computer"] as const)(
-  "a report of 32,000 bytes arrives whole, one more byte as its line: by %s",
+  "a report of 24,000 bytes arrives whole, one more byte as its line: by %s",
   (by) =>
     Effect.gen(function* () {
-      for (const size of [32_000, 32_001]) {
+      for (const size of [24_000, 24_001]) {
         const far: Report[] = [];
         const { h, id, work, answers } = yield* started(
           by === "computer" ? { told: (message) => Effect.sync(() => void far.push(message)) } : {},
@@ -786,7 +786,7 @@ it.effect.each(["message", "wait", "computer"] as const)(
               return `${message.text}\n\n${message.data}`;
             });
         expect(said).toMatch(/^Codex subagent "Review" answered\n/);
-        if (size === 32_000) expect(said).toContain(report);
+        if (size === 24_000) expect(said).toContain(report);
         else {
           expect(said).not.toContain(report);
           expect(bytes(said)).toBeLessThan(4_000);

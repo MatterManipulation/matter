@@ -490,9 +490,9 @@ function replyOf(entries: readonly Entry[], turn: string): string {
 }
 
 /** The longest answer told whole, and the most a read answers at a time:
- * Codex cuts the middle out of a call's answer over 10,000 tokens, some
- * 40,000 bytes, so this leaves room for what JSON escapes. */
-const ANSWER_WHOLE_BYTES = 32_000;
+ * Codex cuts the middle out of a call's answer over 10,000 tokens, which
+ * code or JSON reaches in fewer than 30,000 bytes. */
+const ANSWER_WHOLE_BYTES = 24_000;
 
 /** What its parent's agent reads under the line naming how its work ended
  * (`ending`): the mode and options it ran with (so the agent learns the
