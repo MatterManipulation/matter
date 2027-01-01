@@ -117,6 +117,9 @@ const approvedFailure = Schema.Union([EngineEnded, EngineRefused, EngineUnreadab
 const ERROR_RESULT_PREFIX = /^Claude Code returned an error result:\s*/;
 const TRY_OR_SIGN_IN = "Try again, or sign in to Claude.";
 const DIDNT_START = "Claude didn't start";
+/** Plan mode's workflow for a session that does its task (`SessionStart.doesTask`). */
+const DOES_TASK =
+  "Your task wants its result, not a plan. Do it now with what only reads, running none of the folder's own code, and end your turn with the result itself as your reply. Write no plan file and don't call ExitPlanMode. What would change something you don't do: say so in your reply.";
 
 function claudeWords(cause: unknown): string | undefined {
   if (!(cause instanceof Error)) return undefined;
@@ -381,6 +384,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
           ? { resume }
           : { sessionId: id }),
       permissionMode: mode,
+      // What its plan mode says to do; that it changes nothing stays Claude Code's.
+      ...(start.doesTask ? { planModeInstructions: DOES_TASK } : {}),
       allowDangerouslySkipPermissions: true,
       ...(model && model !== DEFAULT ? { model } : {}),
       ...(effort && effort !== DEFAULT ? { effort: effort as EffortLevel } : {}),

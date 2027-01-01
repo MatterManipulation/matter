@@ -46,3 +46,23 @@ it.effect(
       expect((yield* other.opened).start).not.toHaveProperty("untrustedFolder");
     }).pipe(Effect.scoped),
 );
+
+it.effect(
+  "a helper and a quark's read-only agent do their task read-only; a person's conversation and a side question don't",
+  () =>
+    Effect.gen(function* () {
+      const startOf = (deps: NonNullable<Parameters<typeof sessionHarness>[1]>["deps"]) =>
+        Effect.gen(function* () {
+          const h = yield* sessionHarness({}, { deps });
+          yield* h.session.open();
+          return (yield* h.opened).start;
+        });
+      const does = { doesTask: true };
+      expect(yield* startOf({ bound: () => Effect.succeed("plan") })).toMatchObject(does);
+      expect(yield* startOf({ readOnly: true })).toMatchObject(does);
+      expect(yield* startOf({})).not.toHaveProperty("doesTask");
+      expect(yield* startOf({ readOnly: true, endpoint: undefined })).not.toHaveProperty(
+        "doesTask",
+      );
+    }).pipe(Effect.scoped),
+);

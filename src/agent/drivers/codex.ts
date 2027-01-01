@@ -654,6 +654,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
           from.tier,
         ),
         mode,
+        doesTask: start.doesTask === true,
       };
       // The model first: the efforts on offer are its own. Refused saved
       // choices leave the engine's actual choices visible in the catalogue.

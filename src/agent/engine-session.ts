@@ -159,6 +159,8 @@ export interface SessionDeps {
   announced?: string;
   /** A quark made it read-only: its plan's Implement asks the person first. */
   readOnly?: boolean;
+  /** How the names of its own quark's tools start, for a quark's read-only agent. */
+  ownTools?: string;
   /** Its engine starts without its folder's setup (`SessionStart.untrustedFolder`). */
   untrustedFolder?: true;
   /** A side question's or a helper's: a plan it proposes is declined with
@@ -547,14 +549,22 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     }
     if (mode === modes.own && chosen === modes.own && (!its || its.mode === its.modes.own))
       return "allow" as const;
+    // A read-only helper does its task (`SessionStart.doesTask`), so it tries
+    // what a plan only names: a server's tool that changes something is
+    // refused, never put to the person.
+    if (planning && deps.bound && server !== undefined) return "deny" as const;
     // Read only where Matter holds it: the session's, or a helper's on an
     // engine whose read-only mode is Matter's (Pi).
     const heldByMatter =
       deps.readOnly ||
       engineSpec(deps.engine).readOnlyBy === "matter" ||
       its?.readOnlyBy === "matter";
+    // Of Matter's tools that change something, a quark's read-only agent runs
+    // its own quark's alone: it answers its quark through them.
     if (planning && heldByMatter)
-      return server === MATTER_SERVER ? ("allow" as const) : ("deny" as const);
+      return server === MATTER_SERVER && (!deps.ownTools || tool?.startsWith(deps.ownTools))
+        ? ("allow" as const)
+        : ("deny" as const);
     return undefined;
   });
   const asks = yield* makeSessionAsks({
@@ -1122,6 +1132,7 @@ export interface SessionOf {
   /** A quark's agent, under which main records its processes; none for Matter's own. */
   owner?: QuarkAgentKey;
   readOnly?: boolean;
+  ownTools?: SessionDeps["ownTools"];
   /** An agent a quark opened with access "read", or a helper or side
    * question of one: its engine starts without its folder's setup. */
   untrustedFolder?: true;

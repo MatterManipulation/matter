@@ -412,6 +412,10 @@ export interface SessionStart {
    * plan is its answer). An engine whose plan ends its turn on its own needs
    * nothing for it. */
   readonly declinePlans?: string;
+  /** In its read-only mode it does its task and answers with the result,
+   * where the engine's plan mode would propose a plan: a helper's, and a
+   * quark's read-only agent's. It may do no more for it. */
+  readonly doesTask?: true;
   /** The permission mode to start in: one of the driver's `modes`. */
   readonly mode: string;
   /** The engine starts without the setup `folder` and its parents supply:

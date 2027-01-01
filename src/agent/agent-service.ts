@@ -42,6 +42,7 @@ import { FIRST_OPEN_GREETING_ID, firstOpenGreeting } from "../sdk/first-open-gre
 import { personLine } from "../sdk/person.ts";
 import { type AgentPreferences, autoCompactTarget, preference } from "../sdk/preferences.ts";
 import type { ConnectorEngine } from "../sdk/schedules.ts";
+import { toolPrefix } from "../sdk/tool-names.ts";
 import { EMIT_MS, engineEnv, env, platform, REST_MS } from "./agent-config.ts";
 import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
 import { log, send } from "./agent-wire.ts";
@@ -429,6 +430,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       catalogue: () => catalogueOf(engine).read("listing"),
       cwd: of.cwd,
       ...(of.readOnly ? { readOnly: true } : {}),
+      ...(of.ownTools ? { ownTools: of.ownTools } : {}),
       ...(of.untrustedFolder ? { untrustedFolder: true as const } : {}),
       ...(of.declinePlans ? { declinePlans: of.declinePlans } : {}),
       skills,
@@ -713,7 +715,13 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         // Its recorded access, not its mode: its engine starts without the
         // setup of a folder nobody may have reviewed (a pull request's
         // checkout) in any mode the person moves it to.
-        ...(descriptor.access === "read" ? { readOnly: true, untrustedFolder: true as const } : {}),
+        ...(descriptor.access === "read"
+          ? {
+              readOnly: true,
+              untrustedFolder: true as const,
+              ownTools: toolPrefix(owner.quark.id),
+            }
+          : {}),
         instructions: () => instructionsOf(owner, current()),
         named: () => `${owner.quark.title} · ${current().name}`,
         hooks,

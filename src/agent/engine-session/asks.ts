@@ -254,8 +254,8 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
 
   /** The tool of Matter's endpoint a request is judged as: Matter's quark
    * call as the operation its input names (its `quark` and `operation`
-   * fields), in the request or, where the engine's request carries none
-   * (OpenCode's), in its step's record, so a read or an asking operation
+   * fields), in the request or, where the engine's request carries none,
+   * in its step's record, so a read or an asking operation
    * reached through it is asked about as when called by its own tool. */
   const judged = Effect.fn("SessionAsks.judged")(function* (
     request: ApprovalRequest,

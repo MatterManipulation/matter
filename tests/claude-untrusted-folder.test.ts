@@ -85,3 +85,25 @@ effectTest(
     await session.close("done");
   },
 );
+
+effectTest(
+  "a session that does its task read-only stays in plan mode, told to give its result; any other hears Claude's own plan workflow",
+  async () => {
+    const opened = async (doesTask: boolean) => {
+      const engine = fakeEngine();
+      const session = await driverWith(engine).driver.open(
+        { ...START, mode: "plan", ...(doesTask ? { doesTask: true as const } : {}) },
+        hostFor().host,
+      );
+      const options = engine.options;
+      await session.close("done");
+      return options;
+    };
+    const plain = started(["user", "project", "local"]);
+    expect(await opened(false)).toEqual(plain);
+    expect(await opened(true)).toEqual({
+      ...plain,
+      planModeInstructions: expect.stringContaining("not a plan"),
+    });
+  },
+);
