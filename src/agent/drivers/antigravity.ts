@@ -265,7 +265,8 @@ const session = Effect.fn("Antigravity.session")(function* (
               yield* copySkills(
                 start.conversation ? skillsTemp(deps.temps, start.conversation) : connection.temp,
                 start.skills,
-              ),
+                // Windows holds on to what an `agy` still ending reads there.
+              ).pipe(Effect.catch(() => copySkills(connection.temp, start.skills ?? []))),
             ]
           : [];
       const carriedInstructions =
