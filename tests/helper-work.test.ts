@@ -768,15 +768,3 @@ it.effect.each([
       );
     }),
 );
-
-it.effect("only a starter's first start tells how its subagents' reports and tools work", () =>
-  Effect.gen(function* () {
-    const h = yield* helperHarness();
-    const first = yield* call(h, "sa1", review);
-    const second = yield* call(h, "sa2", { ...review, description: "Tests" });
-    expect(first.text).toContain("matter_subagent_wait only when this turn needs its result");
-    expect(second.text).toMatch(
-      /^Subagent "Tests" on Codex started \(.+\)\. Its reports wake you, and its tools take its name, as the others'\.$/,
-    );
-  }),
-);

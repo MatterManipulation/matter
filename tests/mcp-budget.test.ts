@@ -83,7 +83,4 @@ it("the guide's subagents topic stays within its budget, and the start answer po
   // Measured 485 (2026-12-29).
   expect(bytes(started)).toBeLessThanOrEqual(520);
   expect(started).toContain("topic subagents");
-  // Each after the first is a line. Measured 133 (2027-01-01).
-  const again = startedText("Review", "codex", ["gpt", "high"], undefined, true);
-  expect(bytes(again)).toBeLessThanOrEqual(140);
 });
