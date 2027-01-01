@@ -2,7 +2,6 @@ import { cp, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { QUARK_PACKAGE } from "../../sdk/build/package-manifest.ts";
 import { skillByQuarkCall } from "../../sdk/quark-call.ts";
 import { tryPromiseToEnd } from "../../settled-promise.ts";
 import { EngineStartFailed } from "./engine.ts";
@@ -12,7 +11,9 @@ import { EngineStartFailed } from "./engine.ts";
 export const antigravitySkillsDir = (userHome: string) =>
   join(userHome, ".gemini", "config", "skills");
 
-const Plugin = Schema.fromJsonString(Schema.Struct({ name: Schema.String }));
+const Manifest = Schema.fromJsonString(
+  Schema.Struct({ id: Schema.String, operations: Schema.Array(Schema.Unknown) }),
+);
 
 const failed = (cause: unknown) =>
   new EngineStartFailed({ message: "Matter couldn't give the agent the quarks' skills", cause });
@@ -35,10 +36,12 @@ export const copySkills = Effect.fn("Agent.copySkills")(function* (
 ) {
   const root = join(temp, "skills");
   for (const folder of folders) {
-    const manifest = yield* step(() =>
-      readFile(join(dirname(folder), QUARK_PACKAGE.claudePlugin), "utf8"),
+    const manifest = yield* step(() => readFile(join(dirname(folder), "quark.json"), "utf8"));
+    const { id, operations } = yield* Schema.decodeEffect(Manifest)(manifest).pipe(
+      Effect.mapError(failed),
     );
-    const plugin = yield* Schema.decodeEffect(Plugin)(manifest).pipe(Effect.mapError(failed));
+    // As its package's plugin is named (`QUARK_PACKAGE.claudePlugin`).
+    const plugin = `matter-${id}`;
     const real = yield* step(() => realpath(dirname(folder)));
     const left: string[] = [];
     const within = async (path: string) => {
@@ -54,8 +57,8 @@ export const copySkills = Effect.fn("Agent.copySkills")(function* (
       // Windows folder's name can't hold the colon.
       const copy =
         engine === "opencode"
-          ? join(root, plugin.name, entry.name)
-          : join(root, ".agents", "skills", `${plugin.name}.${entry.name}`);
+          ? join(root, plugin, entry.name)
+          : join(root, ".agents", "skills", `${plugin}.${entry.name}`);
       yield* step(() =>
         cp(from, copy, {
           recursive: true,
@@ -64,19 +67,17 @@ export const copySkills = Effect.fn("Agent.copySkills")(function* (
         }),
       );
       if (!(yield* step(() => within(skill)))) continue;
-      const text = skillByQuarkCall(
-        plugin.name.slice("matter-".length),
-        yield* step(() => readFile(skill, "utf8")),
-      );
+      const own = yield* step(() => readFile(skill, "utf8"));
+      const text = operations.length ? skillByQuarkCall(id, own) : own;
       const named =
         engine === "opencode"
           ? text
-          : text.replace(/^name:.*$/m, () => `name: ${plugin.name}:${entry.name}`);
+          : text.replace(/^name:.*$/m, () => `name: ${plugin}:${entry.name}`);
       yield* step(() => writeFile(join(copy, "SKILL.md"), named));
     }
     for (const path of left)
       yield* Effect.logWarning(
-        `${plugin.name}'s ${path} leads outside its package: the agent's copy leaves it out`,
+        `${plugin}'s ${path} leads outside its package: the agent's copy leaves it out`,
       );
   }
   return root;

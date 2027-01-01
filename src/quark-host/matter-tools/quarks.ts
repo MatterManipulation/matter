@@ -195,7 +195,7 @@ const quarkSkill = (quarks: readonly QuarkDescriptor[], quark: string, skill: st
       );
     const folder = join(installed.skillsFolder, skill);
     const body = skillFile(yield* readText(join(folder, "SKILL.md"))).body.trim();
-    return { body, folder };
+    return { body, folder, operations: installed.manifest.operations };
   });
 
 /** One quark's share of a search of gluons, or why it couldn't answer. */
@@ -454,8 +454,8 @@ export const quarkTools = {
           );
           return textContent(listed + names);
         }
-        const { body: own, folder } = yield* quarkSkill(quarks, quark, skill);
-        const body = ownOnly ? skillByQuarkCall(quark, own) : own;
+        const { body: own, folder, operations } = yield* quarkSkill(quarks, quark, skill);
+        const body = ownOnly && operations.length ? skillByQuarkCall(quark, own) : own;
         // Files beside SKILL.md are the skill's too; say where, once there are any.
         const files = (yield* listFolder(folder)).filter((name) => name !== "SKILL.md");
         return textContent(files.length ? `${body}\n\nIts files are in ${folder}.` : body);

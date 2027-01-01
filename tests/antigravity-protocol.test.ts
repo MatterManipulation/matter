@@ -291,11 +291,8 @@ The password of the garden shed is in references/password.md.
       const pkg = join(base, "package");
       const skills = join(pkg, "skills");
       mkdirSync(join(base, "root"));
-      mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
-      writeFileSync(
-        join(pkg, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ name: "matter-garden" }),
-      );
+      mkdirSync(pkg, { recursive: true });
+      writeFileSync(join(pkg, "quark.json"), JSON.stringify({ id: "garden", operations: [] }));
       mkdirSync(join(skills, "shed", "references"), { recursive: true });
       writeFileSync(join(skills, "shed", "SKILL.md"), SKILL);
       writeFileSync(join(pkg, "password.md"), "quillomba\n");

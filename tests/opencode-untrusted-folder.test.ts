@@ -105,10 +105,13 @@ it.effect(
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, text);
       };
-      write(join(base, ".claude-plugin", "plugin.json"), '{"name":"matter-draw"}');
+      // One quark with operations, and one of skills alone.
+      const themes = join(base, "themes", "skills");
+      write(join(base, "quark.json"), '{"id":"draw","operations":[{}]}');
+      write(join(base, "themes", "quark.json"), '{"id":"themes","operations":[]}');
       const front = "---\nname: draw\n---\n";
-      write(join(installed, "draw", "SKILL.md"), `${front}\nRead with \`matter_draw_outline\`.\n`);
-      write(join(installed, "colours", "SKILL.md"), `${front}\nNames no tool.\n`);
+      write(join(installed, "draw", "SKILL.md"), `${front}\nRead first.\n`);
+      write(join(themes, "colours", "SKILL.md"), `${front}\nPick two.\n`);
       const given: Record<string, string>[] = [];
       const asked: (ServerOptions | undefined)[] = [];
       // A server that records how it was asked for, and doesn't start.
@@ -122,9 +125,9 @@ it.effect(
               if (folder)
                 given.push(
                   Object.fromEntries(
-                    ["draw", "colours"].map((skill) => [
+                    ["matter-draw/draw", "matter-themes/colours"].map((skill) => [
                       skill,
-                      readFileSync(join(folder, "matter-draw", skill, "SKILL.md"), "utf8"),
+                      readFileSync(join(folder, skill, "SKILL.md"), "utf8"),
                     ]),
                   ),
                 );
@@ -134,7 +137,7 @@ it.effect(
       );
       const driver = yield* driverFromServer.pipe(Effect.provide(recording));
       const start: SessionStart = { folder: "/work", mode: "full-access", choices: {} };
-      const skills = [installed];
+      const skills = [installed, themes];
       for (const each of [
         { ...start, untrustedFolder: true as const },
         { ...start, untrustedFolder: true as const, skills },
@@ -153,12 +156,12 @@ it.effect(
         { untrustedFolder: true },
         {},
       ]);
-      // Each a copy under its own name, saying first how to call the tools it names: OpenCode lists none.
+      // Each a copy under its own name, a quark's with operations saying first how they are called: OpenCode lists none.
       const line =
-        "Call each `matter_draw_*` tool through `matter_quark_call`, with quark `draw` and, as `operation`, what follows `matter_draw_` in its name.";
+        "Call this quark's tools through `matter_quark_call`, with quark `draw`; `operation` is the tool's name, without `matter_draw_`.";
       const copies = {
-        draw: `${front}${line}\n\nRead with \`matter_draw_outline\`.\n`,
-        colours: `${front}\nNames no tool.\n`,
+        "matter-draw/draw": `${front}${line}\n\nRead first.\n`,
+        "matter-themes/colours": `${front}\nPick two.\n`,
       };
       expect(given).toEqual([copies, copies]);
     }).pipe(Effect.scoped),
