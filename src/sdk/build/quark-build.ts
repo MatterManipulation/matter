@@ -408,7 +408,7 @@ class SkillNameTooLong extends matterFailure<SkillNameTooLong>()("QUARK_SKILL_RE
 
 /** A plain description YAML refuses or cuts short: one that holds a colon and
  * a space, a space and `#`, or starts with a mark of YAML's own. */
-const UNPLAIN = /:(?:\s|$)|\s#|^[^\p{L}\p{N}"'(]/u;
+const UNPLAIN = /:(?:\s|$)|\s#|^[^\p{L}\p{N}(]/u;
 
 /** Quotes the description in the package's copy of a skill, where YAML would
  * read it otherwise than Matter does: Pi drops such a skill, unsaid. */

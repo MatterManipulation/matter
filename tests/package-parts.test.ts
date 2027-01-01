@@ -141,6 +141,7 @@ it.live("a skill whose description YAML would misread is quoted in the package a
       colon: 'Open "any" site: C:\\new too. Not for mail',
       hash: "Read #general, then #42",
       mark: "[Beta] Open the board",
+      quote: '"my terminal" opens that quark',
       plain: "Say hello at http://localhost:3000, don't shout",
     };
     const written = (name: string, description: string) =>
