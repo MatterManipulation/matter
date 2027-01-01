@@ -263,7 +263,11 @@ export function sheetMotion(
     if (!sheet || !layer || gone) return;
     const stood = sheet.getBoundingClientRect();
     const { zIndex } = getComputedStyle(root);
-    const second = answered + SECOND_TAP_MS - performance.now();
+    const since = performance.now() - answered;
+    // A card that goes by itself, as the page draws its ask or another device answered
+    // it, may go under a finger on its way to ✓.
+    const itself = sheet.matches(".hand-card") && sheet.querySelector(ANSWERS) !== null;
+    const second = since >= SECOND_TAP_MS && itself ? SECOND_TAP_MS : SECOND_TAP_MS - since;
     if (second > 0)
       queueMicrotask(() => {
         if (!root.isConnected) keepPlace(stood, zIndex, second);

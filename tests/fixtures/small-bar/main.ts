@@ -123,8 +123,12 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
         ["own", '[aria-label="Remove"]'],
         ["own", '[aria-label="Cancel"]'],
         ["long", ".hand-card-grip"],
+        // It goes by itself, as the page draws its ask or another device answered it.
+        ["command", "itself"],
       ] as const) {
-        const { x, y } = await web.executeJavaScript(`small.standsOver("${scene}", '${by}')`);
+        const itself = by === "itself";
+        const part = itself ? '[aria-label="Allow"]' : by;
+        const { x, y } = await web.executeJavaScript(`small.standsOver("${scene}", '${part}')`);
         const started = Date.now();
         const at = (ms: number) =>
           new Promise((done) => setTimeout(done, started + ms - Date.now()));
@@ -133,7 +137,8 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
           await send("touchStart", x, y);
           for (const down of [20, 50, 90, 130]) await send("touchMove", x, y + down);
           await send("touchEnd");
-        } else await tap(x, y);
+        } else if (itself) await web.executeJavaScript('small.say("clear")');
+        else await tap(x, y);
         await at(300);
         const place = swiped ? y + 60 : y;
         await tap(x, place);
