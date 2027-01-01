@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
-import { it } from "@effect/vitest";
+import { it, test } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import { expect } from "vitest";
+import { announcedTo } from "../src/agent/agent-context.ts";
 import type { EngineEvent } from "../src/agent/drivers/engine.ts";
 import { greetingState } from "../src/agent/first-greeting.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { FIRST_OPEN_GREETING_ID } from "../src/sdk/first-open-greeting.ts";
+import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
 import {
   agentEntry,
@@ -378,6 +380,70 @@ it.effect(
         );
         expect((yield* reply(back, "Go on")).includes("Matter now.")).toBe(heard);
       }
+    }),
+);
+
+it.effect(
+  "an engine that gets a line of Matter's instructions is told them whole before its first prompt, once",
+  () =>
+    Effect.gen(function* () {
+      let person = "The person: Sam.";
+      const h = yield* sessionHarness(
+        { hearsBrief: true },
+        { deps: { announced: "Matter now.", instructions: () => person } },
+      );
+      yield* h.session.open();
+      const c = yield* h.opened;
+      const said = Effect.fn(function* (text: string) {
+        yield* h.session.send({ text });
+        const prompt = yield* Queue.take(c.prompts);
+        yield* h.finish(c, prompt.turn);
+        return textOf(prompt);
+      });
+      const first = yield* said("Start");
+      expect(first.split("Matter now.")).toHaveLength(2);
+      expect(first.endsWith("Start")).toBe(true);
+      expect(h.of("user").map((entry) => entry.text)).toEqual(["Start"]);
+      expect(yield* said("Next")).toBe("Next");
+      // What the person changed is told alone: it has Matter's.
+      person = "The person: Alex.";
+      const changed = yield* said("Then");
+      expect(changed).toContain("The person: Alex.");
+      expect(changed).not.toContain("Matter now.");
+      // Taken up again, it has heard them.
+      const back = yield* sessionHarness(
+        { hearsBrief: true },
+        {
+          saved: h.saved(),
+          written: h.disk.text,
+          deps: { announced: "Matter now.", instructions: () => person },
+        },
+      );
+      expect(yield* reply(back, "Go on")).not.toContain("Matter now.");
+    }),
+);
+
+test("a helper is told Matter's instructions only where its engine gets a line of them", () => {
+  expect(announcedTo(false, true)).toBeUndefined();
+  expect(announcedTo(true, true)).toContain(MATTER_INSTRUCTIONS);
+  // A session from before the line, noted as having heard them, is told them.
+  expect(announcedTo(true, false)).not.toBe(announcedTo(false, false));
+});
+
+it.effect(
+  "an engine that gets a line of Matter's instructions and carries the conversation's own is told Matter's alone",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* sessionHarness(
+        {
+          hearsBrief: true,
+          session: ({ start }) => Effect.succeed({ carriesInstructions: start.instructions }),
+        },
+        { deps: { announced: "Matter now.", instructions: () => "Be concise." } },
+      );
+      const first = yield* reply(h, "Start");
+      expect(first).toContain("Matter now.");
+      expect(first).not.toContain("Be concise.");
     }),
 );
 

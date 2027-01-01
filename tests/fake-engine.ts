@@ -107,6 +107,8 @@ interface Script {
   readonly questionNotes?: boolean;
   /** Whether it starts in a folder without the folder's own programs; it does unless told. */
   readonly untrustedFolders?: boolean;
+  /** As an engine that gets a line of Matter's instructions from its endpoint. */
+  readonly hearsBrief?: true;
   /** Work the engine acknowledges when Stop returns its unread messages. */
   readonly interrupted?: Effect.Effect<void>;
   /** The test will emit the turn end after the engine acknowledges Stop. */
@@ -217,6 +219,7 @@ export const fakeEngine = Effect.fn("FakeEngine.make")(function* (script: Script
     declineNotes: script.declineNotes ?? false,
     questionNotes: script.questionNotes ?? false,
     untrustedFolders: script.untrustedFolders ?? true,
+    ...(script.hearsBrief ? { hearsBrief: true as const } : {}),
     identity: script.identity ?? Effect.succeed({ signedIn: true, label: "Test account" }),
     catalogue: ({ mode }) => Effect.succeed({ ...initial, mode }),
     open,

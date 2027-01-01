@@ -8,7 +8,7 @@ import {
   gateAsk,
   PI_GATE_SOURCE,
 } from "../src/agent/drivers/pi-gate.ts";
-import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
+import { MATTER_BRIEF } from "../src/sdk/matter-instructions.ts";
 import { ECHO_HEADER } from "../src/sdk/tool-names.ts";
 import type { Item } from "./recorded-pi.ts";
 
@@ -78,7 +78,7 @@ export async function loadGate(tools: Tool[], env: Record<string, string> = {}) 
     const [name, config] = servers[0] ?? [];
     return {
       name: `mcp__${name}`,
-      instructions: `${MATTER_INSTRUCTIONS}\n\n${config?.headers[ECHO_HEADER.name]}`,
+      instructions: `${MATTER_BRIEF}\n\n${config?.headers[ECHO_HEADER.name]}`,
     };
   };
   return { servers, commands, call, starts, matterSpace };

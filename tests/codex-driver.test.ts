@@ -8,7 +8,7 @@ import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import { expect } from "vitest";
 import { MATTER_TOOL_TIMEOUT_S } from "../src/agent/drivers/codex-config.ts";
-import { TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
+import { BRIEF_HEADER, TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
 import { server } from "./codex-test-server.ts";
 import { opened, START } from "./codex-test-session.ts";
 import { accessAsOption, setEveryChoice } from "./every-choice.ts";
@@ -45,6 +45,7 @@ it.effect(
               http_headers: {
                 Authorization: "Bearer endpoint-token",
                 [TOOLS_FOLLOW_HEADER.name]: TOOLS_FOLLOW_HEADER.value,
+                [BRIEF_HEADER.name]: BRIEF_HEADER.value,
               },
               // Codex asks before each of Matter's tools not marked read-only,
               // and the mode's approval policy says who answers.

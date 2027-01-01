@@ -153,7 +153,8 @@ export interface SessionDeps {
    * its next prompt whenever they differ from what the session was last told. */
   instructions?: () => string | undefined;
   /** What the engine hears from Matter's endpoint as it connects: a new
-   * session has heard it, and one taken up again, which may have heard
+   * session has heard it, unless its engine gets a line of it alone
+   * (`EngineDriver.hearsBrief`), and one taken up again, which may have heard
    * another, is told it with the instructions when they differ from what it
    * was last told. */
   announced?: string;
@@ -762,7 +763,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
         live.resumable = false;
         yield* Ref.set(told, undefined);
         // Its connection is the same, so it hears Matter's endpoint as it is.
-        yield* Ref.set(heardAnnounced, true);
+        yield* Ref.set(heardAnnounced, !deps.driver.hearsBrief);
         yield* updateSession(({ told: _told, ...file }) => file).pipe(
           Effect.catch((error) =>
             Effect.sync(() =>

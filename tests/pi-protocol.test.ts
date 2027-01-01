@@ -16,8 +16,9 @@ import {
 import { connect, framer, type PiRecord } from "../src/agent/drivers/pi-rpc.ts";
 import { NO_TURN, type PiTurns, step, turnEnd } from "../src/agent/drivers/pi-turns.ts";
 
-import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
+import { MATTER_BRIEF } from "../src/sdk/matter-instructions.ts";
 import {
+  BRIEF_HEADER,
   ECHO_HEADER,
   TOOL_NAME_HEADER,
   TOOL_NAME_META,
@@ -115,9 +116,7 @@ describe("Matter's gate in Pi", () => {
     expect(await identity(matter)).toEqual({ server: "matter", tool: "matter_window_open" });
     // A server of the person's that took the name: Pi drops Matter's then.
     expect(await identity({ name: matter.name })).toBeUndefined();
-    expect(
-      await identity({ name: matter.name, instructions: MATTER_INSTRUCTIONS }),
-    ).toBeUndefined();
+    expect(await identity({ name: matter.name, instructions: MATTER_BRIEF })).toBeUndefined();
     // One that heard an earlier session's word.
     expect(await identity(earlier.matterSpace())).toBeUndefined();
     expect(await identity({ ...matter, name: "mcp__matter" })).toBeUndefined();
@@ -139,6 +138,7 @@ describe("Matter's gate in Pi", () => {
             [TOOL_NAME_HEADER.name]: TOOL_NAME_HEADER.value,
             // The form the endpoint says back.
             [ECHO_HEADER.name]: expect.stringMatching(ECHO_HEADER.word),
+            [BRIEF_HEADER.name]: BRIEF_HEADER.value,
             [TOOLS_FOLLOW_HEADER.name]: TOOLS_FOLLOW_HEADER.value,
           },
           exposure: "deferred",

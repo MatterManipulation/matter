@@ -382,14 +382,15 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
     const fresh = session.fresh;
     // A new session has none of the conversation; a resume reads what it missed.
     yield* Ref.set(port.unread, port.missedSince(fresh ? null : saved.seen));
+    const heard = fresh && !port.deps.driver.hearsBrief;
     const carried =
-      fresh && session.carriesInstructions
+      heard && session.carriesInstructions
         ? createHash("sha256")
             .update([port.deps.announced, session.carriesInstructions].filter(Boolean).join("\n\n"))
             .digest("hex")
         : undefined;
     if (fresh) yield* Ref.set(port.told, carried);
-    yield* Ref.set(port.heardAnnounced, fresh);
+    yield* Ref.set(port.heardAnnounced, heard);
     for (const event of link.early.splice(0)) yield* port.update(live, event);
     // A refused resume or fork is visible, rather than silently losing its work.
     if (fresh && refused && saved.seen !== null)

@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { MATTER_SERVER } from "../../sdk/matter-names.ts";
-import { TOOLS_FOLLOW_HEADER } from "../../sdk/tool-names.ts";
+import { BRIEF_HEADER, TOOLS_FOLLOW_HEADER } from "../../sdk/tool-names.ts";
 import { codexApps } from "./codex-apps.ts";
 import { commandIn, mentionedSkills, type Skill, skillsOf } from "./codex-commands.ts";
 import {
@@ -553,6 +553,7 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
                     http_headers: {
                       Authorization: `Bearer ${endpoint.token}`,
                       [TOOLS_FOLLOW_HEADER.name]: TOOLS_FOLLOW_HEADER.value,
+                      [BRIEF_HEADER.name]: BRIEF_HEADER.value,
                     },
                     // Codex asks before each of Matter's tools not marked
                     // read-only, and the turn's approval policy says who
@@ -809,6 +810,8 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     questionNotes: true,
     // Its own trust decisions for the folder and those above it (`untrustedProjectArgs`).
     untrustedFolders: true,
+    // Its tool search cuts them in its list and repeats them whole with every tool it finds.
+    hearsBrief: true,
     open,
     fork: open,
     setIntegration: (folder, action) =>

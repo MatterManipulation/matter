@@ -164,6 +164,7 @@ export function turnPort(port: Port, live: Live): TurnPort {
       if (changed) {
         if (!nativeMatches) live.nativeInstructions = undefined;
         yield* Ref.set(port.told, digest);
+        yield* Ref.set(port.heardAnnounced, true);
         yield* port.lane(port.updateSession((file) => ({ ...file, told: digest }))).pipe(
           Effect.catchCause((cause) =>
             Effect.logWarning("Saving which instructions the engine heard failed", cause),

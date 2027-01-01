@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ALWAYS_LOADED_TOOLS, MATTER_SERVER } from "../../sdk/matter-names.ts";
 import {
+  BRIEF_HEADER,
   ECHO_HEADER,
   TOOL_NAME_HEADER,
   TOOL_NAME_META,
@@ -63,6 +64,7 @@ export default function matterGate(pi) {
         Authorization: "Bearer " + token,
         ${JSON.stringify(TOOL_NAME_HEADER.name)}: ${JSON.stringify(TOOL_NAME_HEADER.value)},
         ${JSON.stringify(ECHO_HEADER.name)}: word,
+        ${JSON.stringify(BRIEF_HEADER.name)}: ${JSON.stringify(BRIEF_HEADER.value)},
         // Pi lists Matter's tools again on MCP's notification.
         ${JSON.stringify(TOOLS_FOLLOW_HEADER.name)}: ${JSON.stringify(TOOLS_FOLLOW_HEADER.value)},
       },

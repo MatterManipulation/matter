@@ -731,6 +731,10 @@ export interface EngineDriver {
    * Matter refuses such a start on an engine that can't
    * (`READ_ONLY_FOLDER_UNSUPPORTED`), before any session of it starts there. */
   readonly untrustedFolders: boolean;
+  /** Its engine doesn't show an MCP server's instructions whole and once, so
+   * Matter's endpoint gives it a line of them (`BRIEF_HEADER`), and its
+   * agent is told them before its first prompt (`SessionDeps.announced`). */
+  readonly hearsBrief?: true;
   /** What it needs before its first use, readied before any deadline that
    * waits for its catalogue or a conversation's start begins. */
   readonly firstUse?: EngineFirstUse;
