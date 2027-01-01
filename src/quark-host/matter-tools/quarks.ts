@@ -49,7 +49,7 @@ const quarkOperationsInput = Schema.Struct({
     description: "The quark's id.",
   }),
   operation: Schema.optionalKey(Schema.String.check(Schema.isMinCodePoints(1))).annotate({
-    description: "One, for its schema; omit for every name and description.",
+    description: "One, for its schema alone; omit for all.",
   }),
   [ON_FIELD]: onComputerField,
 });
@@ -390,7 +390,7 @@ export const quarkTools = {
       }),
   }),
   [MATTER_TOOLS.quarkOperations]: matterTool<CodedFailure | QuarksStarting | PortFailure>()({
-    description: `A running quark's operations, where this session hasn't listed its tools; call one with ${MATTER_TOOLS.quarkCall}.`,
+    description: `A running quark's operation schemas, where this session hasn't listed its tools; call one with ${MATTER_TOOLS.quarkCall}.`,
     input: quarkOperationsInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: ({ on, ...asked }, { quarks }) =>
@@ -400,12 +400,7 @@ export const quarkTools = {
           return thereResult(yield* askedThere(computer, MATTER_TOOLS.quarkOperations, asked));
         const { quark, operation } = asked;
         return operation === undefined
-          ? yield* Effect.map(quarks.list(quark), (operations) =>
-              jsonContent({
-                schema: "Give operation for one's input schema.",
-                operations: operations.map(({ name, description }) => ({ name, description })),
-              }),
-            )
+          ? yield* Effect.map(quarks.list(quark), (operations) => jsonContent({ operations }))
           : yield* Effect.map(quarks.one(quark, operation), (one) =>
               jsonContent({ operations: [one] }),
             );
