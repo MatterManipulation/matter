@@ -716,6 +716,19 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     }),
     scope,
   );
+  /** The session may not have what it was told: its next prompt tells it again,
+   * with Matter's instructions where its engine shows a line of them alone. */
+  const untold = Effect.gen(function* () {
+    yield* Ref.set(told, undefined);
+    yield* Ref.set(heardAnnounced, !deps.driver.hearsBrief);
+    yield* updateSession(({ told: _told, ...file }) => file).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          deps.log(`which instructions it heard wasn't saved: ${failureAccount(error)}`),
+        ),
+      ),
+    );
+  });
   const update = Effect.fn("EngineSession.update")(function* (live: Live, event: EngineEvent) {
     switch (event.kind) {
       // The saved mode is still the person's, applied at the next connect.
@@ -761,16 +774,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       case "session": {
         live.id = event.id;
         live.resumable = false;
-        yield* Ref.set(told, undefined);
-        // Its connection is the same, so it hears Matter's endpoint as it is.
-        yield* Ref.set(heardAnnounced, !deps.driver.hearsBrief);
-        yield* updateSession(({ told: _told, ...file }) => file).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() =>
-              deps.log(`which instructions it heard wasn't saved: ${failureAccount(error)}`),
-            ),
-          ),
-        );
+        yield* untold;
         return yield* up((parts) => parts.resumable(live));
       }
       case "retrying":
@@ -787,11 +791,16 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
             event.report.status === "pending" || event.report.status === "in_progress",
           );
         if (event.kind === "compaction") {
+          // What was told in a message may be left out of the summary.
+          if (event.state === "done" && deps.driver.hearsBrief) yield* untold;
           const shown = yield* compaction.filterEvent(event);
           if (!shown) return;
           yield* turns.update(shown, port(live));
           return yield* compaction.sync();
         }
+        // Before the turn settles, which may send the next message.
+        if (event.kind === "turn-ended" && event.end.outcome === "failed" && event.end.unheard)
+          yield* untold;
         // A tool may start processes of its own as it is announced or starts
         // to run: they are looked for then, and again as the turn ends.
         yield* turns.update(event, port(live));

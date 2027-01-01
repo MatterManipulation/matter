@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import { expect } from "vitest";
 import { announcedTo } from "../src/agent/agent-context.ts";
-import type { EngineEvent } from "../src/agent/drivers/engine.ts";
+import type { EngineEvent, TurnEnd } from "../src/agent/drivers/engine.ts";
 import { greetingState } from "../src/agent/first-greeting.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { FIRST_OPEN_GREETING_ID } from "../src/sdk/first-open-greeting.ts";
@@ -423,11 +423,134 @@ it.effect(
     }),
 );
 
+/** A conversation whose first prompt went, with what each prompt after it was. */
+const begun = Effect.fn(function* (
+  script: Parameters<typeof sessionHarness>[0],
+  deps: NonNullable<NonNullable<Parameters<typeof sessionHarness>[1]>["deps"]>,
+) {
+  const h = yield* sessionHarness(script, { deps });
+  yield* h.session.open();
+  const c = yield* h.opened;
+  const said = Effect.fn(function* (text: string, end?: TurnEnd) {
+    yield* h.session.send({ text });
+    const prompt = yield* Queue.take(c.prompts);
+    yield* end ? c.emit({ kind: "turn-ended", turn: prompt.turn, end }) : h.finish(c, prompt.turn);
+    yield* h.whenEntry((entry) => entry.kind === "turn" && entry.id === prompt.turn);
+    return textOf(prompt);
+  });
+  return { h, c, said };
+});
+
+it.effect(
+  "a compaction on an engine that gets a line of Matter's instructions has its next prompt tell them once more, and on another doesn't",
+  () =>
+    Effect.gen(function* () {
+      for (const hearsBrief of [true, undefined]) {
+        const { h, c, said } = yield* begun(hearsBrief ? { hearsBrief } : {}, {
+          announced: "Matter now.",
+          instructions: () => "You review notes.",
+        });
+        yield* said("Start");
+        const compacted = (state: "done" | "failed") =>
+          c
+            .emit({ kind: "compaction", turn: null, state, trigger: "manual" })
+            .pipe(
+              Effect.andThen(
+                h.whenEntry((entry) => entry.kind === "compaction" && entry.state === state),
+              ),
+            );
+        // One that failed left the conversation as it was.
+        yield* compacted("failed");
+        expect(yield* said("Next")).toBe("Next");
+        yield* compacted("done");
+        const after = yield* said("Then");
+        expect(after.includes("Matter now.")).toBe(hearsBrief === true);
+        expect(after.includes("You review notes.")).toBe(hearsBrief === true);
+        expect(yield* said("Last")).toBe("Last");
+      }
+    }),
+);
+
+it.effect(
+  "a new chat from a summary, which compacts before its first message, is told Matter's instructions with it",
+  () =>
+    Effect.gen(function* () {
+      const fork = yield* sessionHarness(
+        {
+          hearsBrief: true,
+          session: (connection) =>
+            Effect.succeed({
+              compact: connection.emit({
+                kind: "compaction",
+                turn: null,
+                state: "done",
+                trigger: "manual",
+              }),
+            }),
+        },
+        {
+          saved: {
+            origin: {
+              kind: "fork",
+              session: "s-old",
+              at: "m-1",
+              folder: "/work",
+              compactFirst: true,
+            },
+            told: digest("Matter now."),
+          },
+          deps: { announced: "Matter now." },
+        },
+      );
+      expect(yield* reply(fork, "Go on")).toContain("Matter now.");
+    }),
+);
+
+it.effect(
+  "a session the engine began of its own hears Matter's instructions again where it gets a line of them",
+  () =>
+    Effect.gen(function* () {
+      const { c, h, said } = yield* begun({ hearsBrief: true }, { announced: "Matter now." });
+      yield* said("Start");
+      yield* c.emit({ kind: "session", id: "cleared-1" });
+      yield* h.whenSaved((file) => file.told === undefined);
+      expect(yield* said("Next")).toContain("Matter now.");
+      expect(yield* said("Then")).toBe("Then");
+    }),
+);
+
+it.effect("what went before a message the engine refused is told again with the next", () =>
+  Effect.gen(function* () {
+    const { said } = yield* begun({ hearsBrief: true }, { announced: "Matter now." });
+    const refused = { outcome: "failed", cause: "signedOut", unheard: true } as const;
+    expect(yield* said("Start", refused)).toContain("Matter now.");
+    expect(yield* said("Start")).toContain("Matter now.");
+    // A turn that failed once the engine had it is not told it again.
+    expect(yield* said("Next", { outcome: "failed" })).toBe("Next");
+    expect(yield* said("Then")).toBe("Then");
+  }),
+);
+
+it.effect(
+  "a session from before its engine got a line of Matter's instructions is told them as it is taken up again",
+  () =>
+    Effect.gen(function* () {
+      const before = announcedTo(false, false) ?? "";
+      const now = announcedTo(true, false) ?? "";
+      const back = yield* sessionHarness(
+        { hearsBrief: true },
+        {
+          saved: { origin: resume, seen: null, told: digest(before) },
+          deps: { announced: now },
+        },
+      );
+      expect(yield* reply(back, "Go on")).toContain(MATTER_TOLD);
+    }),
+);
+
 test("a helper is told Matter's instructions only where its engine gets a line of them", () => {
   expect(announcedTo(false, true)).toBeUndefined();
   expect(announcedTo(true, true)).toContain(MATTER_TOLD);
-  // A session from before the line, noted as having heard them, is told them.
-  expect(announcedTo(true, false)).not.toBe(announcedTo(false, false));
 });
 
 it.effect(

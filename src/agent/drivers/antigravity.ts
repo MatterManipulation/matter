@@ -680,7 +680,7 @@ const session = Effect.fn("Antigravity.session")(function* (
         if (classified) end = classified;
         if (end.cause === "signedOut") yield* emit([{ kind: "identity", signedIn: false }]);
       }
-      return yield* endTurn(end);
+      return yield* endTurn(result.refused ? { ...end, unheard: true } : end);
     }
     const now = yield* Ref.get(turns);
     const quotaFailure = check ? yield* check(result.answer.stopReason) : undefined;

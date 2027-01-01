@@ -172,6 +172,9 @@ export type TurnEnd =
        * corrupted thinking signature): Matter resets to a fresh session with
        * catch-up context for the next turn. */
       sessionBroken?: true;
+      /** The engine refused the turn's message, so it may not have what went
+       * before it: Matter tells it again with the next. */
+      unheard?: true;
     };
 
 /** What the engine did with a message sent while a turn ran. The driver says
