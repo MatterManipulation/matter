@@ -322,6 +322,13 @@ export function isEngineId(value: unknown): value is EngineId {
   return Schema.is(AgentEngine)(value);
 }
 
+/** The engine an agent names `said`: its ID, or its title as the person says
+ * it, which is the ID but for its capitals. */
+export function engineNamed(said: string): EngineId | undefined {
+  const id = said.toLowerCase();
+  return isEngineId(id) ? id : undefined;
+}
+
 /** The mode a session with none saved starts in on `engine`: the one for the
  * person's access, or none before they choose, and such a session waits. */
 export function startMode(engine: EngineId, access: AgentAccess | undefined): string | undefined {

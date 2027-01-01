@@ -10,7 +10,14 @@ import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
 import type { EngineOption } from "./drivers/engine.ts";
 import { DEFAULT_CHOICE, MODEL_OPTION } from "./drivers/engine.ts";
-import { accessOfMode, carriedMode, type EngineId, engineSpec, isEngineId } from "./engines.ts";
+import {
+  accessOfMode,
+  carriedMode,
+  ENGINE_IDS,
+  type EngineId,
+  engineNamed,
+  engineSpec,
+} from "./engines.ts";
 import { SubagentChoiceRefused, SubagentInputInvalid } from "./subagent-failures.ts";
 
 // Matter's subagent tools' words and inputs, and how a helper's mode and
@@ -38,7 +45,7 @@ export const onComputerField = Schema.optionalKey(
  * goes on any engine, the caller's own included. */
 export const subagentInput = Schema.Struct({
   // Any engine, as `matter_engines` takes one: the start checks it is one
-  // (`isEngineId`), so a wrong name is told in the start's own words.
+  // (`engineNamed`), so a wrong name is told in the start's own words.
   engine: text(128).annotate({
     description: `One ${MATTER_TOOLS.engines} lists.`,
   }),
@@ -278,12 +285,12 @@ export function startInputOf(
         agentHint: "Call it again with the input its schema describes.",
       }),
     );
-  const { engine } = parsed.success;
-  if (!isEngineId(engine))
+  const engine = engineNamed(parsed.success.engine);
+  if (!engine)
     return Result.fail(
       new SubagentInputInvalid({
-        words: `Matter has no engine ${engine}`,
-        agentHint: `Name one ${MATTER_TOOLS.engines} lists.`,
+        words: `Matter has no engine ${parsed.success.engine}`,
+        agentHint: `Name one of ${ENGINE_IDS.join(", ")}.`,
       }),
     );
   return Result.succeed({ ...parsed.success, engine });
