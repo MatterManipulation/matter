@@ -1,4 +1,5 @@
-import { cp, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { cp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -17,19 +18,29 @@ const failed = (cause: unknown) =>
   new EngineStartFailed({ message: "Matter couldn't give Antigravity the quarks' skills", cause });
 const step = <A>(run: () => Promise<A>) => tryPromiseToEnd({ try: run, catch: failed });
 
+/** The folder in `temps` for the skills of `conversation`, the same at each of
+ * its starts: `agy` writes each skill's path ahead of the conversation, so a
+ * new one empties the provider's prompt cache. No session removes it, since the
+ * next can start before the last has ended: each fills it anew, and what is
+ * left goes with `temps`. */
+export const skillsTemp = (temps: string, conversation: string) =>
+  join(temps, `skills-${createHash("sha256").update(conversation).digest("hex").slice(0, 16)}`);
+
 /**
- * The quarks' skills as a folder `agy` finds skills in, in `temp`: a copy of
- * each, named as the other engines name it (`matter-<quark>:<skill>`), since
- * `agy` takes a skill's own name and a project's skill can share it. A folder
- * given to `agy` is one it may write in unasked, and it follows no link in
- * it: so copies, with no link to a package left in them. What a link leads to
- * outside its package is left out: `agy` would read it unasked.
+ * The quarks' skills as a folder `agy` finds skills in, in `temp`, in place of
+ * what an earlier start left there: a copy of each, named as the other engines
+ * name it (`matter-<quark>:<skill>`), since `agy` takes a skill's own name and
+ * a project's skill can share it. A folder given to `agy` is one it may write
+ * in unasked, and it follows no link in it: so copies, with no link to a
+ * package left in them. What a link leads to outside its package is left out:
+ * `agy` would read it unasked.
  */
 export const copySkills = Effect.fn("Antigravity.copySkills")(function* (
   temp: string,
   folders: readonly string[],
 ) {
   const root = join(temp, "skills");
+  yield* step(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   for (const folder of folders) {
     const manifest = yield* step(() =>
       readFile(join(dirname(folder), QUARK_PACKAGE.claudePlugin), "utf8"),

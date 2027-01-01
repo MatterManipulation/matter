@@ -442,6 +442,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       : undefined;
     const input = {
       folder: port.deps.cwd,
+      ...(port.deps.conversation ? { conversation: port.deps.conversation } : {}),
       ...(untrustedFolder ? { untrustedFolder } : {}),
       ...(port.deps.endpoint ? { endpoint: port.deps.endpoint } : {}),
       ...(port.deps.declinePlans ? { declinePlans: port.deps.declinePlans } : {}),

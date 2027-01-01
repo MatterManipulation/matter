@@ -134,6 +134,8 @@ export interface SessionDeps {
    * (`tool-images.ts`): the records of those it kept. */
   keepImages(images: readonly ReportedImage[]): Effect.Effect<ToolImage[]>;
   cwd: string;
+  /** The folder Matter keeps it in (`SessionStart.conversation`). */
+  conversation?: string;
   /** The view changed. */
   changed(): void;
   /** These entries are new or changed. */

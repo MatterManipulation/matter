@@ -26,10 +26,11 @@ export const answers = (id: number) => (item: Item) =>
 /** The temporary folder a launch was given. */
 export const tempOf = (start: Launch): string => start.env.TMPDIR ?? start.env.TMP ?? "";
 
-/** What a recording's placeholders stand for here; `<skills>` is the skills
- * folder in the launch's own temporary folder. */
+/** What a recording's placeholders stand for here; `<skills>` is `skills`, or
+ * the skills folder in the launch's own temporary folder. */
 export interface Places {
   readonly root: string;
+  readonly skills?: string;
   readonly endpoint?: string;
   readonly token?: string;
 }
@@ -46,7 +47,7 @@ export const recordedAgy = (names: readonly (string | Item[])[], places: Places)
         .replaceAll("<root-url>", pathToFileURL(places.root).href)
         .replaceAll("<root>/", inJson(`${places.root}${sep}`))
         .replaceAll("<root>", inJson(places.root))
-        .replaceAll("<skills>", inJson(join(tempOf(start), "skills")))
+        .replaceAll("<skills>", inJson(places.skills ?? join(tempOf(start), "skills")))
         .replaceAll("<endpoint>", inJson(places.endpoint ?? "<no endpoint>"))
         .replaceAll("<token>", inJson(places.token ?? "<no token>")),
     ownsId: (line) => "method" in line,

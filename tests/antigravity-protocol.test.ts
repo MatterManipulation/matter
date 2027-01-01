@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -22,7 +22,7 @@ import type { PermissionRequest } from "../src/agent/drivers/acp-schemas.ts";
 import { pluginsOf } from "../src/agent/drivers/antigravity-integrations.ts";
 import { madeFolders, signedOut } from "../src/agent/drivers/antigravity-launch.ts";
 import { approvalOptions, formOf } from "../src/agent/drivers/antigravity-protocol.ts";
-import { copySkills } from "../src/agent/drivers/antigravity-skills.ts";
+import { copySkills, skillsTemp } from "../src/agent/drivers/antigravity-skills.ts";
 import {
   begin,
   clearOutliving,
@@ -361,6 +361,39 @@ The password of the garden shed is in references/password.md.
       // Gone with the session.
       expect(existsSync(copy)).toBe(false);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a conversation finds its skills at one path at every start, as their package holds them then",
+    () =>
+      Effect.gen(function* () {
+        const { root, skills } = yield* garden;
+        const given = join(skillsTemp(TEMPS, "/home/agent"), "skills");
+        expect(skillsTemp(TEMPS, "/home/agent/helpers/one")).not.toBe(dirname(given));
+        // The recording's own line says which folder `agy` was given.
+        const opened = recording("skills-resume").slice(0, -1);
+        const agy = recordedAgy([opened, opened], { root, skills: given });
+        const start = startIn(root, {
+          mode: "decides",
+          resume: "1e77d8c8-ab39-4b98-ac0b-450271ca6e8f",
+          skills: [skills],
+          conversation: "/home/agent",
+        });
+        const shed = join(given, ".agents", "skills", "matter-garden.shed", "SKILL.md");
+        const last = yield* Scope.make();
+        yield* driverOn(agy, TEMPS).open(start, fakeHost()).pipe(Scope.provide(last));
+        writeFileSync(shed, "spoiled");
+        mkdirSync(join(given, ".agents", "skills", "matter-gone.skill"));
+        writeFileSync(join(skills, "shed", "SKILL.md"), SKILL.replace("The password", "Today's"));
+
+        // The next starts as the last still ends, as on Reconnect.
+        yield* driverOn(agy, TEMPS).open(start, fakeHost());
+        yield* Scope.close(last, Exit.void);
+        expect(yield* Effect.promise(() => readdir(join(given, ".agents", "skills")))).toEqual([
+          "matter-garden.shed",
+        ]);
+        expect(readFileSync(shed, "utf8")).toContain("Today's of the garden shed");
+      }).pipe(Effect.scoped),
   );
 
   it.effect("links outside the package are left out and logged; links within are copied", () =>

@@ -45,7 +45,7 @@ import {
 import type { LimitsWhen } from "./antigravity-limits.ts";
 import { classifyErrorText, type OutcomeCheck, watchPromptOutcome } from "./antigravity-outcome.ts";
 import { approvalOptions, formOf, thinkingOption } from "./antigravity-protocol.ts";
-import { copySkills } from "./antigravity-skills.ts";
+import { copySkills, skillsTemp } from "./antigravity-skills.ts";
 import { endsOf, launchOf } from "./antigravity-subagents.ts";
 import {
   type AgyTurns,
@@ -101,7 +101,7 @@ import type { PeerHandlers } from "./json-rpc.ts";
  * - A quark's card is a row of its own, under no call: `agy` gives Matter's
  *   endpoint no call identity.
  * - Quarks' skills are those its session started with: copies, in a folder of
- *   the session's own (`copySkills`).
+ *   the conversation's own (`copySkills`).
  * - Reading what it offers, without a conversation, starts a conversation in
  *   its history that nothing is said in.
  * - Non-quota errors from Google's service arrive as `agy`'s own words in a
@@ -261,7 +261,12 @@ const session = Effect.fn("Antigravity.session")(function* (
       const connection = yield* launchAgy(deps, { folder: start.folder, quiet: false }, handlers);
       const skills =
         connection.folders && start.skills?.length
-          ? [yield* copySkills(connection.temp, start.skills)]
+          ? [
+              yield* copySkills(
+                start.conversation ? skillsTemp(deps.temps, start.conversation) : connection.temp,
+                start.skills,
+              ),
+            ]
           : [];
       const carriedInstructions =
         connection.systemPromptAppend && start.instructions ? start.instructions : undefined;
