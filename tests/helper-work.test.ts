@@ -501,7 +501,11 @@ it.effect("a wait hears an update closed while another it waits for works", () =
     yield* c.emit({ kind: "background", running: false });
     const { text } = yield* Fiber.join(waiting);
     expect(text).toMatch(/^Claude subagent "Review" has nothing more running/);
-    expect(text).toContain("1 still at work: wait again with matter_subagent_wait.");
+    // The one that told is the answer; the other is counted, not described.
+    expect(text).toMatch(
+      /\n\n1 still at work: wait again with matter_subagent_wait; matter_subagent_read lists them\.$/,
+    );
+    expect(text).not.toContain('"Tests"');
     yield* h.child(other).session.stop();
   }),
 );

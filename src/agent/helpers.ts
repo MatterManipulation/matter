@@ -1617,12 +1617,17 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
         ),
       );
       if (Option.isSome(got) && got.value.stopped) return { text: got.value.words, failed: false };
-      const head = Option.isSome(got) ? [got.value.words] : [`No answer within ${seconds} s.`];
+      const head = Option.isSome(got) ? got.value.words : `No answer within ${seconds} s.`;
       const count = still.length + far.length;
-      const next = count
-        ? [`${count} still at work: wait again with ${MATTER_TOOLS.subagentWait}.`]
-        : [];
-      return { text: [...head, ...lines, ...farLines, ...next].join("\n\n"), failed: false };
+      if (count === 0) return { text: head, failed: false };
+      const next = `${count} still at work: wait again with ${MATTER_TOOLS.subagentWait}`;
+      // What one told is the answer: the others are counted, so waiting for
+      // each of many doesn't read all of them each time.
+      const told = Option.isSome(got) && got.value.words !== PERSON_WROTE;
+      const rest = told
+        ? [`${next}; ${MATTER_TOOLS.subagentRead} lists them.`]
+        : [...lines, ...farLines, `${next}.`];
+      return { text: [head, ...rest].join("\n\n"), failed: false };
     }).pipe(
       // Ended once it had a report's words, it never answers with them: the
       // report goes as a message after all.

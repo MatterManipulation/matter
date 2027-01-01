@@ -253,7 +253,9 @@ it.effect("a wait answers with a question its helper asks it", () =>
     yield* Effect.forkScoped(c.host.ask(question));
     const answer = yield* Fiber.join(waiting);
     expect(answer.text).toMatch(/^Your subagent "Review" has a question/);
-    expect(answer.text).toContain("1 still at work: wait again with matter_subagent_wait.");
+    expect(answer.text).toContain(
+      "1 still at work: wait again with matter_subagent_wait; matter_subagent_read lists them.",
+    );
     // Kept as never sent, so it is told once.
     const kept = yield* h.parent.whenEntry((entry) => entry.id.startsWith("helper-question:"));
     expect(kept.kind === "matter" && kept.delivery.state).toBe("carried");
