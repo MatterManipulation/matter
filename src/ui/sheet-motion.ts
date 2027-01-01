@@ -266,7 +266,7 @@ export function sheetMotion(
     const since = performance.now() - answered;
     // A card that goes by itself, as the page draws its ask or another device answered
     // it, may go under a finger on its way to ✓.
-    const itself = sheet.matches(".hand-card") && sheet.querySelector(ANSWERS) !== null;
+    const itself = sheet.matches(".hand-card:not([data-away])") && sheet.querySelector(ANSWERS);
     const second = since >= SECOND_TAP_MS && itself ? SECOND_TAP_MS : SECOND_TAP_MS - since;
     if (second > 0)
       queueMicrotask(() => {

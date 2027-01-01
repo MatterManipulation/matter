@@ -161,7 +161,12 @@ export function WaitingDialog({
       ? item.request.id
       : undefined;
   // On the phone the card sinks as a sheet does, once it has gone (`HandCard`).
-  const later = () => (sheets ? onLater() : leaveToMark(card.current, onLater));
+  const later = () => {
+    if (!sheets) return leaveToMark(card.current, onLater);
+    // Put away by them, it leaves its place at once (sheet-motion.ts).
+    if (card.current) card.current.dataset.away = "";
+    onLater();
+  };
   // Its computer away, nothing of it is answered, a cancel of the person's
   // own included: the card's way out is to be put away, by Escape too.
   const held = useAtomValue(connectionsAtom);

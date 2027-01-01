@@ -125,9 +125,10 @@ void drawn({ width: 200, height: 200 }, async (_window, file) => {
         ["long", ".hand-card-grip"],
         // It goes by itself, as the page draws its ask or another device answered it.
         ["command", "itself"],
+        ["endless", "Put away"],
       ] as const) {
         const itself = by === "itself";
-        const part = itself ? '[aria-label="Allow"]' : by;
+        const part = itself ? '[aria-label="Allow"]' : by === "Put away" ? ".hand-card-grip" : by;
         const { x, y } = await web.executeJavaScript(`small.standsOver("${scene}", '${part}')`);
         const started = Date.now();
         const at = (ms: number) =>

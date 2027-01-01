@@ -183,14 +183,14 @@ describe.skipIf(!drawable)("the small bar in Electron", () => {
     }
   });
 
-  test("on a phone nothing under a card that was answered, or went by itself, takes a second tap, the rest of the page does, and a card swiped away leaves its place at once", () => {
-    expect(measured.seconds).toHaveLength(7);
+  test("on a phone nothing under a card that was answered, or went by itself, takes a second tap, the rest of the page does, and a card put away leaves its place at once", () => {
+    expect(measured.seconds).toHaveLength(8);
     for (const { scene, by, gone, page, left } of measured.seconds) {
       const at = `${scene} by ${by}`;
       expect(gone, at).toBe(true);
       expect(left, at).toBe(0);
       const [first, ...more] = page;
-      if (by === ".hand-card-grip") {
+      if (by === ".hand-card-grip" || by === "Put away") {
         // At 300 ms where it was, elsewhere, and at 900 ms.
         expect(page, at).toHaveLength(3);
         continue;
