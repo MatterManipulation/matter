@@ -3,7 +3,7 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import type { AgentDescriptor } from "../sdk/agents.ts";
 import { problemText } from "../sdk/errors.ts";
-import { MATTER_INSTRUCTIONS } from "../sdk/matter-instructions.ts";
+import { MATTER_INSTRUCTIONS, MATTER_TOLD } from "../sdk/matter-instructions.ts";
 import { attachmentBlocks, UnreadableAttachment } from "./attachment-blocks.ts";
 import type { SessionDeps } from "./engine-session.ts";
 import type { QuarkAgentOwner } from "./quark-sessions.ts";
@@ -37,8 +37,7 @@ export function keptAttachments(home: string): SessionDeps["attach"] {
  * every session, saying what they are for: told without that, Codex opened
  * Matter's windows before work that had nothing to do with Matter. */
 export const announcedTo = (brief: boolean, helper: boolean): string | undefined => {
-  if (brief)
-    return `Matter's instructions, for work that uses its tools:\n\n${MATTER_INSTRUCTIONS}`;
+  if (brief) return `Matter's instructions, for work that uses its tools:\n\n${MATTER_TOLD}`;
   return helper ? undefined : `Matter's current instructions:\n\n${MATTER_INSTRUCTIONS}`;
 };
 

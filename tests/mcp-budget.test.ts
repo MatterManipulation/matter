@@ -14,7 +14,7 @@ import {
 import { HOST_VIEWER } from "../src/quark-host/callers.ts";
 import { quarkGuide } from "../src/quark-host/quark-guide.ts";
 import { listedTools } from "../src/quark-host/quark-tools.ts";
-import { MATTER_BRIEF, MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
+import { MATTER_BRIEF, MATTER_INSTRUCTIONS, MATTER_TOLD } from "../src/sdk/matter-instructions.ts";
 
 const bytes = (value: unknown) =>
   Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value), "utf8");
@@ -27,6 +27,8 @@ it("what connecting costs an agent: the host's list, the instructions and the gu
   expect(bytes({ tools: host })).toBeLessThanOrEqual(35_500);
   // Measured 726 (2026-12-29).
   expect(bytes(MATTER_INSTRUCTIONS)).toBeLessThanOrEqual(730);
+  // Measured 728 (2027-01-01).
+  expect(bytes(MATTER_TOLD)).toBeLessThanOrEqual(730);
   // Codex and Pi each cut a server's line at 250 characters.
   expect(MATTER_BRIEF.length).toBeLessThanOrEqual(200);
   // Measured 1,648 (2026-12-29).

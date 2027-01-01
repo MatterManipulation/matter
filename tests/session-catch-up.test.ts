@@ -9,7 +9,7 @@ import type { EngineEvent } from "../src/agent/drivers/engine.ts";
 import { greetingState } from "../src/agent/first-greeting.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { FIRST_OPEN_GREETING_ID } from "../src/sdk/first-open-greeting.ts";
-import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
+import { MATTER_TOLD } from "../src/sdk/matter-instructions.ts";
 import { sessionHarness, textOf } from "./session-harness.ts";
 import {
   agentEntry,
@@ -425,7 +425,7 @@ it.effect(
 
 test("a helper is told Matter's instructions only where its engine gets a line of them", () => {
   expect(announcedTo(false, true)).toBeUndefined();
-  expect(announcedTo(true, true)).toContain(MATTER_INSTRUCTIONS);
+  expect(announcedTo(true, true)).toContain(MATTER_TOLD);
   // A session from before the line, noted as having heard them, is told them.
   expect(announcedTo(true, false)).not.toBe(announcedTo(false, false));
 });
