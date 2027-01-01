@@ -11,6 +11,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rm,
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
@@ -404,6 +405,26 @@ class SkillNameTooLong extends matterFailure<SkillNameTooLong>()("QUARK_SKILL_RE
   agentGuidance: ({ skill, qualified }) =>
     `Shorten the quark's ID or skills/${skill}'s name: agents read it as ${qualified}, ${qualified.length} characters, and Codex takes at most ${QUALIFIED_SKILL_MAX}.`,
 }) {}
+
+/** A plain description YAML refuses or cuts short: one that holds a colon and
+ * a space, a space and `#`, or starts with a mark of YAML's own. */
+const UNPLAIN = /:(?:\s|$)|\s#|^[^\p{L}\p{N}"'(]/u;
+
+/** Quotes the description in the package's copy of a skill, where YAML would
+ * read it otherwise than Matter does: Pi drops such a skill, unsaid. */
+const inYaml = Effect.fn("inYaml")(function* (file: string, description: string) {
+  const text = yield* Effect.promise(() => readFile(file, "utf8"));
+  const line = /^description:[ \t]*(.+)$/m.exec(skillFile(text).front);
+  if (line?.[1]?.trim() !== description || !UNPLAIN.test(description)) return;
+  // The copy may still be a link to the source's own file.
+  yield* writing(() => rm(file));
+  yield* writing(() =>
+    writeFile(
+      file,
+      text.replace(line[0], () => `description: ${JSON.stringify(description)}`),
+    ),
+  );
+});
 
 /** Each skill is a folder holding a `SKILL.md` whose front matter names it and
  * says when to use it, as the Agent Skills format asks. Resolves to each one's
@@ -879,6 +900,8 @@ export default source.views === undefined ? undefined : { views: viewsManifest(s
         recursive: true,
       }),
     );
+    for (const { name, description } of skills)
+      yield* inYaml(join(output, QUARK_PACKAGE.skills, name, "SKILL.md"), description);
     const plugin = join(output, QUARK_PACKAGE.claudePlugin);
     yield* writing(() => mkdir(dirname(plugin), { recursive: true }));
 

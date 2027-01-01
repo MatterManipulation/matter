@@ -4,10 +4,12 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { expect, onTestFinished } from "vitest";
+import { parse } from "yaml";
 import { matterPackages } from "../src/installer/build.ts";
 import { QUARK_PACKAGE } from "../src/sdk/build/package-manifest.ts";
 import { buildQuarkPackage, checkSkills } from "../src/sdk/build/quark-build.ts";
 import { MATTER_TOOLS } from "../src/sdk/matter-names.ts";
+import { skillFile } from "../src/sdk/skill-file.ts";
 import { loadThemes } from "../src/server/themes.ts";
 import { testTools } from "./endpoint-on.ts";
 import { fixture } from "./fixture.ts";
@@ -127,6 +129,42 @@ it.live(
       await build(join(folder, "none"));
       await expect(readFile(join(folder, "none", QUARK_PACKAGE.claudePlugin))).rejects.toThrow();
     }),
+);
+
+it.live("a skill whose description YAML would misread is quoted in the package alone", () =>
+  Effect.promise(async () => {
+    const folder = await tempFolder("parts");
+    const directory = join(resolve("artifacts"), `yaml-${Date.now()}`, "greeter");
+    onTestFinished(() => rm(join(directory, ".."), { recursive: true, force: true }));
+    await cp(resolve("tests/fixtures/greeter"), directory, { recursive: true });
+    const skills = {
+      colon: 'Open "any" site: C:\\new too. Not for mail',
+      hash: "Read #general, then #42",
+      mark: "[Beta] Open the board",
+      plain: "Say hello at http://localhost:3000, don't shout",
+    };
+    const written = (name: string, description: string) =>
+      `---\r\nname: ${name}\r\ndescription: ${description}\r\n---\r\n\r\ndescription: a line: of its own\r\n`;
+    for (const [name, description] of Object.entries(skills)) {
+      await mkdir(join(directory, "skills", name), { recursive: true });
+      await writeFile(join(directory, "skills", name, "SKILL.md"), written(name, description));
+    }
+    const output = join(folder, "good");
+    await Effect.runPromise(buildQuarkPackage({ directory, output, typeCheck: false }));
+    for (const [name, description] of Object.entries(skills)) {
+      const built = await readFile(join(output, "skills", name, "SKILL.md"), "utf8");
+      const { front, body } = skillFile(built);
+      expect(parse(front)).toEqual({ name, description });
+      expect(body).toBe("\r\ndescription: a line: of its own\r\n");
+      expect(await readFile(join(directory, "skills", name, "SKILL.md"), "utf8")).toBe(
+        written(name, description),
+      );
+    }
+    // One YAML reads stays as its author wrote it.
+    expect(await readFile(join(output, "skills", "plain", "SKILL.md"), "utf8")).toBe(
+      written("plain", skills.plain),
+    );
+  }),
 );
 
 it.live(
