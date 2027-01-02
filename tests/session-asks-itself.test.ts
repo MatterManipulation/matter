@@ -164,6 +164,14 @@ it.effect(
         "/work",
       );
       expect(yield* claude.c.host.approve(viaCall)).toMatchObject({ unasked: true });
+      // One on another computer too, in a mode that isn't read-only.
+      const there = claudeApproval(
+        { requestId: "r3", toolUseID: "t3" },
+        `mcp__${MATTER_SERVER}__${MATTER_TOOLS.quarkCall}`,
+        { ...named, on: "Studio" },
+        "/work",
+      );
+      expect(yield* claude.c.host.approve(there)).toMatchObject({ option: "allow", unasked: true });
       // OpenCode's names only Matter's quark call: its step carries what it calls.
       const { h, c, p } = yield* sessionOn("opencode", { access: "asks" });
       yield* c.emit({
