@@ -19,8 +19,7 @@ import type { UnderCall } from "../src/agent/protocol.ts";
 import { endpointCredentials, endpointToken, saveEndpoint } from "../src/home/mcp.ts";
 import { processRecords } from "../src/home/processes.ts";
 import type { InstalledQuark } from "../src/home/registry.ts";
-import { boundedResult } from "../src/quark-host/answer-size.ts";
-import { QUARK_TOOLS_SMALL } from "../src/quark-host/quark-tools.ts";
+import { boundedResult, jsonBytes } from "../src/quark-host/answer-size.ts";
 import { relay } from "../src/sdk/build/mcp-bridge.ts";
 import { validateToolSchema } from "../src/sdk/build/validate-tool-json-schema.ts";
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
@@ -28,7 +27,7 @@ import { commandLine } from "../src/sdk/commands.ts";
 import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
 import { MATTER_TOOL_NAMES, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
-import { skillByQuarkCall } from "../src/sdk/quark-call.ts";
+import { quarkCallLine } from "../src/sdk/quark-call.ts";
 import { type AnyMethodRef, SERVICE } from "../src/sdk/service.ts";
 import {
   ECHO_HEADER,
@@ -412,23 +411,30 @@ it.live(
       const [quark] = installed;
       if (!quark) throw new Error("No fixture");
       const { supervisor, rpc } = await matter(installed, home);
-      const names = async () =>
-        (
-          await rpc("tools/list", {}, { [SMALL_TOOLS_HEADER.name]: SMALL_TOOLS_HEADER.value })
-        ).tools.map((tool: { name: string }) => tool.name);
-      expect(await names()).toContain("matter_fixture_get");
-
+      const own = new Set<string>(MATTER_TOOL_NAMES);
+      const listed = async (): Promise<{ name: string }[]> =>
+        (await rpc("tools/list", {}, { [SMALL_TOOLS_HEADER.name]: SMALL_TOOLS_HEADER.value }))
+          .tools;
+      const quarks = (tools: { name: string }[]) => tools.filter(({ name }) => !own.has(name));
+      const bytes = jsonBytes(quarks(await listed()));
       const [get, ...others] = quark.manifest.operations;
       if (!get) throw new Error("The fixture has no operation");
-      const large = { ...get, description: "x".repeat(QUARK_TOOLS_SMALL) };
-      await supervisor.apply([
-        {
-          ...quark,
-          revision: "large",
-          manifest: { ...quark.manifest, operations: [large, ...others] },
-        },
-      ]);
-      expect((await names()).sort()).toEqual([...MATTER_TOOL_NAMES].sort());
+      const sized = async (total: number) => {
+        const description = `${get.description}${"x".repeat(total - bytes)}`;
+        await supervisor.apply([
+          {
+            ...quark,
+            revision: `of-${total}`,
+            manifest: { ...quark.manifest, operations: [{ ...get, description }, ...others] },
+          },
+        ]);
+        return listed();
+      };
+
+      const small = await sized(60_000);
+      expect(jsonBytes(quarks(small))).toBe(60_000);
+      expect(small).toHaveLength(own.size + quark.manifest.operations.length);
+      expect((await sized(60_001)).map(({ name }) => name).sort()).toEqual([...own].sort());
     }),
 );
 
@@ -1272,8 +1278,7 @@ it.live(
         { name: MATTER_TOOLS.skill, arguments: { quark: "fixture", skill: "count" } },
         { [SMALL_TOOLS_HEADER.name]: SMALL_TOOLS_HEADER.value },
       );
-      expect(maybeUnlisted.content[0].text).toBe(skillByQuarkCall("fixture", text));
-      expect(maybeUnlisted.content[0].text).not.toBe(text);
+      expect(maybeUnlisted.content[0].text).toBe(`${quarkCallLine("fixture")}\n\n${text}`);
       // The quarks' list names each one's skills; matter_skill reads them.
       const listed = JSON.parse(
         (await rpc("tools/call", { name: MATTER_TOOLS.quarks, arguments: {} })).content[0].text,
@@ -1293,6 +1298,20 @@ it.live(
         ok: false,
         code: "UNKNOWN_QUARK",
       });
+      // A quark of skills alone has no tools to say anything of.
+      await supervisor.apply(
+        installed.map((quark) => ({
+          ...quark,
+          revision: "skills",
+          manifest: { ...quark.manifest, operations: [] },
+        })),
+      );
+      const alone = await rpc(
+        "tools/call",
+        { name: MATTER_TOOLS.skill, arguments: { quark: "fixture", skill: "count" } },
+        { [SMALL_TOOLS_HEADER.name]: SMALL_TOOLS_HEADER.value },
+      );
+      expect(alone.content[0].text).toBe(text);
     }),
 );
 

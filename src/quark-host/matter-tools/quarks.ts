@@ -12,7 +12,7 @@ import { GLUON_LIMITS, type GluonItem, type GluonRef, gluonSearchReach } from ".
 import { QUARK_LIMITS } from "../../sdk/limits.ts";
 import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { jsonContent, textContent } from "../../sdk/mcp-results.ts";
-import { skillByQuarkCall } from "../../sdk/quark-call.ts";
+import { quarkCallLine } from "../../sdk/quark-call.ts";
 import { placeOf } from "../../sdk/setup.ts";
 import { skillFile } from "../../sdk/skill-file.ts";
 import { Gluons } from "../gluon-hub.ts";
@@ -455,7 +455,7 @@ export const quarkTools = {
           return textContent(listed + names);
         }
         const { body: own, folder, operations } = yield* quarkSkill(quarks, quark, skill);
-        const body = whileSmall && operations.length ? skillByQuarkCall(quark, own) : own;
+        const body = whileSmall && operations.length ? `${quarkCallLine(quark)}\n\n${own}` : own;
         // Files beside SKILL.md are the skill's too; say where, once there are any.
         const files = (yield* listFolder(folder)).filter((name) => name !== "SKILL.md");
         return textContent(files.length ? `${body}\n\nIts files are in ${folder}.` : body);

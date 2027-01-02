@@ -214,12 +214,10 @@ export const mcpAnswer = ({
       mcp.setRequestHandler(ListToolsRequestSchema, (_request, { signal }) =>
         edge(
           Effect.map(listed, (quarks) => {
-            const large = () =>
-              jsonBytes(listedTools(quarks, false, identity, viewer)) > QUARK_TOOLS_SMALL;
-            const none = ownOnly || (whileSmall && large());
-            return {
-              tools: listedTools(none ? [] : quarks, Option.isSome(matter), identity, viewer),
-            };
+            const own = listedTools([], Option.isSome(matter), identity, viewer);
+            const theirs = ownOnly ? [] : listedTools(quarks, false, identity, viewer);
+            const large = whileSmall && jsonBytes(theirs) > QUARK_TOOLS_SMALL;
+            return { tools: large ? own : [...own, ...theirs] };
           }),
           signal,
         ),

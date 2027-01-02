@@ -23,12 +23,14 @@ export function quarkCallTool(input: string | undefined): string | undefined {
   return named && operationTool(named.quark, named.operation);
 }
 
-/** A skill (its file, or its body alone) of a quark with operations, for an
- * agent that may be listed none of the quarks' tools (`SMALL_TOOLS_HEADER`): it
- * begins with how to call them then. Without, OpenCode's agents search their
- * own tools for each one the skill names first. */
+/** What the skill of a quark with operations begins with, for an agent that
+ * may be listed none of the quarks' tools (`SMALL_TOOLS_HEADER`). Without,
+ * OpenCode's agents search their own tools for each one the skill names first. */
+export const quarkCallLine = (quark: string) =>
+  `Where this quark's tools aren't in your list, call them through \`${MATTER_TOOLS.quarkCall}\`, with quark \`${quark}\`; \`operation\` is the tool's name, without \`${toolPrefix(quark)}\`.`;
+
+/** A skill's file with that line first in its body. */
 export function skillByQuarkCall(quark: string, text: string): string {
-  const line = `Where this quark's tools aren't in your list, call them through \`${MATTER_TOOLS.quarkCall}\`, with quark \`${quark}\`; \`operation\` is the tool's name, without \`${toolPrefix(quark)}\`.`;
   const { body } = skillFile(text);
-  return `${text.slice(0, text.length - body.length)}${line}\n\n${body.trimStart()}`;
+  return `${text.slice(0, text.length - body.length)}${quarkCallLine(quark)}\n\n${body.trimStart()}`;
 }
