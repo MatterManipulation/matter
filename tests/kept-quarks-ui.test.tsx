@@ -14,8 +14,10 @@ import { factsAtom } from "../src/renderer/shell/computers.ts";
 import { keepingQuarksAtom } from "../src/renderer/shell/keep-quarks.ts";
 import { keepQuarks, keptQuarksAtom } from "../src/renderer/shell/kept-quarks.ts";
 import { connectionsAtom, deviceAtom } from "../src/renderer/shell/registry.tsx";
+import { openQuark, windowAreaAtom } from "../src/renderer/use-window-area.ts";
 import { started } from "../src/renderer/window-area.ts";
 import type { QuarkDescriptor } from "../src/sdk/contracts.ts";
+import { KIT } from "../src/sdk/kit-version.ts";
 import { desktopBridge, heldAs } from "./bridge-fixture.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 import { answering, computerNamed, pageStorage, scriptedPhone } from "./phone-fixture.ts";
@@ -86,7 +88,12 @@ test("what is kept of each other computer's quarks is what the frame draws: no a
       installation: "board-studio",
       revision: "r1",
       iconUrl: ICON,
-      manifest: { id: "board", title: "Board", window: { width: 600, height: 400 } },
+      manifest: {
+        id: "board",
+        title: "Board",
+        window: { width: 600, height: 400 },
+        kit: board.manifest.kit,
+      },
     },
   ]);
   for (const never of ["/home/someone", "ui.js", "Its note", "A board for tests."])
@@ -138,6 +145,33 @@ test("a kept record that doesn't decode, or is too large, is refused whole", asy
   );
   keepQuarks(STUDIO.id, many);
   expect(localStorage.getItem(KEY)).toBeNull();
+});
+
+test.each([
+  ["made before phones had pages, at its own view", "2026.12.28.22", "item"],
+  ["of this kit, at its list", KIT, "list"],
+  ["kept before its kit was, at its own view", undefined, "item"],
+])("a tile pressed before its computer answers opens one %s", (_, kit, page) => {
+  const { kit: _own, ...manifest } = board.manifest;
+  const quark = { ...board, computer: STUDIO.id, rendererUrl: RENDERER };
+  keepQuarks(STUDIO.id, [{ ...quark, manifest: { ...manifest, kit: kit ?? KIT } }]);
+  if (!kit) {
+    const record = JSON.parse(localStorage.getItem(KEY) ?? "");
+    for (const each of record.quarks) delete each.manifest.kit;
+    localStorage.setItem(KEY, JSON.stringify(record));
+  }
+  const silent = heldAs(desktopBridge({ computer: STUDIO, state: () => new Promise(() => {}) }));
+  const registry = AtomRegistry.make({
+    initialValues: [
+      [deviceAtom, phoneDevice(scriptedPhone([answering(STUDIO)]).bridge, pageStorage())],
+      [connectionsAtom, connections(null, [silent])],
+    ],
+  });
+  onTestFinished(() => registry.dispose());
+  expect(openQuark(registry, { action: "open", quark: "board", computer: STUDIO.id }).ok).toBe(
+    true,
+  );
+  expect(registry.get(windowAreaAtom).pages["quark:board"]).toBe(page);
 });
 
 test("a kept quark loads nothing: with its computer up before its state answers, no UI is fetched from what was kept", async () => {

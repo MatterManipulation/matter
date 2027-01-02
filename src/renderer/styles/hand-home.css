@@ -542,6 +542,9 @@
 .app-root[data-hand] .nucleus-home-dock:has(input:focus) {
   padding-inline-start: calc(12px + var(--compact-left));
 }
+.app-root[data-hand] .palette-dock > .palette-field {
+  text-overflow: ellipsis;
+}
 .app-root[data-hand] .palette-dock > .palette-glass {
   margin-inline: 12px 6px;
   padding: 0;

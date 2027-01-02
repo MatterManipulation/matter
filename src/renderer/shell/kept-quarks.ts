@@ -14,7 +14,7 @@ import type { KeptQuark, PlacedQuark } from "../connections.ts";
 // record per computer, dropped as that computer is removed or revokes this
 // device.
 
-const { id, title, window, views } = manifestObject.fields;
+const { id, title, window, views, kit } = manifestObject.fields;
 /** An ID or revision the page reads, never a page of words. */
 const NAME = Schema.String.check(Schema.isBetweenCodePoints(1, 200));
 /** One quark as kept: decoded strictly, each field as the frame reads it. */
@@ -22,7 +22,8 @@ const keptQuarkSchema = Schema.Struct({
   installation: NAME,
   revision: NAME,
   iconUrl: Schema.optional(Schema.String.check(Schema.isMaxCodePoints(2048))),
-  manifest: Schema.Struct({ id, title, window, views }),
+  // None in a record kept before the frame read it.
+  manifest: Schema.Struct({ id, title, window, views, kit: Schema.optional(kit) }),
 });
 /** At most so many quarks a computer's record holds. */
 const KEPT_QUARKS = 200;
@@ -49,6 +50,7 @@ const keptOf = (quark: PlacedQuark): Kept["quarks"][number] => ({
     title: quark.manifest.title,
     ...(quark.manifest.window ? { window: quark.manifest.window } : {}),
     ...(quark.manifest.views ? { views: quark.manifest.views } : {}),
+    kit: quark.manifest.kit,
   },
 });
 

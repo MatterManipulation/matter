@@ -79,7 +79,9 @@ export interface KeptQuark {
   readonly revision: string;
   readonly enabled: true;
   readonly iconUrl?: string;
-  readonly manifest: Pick<QuarkManifest, "id" | "title" | "window" | "views">;
+  readonly manifest: Pick<QuarkManifest, "id" | "title" | "window" | "views"> & {
+    readonly kit?: string;
+  };
 }
 
 /** A quark as the frame draws it: as its computer said it in this run, or as kept. */
