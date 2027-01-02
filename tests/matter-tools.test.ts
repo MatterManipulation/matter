@@ -22,6 +22,7 @@ import {
   sessionSkills,
   toolDefinition,
 } from "../src/quark-host/quark-tools.ts";
+import { viewsInShort } from "../src/quark-host/view-shape.ts";
 import { manifestSchema } from "../src/sdk/build/manifest.ts";
 import { validateToolSchema } from "../src/sdk/build/validate-tool-json-schema.ts";
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
@@ -448,44 +449,53 @@ test("Matter's own tools sit beside the quarks' on the MCP endpoint", async () =
 /** The window area's layout, as the shell reports it with every list. */
 const layout = { name: "tiles", placements: ["left", "right", "maximized", "tiled"] as const };
 
-test("matter_windows reports each window's place and the views every enabled quark offers", async () => {
-  const { tool } = await endpoint(() => ({ ok: true, windows: [pagesWindow], layout }));
+test("matter_windows gives each window's place, its state where it isn't simply shown, and every enabled quark's views in short", async () => {
+  const away = { ...pagesWindow, id: "quark:pages#2", focused: false, minimized: true };
+  const { tool } = await endpoint(() => ({
+    ok: true,
+    windows: [pagesWindow, { ...away, onScreen: false }],
+    layout,
+  }));
+  const { focused, minimized: _minimized, onScreen: _onScreen, ...place } = pagesWindow;
+  expect(focused).toBe(true);
   expect(await tool("matter_windows")).toEqual({
-    windows: [pagesWindow],
+    windows: [
+      { ...place, focused: true },
+      { ...place, id: "quark:pages#2", minimized: true, onScreen: false },
+    ],
     layout,
     quarks: [
       {
         id: "pages",
         title: "Pages",
-        views: {
-          page: {
-            title: "Page",
-            params: {
-              type: "object",
-              properties: {
-                slug: { type: "string" },
-                inputs: {
-                  type: "object",
-                  additionalProperties: { type: "string" },
-                },
-              },
-              required: ["slug"],
-              additionalProperties: false,
-            },
-          },
-        },
+        views: { page: "{slug: string, inputs?: {[key]: string}}" },
       },
-      {
-        id: "greeter",
-        title: "Greeter",
-        views: {
-          main: {
-            title: "Greeter",
-            params: { type: "object", properties: {}, additionalProperties: false },
-          },
-        },
-      },
+      { id: "greeter", title: "Greeter", views: { main: "{}" } },
     ],
+  });
+});
+
+test("a view's params in short name every param, which are optional, and each choice", () => {
+  const views = viewsManifest(
+    defineViews({
+      thread: {
+        title: "Thread",
+        params: Schema.Struct({
+          id: Schema.String.annotate({ description: "Left out of the short form." }),
+          panel: Schema.optionalKey(Schema.Literals(["changes", "pr"])),
+          line: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+          new: Schema.optionalKey(Schema.Literal(true)),
+          labels: Schema.optionalKey(Schema.Array(Schema.String)),
+          sides: Schema.optionalKey(Schema.Array(Schema.Literals(["left", "right"]))),
+          at: Schema.optionalKey(Schema.NullOr(Schema.Struct({ x: Schema.Finite }))),
+          more: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+        }),
+      },
+    }),
+  );
+  expect(viewsInShort(views ?? {})).toEqual({
+    thread:
+      '{id: string, panel?: "changes"|"pr", line?: integer, new?: true, labels?: string[], sides?: ("left"|"right")[], at?: {x: number}|null, more?: {[key]: any}}',
   });
 });
 
@@ -884,7 +894,12 @@ test("an open is checked against the quark's views before anything opens", async
     });
   expect(
     await tool("matter_window_open", { quark: "pages", view: "page", params: { slug: 7 } }),
-  ).toMatchObject({ code: "INVALID_PARAMS", guidance: expect.any(String) });
+  ).toMatchObject({
+    code: "INVALID_PARAMS",
+    guidance: expect.any(String),
+    // The view's whole shape, which the list gives in short.
+    params: { properties: { slug: { type: "string" } }, required: ["slug"] },
+  });
   expect(await tool("matter_window_open", { quark: "pages", view: "page" })).toMatchObject({
     code: "INVALID_PARAMS",
   });
