@@ -26,6 +26,7 @@ import { ConfirmationBusy } from "../sdk/failures.ts";
 import { isJsonValue, type JsonValue } from "../sdk/json.ts";
 import { deadlineOf, QUARK_LIMITS } from "../sdk/limits.ts";
 import type { LiveFrame } from "../sdk/live-frame.ts";
+import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { holdOf } from "../sdk/setup.ts";
 import { jsonBytes, tooLarge } from "./answer-size.ts";
 import { Bindings } from "./bindings.ts";
@@ -320,6 +321,7 @@ export class Router extends Context.Service<
               operation
                 ? invalidInput(operation.name, problem, {
                     detail: { inputSchema: operation.inputSchema },
+                    guidance: `Give the input in the shape of the tool's inputSchema. To call it on another computer, use ${MATTER_TOOLS.quarkCall} with on.`,
                   })
                 : new MethodInputInvalid({ member: call.member, problem }),
             );
