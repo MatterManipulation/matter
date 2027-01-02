@@ -43,7 +43,7 @@ import { personLine } from "../sdk/person.ts";
 import { type AgentPreferences, autoCompactTarget, preference } from "../sdk/preferences.ts";
 import type { ConnectorEngine } from "../sdk/schedules.ts";
 import { EMIT_MS, engineEnv, env, platform, REST_MS } from "./agent-config.ts";
-import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
+import { announcedOn, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
 import { log, send } from "./agent-wire.ts";
 import { makeClaudeSdk, type SdkReadiness } from "./claude-sdk-fetch.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
@@ -392,7 +392,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
             endpoint: { url: mcp.url, token: of.token },
             toolsMoved: Ref.get(toolsMoved),
             // A helper's first prompt is its task alone.
-            ...(of.helper ? {} : { announced: ANNOUNCED }),
+            ...(of.helper ? {} : { announced: announcedOn(engine) }),
             continues,
             ...(starter
               ? {

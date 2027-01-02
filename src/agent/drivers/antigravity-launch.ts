@@ -104,9 +104,9 @@ export function agyEnv(
 export const agyLoginEnv = (env: Readonly<Record<string, string>>, temps: string) =>
   Effect.map(tempFolder(temps), (temp) => agyEnv(env, temp, true));
 
-/** A temporary folder for one `agy`, or for one OpenCode's skills, in `temps`,
- * removed once the scope that made it ends: after the process, whose scope it
- * was made before, so what a killed `agy` left in it goes too. */
+/** A temporary folder for one `agy`, in `temps`, removed once the scope that
+ * made it ends: after the process, whose scope it was made before, so what a
+ * killed `agy` left in it goes too. */
 export const tempFolder = (temps: string) =>
   Effect.acquireRelease(
     Effect.tryPromise({
@@ -115,7 +115,7 @@ export const tempFolder = (temps: string) =>
         return await mkdtemp(join(temps, "run-"));
       },
       catch: (cause) =>
-        new EngineStartFailed({ message: "Matter couldn't prepare the agent's folder", cause }),
+        new EngineStartFailed({ message: "Matter couldn't prepare Antigravity's folder", cause }),
     }),
     (folder) =>
       Effect.promise(() =>
@@ -133,7 +133,7 @@ export const tempFolder = (temps: string) =>
             (process.platform === "win32" && (failed.code === "EPERM" || failed.code === "EBUSY"))
           )
             return Effect.void;
-          return Effect.logWarning(`An agent's temporary folder wasn't removed: ${failed.message}`);
+          return Effect.logWarning(`Antigravity temp folder wasn't removed: ${failed.message}`);
         }),
       ),
   );

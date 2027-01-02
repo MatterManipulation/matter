@@ -32,6 +32,7 @@ import {
   uninstallMarketplacePlugin,
 } from "./drivers/marketplace-plugins.ts";
 import { makeOpenCodeDriver } from "./drivers/opencode.ts";
+import { opencodeSkillCopies } from "./drivers/opencode-skill-copies.ts";
 import { piDriver } from "./drivers/pi.ts";
 import { piSessions } from "./drivers/pi-launch.ts";
 import type { InstallProgress } from "./engine.ts";
@@ -72,16 +73,14 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
   log: (text: string) => void;
 }) {
   // What `agy`s left in their temporary folders as Matter last ended, by a
-  // crash: none runs yet, since the last agent process's programs have ended
-  // before this one starts (`src/server/agent.ts`).
-  yield* removeTree(agyTemps(options.home)).pipe(
-    Effect.catchCause((cause) =>
-      Effect.logError(
-        "Antigravity's temporary folders left as Matter last ended couldn't be deleted",
-        cause,
+  // crash, and OpenCode's copies of skills: none runs yet, since the last agent
+  // process's programs have ended before this one starts (`src/server/agent.ts`).
+  for (const left of [agyTemps(options.home), opencodeSkillCopies(options.home)])
+    yield* removeTree(left).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logError(`${left}, left as Matter last ended, couldn't be deleted`, cause),
       ),
-    ),
-  );
+    );
   const windows = options.platform.startsWith("win32");
   // One reader of Antigravity's limits for every conversation on it here.
   const agyLimits = yield* makeAgyLimits({
@@ -237,7 +236,12 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
       : engine === "codex"
         ? yield* codexDriver({ binary, env })
         : engine === "opencode"
-          ? yield* makeOpenCodeDriver({ binary, version, env })
+          ? yield* makeOpenCodeDriver({
+              binary,
+              version,
+              env,
+              skills: opencodeSkillCopies(options.home),
+            })
           : engine === "pi"
             ? yield* piDriver({ binary, version, env, sessions: piSessions(options.home) })
             : yield* antigravityDriver({

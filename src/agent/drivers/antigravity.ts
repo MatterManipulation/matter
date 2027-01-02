@@ -261,7 +261,7 @@ const session = Effect.fn("Antigravity.session")(function* (
       const connection = yield* launchAgy(deps, { folder: start.folder, quiet: false }, handlers);
       const skills =
         connection.folders && start.skills?.length
-          ? [yield* copySkills(connection.temp, start.skills, "antigravity")]
+          ? [yield* copySkills(connection.temp, start.skills)]
           : [];
       const carriedInstructions =
         connection.systemPromptAppend && start.instructions ? start.instructions : undefined;

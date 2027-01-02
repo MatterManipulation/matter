@@ -48,7 +48,7 @@ export interface Connection {
 /** How a server starts: `isolated`, for generation, with none of the
  * person's MCP servers, skills or instructions; `skills`, a session's, with
  * the quarks' skills folders as a configuration layer of its own over the
- * person's (OpenCode 2's `skills` sources);
+ * person's (OpenCode 2's `skills` sources, read and watched as its own);
  * `untrustedFolder`, a session's that starts without its folder's setup
  * (`SessionStart.untrustedFolder`). */
 export interface ServerOptions {

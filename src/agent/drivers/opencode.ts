@@ -23,7 +23,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -40,8 +40,6 @@ import { failureAccount } from "../../sdk/errors.ts";
 import { MATTER_SERVER } from "../../sdk/matter-names.ts";
 import { OWN_TOOLS_HEADER } from "../../sdk/tool-names.ts";
 import { withoutKey } from "../../without-key.ts";
-import { tempFolder } from "./antigravity-launch.ts";
-import { copySkills } from "./antigravity-skills.ts";
 import {
   type Catalogue,
   CompactFailed,
@@ -98,6 +96,7 @@ import { opencodeGenerate } from "./opencode-generate.ts";
 import { ENGINE_MODES, planRules, postureOf } from "./opencode-modes.ts";
 import { afterRefusedAnswer, formReply, replyOf } from "./opencode-requests.ts";
 import { type Connection, OpenCodeServer, serverLayer } from "./opencode-server.ts";
+import { copySkills } from "./opencode-skill-copies.ts";
 import * as Wire from "./opencode-wire.ts";
 
 /** How many times Stop looks again for subagents that started while it
@@ -312,12 +311,8 @@ export const driverFromServer = Effect.gen(function* () {
     session: Parameters<typeof opened>[2],
   ) =>
     Effect.gen(function* () {
-      // Made before the server, whose scope ends first: it reads them as it runs.
-      const skills = start.skills?.length
-        ? [yield* copySkills(yield* tempFolder(tmpdir()), start.skills, "opencode")]
-        : [];
       const connection = yield* server.start(start.folder, {
-        ...(skills.length ? { skills } : {}),
+        ...(start.skills?.length ? { skills: start.skills } : {}),
         ...(start.untrustedFolder ? { untrustedFolder: true as const } : {}),
       });
       // Read from before the session exists, so none of its events is missed.
@@ -963,13 +958,22 @@ export const makeOpenCodeDriver = Effect.fn("OpenCode.make")(function* (config: 
   /** The version of the program it runs, as that program said it. */
   readonly version: string;
   readonly env: Readonly<Record<string, string>>;
+  /** Where its copies of the quarks' skills are kept (`opencodeSkillCopies`). */
+  readonly skills: string;
 }) {
   const launcher = yield* EngineLauncher;
-  return yield* driverFromServer.pipe(
+  const driver = yield* driverFromServer.pipe(
     Effect.provide(
       serverLayer({ command: config.binary, args: [], version: config.version }, config.env).pipe(
         Layer.provide(Layer.succeed(EngineLauncher, launcher)),
       ),
     ),
   );
+  const withCopies = <S extends SessionStart>(start: S) =>
+    Effect.map(copySkills(config.skills, start.skills ?? []), (skills) => ({ ...start, skills }));
+  return {
+    ...driver,
+    open: (start, host) => Effect.flatMap(withCopies(start), (own) => driver.open(own, host)),
+    fork: (start, host) => Effect.flatMap(withCopies(start), (own) => driver.fork(own, host)),
+  } satisfies EngineDriver;
 });
