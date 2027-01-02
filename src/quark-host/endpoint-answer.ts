@@ -29,6 +29,7 @@ import { failureContent } from "../sdk/mcp-results.ts";
 import {
   ECHO_HEADER,
   OWN_TOOLS_HEADER,
+  SMALL_TOOLS_HEADER,
   TOOL_NAME_HEADER,
   TOOLS_FOLLOW_HEADER,
 } from "../sdk/tool-names.ts";
@@ -140,8 +141,8 @@ export const mcpAnswer = ({
       // A representation requested on this authenticated HTTP request, never a grant.
       const identity = request.headers[TOOL_NAME_HEADER.name] === TOOL_NAME_HEADER.value;
       const follows = request.headers[TOOLS_FOLLOW_HEADER.name] === TOOLS_FOLLOW_HEADER.value;
-      const own = request.headers[OWN_TOOLS_HEADER.name];
-      const unlessSmall = own === OWN_TOOLS_HEADER.unlessSmall;
+      const ownOnly = request.headers[OWN_TOOLS_HEADER.name] === OWN_TOOLS_HEADER.value;
+      const whileSmall = request.headers[SMALL_TOOLS_HEADER.name] === SMALL_TOOLS_HEADER.value;
       // Until the tool is known, the deadline a quark's call has by default.
       const bound = yield* Ref.make<Fiber.Fiber<unknown> | undefined>(undefined);
       const requestScope = yield* Effect.scope;
@@ -215,7 +216,7 @@ export const mcpAnswer = ({
           Effect.map(listed, (quarks) => {
             const large = () =>
               jsonBytes(listedTools(quarks, false, identity, viewer)) > QUARK_TOOLS_SMALL;
-            const none = own === OWN_TOOLS_HEADER.value || (unlessSmall && large());
+            const none = ownOnly || (whileSmall && large());
             return {
               tools: listedTools(none ? [] : quarks, Option.isSome(matter), identity, viewer),
             };
@@ -263,7 +264,7 @@ export const mcpAnswer = ({
                   caller,
                   asker,
                   ...(follows ? { follows: true as const } : {}),
-                  ...(unlessSmall ? { unlessSmall: true as const } : {}),
+                  ...(whileSmall ? { whileSmall: true as const } : {}),
                   ...(engineCall ? { engineCall } : {}),
                 });
               }

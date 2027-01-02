@@ -360,7 +360,7 @@ export const listedTools = (
 ];
 
 /** The most bytes of quarks' tools an engine that sends them all with each
- * request is listed (`OWN_TOOLS_HEADER.unlessSmall`). On OpenCode, reaching
+ * request is listed (`SMALL_TOOLS_HEADER`). On OpenCode, reaching
  * them on demand cost a third more tokens at 23 KB, as much at 56 KB (Code's
  * alone) and less from there; its free models refused 129 KB (2027-01-02). */
 export const QUARK_TOOLS_SMALL = 60_000;

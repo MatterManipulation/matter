@@ -33,6 +33,7 @@ import { type AnyMethodRef, SERVICE } from "../src/sdk/service.ts";
 import {
   ECHO_HEADER,
   OWN_TOOLS_HEADER,
+  SMALL_TOOLS_HEADER,
   TOOL_NAME_HEADER,
   TOOL_NAME_META,
 } from "../src/sdk/tool-names.ts";
@@ -413,7 +414,7 @@ it.live(
       const { supervisor, rpc } = await matter(installed, home);
       const names = async () =>
         (
-          await rpc("tools/list", {}, { [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.unlessSmall })
+          await rpc("tools/list", {}, { [SMALL_TOOLS_HEADER.name]: SMALL_TOOLS_HEADER.value })
         ).tools.map((tool: { name: string }) => tool.name);
       expect(await names()).toContain("matter_fixture_get");
 
@@ -1269,7 +1270,7 @@ it.live(
       const maybeUnlisted = await rpc(
         "tools/call",
         { name: MATTER_TOOLS.skill, arguments: { quark: "fixture", skill: "count" } },
-        { [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.unlessSmall },
+        { [SMALL_TOOLS_HEADER.name]: SMALL_TOOLS_HEADER.value },
       );
       expect(maybeUnlisted.content[0].text).toBe(skillByQuarkCall("fixture", text));
       expect(maybeUnlisted.content[0].text).not.toBe(text);

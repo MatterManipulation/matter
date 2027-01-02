@@ -24,7 +24,7 @@ export function quarkCallTool(input: string | undefined): string | undefined {
 }
 
 /** A skill (its file, or its body alone) of a quark with operations, for an
- * agent that may be listed none of the quarks' tools (`OWN_TOOLS_HEADER`): it
+ * agent that may be listed none of the quarks' tools (`SMALL_TOOLS_HEADER`): it
  * begins with how to call them then. Without, OpenCode's agents search their
  * own tools for each one the skill names first. */
 export function skillByQuarkCall(quark: string, text: string): string {

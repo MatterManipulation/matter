@@ -4,10 +4,8 @@ import * as Effect from "effect/Effect";
 import type { AgentDescriptor } from "../sdk/agents.ts";
 import { problemText } from "../sdk/errors.ts";
 import { MATTER_INSTRUCTIONS } from "../sdk/matter-instructions.ts";
-import { MATTER_TOOLS } from "../sdk/matter-names.ts";
 import { attachmentBlocks, UnreadableAttachment } from "./attachment-blocks.ts";
 import type { SessionDeps } from "./engine-session.ts";
-import type { EngineId } from "./engines.ts";
 import type { QuarkAgentOwner } from "./quark-sessions.ts";
 
 /** The engine's content blocks for attachments Matter kept, by their records:
@@ -34,14 +32,7 @@ export function keptAttachments(home: string): SessionDeps["attach"] {
 /** Matter's instructions as an engine hears them from its endpoint, told a
  * conversation taken up again in the host's own voice, as its catch-up is,
  * so the engine reads them as context, not as words that might be injected. */
-const ANNOUNCED = `Matter's current instructions:\n\n${MATTER_INSTRUCTIONS}`;
-
-/** `ANNOUNCED` on `engine`. An OpenCode conversation begun when it was listed
- * the quarks' tools calls them as it did, and OpenCode refuses each. */
-export const announcedOn = (engine: EngineId) =>
-  engine === "opencode"
-    ? `${ANNOUNCED}\n\nA quark's tool that is no longer among yours, \`matter_<quark>_<operation>\`, is now \`${MATTER_TOOLS.quarkCall}\` with that quark and operation.`
-    : ANNOUNCED;
+export const ANNOUNCED = `Matter's current instructions:\n\n${MATTER_INSTRUCTIONS}`;
 
 /** What a quark's agent is told before anything else in every new session,
  * in the host's own voice: who set it up, its name, and what the quark says

@@ -37,9 +37,10 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { offers } from "../../sdk/agent-choices.ts";
 import { failureAccount } from "../../sdk/errors.ts";
-import { MATTER_SERVER } from "../../sdk/matter-names.ts";
-import { OWN_TOOLS_HEADER } from "../../sdk/tool-names.ts";
+import { MATTER_SERVER, MATTER_TOOLS } from "../../sdk/matter-names.ts";
+import { SMALL_TOOLS_HEADER } from "../../sdk/tool-names.ts";
 import { withoutKey } from "../../without-key.ts";
+import { ANNOUNCED } from "../agent-context.ts";
 import {
   type Catalogue,
   CompactFailed,
@@ -332,7 +333,7 @@ export const driverFromServer = Effect.gen(function* () {
               // OpenCode puts every tool it lists in each request.
               headers: {
                 Authorization: `Bearer ${start.endpoint.token}`,
-                [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.unlessSmall,
+                [SMALL_TOOLS_HEADER.name]: SMALL_TOOLS_HEADER.value,
               },
               oauth: false,
               // Code Mode reports only execute: quark calls would lose their own row and card.
@@ -915,6 +916,8 @@ export const driverFromServer = Effect.gen(function* () {
     questionNotes: false,
     // Its own switch for the folder's configuration (`OpenCodeServer.start`).
     untrustedFolders: true,
+    // A conversation begun while more was listed calls those tools still, and OpenCode refuses each.
+    announced: `${ANNOUNCED}\n\nA quark's tool that is no longer among yours, \`matter_<quark>_<operation>\`, is now \`${MATTER_TOOLS.quarkCall}\` with that quark and operation.`,
     identity: scratch(homedir(), (connection) =>
       call(connection, "GET", "/api/integration", undefined, Wire.Integrations).pipe(
         Effect.map(({ data }) => {

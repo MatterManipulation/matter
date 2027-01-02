@@ -9,6 +9,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { expect } from "vitest";
+import { ANNOUNCED } from "../src/agent/agent-context.ts";
 import {
   type ApprovalAnswer,
   type ApprovalRequest,
@@ -22,7 +23,7 @@ import {
 import { driverFromServer } from "../src/agent/drivers/opencode.ts";
 import { MODES } from "../src/agent/drivers/opencode-modes.ts";
 import { OpenCodeServer, type Reply, serverLayer } from "../src/agent/drivers/opencode-server.ts";
-import { OWN_TOOLS_HEADER } from "../src/sdk/tool-names.ts";
+import { SMALL_TOOLS_HEADER } from "../src/sdk/tool-names.ts";
 import { accessAsOption, setEveryChoice } from "./every-choice.ts";
 import { fakeHost } from "./fake-engine.ts";
 import { type Entry, fixture, type Made, replay } from "./opencode-replay.ts";
@@ -61,6 +62,15 @@ const driverOf = (
     const driver = yield* driverFromServer.pipe(Effect.provide(recorded.layer));
     return { driver, ...recorded };
   });
+
+it.effect("a conversation begun while more was listed hears how those tools are called now", () =>
+  Effect.gen(function* () {
+    const { driver } = yield* driverOf([]);
+    expect(driver.announced).toBe(
+      `${ANNOUNCED}\n\nA quark's tool that is no longer among yours, \`matter_<quark>_<operation>\`, is now \`matter_quark_call\` with that quark and operation.`,
+    );
+  }).pipe(Effect.scoped),
+);
 
 /** The driver's fork, which OpenCode has. */
 const forkOf = (driver: EngineDriver) => {
@@ -166,7 +176,7 @@ it.effect(
           url: endpoint.url,
           headers: {
             Authorization: "Bearer test-token",
-            [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.unlessSmall,
+            [SMALL_TOOLS_HEADER.name]: SMALL_TOOLS_HEADER.value,
           },
           oauth: false,
           codemode: false,

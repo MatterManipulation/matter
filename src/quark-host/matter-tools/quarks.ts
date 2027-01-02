@@ -432,7 +432,7 @@ export const quarkTools = {
       "Read a matching skill with quark and skill, or in Matter pass personal alone with the folder name when you can't open its file. Omit all fields to list skills.",
     input: skillInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
-    run: ({ personal, quark, skill }, { caller, unlessSmall }) =>
+    run: ({ personal, quark, skill }, { caller, whileSmall }) =>
       Effect.gen(function* () {
         if (personal !== undefined) {
           if (caller.kind !== "agent") return yield* new PersonalSkillUnavailable();
@@ -455,7 +455,7 @@ export const quarkTools = {
           return textContent(listed + names);
         }
         const { body: own, folder, operations } = yield* quarkSkill(quarks, quark, skill);
-        const body = unlessSmall && operations.length ? skillByQuarkCall(quark, own) : own;
+        const body = whileSmall && operations.length ? skillByQuarkCall(quark, own) : own;
         // Files beside SKILL.md are the skill's too; say where, once there are any.
         const files = (yield* listFolder(folder)).filter((name) => name !== "SKILL.md");
         return textContent(files.length ? `${body}\n\nIts files are in ${folder}.` : body);
