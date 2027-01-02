@@ -236,12 +236,7 @@ export const makeEngineRuntime = Effect.fn("EngineRuntime.make")(function* (opti
       : engine === "codex"
         ? yield* codexDriver({ binary, env })
         : engine === "opencode"
-          ? yield* makeOpenCodeDriver({
-              binary,
-              version,
-              env,
-              skills: opencodeSkillCopies(options.home),
-            })
+          ? yield* makeOpenCodeDriver({ binary, version, env })
           : engine === "pi"
             ? yield* piDriver({ binary, version, env, sessions: piSessions(options.home) })
             : yield* antigravityDriver({

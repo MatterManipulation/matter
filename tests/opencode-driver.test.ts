@@ -166,7 +166,7 @@ it.effect(
           url: endpoint.url,
           headers: {
             Authorization: "Bearer test-token",
-            [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.value,
+            [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.unlessSmall,
           },
           oauth: false,
           codemode: false,

@@ -40,7 +40,7 @@ const ANNOUNCED = `Matter's current instructions:\n\n${MATTER_INSTRUCTIONS}`;
  * the quarks' tools calls them as it did, and OpenCode refuses each. */
 export const announcedOn = (engine: EngineId) =>
   engine === "opencode"
-    ? `${ANNOUNCED}\n\nThe quarks' tools are no longer among yours: what was \`matter_<quark>_<operation>\` is now \`${MATTER_TOOLS.quarkCall}\` with that quark and operation.`
+    ? `${ANNOUNCED}\n\nA quark's tool that is no longer among yours, \`matter_<quark>_<operation>\`, is now \`${MATTER_TOOLS.quarkCall}\` with that quark and operation.`
     : ANNOUNCED;
 
 /** What a quark's agent is told before anything else in every new session,

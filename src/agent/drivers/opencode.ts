@@ -96,7 +96,6 @@ import { opencodeGenerate } from "./opencode-generate.ts";
 import { ENGINE_MODES, planRules, postureOf } from "./opencode-modes.ts";
 import { afterRefusedAnswer, formReply, replyOf } from "./opencode-requests.ts";
 import { type Connection, OpenCodeServer, serverLayer } from "./opencode-server.ts";
-import { copySkills } from "./opencode-skill-copies.ts";
 import * as Wire from "./opencode-wire.ts";
 
 /** How many times Stop looks again for subagents that started while it
@@ -330,10 +329,10 @@ export const driverFromServer = Effect.gen(function* () {
             config: {
               type: "remote",
               url: start.endpoint.url,
-              // OpenCode puts every tool it lists in each request: a quark's are reached on demand.
+              // OpenCode puts every tool it lists in each request.
               headers: {
                 Authorization: `Bearer ${start.endpoint.token}`,
-                [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.value,
+                [OWN_TOOLS_HEADER.name]: OWN_TOOLS_HEADER.unlessSmall,
               },
               oauth: false,
               // Code Mode reports only execute: quark calls would lose their own row and card.
@@ -958,22 +957,13 @@ export const makeOpenCodeDriver = Effect.fn("OpenCode.make")(function* (config: 
   /** The version of the program it runs, as that program said it. */
   readonly version: string;
   readonly env: Readonly<Record<string, string>>;
-  /** Where its copies of the quarks' skills are kept (`opencodeSkillCopies`). */
-  readonly skills: string;
 }) {
   const launcher = yield* EngineLauncher;
-  const driver = yield* driverFromServer.pipe(
+  return yield* driverFromServer.pipe(
     Effect.provide(
       serverLayer({ command: config.binary, args: [], version: config.version }, config.env).pipe(
         Layer.provide(Layer.succeed(EngineLauncher, launcher)),
       ),
     ),
   );
-  const withCopies = <S extends SessionStart>(start: S) =>
-    Effect.map(copySkills(config.skills, start.skills ?? []), (skills) => ({ ...start, skills }));
-  return {
-    ...driver,
-    open: (start, host) => Effect.flatMap(withCopies(start), (own) => driver.open(own, host)),
-    fork: (start, host) => Effect.flatMap(withCopies(start), (own) => driver.fork(own, host)),
-  } satisfies EngineDriver;
 });

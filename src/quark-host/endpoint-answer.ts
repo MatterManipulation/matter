@@ -33,6 +33,7 @@ import {
   TOOLS_FOLLOW_HEADER,
 } from "../sdk/tool-names.ts";
 import type { AgentTools } from "./agent-tools.ts";
+import { jsonBytes } from "./answer-size.ts";
 import {
   type Caller,
   callerViewer,
@@ -48,7 +49,13 @@ import type { MatterTools } from "./matter-tools.ts";
 import type { MainRequests, OwnAgents } from "./ports.ts";
 import type { QuarkLogs } from "./quark-log.ts";
 import type { QuarkStates } from "./quark-states.ts";
-import { callQuarkTool, cardVisibleTo, listedTools, type QuarksStarting } from "./quark-tools.ts";
+import {
+  callQuarkTool,
+  cardVisibleTo,
+  listedTools,
+  QUARK_TOOLS_SMALL,
+  type QuarksStarting,
+} from "./quark-tools.ts";
 import { quarkToolsOf } from "./quark-tools-of.ts";
 import type { Tasks } from "./tasks.ts";
 
@@ -133,7 +140,8 @@ export const mcpAnswer = ({
       // A representation requested on this authenticated HTTP request, never a grant.
       const identity = request.headers[TOOL_NAME_HEADER.name] === TOOL_NAME_HEADER.value;
       const follows = request.headers[TOOLS_FOLLOW_HEADER.name] === TOOLS_FOLLOW_HEADER.value;
-      const ownOnly = request.headers[OWN_TOOLS_HEADER.name] === OWN_TOOLS_HEADER.value;
+      const own = request.headers[OWN_TOOLS_HEADER.name];
+      const unlessSmall = own === OWN_TOOLS_HEADER.unlessSmall;
       // Until the tool is known, the deadline a quark's call has by default.
       const bound = yield* Ref.make<Fiber.Fiber<unknown> | undefined>(undefined);
       const requestScope = yield* Effect.scope;
@@ -204,9 +212,14 @@ export const mcpAnswer = ({
         "agent" in who ? installationViewer(who.agent.installation) : callerViewer(who.caller);
       mcp.setRequestHandler(ListToolsRequestSchema, (_request, { signal }) =>
         edge(
-          Effect.map(listed, (quarks) => ({
-            tools: listedTools(ownOnly ? [] : quarks, Option.isSome(matter), identity, viewer),
-          })),
+          Effect.map(listed, (quarks) => {
+            const large = () =>
+              jsonBytes(listedTools(quarks, false, identity, viewer)) > QUARK_TOOLS_SMALL;
+            const none = own === OWN_TOOLS_HEADER.value || (unlessSmall && large());
+            return {
+              tools: listedTools(none ? [] : quarks, Option.isSome(matter), identity, viewer),
+            };
+          }),
           signal,
         ),
       );
@@ -250,7 +263,7 @@ export const mcpAnswer = ({
                   caller,
                   asker,
                   ...(follows ? { follows: true as const } : {}),
-                  ...(ownOnly ? { ownOnly: true as const } : {}),
+                  ...(unlessSmall ? { unlessSmall: true as const } : {}),
                   ...(engineCall ? { engineCall } : {}),
                 });
               }

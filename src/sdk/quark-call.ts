@@ -24,11 +24,11 @@ export function quarkCallTool(input: string | undefined): string | undefined {
 }
 
 /** A skill (its file, or its body alone) of a quark with operations, for an
- * agent listed none of the quarks' tools (`OWN_TOOLS_HEADER`): it begins with
- * how to call them. Without, OpenCode's agents search their own tools for
- * each one the skill names first. */
+ * agent that may be listed none of the quarks' tools (`OWN_TOOLS_HEADER`): it
+ * begins with how to call them then. Without, OpenCode's agents search their
+ * own tools for each one the skill names first. */
 export function skillByQuarkCall(quark: string, text: string): string {
-  const line = `Call this quark's tools through \`${MATTER_TOOLS.quarkCall}\`, with quark \`${quark}\`; \`operation\` is the tool's name, without \`${toolPrefix(quark)}\`.`;
+  const line = `Where this quark's tools aren't in your list, call them through \`${MATTER_TOOLS.quarkCall}\`, with quark \`${quark}\`; \`operation\` is the tool's name, without \`${toolPrefix(quark)}\`.`;
   const { body } = skillFile(text);
   return `${text.slice(0, text.length - body.length)}${line}\n\n${body.trimStart()}`;
 }

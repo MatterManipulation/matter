@@ -47,10 +47,16 @@ export const ECHO_HEADER = { name: "x-matter-echo", word: /^[a-f0-9]{32}$/ } as 
  * never a grant. */
 export const TOOLS_FOLLOW_HEADER = { name: "x-matter-tools-follow", value: "1" } as const;
 
-/** Says the engine behind the requests pays for each tool it is listed:
- * Antigravity keeps those that fit a budget of its own and drops the rest
- * unsaid, and OpenCode sends them all with every request. Its listing has
+/** Says the engine behind the requests keeps only the tools that fit a budget
+ * of its own and drops the rest unsaid, as Antigravity does: its listing has
  * Matter's own tools alone, which fit (`tests/mcp-budget.test.ts`), and a
- * quark's are reached by matter_quark_operations and matter_quark_call. A word
- * about the client, never a grant: a quark's tool called by name still runs. */
-export const OWN_TOOLS_HEADER = { name: "x-matter-own-tools", value: "1" } as const;
+ * quark's are reached by matter_quark_operations and matter_quark_call. With
+ * `unlessSmall` in place of `value`, as OpenCode says, which sends every tool
+ * it lists with each request, the quarks' are listed too while they are small
+ * together (`QUARK_TOOLS_SMALL`). A word about the client, never a grant: a
+ * quark's tool called by name still runs. */
+export const OWN_TOOLS_HEADER = {
+  name: "x-matter-own-tools",
+  value: "1",
+  unlessSmall: "unless-small",
+} as const;

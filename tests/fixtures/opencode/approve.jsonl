@@ -1,7 +1,7 @@
 {"start":{"folder":"/work"}}
 {"event":{"id":"evt_1c2948a13001Y5Mp8YX6ufiTam","type":"server.connected","data":{}}}
 {"event":{"id":"evt_1c2948a3b001pIkXDzh7K4hIGJ","created":1794265877052,"type":"project.updated","location":{"directory":"/work"},"data":{"id":"global","canonical":"/work","vcs":"git","time":{"created":1794264345599,"updated":1794264345599,"active":1794265877051},"sandboxes":[]}}}
-{"http":{"method":"PUT","path":"/api/experimental/mcp/matter?location%5Bdirectory%5D=%2Fwork","sent":{"config":{"type":"remote","url":"http://127.0.0.1:9/mcp","headers":{"Authorization":"Bearer test-token","x-matter-own-tools":"1"},"oauth":false,"codemode":false}},"status":204,"answer":""}}
+{"http":{"method":"PUT","path":"/api/experimental/mcp/matter?location%5Bdirectory%5D=%2Fwork","sent":{"config":{"type":"remote","url":"http://127.0.0.1:9/mcp","headers":{"Authorization":"Bearer test-token","x-matter-own-tools":"unless-small"},"oauth":false,"codemode":false}},"status":204,"answer":""}}
 {"event":{"id":"evt_1c2948a54001ZvqxFhOsqD9PLv","created":1794265877076,"type":"mcp.status.changed","location":{"directory":"/work"},"data":{"server":"matter"}}}
 {"event":{"id":"evt_1c2948bab001VkWdeaeTz373FP","created":1794265877419,"type":"integration.updated","location":{"directory":"/work"},"data":{}}}
 {"event":{"id":"evt_1c2948bad001fb1G7lRWcWoFSF","created":1794265877421,"type":"provider.updated","location":{"directory":"/work"},"data":{}}}

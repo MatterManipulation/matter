@@ -60,6 +60,7 @@ import type { MatterSnapshot } from "./conversation-news.ts";
 import { makeCallDescriptions } from "./described-calls.ts";
 import { connectorEngine, onOwnEngine } from "./drivers/connector-calls.ts";
 import { type EngineDriver, EngineRefused, usedFor } from "./drivers/engine.ts";
+import { copySkills } from "./drivers/opencode-skill-copies.ts";
 import { type Engine, makeEngine, type SignInWay } from "./engine.ts";
 import { commandToEnd, runEngineCommand } from "./engine-command.ts";
 import { engineProblem } from "./engine-failures.ts";
@@ -431,7 +432,10 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       ...(of.readOnly ? { readOnly: true } : {}),
       ...(of.untrustedFolder ? { untrustedFolder: true as const } : {}),
       ...(of.declinePlans ? { declinePlans: of.declinePlans } : {}),
-      skills,
+      skills:
+        engine === "opencode"
+          ? () => Effect.flatMap(skills(), (own) => copySkills(home, own))
+          : skills,
       ...(of.token ? { reads, describe: descriptions.forSession(of.token, send) } : {}),
       // The person is told here once; some engines repeat endpoint instructions with every tool.
       ...(of.helper

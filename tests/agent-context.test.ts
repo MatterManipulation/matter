@@ -7,6 +7,6 @@ test("an OpenCode conversation taken up again hears how the quarks' tools it rem
   );
   expect(new Set(others).size).toBe(1);
   expect(said?.replace(others[0] ?? "", "")).toBe(
-    "\n\nThe quarks' tools are no longer among yours: what was `matter_<quark>_<operation>` is now `matter_quark_call` with that quark and operation.",
+    "\n\nA quark's tool that is no longer among yours, `matter_<quark>_<operation>`, is now `matter_quark_call` with that quark and operation.",
   );
 });

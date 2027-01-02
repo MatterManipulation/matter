@@ -45,8 +45,8 @@ export interface McpRequest {
   readonly asker?: AskContext["asker"];
   /** Its engine lists Matter's tools again once they move (`TOOLS_FOLLOW_HEADER`). */
   readonly follows?: true;
-  /** Its engine is listed none of the quarks' tools (`OWN_TOOLS_HEADER`). */
-  readonly ownOnly?: true;
+  /** Its engine is listed the quarks' tools only while small (`OWN_TOOLS_HEADER`). */
+  readonly unlessSmall?: true;
   /** The engine's own name for this call, where its request gives one. */
   readonly engineCall?: EngineCall;
   /** Told once the call goes on as a task (`asTask`), so a computer's call

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { expect } from "vitest";
-import { copySkills } from "../src/agent/drivers/opencode-skill-copies.ts";
+import { copySkills, opencodeSkillCopies } from "../src/agent/drivers/opencode-skill-copies.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 const FRONT = "---\nname: draw\n---\n";
@@ -24,8 +24,8 @@ it.effect(
       write("a1/skills/draw/arrows.md", "Arrows.");
       write("b2/quark.json", '{"id":"themes","operations":[],"skills":[{"name":"colours"}]}');
       write("b2/skills/colours/SKILL.md", `${FRONT}\nPick two.\n`);
-      const root = join(base, "copies");
-      const copies = copySkills(root, [join(base, "a1", "skills"), join(base, "b2", "skills")]);
+      const root = opencodeSkillCopies(base);
+      const copies = copySkills(base, [join(base, "a1", "skills"), join(base, "b2", "skills")]);
 
       // Two conversations start at once.
       const [given, beside] = yield* Effect.all([copies, copies], { concurrency: 2 });
@@ -34,7 +34,7 @@ it.effect(
       expect(beside).toEqual(given);
       expect(readdirSync(root).sort()).toEqual(["a1", "b2"]);
       expect(readFileSync(join(root, "a1", "draw", "SKILL.md"), "utf8")).toBe(
-        `${FRONT}Call this quark's tools through \`matter_quark_call\`, with quark \`draw\`; \`operation\` is the tool's name, without \`matter_draw_\`.\n\nRead first.\n`,
+        `${FRONT}Where this quark's tools aren't in your list, call them through \`matter_quark_call\`, with quark \`draw\`; \`operation\` is the tool's name, without \`matter_draw_\`.\n\nRead first.\n`,
       );
       expect(readFileSync(join(root, "a1", "draw", "arrows.md"), "utf8")).toBe("Arrows.");
       expect(readFileSync(join(root, "b2", "colours", "SKILL.md"), "utf8")).toBe(
