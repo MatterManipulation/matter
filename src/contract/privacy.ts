@@ -52,7 +52,7 @@ export const PRIVACY_CONNECTIONS: readonly {
         hosts: ["huggingface.co"],
       },
       {
-        text: "Asks for the web pages on the card of a check you start, as often as it says, with no cookies or sign-in.",
+        text: "Asks for the web pages on the card of a check you start, as often as it says, with no cookies or sign-in. Its agent can also run it at once, between those times.",
       },
       {
         text: "Downloads a quark's packages when you install or build it, from wherever its own files point, and reads a marketplace's list when you add or browse it.",
