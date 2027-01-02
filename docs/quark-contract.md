@@ -1466,6 +1466,7 @@ A skill in the Agent Skills format says when to use the quark and how. The build
 - Matter's and quarks' agents have the running quarks' skills from their session's start: on Claude, Codex and Antigravity as `matter-<quark>:<name>`, on OpenCode and Pi by each skill's own name.
 - An outside agent reads them on demand: `matter_skill` lists them all, each with when to use it, and reads one. Matter's instructions say to read a quark's skill before using it.
 - A session keeps the skills it started with, so an update or removal reaches it when a new session starts. Matter reads only skills the manifest names.
+- OpenCode gets a copy of each quark's skills. Where the quark has operations, each begins with how to call them while its tools aren't listed (`skillByQuarkCall`). A quark whose skills can't be copied, as with a named skill missing, has its own folder given, without that line.
 
 ### Confirmations, quark agents and notifications
 

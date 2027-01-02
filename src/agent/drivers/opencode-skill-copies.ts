@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { replace } from "../../sdk/files.ts";
+import * as Semaphore from "effect/Semaphore";
+import { removeTree, replace } from "../../sdk/files.ts";
 import { skillByQuarkCall } from "../../sdk/quark-call.ts";
 import { copySkillFolder } from "./antigravity-skills.ts";
 
@@ -16,7 +16,7 @@ export const opencodeSkillCopies = (home: string) => join(home, "cache", "openco
  * `home`, saying first how its quark's tools are called where they aren't
  * listed (`skillByQuarkCall`). A package's folder is named by what it holds,
  * and so is its copy: made once, and where the agent knows it at every start.
- * One that can't be copied is given as it is. */
+ * One that can't be copied is given as it is, without that line. */
 export const copySkills = (home: string, folders: readonly string[]) =>
   Effect.forEach(folders, (folder) =>
     copied(opencodeSkillCopies(home), folder).pipe(
@@ -24,7 +24,10 @@ export const copySkills = (home: string, folders: readonly string[]) =>
         Effect.as(Effect.logError(`OpenCode is given ${folder} uncopied`, cause), folder),
       ),
     ),
-  );
+  ).pipe(copying.withPermit);
+
+/** One start copies at a time: the next finds the copies made. */
+const copying = Semaphore.makeUnsafe(1);
 
 const Manifest = Schema.fromJsonString(
   Schema.Struct({
@@ -41,14 +44,9 @@ const copied = Effect.fnUntraced(function* (root: string, folder: string) {
   const text = yield* Effect.tryPromise(() => readFile(join(from, "quark.json"), "utf8"));
   const { id, operations, skills = [] } = yield* Schema.decodeEffect(Manifest)(text);
   const names = skills.map(({ name }) => name);
-  // Whole before it has its name: conversations start beside each other.
-  const making = `${copy}.${randomUUID()}`;
+  const making = `${copy}.making`;
   yield* copySkillFolder(id, from, folder, making, names, (skill) =>
     operations.length ? skillByQuarkCall(id, skill) : skill,
-  ).pipe(
-    Effect.andThen(replace(making, copy)),
-    Effect.catch((error) => (existsSync(copy) ? Effect.void : Effect.fail(error))),
-    Effect.ensuring(Effect.promise(() => rm(making, { recursive: true, force: true }))),
-  );
+  ).pipe(Effect.andThen(replace(making, copy)), Effect.ensuring(Effect.ignore(removeTree(making))));
   return copy;
 });
