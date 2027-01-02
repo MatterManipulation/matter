@@ -18,6 +18,10 @@ export interface QuarkGuidePaths {
   home: string;
 }
 
+/** Every `IconName`: `tests/window-doc-example.test.ts` holds it to the kit's. */
+const ICONS =
+  "access add agent allowed arrowDown arrowLeft arrowRight arrowUp attach away background caution check chevronDown chevronLeft chevronRight chevronUp clock close cloud code conversation copy cornerLeftUp current delete desktop devices dictate edit endPanel execute fast fetch file focus folder folderAdd gluon help hide history important key laptop link linux logs marketplace matter minimize miniPc more naming note ownWindow panelBottom pencil pending pin quarks question quote read redo reload restart restore run search server settings share show sidebar sliders splitHorizontal splitVertical squareMenu star stop stopped subagent switchMode theme think tip tool undo unpin waiting warning workstation wrap you";
+
 /** The guide to building a quark, read through `matter_quark_guide`. Its
  * topics follow what the builder is doing, so making a quark that keeps data
  * and has a window reads the opening, data, window and tools, and nothing it
@@ -57,7 +61,7 @@ Quarks are built in the workshop, ${workshop}, a folder each. Matter makes two f
    - examples/theme and examples/appearance: themes and backgrounds (topic appearance)
    - examples/skills: skills alone (quark.json, icon.svg, skills/; topic tools)
 3. Set quark.json's id and title to yours, keeping its version and kit (the kit it was made for): nothing else carries the id but a provider's contract, its public/package.json's name @matter/<id> and each publicInterface's provider (${command} new <id> --from <example> sets all three). Its description is one sentence for people.
-4. Make it yours (below), its icon.svg included: draw it a glyph of its own as Matter draws its own (viewBox 0 0 24 24, a stroke of 2 with round caps and joins), one colour on transparent (Matter masks it with the text colour), since the starter's is a placeholder every copy shares. Then ${command} check <id> checks what its build and install would refuse, its tests' types too (no output is a pass; the first takes a few minutes), and ${command} test <id> runs its tests: <id> is the quark's folder, so from inside that folder each takes none.
+4. Make it yours (below), its icon.svg included: draw it a glyph of its own as Matter draws its own (viewBox 0 0 24 24, a stroke of 2 with round caps and joins), one colour on transparent (Matter masks it with the text colour), since the starter's is a placeholder every copy shares. Then ${command} check <id> checks what its build and install would refuse, its tests' types too (no output is a pass), and ${command} test <id> runs its tests: <id> is the quark's folder, so from inside that folder each takes none. Each takes seconds: wait for it in the one call.
 5. ${MATTER_TOOLS.quarkInstallFolder}({folder:"${workshop}/<id>"}) builds and starts it; after each edit, install again from the same folder. While ${MATTER_TOOLS.quarks} says \`kit\` is preparing (as Matter first starts), the install waits for it: follow its task with ${MATTER_TOOLS.task}; when it says failed, do as its problem's guidance says. Once it runs, reach its tools as its answer's \`reach\` says, and when it has a window, open it with ${MATTER_TOOLS.open}({quark:"<id>"}), which shows it to the person.
 6. Before calling it done, topic quality.
 
@@ -100,6 +104,19 @@ src/service.ts declares what the backend offers (services, settings, commands) a
 test/ runs it as Matter does: const quark = yield* runQuark(), then quark.call (as its window), quark.agent.call (as an agent) and quark.read (topic testing).
 
 A call is a method running for someone: the person in a window, an agent or another quark. Only a call can ask with Person or open a window; outside one, the quark asks as itself with Quark (topic asking).
+
+## The window's parts
+From @matter/ui, their types in node_modules/@matter/ui/types/ui/ (index.d.ts names each one's file; topic window says the rest):
+
+  const menu = useActionMenu()   // a row's acts
+  <li {...menu.target}>{name} <Button {...menu.button} aria-label={name} icon={<Icon name="more" />} /></li>
+  <ActionMenu menu={menu} label={name} groups={[[{ label: "Delete", icon: "delete", danger: true, onSelect: ask }]]} />
+  <ConfirmModal title="Delete it?" body="It can't be undone." confirmLabel="Delete" destructive onConfirm={remove} onCancel={keep} />
+  <TextField type="date" value={day} onChange={(event) => setDay(event.target.value)} />   // takes its element's own props
+  {relativeTime(at, useNow())}   // "12 min ago", "yesterday"
+
+Icon names, all there are: ${ICONS}.
+An optional field, in an input or a view's params, is Schema.optionalKey, never Schema.optional.
 
 ## True everywhere
 - The backend owns every fact; a window draws it and keeps only drafts.
