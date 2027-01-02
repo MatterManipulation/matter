@@ -622,6 +622,32 @@ test("a finger's whole way heard at once, as a phone that stalls tells it, count
   expect(itemAway()).toBeGreaterThan(0.7);
   await finger("pointerup", 310, 302, 124);
   expect(shown()).toBe("list");
+  await act(async () => motions.finish());
+  await press(row("north"));
+  await act(async () => motions.finish());
+  // Short, by its speed.
+  await finger("pointerdown", 10, 300, 1000);
+  await finger("pointermove", 160, 302, 1120);
+  await finger("pointerup", 160, 302, 1124);
+  expect(shown()).toBe("list");
+  await act(async () => motions.finish());
+  await press(row("north"));
+  await act(async () => motions.finish());
+  // Short, and held still before it lifts: it comes back.
+  await finger("pointerdown", 10, 300, 2000);
+  await finger("pointermove", 160, 302, 2120);
+  await finger("pointerup", 160, 302, 2300);
+  expect(shown()).toBe("item");
+});
+
+test("a finger that rests at the edge and then flicks goes by the flick", async () => {
+  await start(atNorth);
+  await finger("pointerdown", 10, 300, 0);
+  await finger("pointermove", 30, 301, 600);
+  await finger("pointermove", 70, 302, 608);
+  await finger("pointermove", 130, 302, 624);
+  await finger("pointerup", 130, 302, 626);
+  expect(shown()).toBe("list");
 });
 
 test("a finger that goes down the page, or starts inside it, moves nothing", async () => {

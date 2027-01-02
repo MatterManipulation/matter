@@ -76,10 +76,7 @@ export function followEdge({
         // From where that showed, not from here: a phone that stalls tells its whole way at once.
         from = { ...from, x: from.x + LOCK };
       }
-      track = [
-        ...track.filter((each) => next.timeStamp - each.at <= SPEED_MS),
-        { x: next.clientX, at: next.timeStamp },
-      ];
+      track = [...track, { x: next.clientX, at: next.timeStamp }];
       grip?.follow(grip.at - (next.clientX - from.x) / width);
     };
     const up = (last: PointerEvent) => {
@@ -88,7 +85,9 @@ export function followEdge({
       const goes = taken;
       end();
       if (!goes) return;
-      const [first] = track.filter((each) => last.timeStamp - each.at <= SPEED_MS);
+      const late = track.filter((each) => last.timeStamp - each.at <= SPEED_MS);
+      // One move alone has no speed: it is read from what came before it.
+      const first = (late.length === 1 ? track.at(-2) : undefined) ?? late[0];
       const speed =
         first && last.timeStamp > first.at
           ? (last.clientX - first.x) / width / (last.timeStamp - first.at)
