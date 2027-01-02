@@ -40,6 +40,7 @@ Matter configures no crash uploads, auto-updater feed, or metrics uploads in Ele
 - **Updating an agent.** When you choose to update, the agent's own updater, npm or Homebrew contacts its download servers under your account.
 - **What Claude needs to run (`registry.npmjs.org`):** the first time you use Claude on a computer, Matter downloads the pinned Claude runtime from npm once.
 - **Dictation speech model (`huggingface.co`):** pressing **Download** in **Settings → Dictation** downloads the speech model from Hugging Face (following its redirect to Hugging Face's CDN). Audio is transcribed locally on your computer.
+- **Web pages a check reads:** a check you start asks for the pages on its card, and no others, as often as the card says. It sends no cookies and no sign-in, only the name Matter and your internet address. It never asks for an address on your computer or your own network.
 - **Quark packages and marketplaces (`mattermanipulation.com`, `registry.npmjs.org`, and addresses you add):** installing or building a quark installs its packages from wherever its own files and lockfile point (usually npm) and can run approved install scripts. Adding, browsing, or refreshing a marketplace reads its listing (`mattermanipulation.com` for the official list, or the address you added) and downloads quark archives when you open or install one.
 
 ### What you open

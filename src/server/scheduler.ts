@@ -290,6 +290,10 @@ type Shown = Pick<ScheduleView, "text" | "repeat" | "on"> & { readonly mended?: 
 const isMendable = ({ on, last, check }: Schedule) =>
   !on && last?.outcome === "stopped" && check?.proven === true;
 
+/** How long a check's page may go unread before the check stops and its agent hears. */
+const PAGE_PATIENCE_MS = 6 * 60 * 60_000;
+const PAGE_MISSED = "It didn't find what it looks for on its page.";
+
 /** Whether an agent's fix of a stopped check asks the person, as it reads it. */
 export const mendWords = (mendable: boolean) =>
   mendable
@@ -542,10 +546,24 @@ const make = Effect.gen(function* () {
     );
     if (Result.isFailure(ran)) {
       const { message, guidance, agentGuidance } = problemOf(ran.failure);
+      const at = yield* now;
+      const page = sourcesOf(check.uses).pages !== undefined;
+      // A site is down for a while by itself: its check goes on, and Settings
+      // says so. `at` stays the first of the looks missed in a row.
+      const missed: ScheduleLast =
+        schedule.last?.outcome === "skipped" && schedule.last.reason === PAGE_MISSED
+          ? schedule.last
+          : { outcome: "skipped", at, reason: PAGE_MISSED };
+      if (page && at - missed.at < PAGE_PATIENCE_MS) {
+        yield* noteCheck(schedule.id, check, missed);
+        return missed;
+      }
       const last: ScheduleLast = {
         outcome: "stopped",
-        at: yield* now,
-        reason: `Stopped: ${message}`,
+        at,
+        reason: page
+          ? "Stopped: it hasn't found what it looks for on its page for hours."
+          : `Stopped: ${message}`,
         detail: [message, agentGuidance ?? guidance].filter(Boolean).join(" "),
       };
       yield* noteCheck(schedule.id, check, last);

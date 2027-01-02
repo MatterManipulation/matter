@@ -15,6 +15,7 @@ import { connectorNamed, connectorsFor } from "./connectors.ts";
 import { OwnAgents } from "./ports.ts";
 import { callProblem, inRunTime, runScript, ScriptFailed } from "./script-sandbox.ts";
 import { foundSchema, Scripts } from "./scripts.ts";
+import { pageAddress, readPage, unread } from "./web-page.ts";
 
 /** A script reads and nothing else: a tool its quark doesn't mark
  * `read: true` is refused, whatever the person allows. */
@@ -69,6 +70,15 @@ export const scriptsLayer = Layer.effect(
     const reaching = (caller: Caller) => {
       const connectors = connectorsFor(agents, caller);
       const tool = Effect.fnUntraced(function* (name: string) {
+        const page = pageAddress(name);
+        if (page && page.href.length > CHECK_LIMITS.page)
+          return yield* unread(`A page's address is at most ${CHECK_LIMITS.page} characters.`);
+        if (page)
+          return {
+            used: { name: page.href, takes: null },
+            from: page.host,
+            read: () => readPage(page),
+          } satisfies ScriptTool;
         const address = connectorNamed(name);
         if (address) {
           const { takes, gives } = yield* connectors.tool(address);
@@ -109,7 +119,9 @@ export const scriptsLayer = Layer.effect(
             ? Schema.decodeUnknownEffect(findInput)(input).pipe(
                 Effect.flatMap(({ find = "" }) => reach.find(find)),
               )
-            : Effect.flatMap(reach.tool(name), ({ read }) => read(input)),
+            : pageAddress(name)
+              ? Effect.fail(unread("Only a check reads a page, once the person approves it."))
+              : Effect.flatMap(reach.tool(name), ({ read }) => read(input)),
         );
       },
       tools: (names, caller) => {
@@ -131,7 +143,7 @@ export const scriptsLayer = Layer.effect(
         // nothing found: the check fails with it all the same.
         let missed: string | undefined;
         const returned = yield* runScript(check.script, check.last, (name, input) => {
-          const tool = tools.get(name);
+          const tool = tools.get(pageAddress(name)?.href ?? name);
           return (tool ? tool.read(input) : Effect.fail(new ToolNotNamed({ tool: name }))).pipe(
             Effect.tapError((error) =>
               Effect.sync(() => {

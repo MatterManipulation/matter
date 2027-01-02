@@ -9,6 +9,7 @@ import type { JsonValue } from "../sdk/json.ts";
 import { CONNECTOR_ENGINES, type ConnectorEngine, type ScheduleView } from "../sdk/schedules.ts";
 import type { Caller } from "./callers.ts";
 import type { OwnAgents, PortFailure } from "./ports.ts";
+import { pageAddress } from "./web-page.ts";
 
 /** Which connector a script's tool is: the engine whose account brings it,
  * and its name there, from `claude/Gmail/search_threads`. A quark's tool has
@@ -58,7 +59,7 @@ class ConnectorFailed extends matterFailure<ConnectorFailed>()("CONNECTOR_FAILED
 const failedAt = (from: string) => (error: PortFailure) =>
   new ConnectorFailed({ from, problem: problemOf(error).message });
 
-/** The quarks and the connectors a check reads, each once. */
+/** The quarks, the connectors and the pages a check reads, each once. */
 export const sourcesOf = (uses: readonly CheckTool[]): NonNullable<ScheduleView["check"]> => ({
   quarks: [...new Set(uses.flatMap(({ quark }) => quark ?? []))],
   connectors: [
@@ -76,6 +77,9 @@ export const sourcesOf = (uses: readonly CheckTool[]): NonNullable<ScheduleView[
       }),
     ).values(),
   ],
+  ...(uses.some(({ name }) => pageAddress(name))
+    ? { pages: uses.flatMap(({ name }) => (pageAddress(name) ? name : [])) }
+    : {}),
 });
 
 /** What `call("tools", …)` answers at most: an agent narrows its words. */

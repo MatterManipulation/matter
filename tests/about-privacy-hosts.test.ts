@@ -20,6 +20,7 @@ const NON_REQUEST_LITERAL_HOSTS: Readonly<Record<string, string>> = {
   door: "Synthetic base URL (`http://door`) used only to parse local HTTP request paths.",
   "accounts.google.com":
     "Origin allow-check when opening the person's browser for Antigravity's own sign-in; Matter does not fetch it.",
+  "example.com": "A web page's address as an agent is shown one; Matter does not fetch it.",
   "github.com":
     "Public repository/issue links and placeholder text; Git sources are fetched only when the person adds them or via pinned official archives from mattermanipulation.com.",
   "json-schema.org": "JSON Schema `$schema` dialect URI constants, never fetched.",

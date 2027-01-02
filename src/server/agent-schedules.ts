@@ -14,6 +14,7 @@ import {
 } from "../quark-host/matter-tools/asks.ts";
 import { QuarkStates } from "../quark-host/quark-states.ts";
 import { Scripts } from "../quark-host/scripts.ts";
+import { pageAddress } from "../quark-host/web-page.ts";
 import { type ClockStyle, clockText } from "../sdk/clock.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 import { type ConfirmationInput, MATTER_REQUESTER } from "../sdk/confirmations.ts";
@@ -73,7 +74,7 @@ export function scheduleCard(
  * itself knows of it, never that it is a script. */
 function checkCard(
   { text, repeat }: Pick<ScheduleDraft, "text" | "repeat">,
-  reads: readonly { readonly source: string; readonly title: string }[],
+  reads: readonly { readonly source?: string; readonly title: string }[],
   clock: ClockStyle,
   act: "Start" | "Restart" | "Change",
 ): ConfirmationInput {
@@ -85,7 +86,8 @@ function checkCard(
     title: `${act} “${scheduleName(text)}”?`,
     summary: `Checks ${from} ${often.charAt(0).toLowerCase()}${often.slice(1)} and tells you here when there's something new. It can't change anything.`,
     rows: [],
-    reads: reads.map(({ source }) => source),
+    // A page has no icon: nothing asks its site for one before the yes.
+    reads: reads.flatMap(({ source }) => source ?? []),
     confirmLabel: act,
   };
 }
@@ -226,16 +228,21 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
     case "add": {
       const { text, repeat, on = true } = request;
       yield* refuseRepeat(repeat, request.check !== undefined);
-      const tried = request.check && (yield* triedCheck(request.check, null, request));
+      const first = request.check && (yield* unapproved(request.check, undefined, request));
+      const before = first
+        ? undefined
+        : request.check && (yield* triedCheck(request.check, null, request));
+      const asked = first ?? before?.check;
       const refusal = yield* personDecides(
-        tried
-          ? checkCard({ text, repeat }, yield* readsOf(tried.check), context.clock, "Start")
+        asked
+          ? checkCard({ text, repeat }, yield* readsOf(asked), context.clock, "Start")
           : scheduleCard("add", { text, repeat, on }, context.clock),
         "this schedule",
         MATTER_REQUESTER,
         context,
       );
       if (refusal) return refusal;
+      const tried = before ?? (request.check && (yield* triedCheck(request.check, null, request)));
       // Exactly the message and repeat the card showed.
       const id = yield* scheduler.add(request.conversation, { text, repeat, on }, tried?.check);
       return {
@@ -243,6 +250,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
         name: scheduleName(text),
         added: id,
         ...(yield* nextOf(id)),
+        ...(first && tried ? { starts: tried.check.last } : {}),
         ...(tried?.wake === undefined ? {} : { found: tried.wake }),
       };
     }
@@ -276,17 +284,21 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
         (was && next.on && !schedule.on
           ? { script: was.script, uses: was.uses.map(({ name }) => name) }
           : undefined);
-      const tried = trial && (yield* triedCheck(trial, was?.last ?? null, request));
-      const check = tried?.check ?? was;
+      const first = trial && (yield* unapproved(trial, was, request));
+      const before = first
+        ? undefined
+        : trial && (yield* triedCheck(trial, was?.last ?? null, request));
+      const check = first ?? before?.check ?? was;
       // Its agent mended what stopped, and all the person approved is as it
-      // was: its name, how often, and the quarks it reads.
+      // was: its name, how often, and the quarks it reads. Its pages too, or it
+      // would be untried here (`unapproved`).
       const mended =
         was?.proven === true &&
-        tried !== undefined &&
+        before !== undefined &&
         !schedule.on &&
         schedule.last?.outcome === "stopped" &&
         sameDraft(next, { ...shown, on: true }) &&
-        within(sourcesOf(tried.check.uses), sourcesOf(was.uses));
+        within(sourcesOf(before.check.uses), sourcesOf(was.uses));
       const refusal = mended
         ? undefined
         : yield* personDecides(
@@ -304,6 +316,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
             context,
           );
       if (refusal) return refusal;
+      const tried = before ?? (trial && (yield* triedCheck(trial, was?.last ?? null, request)));
       // Exactly what the card showed, over exactly what it showed it was.
       yield* scheduler.update(schedule.id, next, { ...shown, mended }, tried?.check);
       return {
@@ -317,6 +330,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
                 "It runs again, with its tools as they are now. The person wasn't asked, so tell them.",
             }
           : {}),
+        ...(first && tried ? { starts: tried.check.last } : {}),
         ...(tried?.wake === undefined ? {} : { found: tried.wake }),
       };
     }
@@ -378,6 +392,21 @@ const triedCheck = Effect.fnUntraced(function* (
   return { check, wake };
 });
 
+/** The check, untried, where it reads a page its person hasn't approved for
+ * it: nothing is asked of that page before they do. */
+const unapproved = Effect.fnUntraced(function* (
+  { script, uses: names }: ScriptAsk,
+  was: Check | undefined,
+  { conversation }: ScheduleAsk,
+) {
+  const known = new Set(was?.uses.map(({ name }) => name));
+  const caller = callerOf(conversation);
+  const asked = names.flatMap((name) => pageAddress(name)?.href ?? []);
+  if (!caller || asked.every((page) => known.has(page))) return undefined;
+  const uses = yield* Scripts.use((scripts) => scripts.tools(names, caller));
+  return { script, uses, last: null } satisfies Check;
+});
+
 type Sources = ReturnType<typeof sourcesOf>;
 /** Whether every quark and connector of `now` is among those of `approved`. */
 const within = (now: Sources, approved: Sources) =>
@@ -401,6 +430,7 @@ const readsOf = ({ uses }: Check) =>
           source: sourceOf(each),
           title: connectorTitle(each),
         })),
+        ...(sources.pages ?? []).map((title) => ({ title })),
       ];
     },
   );
