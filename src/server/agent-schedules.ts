@@ -289,10 +289,13 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
         (was && next.on && !schedule.on
           ? { script: was.script, uses: was.uses.map(({ name }) => name) }
           : undefined);
+      // What tools answered never reaches a check of pages, nor a page's words one of tools.
+      const last =
+        was && trial && readsPages(was.uses.map(({ name }) => name)) === readsPages(trial.uses)
+          ? was.last
+          : null;
       const first = trial && (yield* untriedPages(trial, request));
-      const before = first
-        ? undefined
-        : trial && (yield* triedCheck(trial, was?.last ?? null, request));
+      const before = first ? undefined : trial && (yield* triedCheck(trial, last, request));
       const check = first ?? before?.check ?? was;
       // Its agent mended what stopped, and all the person approved is as it
       // was: its name, how often, and the quarks it reads. One of pages always
@@ -321,7 +324,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
             context,
           );
       if (refusal) return refusal;
-      const tried = before ?? (trial && (yield* triedCheck(trial, was?.last ?? null, request)));
+      const tried = before ?? (trial && (yield* triedCheck(trial, last, request)));
       // Exactly what the card showed, over exactly what it showed it was.
       yield* scheduler.update(schedule.id, next, { ...shown, mended }, tried?.check);
       return {
@@ -397,6 +400,9 @@ const triedCheck = Effect.fnUntraced(function* (
   return { check, wake };
 });
 
+const readsPages = (names: readonly string[]) =>
+  names.some((name) => pageAddress(name) !== undefined);
+
 /** The check, untried, where it reads pages: nothing is asked of a site before
  * the person's yes, whatever they said yes to before. */
 const untriedPages = Effect.fnUntraced(function* (
@@ -404,7 +410,7 @@ const untriedPages = Effect.fnUntraced(function* (
   { conversation }: ScheduleAsk,
 ) {
   const caller = callerOf(conversation);
-  if (!caller || !names.some((name) => pageAddress(name))) return undefined;
+  if (!caller || !readsPages(names)) return undefined;
   const uses = yield* Scripts.use((scripts) => scripts.tools(names, caller));
   return { script, uses, last: null } satisfies Check;
 });

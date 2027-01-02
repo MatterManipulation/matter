@@ -45,6 +45,7 @@ import type {
 import { scheduleName } from "../sdk/schedules.ts";
 import {
   AgentReplaced,
+  CheckPaused,
   LimitResetPast,
   refuseRepeat,
   ScheduleChanged,
@@ -896,6 +897,8 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again. ${mendWords(k
       // A stopped check runs again once it is restarted, and says why till then.
       if (schedule.check && !schedule.on && schedule.last?.outcome === "stopped")
         return schedule.last;
+      if (byAgent && schedule.check && !schedule.on && readsPages(schedule.check))
+        return yield* new CheckPaused({});
       if ((yield* Ref.get(unsaved)) !== undefined) return yield* new SchedulesUnsaved({});
       const readiness = yield* readinessFor(schedule);
       if (readiness.kind === "gone") {

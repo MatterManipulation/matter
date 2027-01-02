@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { CHECK_LIMITS } from "../home/schedules.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 
-const PAGE_LIMITS = { bytes: 3 * 1024 * 1024, ms: 20_000, hops: 3 } as const;
+const PAGE_LIMITS = { bytes: 3 * 1024 * 1024, ms: 10_000, hops: 3 } as const;
 
 /** Addresses no page is read from: this computer's, its networks' and every
  * other that isn't public, IPv6's that carry an IPv4 one (6to4, Teredo) too. */
@@ -123,15 +123,15 @@ function decoderOf(header: string): TextDecoder {
 }
 
 /** Where `url` leads, if that is the same site, as the person approved it: its
- * host and port, or its https where it was plain http. What it says of any
- * other place is an address alone, never the site's own words. */
+ * host and port, or its https where it was plain http. Of any
+ * other place it tells the site alone: a path may be words for the agent. */
 function onwards(url: URL, location: string): URL {
   const to = new URL(location, url);
   const page = pageAddress(to.href);
   const safer = url.port ? url.origin : `https://${url.hostname}`;
   if (page && (page.origin === url.origin || page.origin === safer)) return page;
-  const where = (page?.href ?? `${to.protocol}//${to.host}`).slice(0, CHECK_LIMITS.page);
-  throw unread(`It leads to ${where}: if that is the page meant, name it in uses instead.`);
+  const where = `${to.protocol}//${to.host}`.slice(0, CHECK_LIMITS.page);
+  throw unread(`It leads to ${where}: if the page is there now, name it in uses instead.`);
 }
 
 const read = async (from: URL, signal: AbortSignal): Promise<Record<string, string>> => {
@@ -147,8 +147,8 @@ const read = async (from: URL, signal: AbortSignal): Promise<Record<string, stri
     }
     if (status !== 200) throw unread(`The site answered ${status}.`);
     const header = answer.headers["content-type"] ?? "";
-    const [type = "of no type"] = /^[\w.+-]{1,60}\/[\w.+-]{1,60}(?=\s*(;|$))/.exec(header) ?? [];
-    if (!/text|json|xml/i.test(type)) throw unread(`It is ${type}, not text.`);
+    const [type = ""] = /^[\w.+-]+\/[\w.+-]+(?=\s*(;|$))/.exec(header) ?? [];
+    if (!/text|json|xml/i.test(type)) throw unread("It isn't text.");
     if (!/^(identity)?$/i.test(answer.headers["content-encoding"] ?? ""))
       throw unread("It came compressed, which Matter didn't ask for.");
     const parts: Buffer[] = [];

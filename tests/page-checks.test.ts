@@ -95,6 +95,35 @@ test("every change, resume and mend of a page's check asks first, and after a no
   await asksFirst({ id, ...CHECK });
 });
 
+test("a check the person paused isn't its agent's to run, and its site is asked nothing", async () => {
+  const bench = await checkBench();
+  const { answer } = await bench.set(CHECK);
+  await bench.turn(false);
+  site.asked = [];
+  const ran = await bench.call(MATTER_TOOLS.scheduleRun, { id: answer.added });
+  expect(ran).toMatchObject({ ok: false, code: "CHECK_PAUSED" });
+  expect(site.asked).toEqual([]);
+  expect(bench.shown()[0]).toMatchObject({ on: false });
+  await bench.turn(true);
+  expect(await bench.call(MATTER_TOOLS.scheduleRun, { id: answer.added })).toMatchObject({
+    checked: answer.added,
+  });
+});
+
+test("a check moved from tools to pages, or back, remembers nothing of what it read before", async () => {
+  const bench = await checkBench();
+  const tells = (name: string) =>
+    `await call("${name}", {}); return { remember: "${name}", wake: "had " + JSON.stringify(last) };`;
+  const { answer } = await bench.set({ ...CHECK, uses: [LIST], script: tells(LIST) });
+  const id = answer.added;
+  const toPages = await bench.set({ id, uses: [PAGE], script: tells(PAGE) });
+  expect(toPages.answer).toMatchObject({ found: "had null", starts: PAGE });
+  const samePages = await bench.set({ id, uses: [OTHER], script: tells(OTHER) });
+  expect(samePages.answer).toMatchObject({ found: `had "${PAGE}"` });
+  const toTools = await bench.set({ id, uses: [LIST], script: tells(LIST) });
+  expect(toTools.answer).toMatchObject({ found: "had null" });
+});
+
 test("an older card confirms nothing once the check reads another page", async () => {
   const bench = await checkBench();
   const { answer } = await bench.set(CHECK);
