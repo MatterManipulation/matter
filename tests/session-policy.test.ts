@@ -639,6 +639,8 @@ it.effect(
       expect(yield* asks("matter", "matter_draw_list")).toEqual(yes);
       expect(yield* asks("matter", "matter_draw_create")).toEqual(no);
       expect(yield* asks("tracker", "create_issue")).toEqual(no);
+      // A page in its own reply changes nothing else.
+      expect(yield* asks("matter", "matter_html_render")).toEqual(yes);
       // Through Matter's quark call, as the operation it names.
       const through = (input: string) =>
         c.host.approve({
@@ -659,5 +661,33 @@ it.effect(
       expect(yield* through(there("code", "submit_pull_request_guide"))).toEqual(no);
       expect(yield* through(there("draw", "list"))).toEqual(no);
       expect((yield* h.session.view).approvals).toEqual([]);
+    }),
+);
+
+it.effect.each(["claude", "codex", "opencode", "pi"] as const)(
+  "the person's own conversation in Plan on %s reads through a quark on another computer as on this one",
+  (engine) =>
+    Effect.gen(function* () {
+      const h = yield* sessionHarness(
+        {},
+        {
+          deps: {
+            engine,
+            reads: () =>
+              Effect.succeed({ read: new Set(["matter_draw_list"]), asking: new Set<string>() }),
+          },
+          saved: { mode: "plan" },
+        },
+      );
+      yield* h.session.send({ text: "look" });
+      const c = yield* h.opened;
+      yield* Queue.take(c.prompts);
+      const there = c.host.approve({
+        ...approval("matter_quark_call"),
+        server: "matter",
+        mcp: { server: "matter", tool: "matter_quark_call" },
+        input: JSON.stringify({ quark: "draw", operation: "list", on: "Studio" }),
+      });
+      expect(yield* there).toEqual({ option: "yes", unasked: true });
     }),
 );

@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import { expect, onTestFinished, test } from "vitest";
 import { fileCause, removeTree } from "../src/sdk/files.ts";
 import { agentOn } from "./agent-on.ts";
+import { MODELS } from "./codex-fixtures.ts";
 import { tempFolder } from "./temp-folder.ts";
 
 /** A stand-in for the person's own Codex: it says its version, and every
@@ -114,6 +115,91 @@ test.skipIf(process.platform === "win32")(
           .join(",")}}`,
       ]);
     for (const args of await startsIn(log, own)) expect(args).toEqual(["app-server"]);
+  },
+  90_000,
+);
+
+/** A stand-in for the person's own Codex that takes one message, asks to run
+ * each of `tools` of Matter's in its turn, and writes each answer to `log`. */
+async function askingCodex(bin: string, log: string, tools: readonly string[]) {
+  const program = join(bin, "codex");
+  const answers = {
+    "thread/start": {
+      thread: { id: "thread" },
+      model: "gpt-6-luna",
+      reasoningEffort: "low",
+      serviceTier: null,
+    },
+    "model/list": { data: MODELS, nextCursor: null },
+    "account/read": {
+      account: { type: "chatgpt", email: "person@example.com" },
+      requiresOpenaiAuth: true,
+    },
+    "config/read": { config: { model: "gpt-6-luna" }, origins: {} },
+    "skills/list": { data: [] },
+    "mcpServerStatus/list": { data: [], nextCursor: null },
+    "account/rateLimits/read": { rateLimits: { limitId: "codex" }, rateLimitsByLimitId: null },
+    "turn/start": { turn: { id: "native-turn" } },
+  };
+  await writeFile(program, `#!/bin/sh\nexec "${process.execPath}" "$0.cjs" "$@"\n`);
+  await writeFile(
+    `${program}.cjs`,
+    `const { appendFileSync } = require("node:fs");
+if (process.argv[2] === "--version") { console.log("codex-cli 0.167.0"); process.exit(0); }
+const answers = ${JSON.stringify(answers)};
+const tools = ${JSON.stringify(tools)};
+const say = (line) => process.stdout.write(JSON.stringify(line) + "\\n");
+require("node:readline").createInterface({ input: process.stdin }).on("line", (text) => {
+  const line = JSON.parse(text);
+  if (line.method === undefined)
+    return appendFileSync(${JSON.stringify(join(log, "answers"))}, tools[line.id - 1000] + " " + line.result.action + "\\n");
+  if (line.id === undefined) return;
+  say({ id: line.id, result: answers[line.method] ?? {} });
+  if (line.method !== "turn/start") return;
+  const turn = { id: "native-turn", status: "inProgress", error: null };
+  say({ method: "turn/started", params: { threadId: "thread", turn } });
+  tools.forEach((tool, at) => say({
+    id: 1000 + at,
+    method: "mcpServer/elicitation/request",
+    params: {
+      threadId: "thread", turnId: "native-turn", serverName: "matter", mode: "form",
+      message: 'Allow the matter MCP server to run tool "' + tool + '"?',
+      requestedSchema: { type: "object", properties: {} },
+      _meta: { codex_approval_kind: "mcp_tool_call", tool_name: tool, tool_title: tool },
+    },
+  }));
+});
+`,
+  );
+  await chmod(program, 0o755);
+}
+
+test.skipIf(process.platform === "win32")(
+  "an agent a quark opens with access read runs its own quark's tools that change something, and no other quark's",
+  async () => {
+    const home = await tempFolder("own-tools-home");
+    const bin = await tempFolder("own-tools-bin");
+    const log = await tempFolder("own-tools-log");
+    const folder = await tempFolder("own-tools-checkout");
+    await askingCodex(bin, log, ["matter_code_submit", "matter_draw_create"]);
+    const agent = await realAgent(home, bin);
+    await agent.request({ type: "set-access", access: "asks" });
+    const owner = { installation: "inst-a", key: "guide", quark: { id: "code", title: "Code" } };
+    await agent.quarkAgent(owner, {
+      op: "get",
+      descriptor: { name: "guide", engine: "codex", folder, access: "read" },
+      token: "token-a",
+    });
+    await agent.quarkAgent(owner, {
+      op: "send",
+      message: { id: "guide-m1", text: "Go", from: { kind: "person" } },
+    });
+    // Codex takes a refused tool as a cancel (`codex-requests.ts`).
+    const answered = async () =>
+      (await readFile(join(log, "answers"), "utf8").catch(() => "")).split("\n").sort();
+    await expect
+      .poll(answered, { timeout: 30_000 })
+      .toEqual(["", "matter_code_submit accept", "matter_draw_create cancel"]);
   },
   90_000,
 );
