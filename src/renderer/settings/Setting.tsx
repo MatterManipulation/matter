@@ -1,5 +1,10 @@
-import { SettingRow, SettingsAdvanced, useCompact, useEscapeToClose } from "@matter/ui";
-import { ComputerAwayContext, dismissTop, WindowFrameContext } from "@matter/ui/host";
+import { SettingRow, SettingsAdvanced, useCompact, useEscapeToClose, useInHand } from "@matter/ui";
+import {
+  ComputerAwayContext,
+  dismissTop,
+  useComputerAway,
+  WindowFrameContext,
+} from "@matter/ui/host";
 import {
   createContext,
   type ReactNode,
@@ -14,6 +19,7 @@ import { AwayHeaderBadge } from "../AwayWindow.tsx";
 import { useHeadPlace } from "../head-place.ts";
 import { useConnection } from "../shell/connection.tsx";
 import { useKeyless } from "../use-media.ts";
+import type { WindowTitle } from "../window-places.ts";
 import {
   advancedOn,
   type Setting as CatalogSetting,
@@ -144,6 +150,8 @@ const PageActionsContext = createContext<HTMLElement | null | undefined>(undefin
  * version is the computer's, held on its own by `HeldWhileAway`). */
 export type PageOwner = "device" | "computer" | "mixed";
 export const PageOwnerContext = createContext<PageOwner>("device");
+/** The computer Settings is at, while it could be another. */
+export const PageComputerContext = createContext<WindowTitle["computer"]>(undefined);
 
 /** A part of a page that is its computer's, held while that computer is
  * away at the gate a window's acts wait at (`ComputerAwayContext`). */
@@ -156,6 +164,14 @@ export function HeldWhileAway({ children }: { children: ReactNode }) {
   );
 }
 
+/** Why a page's act in the bar is off: its computer is away. The bar stands
+ * outside the page `SettingsPane` holds then. */
+export function useAwayReason(): string | undefined {
+  const away = useComputerAway();
+  const name = useConnection()?.computer.name;
+  return away ? `${name ?? "The computer"} isn't connected.` : undefined;
+}
+
 /**
  * A page of Settings: a head that says where the person is and holds the
  * page's own actions, standing over the page's column, and the page, which
@@ -163,7 +179,8 @@ export function HeldWhileAway({ children }: { children: ReactNode }) {
  * `parent` is the page this one is part of, as Quarks is of a quark's page:
  * named before it in the head, a press away.
  * Compact, the window's pill names the page and its lead is Back to the
- * parent, as Escape and the system's Back are; the head is a row only where
+ * parent, as Escape and the system's Back are, in the hand and in a narrow
+ * window alike; the head is a row only where
  * it holds something besides the title (the computer, the away badge, the
  * page's actions), and the title stays for screen readers and the focus.
  */
@@ -194,7 +211,12 @@ export function SettingsPane({
   const away = useContext(ComputerAwayContext);
   const connection = useConnection();
   const compact = useCompact();
+  const hand = useInHand();
   const frame = useContext(WindowFrameContext);
+  // In the hand a computer's page without the computers' menu names its
+  // computer under the title: a search leads straight to one.
+  const at = useContext(PageComputerContext);
+  const named = hand && ofComputer && !computer ? at : undefined;
   const pane = useRef<HTMLDivElement>(null);
   const windowOf = () => pane.current?.closest("[data-window-id]") ?? pane.current;
   /** To the parent, a field that saves as it loses the focus saving first,
@@ -209,11 +231,14 @@ export function SettingsPane({
   // Back goes through too: a sheet or menu over the page closes first, a busy
   // one holds. Under a drawer of the window (its list, a skill's Files) the
   // layer is off, so the page stays where it is under it.
-  const covered = frame?.sidebar.drawerOpen === true || frame?.endPanel.drawerOpen === true;
+  // In the hand the list is a page of its own, and the page under it is the same.
+  const onList = hand && frame?.page?.at === "list";
+  const covered =
+    frame?.sidebar.drawerOpen === true || frame?.endPanel.drawerOpen === true || onList;
   const goesBack = compact && parent !== undefined;
   useEscapeToClose(toParent, goesBack && !covered, windowOf);
   useHeadPlace(
-    compact ? place : undefined,
+    compact && !onList ? place : undefined,
     goesBack
       ? {
           label: `Back to ${parent.label}`,
@@ -225,6 +250,7 @@ export function SettingsPane({
           },
         }
       : undefined,
+    named,
   );
   // Focused when a pick in the sidebar, lying over the page, shows it.
   const title = compact ? (
@@ -251,7 +277,10 @@ export function SettingsPane({
       {!compact && title}
       {computer}
       {owner !== "device" && connection && (
-        <AwayHeaderBadge computer={connection.computer.id} namesComputer={Boolean(computer)} />
+        <AwayHeaderBadge
+          computer={connection.computer.id}
+          namesComputer={Boolean(computer ?? named)}
+        />
       )}
       {ofComputer ? (
         <fieldset ref={setActions} className="settings-head-actions" disabled={away} />
@@ -261,7 +290,12 @@ export function SettingsPane({
     </header>
   );
   return (
-    <div ref={pane} className="settings-pane" data-compact={compact || undefined}>
+    <div
+      ref={pane}
+      className="settings-pane"
+      data-compact={(compact && !hand) || undefined}
+      data-paged={hand || undefined}
+    >
       {compact && title}
       {head}
       <PageActionsContext.Provider value={actions}>

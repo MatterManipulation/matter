@@ -102,7 +102,7 @@ private func argument(_ name: String) -> String? {
 #endif
 
 @MainActor
-private final class Shell: UIViewController, WKNavigationDelegate {
+private final class Shell: UIViewController, WKNavigationDelegate, UIScrollViewDelegate {
     fileprivate typealias Reply = (Any?, String?) -> Void
     private enum Haptic: String { case tap, done, ask }
 
@@ -152,6 +152,24 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     private var displayedMode: String?
     private let startupMark = UIImageView(image: UIImage(named: "MatterMark"))
     private var matterPainted = false
+    /// Where the keyboard's top is, which its layer says while it moves.
+    private let keyboardTop = UIView()
+    private var matterFoot: NSLayoutConstraint?
+    private var keyboardEnd: CGFloat = 0
+    /// Where the page last heard its top is.
+    private var keyboardTold: CGFloat = 0
+    private var keyboardCame = false
+    /// A view has its whole page bare: the system's bars go with the page's own.
+    private var bare = false {
+        didSet {
+            topWithBars = bare ? view.safeAreaInsets.top : 0
+            if !bare { additionalSafeAreaInsets.top = 0 }
+            setNeedsStatusBarAppearanceUpdate()
+            setNeedsUpdateOfHomeIndicatorAutoHidden()
+        }
+    }
+    private var topWithBars: CGFloat = 0
+    private var keyboardFrames: CADisplayLink?
     #if DEBUG
     private let preview = Preview(argument("--pairing-preview"))
     #endif
@@ -175,6 +193,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.keyboardLayoutGuide.usesBottomSafeArea = false
+        followKeyboard()
         if let stored = UserDefaults.standard.dictionary(forKey: "lastPageAppearance"),
            let mode = stored["mode"] as? String, let rgb = stored["rgb"] as? Int {
             pageMode = mode
@@ -193,12 +212,31 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Shell, _) in self.paint() }
     }
 
+    override var prefersStatusBarHidden: Bool { bare && pairing == nil }
+    override var prefersHomeIndicatorAutoHidden: Bool { bare && pairing == nil }
+
+    /// Where the status bar has room of its own, that stays: nothing under it moves as it goes.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        if view.safeAreaInsets.top < topWithBars {
+            additionalSafeAreaInsets.top += topWithBars - view.safeAreaInsets.top
+        }
+    }
+
+    /// Turned, the page has other insets: none is held over from before.
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        topWithBars = 0
+        additionalSafeAreaInsets.top = 0
+    }
+
     override var preferredStatusBarStyle: UIStatusBarStyle {
         displayedMode == "dark" ? .lightContent : .darkContent
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        keyboardDragged()
         scan?.preview.frame = view.bounds
         if let orientation = view.window?.windowScene?.interfaceOrientation {
             scan?.orient(orientation)
@@ -258,11 +296,13 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     }
 
     func backgrounded() {
+        if keyboardFrames != nil { settleKeyboard() }
         if scan != nil || wantsScanner { cancelScan(); present(.pair()) }
     }
 
     func stop() {
         workStopped = true
+        keyboardFrames?.invalidate()
         network.cancel()
         refreshTask?.cancel()
         pairingAttempt = nil
@@ -296,11 +336,97 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             pairing.scrollView.backgroundColor = background
         }
         setNeedsStatusBarAppearanceUpdate()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
     }
 
     private static func color(_ rgb: Int) -> UIColor {
         UIColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
                 blue: CGFloat(rgb & 255) / 255, alpha: 1)
+    }
+
+    private func followKeyboard() {
+        keyboardTop.isUserInteractionEnabled = false
+        keyboardTop.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(keyboardTop)
+        NSLayoutConstraint.activate([
+            keyboardTop.topAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            keyboardTop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            keyboardTop.widthAnchor.constraint(equalToConstant: 1),
+            keyboardTop.heightAnchor.constraint(equalToConstant: 1),
+        ])
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(keyboardMoves),
+                           name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardSettled),
+                           name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
+    }
+
+    /// Matter's page makes the keyboard's room itself, and moves its field with it. Where it doesn't, the
+    /// room comes off its height at once (`tellKeyboard`), and is back before the keyboard goes.
+    @objc private func keyboardMoves(_ note: Notification) {
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        keyboardEnd = max(0, view.bounds.maxY - view.convert(end, from: nil).minY)
+        let given = -(matterFoot?.constant ?? 0)
+        matterFoot?.constant = -keyboardRoom(given: given, next: keyboardEnd, followed: pairing == nil)
+        // A motion that begins starts on the layer's own clock.
+        keyboardTop.layer.timeOffset = 0
+        keyboardCame = false
+        // Under pairing, the keyboard is pairing's own: Matter's page follows none.
+        guard pairing == nil, keyboardFrames == nil else { return }
+        keyboardFrames = CADisplayLink(target: self, selector: #selector(keyboardFrame))
+        keyboardFrames?.add(to: .main, forMode: .common)
+    }
+
+    /// Core Animation gives a motion its start as it commits it. On a clock moved before that, it starts later by as much.
+    private var keyboardBegun: Bool {
+        let layer = keyboardTop.layer
+        return (layer.animationKeys() ?? []).allSatisfy { layer.animation(forKey: $0)?.beginTime != 0 }
+    }
+
+    @objc private func keyboardFrame(_ link: CADisplayLink) {
+        // The page draws what it hears two frames later: its layer's clock says where the keyboard will be then.
+        keyboardTop.layer.timeOffset = keyboardBegun ? 2 * link.duration : 0
+        tellKeyboard((keyboardTop.layer.presentation() ?? keyboardTop.layer).frame.minY, moving: true)
+        if keyboardCame, keyboardStill { settleKeyboard() }
+    }
+
+    private var keyboardStill: Bool { (keyboardTop.layer.animationKeys() ?? []).isEmpty }
+
+    /// Turned back midway, or let go by a finger, it can be said to have come while it still moves.
+    @objc private func keyboardSettled() {
+        keyboardCame = true
+        if keyboardStill { settleKeyboard() }
+    }
+
+    /// Asks for no more frames, and tells the page where the keyboard comes to rest: gone, under pairing.
+    private func settleKeyboard() {
+        keyboardFrames?.invalidate()
+        keyboardFrames = nil
+        keyboardTop.layer.timeOffset = 0
+        view.layoutIfNeeded()
+        tellKeyboard(pairing == nil ? keyboardTop.frame.minY : view.bounds.maxY, moving: false)
+    }
+
+    /// Under a finger the keyboard moves with no notice of it: only its layout guide says where it is.
+    private func keyboardDragged() {
+        let top = keyboardTop.frame.minY
+        guard pairing == nil, keyboardFrames == nil, keyboardStill, top != keyboardTold else { return }
+        tellKeyboard(top, moving: view.bounds.maxY - top != keyboardEnd)
+    }
+
+    private func tellKeyboard(_ top: CGFloat, moving: Bool) {
+        keyboardTold = top
+        let script = keyboardAt(height: max(0, view.bounds.maxY - top), page: view.bounds.height,
+                                end: moving ? keyboardEnd : nil)
+        matter?.evaluateJavaScript(script) { [weak self] follows, _ in
+            guard let self, pairing == nil, follows as? Bool != true, let matterFoot else { return }
+            matterFoot.constant = min(matterFoot.constant, -keyboardEnd)
+        }
+    }
+
+    /// WebKit scrolls a web view under the keyboard to show the field. The page keeps it in sight itself.
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if keyboardEnd > 0, scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
     }
 
     private func browser(_ handler: SchemeHandler) -> WKWebView {
@@ -309,11 +435,10 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.userContentController.addScriptMessageHandler(Receiver(self), contentWorld: .page, name: "matterPhone")
-        let browser = WKWebView(frame: .zero, configuration: configuration)
+        let browser = PageView(frame: .zero, configuration: configuration)
         browser.navigationDelegate = self
         browser.isOpaque = false
         browser.scrollView.contentInsetAdjustmentBehavior = .never
-        browser.scrollView.keyboardDismissMode = .interactive
         #if DEBUG
         browser.isInspectable = true
         #endif
@@ -324,7 +449,6 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             browser.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             browser.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             browser.topAnchor.constraint(equalTo: view.topAnchor),
-            browser.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
         return browser
     }
@@ -357,7 +481,9 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         if pairing == nil {
             matter?.endEditing(true)
             let browser = browser(SchemeHandler(.pairing(resources.appendingPathComponent("pairing"))))
+            browser.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor).isActive = true
             pairing = browser
+            settleKeyboard()
             matter?.accessibilityElementsHidden = true
             paint()
             installBridge(browser)
@@ -423,7 +549,11 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             try self?.forward(path, query: query, method: asked.httpMethod ?? "GET", headers: asked.allHTTPHeaderFields ?? [:])
         }), keeping: keptAnswers, refused: { [weak self] record in try await self?.refused(record) })
         matterHandler = handler
-        return browser(handler)
+        let browser = browser(handler)
+        browser.scrollView.delegate = self
+        matterFoot = browser.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        matterFoot?.isActive = true
+        return browser
     }
 
     private func forward(_ path: ComputerPath, query: String?, method: String,
@@ -448,6 +578,7 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         let browser = matter ?? makeMatter()
         matter = browser
         matterPainted = false
+        bare = false
         browser.stopLoading()
         paint()
         installBridge(browser)
@@ -1020,6 +1151,9 @@ private final class Shell: UIViewController, WKNavigationDelegate {
         case "haptic":
             if let raw = request["kind"] as? String, let kind = Haptic(rawValue: raw) { haptic(kind) }
             ok()
+        case "bare":
+            bare = request["on"] as? Bool == true
+            ok()
         case "share":
             guard let fields = request["what"] as? [String: Any], let item = ShareItem(fields) else { ok(false); return }
             share(item) { ok($0) }
@@ -1054,7 +1188,10 @@ private final class Shell: UIViewController, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        if webView === matter, navigation !== loading { endMatterRequests() }
+        if webView === matter {
+            bare = false
+            if navigation !== loading { endMatterRequests() }
+        }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -1142,6 +1279,21 @@ private final class Shell: UIViewController, WKNavigationDelegate {
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
     }
+}
+
+/// WebKit asks the web view for the bar over the keyboard, its arrows and Done. Matter shows none.
+private final class PageView: WKWebView {
+    /// A finger that drags down onto the keyboard takes it along. Each part of the page that scrolls has a scroll
+    /// view of its own, made as it first has more than its room: the one under the finger is told as it comes down.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        for view in sequence(first: hit ?? self, next: \.superview) {
+            (view as? UIScrollView)?.keyboardDismissMode = .interactive
+        }
+        return hit
+    }
+
+    override var inputAccessoryView: UIView? { nil }
 }
 
 private final class SharedLink: NSObject, UIActivityItemSource {

@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { TooltipSide, tooltipPlace } from "./Tooltip.tsx";
+import { pageInHand } from "./use-compact.ts";
 
 // The UI bundle is shared by the shell and quarks: one bubble for the page,
 // a tooltip's or a card's, with a short grace period to move between
@@ -165,7 +166,8 @@ export function HoverBubble({
         },
         onFocus: (event) => {
           props.onFocus?.(event);
-          if (event.currentTarget.matches(":focus-visible") && !quiet)
+          // None in the hand: the focus a closed sheet gives back is no keyboard's.
+          if (event.currentTarget.matches(":focus-visible") && !quiet && !pageInHand())
             setRequest({ target: event.currentTarget, immediate: true });
         },
         onBlur: (event) => {

@@ -21,6 +21,7 @@ const finished = { id: "t1" } as FinishedCard;
 const none: MarkFacts = {
   shows: true,
   waiting: false,
+  asksInPlace: false,
   installs: undefined,
   installsStepAside: false,
   installsRead: false,
@@ -48,6 +49,15 @@ test("nothing shows while the first open has the screen, and installs step aside
   expect(kind({ shows: false, waiting: true, notification })).toBe("none");
   expect(kind({ installs: failing, installsStepAside: true, notification })).toBe("notification");
   expect(kind({ installs: reporting, installsStepAside: true })).toBe("none");
+});
+
+test("while the page itself asks on a phone, news and installs wait; what waits for an answer doesn't", () => {
+  const asks = { asksInPlace: true };
+  expect(kind({ ...asks, notification })).toBe("none");
+  expect(kind({ ...asks, finished })).toBe("none");
+  expect(kind({ ...asks, installs: reporting })).toBe("none");
+  expect(kind({ ...asks, installs: failing })).toBe("none");
+  expect(kind({ ...asks, waiting: true, finished })).toBe("waiting");
 });
 
 test("installs under way are read once; one that fails still asks", () => {

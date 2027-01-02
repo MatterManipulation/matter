@@ -12,7 +12,8 @@ export interface ViewDefinition<
   title: string;
   params: Params;
   /** Another view, which needs no params: the window's header then shows a
-   * back arrow to it while the window shows this one. */
+   * back arrow to it while the window shows this one. On a phone Back goes to
+   * the window's list instead where that view is the quark's first. */
   parent?: string;
   /** The view has one window: an open of it at any params goes to the
    * window that shows it, which moves there, and opens one only when none does. */

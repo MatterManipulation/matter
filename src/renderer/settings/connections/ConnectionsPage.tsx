@@ -1,5 +1,15 @@
 import { useAtom, useAtomValue } from "@effect/atom-react/Hooks";
-import { Button, ConfirmModal, ListState, ProblemNotice, SettingsCard, useNow } from "@matter/ui";
+import {
+  Button,
+  ConfirmModal,
+  Icon,
+  ListState,
+  ProblemNotice,
+  SettingsCard,
+  useInHand,
+  useNow,
+  WindowDock,
+} from "@matter/ui";
 import { waitingBack, waitingOn } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, useEffect, useState } from "react";
@@ -32,6 +42,7 @@ import { settingsTargetAtom } from "../../shell/settings.ts";
 import { waitingWords } from "../../shell/waiting-back.ts";
 import { deviceLine } from "../device-line.ts";
 import { HeldWhileAway } from "../Setting.tsx";
+import { WhichSheet } from "../WhichSheet.tsx";
 import { AddComputerSheet, type Knocked } from "./AddComputerSheet.tsx";
 import { type Access, ComputerCard, type Turned } from "./ComputerCard.tsx";
 import { type ComputerEntry, joined, latest } from "./cards.ts";
@@ -159,6 +170,9 @@ function Connections({
   onProblem(problem: Problem | undefined): void;
 } & SetUp) {
   const now = useNow();
+  const hand = useInHand();
+  /** In the hand, the sheet that asks which of the two to add is open. */
+  const [choosing, setChoosing] = useState(false);
   const held = useAtomValue(connectionsAtom);
   const here = held.here;
   const records = useAtomValue(recordsAtom);
@@ -440,7 +454,8 @@ function Connections({
         <HeldWhileAway>
           <div className="connections-this">
             <ThisComputerCard
-              title={atHere ? "This computer" : (atName ?? "Computer")}
+              // In the hand the page's head names the computer it is at.
+              title={atHere ? "This computer" : hand ? undefined : (atName ?? "Computer")}
               own={atHere}
               named={atHere ? undefined : atName}
               reached={side.reached}
@@ -456,7 +471,7 @@ function Connections({
         <div className="connections-computers">
           <SettingsCard
             title="Computers"
-            {...(roster.kind === "none"
+            {...(roster.kind === "none" || hand
               ? {}
               : {
                   action: (
@@ -466,11 +481,13 @@ function Connections({
                   ),
                 })}
           >
-            <p className="connections-lead">
-              {roster.kind === "pairing"
-                ? "Work on your computers from this phone."
-                : "Work on your other computers from this one."}
-            </p>
+            {!hand && (
+              <p className="connections-lead">
+                {roster.kind === "pairing"
+                  ? "Work on your computers from this phone."
+                  : "Work on your other computers from this one."}
+              </p>
+            )}
             {listed.kind === "loading" ? (
               <ListState tone="loading">Loading computers…</ListState>
             ) : listed.kind === "unreadable" && computers.length === 0 ? (
@@ -510,20 +527,23 @@ function Connections({
             <SettingsCard
               title={atHere ? "Phones" : "Devices"}
               action={
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<NavIcon name="add" />}
-                  busy={side.link.asking}
-                  disabled={!side.view?.ok || !side.reached.forwarding}
-                  onClick={() => side.link.pair("Pair a phone")}
-                >
-                  {side.link.asking ? "Making a link…" : "Pair a phone"}
-                </Button>
+                !hand && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<NavIcon name="add" />}
+                    busy={side.link.asking}
+                    disabled={!side.view?.ok || !side.reached.forwarding}
+                    onClick={() => side.link.pair("Pair a phone")}
+                  >
+                    {side.link.asking ? "Making a link…" : "Pair a phone"}
+                  </Button>
+                )
               }
             >
               {/* Pair a phone is off until the forward is: said, as a disabled button shows no tooltip. */}
-              {side.reached.reach !== undefined &&
+              {!hand &&
+                side.reached.reach !== undefined &&
                 "kind" in side.reached.reach &&
                 (side.reached.reach.kind === "step" || side.reached.reach.kind === "command") &&
                 side.reached.turn?.running !== true && (
@@ -547,6 +567,41 @@ function Connections({
         </HeldWhileAway>
       )}
       {side?.link.linkLeft}
+      {hand && (roster.kind !== "none" || side) && (
+        <WindowDock
+          label="Connections"
+          lead={{
+            label: "Add a computer or phone",
+            quiet: true,
+            busy: side?.link.asking,
+            onSelect: () => setChoosing(true),
+          }}
+        />
+      )}
+      {choosing && (
+        <WhichSheet
+          title="Add a computer or phone"
+          ways={[
+            ...(roster.kind === "none"
+              ? []
+              : [{ icon: <Icon name="laptop" />, name: "Add a computer", onSelect: add }]),
+            ...(side
+              ? [
+                  {
+                    icon: <Icon name="devices" />,
+                    name: "Pair a phone",
+                    off:
+                      side.view?.ok && side.reached.forwarding
+                        ? undefined
+                        : "Turn on Remote access first.",
+                    onSelect: () => side.link.pair("Pair a phone"),
+                  },
+                ]
+              : []),
+          ]}
+          onClose={() => setChoosing(false)}
+        />
+      )}
       {problem && <ProblemNotice problem={problem} />}
       {asked && (
         <Confirmation

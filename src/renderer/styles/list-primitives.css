@@ -4,7 +4,7 @@
   padding: 24px;
   color: var(--matter-text-faint);
   font-family: var(--matter-font);
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   text-align: center;
 }
 /* Matter waiting (`WaitingLine`): its words and the dots, quiet. Through the
@@ -58,6 +58,12 @@
 .matter-computer-line:has(> .matter-computer-beside:not(:empty)) > .matter-computer-name::after {
   clip-path: inset(-1px 32px -1px 0);
 }
+/* In the hand it is a group's heading over its rows, whose names are the large words. */
+[data-hand] .matter-computer-name {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-caption);
+  line-height: 1.4;
+}
 @media (pointer: coarse) {
   .matter-computer-line:has(> .matter-computer-beside:not(:empty)) > .matter-computer-name::after {
     clip-path: inset(-1px 48px -1px 0);
@@ -75,7 +81,7 @@
   margin: 0;
   color: var(--matter-danger);
   font-family: var(--matter-font);
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   line-height: 1.5;
 }
 .matter-problem-guidance {
@@ -87,7 +93,7 @@
   margin-inline-start: 4px;
   color: var(--matter-danger);
   font-family: var(--matter-font);
-  font-size: 11px;
+  font-size: var(--matter-size-caption);
 }
 /* A failure's plain line, with Matter's agent to fix it beside it. */
 .quark-problem {
@@ -315,7 +321,7 @@ button.away-chrome-badge--warn:focus-visible,
 }
 .away-chrome-popover-body {
   margin: 4px 0 0;
-  font: 400 12px / 1.4 var(--matter-font);
+  font: 400 var(--matter-size-small) / 1.4 var(--matter-font);
   color: var(--matter-text-secondary);
 }
 .away-chrome-popover-actions {
@@ -371,7 +377,7 @@ button.away-chrome-badge--warn:focus-visible,
 }
 .away-empty-check {
   margin: 0;
-  font: 400 13px / 1.45 var(--matter-font);
+  font: 400 var(--matter-size-body) / 1.45 var(--matter-font);
   color: var(--matter-text-secondary);
 }
 .away-empty-actions {
@@ -427,4 +433,140 @@ button.away-chrome-badge--warn:focus-visible,
   display: flex;
   width: fit-content;
   margin: 12px auto 0;
+}
+
+/* ━━ A row in the hand (`HandRow`) ━━
+   From edge to edge and one press target: its glyph, its name over its line,
+   its value now, and a chevron where it goes to a page. */
+.matter-hand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  color: var(--matter-text);
+}
+.matter-hand-row-press {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: var(--matter-row);
+  margin: 0;
+  padding: 8px var(--matter-gutter);
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: 500 var(--matter-size-body) / 1.3 var(--matter-font);
+  text-align: start;
+}
+.matter-hand-row-press:has(.matter-hand-row-line) {
+  min-height: var(--matter-row-tall);
+}
+button.matter-hand-row-press {
+  cursor: pointer;
+}
+button.matter-hand-row-press:is(:active, [aria-expanded="true"]) {
+  background: var(--matter-press);
+}
+button.matter-hand-row-press:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--matter-accent);
+}
+button.matter-hand-row-press:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.matter-hand-row-problem {
+  flex: 1 0 100%;
+  padding: 0 var(--matter-gutter) 8px;
+}
+/* What stands beside the press keeps the row's side to itself. */
+.matter-hand-row > :not(.matter-hand-row-press, .matter-hand-row-problem) {
+  flex: none;
+  margin-inline-end: var(--matter-gutter);
+}
+.matter-hand-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--matter-text-secondary);
+}
+.matter-hand-row-icon > :is(svg, .matter-nav-icon, .matter-quark-icon, .integration-icon) {
+  position: static;
+  width: 20px;
+  height: 20px;
+  transform: none;
+}
+.matter-hand-row-words {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.matter-hand-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.matter-hand-row-name {
+  color: var(--matter-text-strong);
+}
+.matter-hand-row-line,
+.matter-hand-row-value {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  font-weight: 400;
+}
+.matter-hand-row-line {
+  overflow-wrap: anywhere;
+}
+.matter-hand-row-wrong {
+  display: block;
+}
+.matter-hand-row [data-tone="danger"] {
+  color: var(--matter-danger);
+}
+/* A short value is whole; a long one leaves the name half the row. */
+.matter-hand-row-value {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.matter-hand-row-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--matter-warn);
+}
+.matter-hand-row-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: -4px;
+  color: var(--matter-text-faint);
+}
+/* A run of rows under a quiet heading, and the space to the next. */
+.matter-hand-rows {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.matter-hand-rows + .matter-hand-rows {
+  margin-top: 24px;
+}
+.matter-hand-rows-title {
+  margin: 0;
+  padding: 0 var(--matter-gutter) 4px;
+  color: var(--matter-text-secondary);
+  font: 500 var(--matter-size-caption) / 1.4 var(--matter-font);
 }

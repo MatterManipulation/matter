@@ -1,0 +1,732 @@
+/* ━━ The sheet ━━
+   In the hand every menu, choice and dialog is one sheet that rises from the
+   page's foot (src/ui/sheet.tsx; sheet-motion.ts moves it): 8 px from the
+   sides and from the system's bar, in the bar's own fill and edge, as tall as
+   what it holds up to 85% of the page, then scrolling inside. The desk draws
+   none of this. */
+:root[data-hand] {
+  --sheet-gap: 8px;
+  --sheet-side: 20px;
+  --sheet-radius: 28px;
+  /* The bar's own (compact.css): it is the bar, risen. */
+  --sheet-fill: var(--matter-raised);
+  --sheet-dim: color-mix(in srgb, var(--matter-shadow-color) 50%, transparent);
+  --sheet-tallest: min(
+    85dvh,
+    calc(100dvh - var(--safe-top) - var(--safe-bottom) - 2 * var(--sheet-gap))
+  );
+}
+:root[data-hand][data-shape="square"] {
+  --sheet-radius: 0px;
+}
+/* The page's whole: over the head, the bar, the mark (nucleus.css) and the
+   cards (405, waiting.css), so a tap that puts it away answers nothing under
+   it. Fixed, the stage and what it holds would stack apart from the mark, all
+   of it under the mark. */
+:root[data-hand] :is(.matter-stage, .matter-workspace) {
+  position: absolute;
+}
+:root[data-hand] .floating-window-over:has(> .floating-window-sheets > *) {
+  /* biome-ignore lint/complexity/noImportantStyles: over the band its window gives it inline. */
+  z-index: 408 !important;
+}
+/* A dialog at work can't be put away, and may wait on what a card asks: it is under the cards. */
+:root[data-hand] .floating-window-over:has(> .floating-window-sheets > [data-held]) {
+  /* biome-ignore lint/complexity/noImportantStyles: over the band its window gives it inline. */
+  z-index: 401 !important;
+}
+:root[data-hand] body:has(> .matter-modal-backdrop[data-held]) > .matter-modal-backdrop {
+  z-index: 404;
+}
+.matter-sheets {
+  position: fixed;
+  z-index: 2000;
+  inset: 0;
+}
+:is(.matter-sheets, .matter-modal-backdrop)[data-leaving] {
+  pointer-events: none;
+}
+.matter-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: var(--sheet-dim);
+  cursor: default;
+  touch-action: none;
+}
+.matter-sheet {
+  position: absolute;
+  right: calc(var(--sheet-gap) + var(--safe-right));
+  bottom: calc(var(--sheet-gap) + var(--safe-bottom));
+  left: calc(var(--sheet-gap) + var(--safe-left));
+  display: flex;
+  flex-direction: column;
+  max-width: 480px;
+  max-height: var(--sheet-tallest);
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: var(--sheet-radius);
+  outline: none;
+  background: var(--sheet-fill);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-over);
+  color: var(--matter-text);
+  font: var(--matter-size-body) / 1.35 var(--matter-font);
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* What a finger takes it by: as wide as the sheet, its mark 36 by 4. */
+.matter-sheet-handle {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  height: 20px;
+  padding-top: 8px;
+  touch-action: none;
+}
+.matter-sheet-handle::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--matter-text) 22%, transparent);
+}
+/* The thing's name, two lines at most, and a few quiet ones about it. */
+.matter-sheet-head {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px var(--sheet-side) 12px;
+  touch-action: none;
+}
+.matter-sheet-name,
+.matter-sheet-head .window-sheet-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--matter-text-strong);
+  font: 600 var(--matter-size-title) / 1.3 var(--matter-font-display);
+  overflow-wrap: anywhere;
+}
+.matter-sheet-detail,
+.matter-sheet-head :is(.window-sheet-second, .window-sheet-away) {
+  overflow: hidden;
+  color: var(--matter-text-secondary);
+  font: var(--matter-size-small) / 1.4 var(--matter-font);
+}
+/* What a thing is, read before an act on it. Some descriptions run to pages. */
+.matter-sheet-detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+}
+.matter-sheet-head > .window-sheet-head {
+  padding: 0;
+}
+.matter-sheet-body {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 16px;
+}
+/* Its notices come back as it closes, as the desk's own (compact.css). */
+:root:has(.matter-sheets:not([data-leaving], [hidden] *) > .matter-sheet--window)
+  :is(.hand-card-layer:has(> [data-line]), [data-sonner-toaster]) {
+  visibility: hidden;
+}
+
+/* ── Its rows: an action's (menu-level.tsx) and a choice's (menu.tsx) ── */
+.matter-sheet-rows {
+  outline: none;
+}
+:root[data-hand] .matter-sheet .matter-action {
+  gap: 16px;
+  min-height: var(--matter-row);
+  padding: 0 var(--sheet-side);
+  border-radius: 0;
+  font-size: var(--matter-size-body);
+}
+:root[data-hand] .matter-sheet .matter-action:has(.matter-action-detail) {
+  align-items: center;
+  padding-block: 8px;
+}
+:root[data-hand] .matter-sheet .matter-action-sign,
+:root[data-hand] .matter-sheet .matter-action-sign > svg {
+  width: 20px;
+  height: 20px;
+}
+:root[data-hand] .matter-sheet .matter-action:has(.matter-action-detail) > .matter-action-sign {
+  margin-block-start: 0;
+}
+:root[data-hand] .matter-sheet .matter-action:not([data-danger]) .matter-action-sign {
+  color: var(--matter-text-secondary);
+}
+:root[data-hand] .matter-sheet .matter-action-detail {
+  max-width: none;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+:root[data-hand] .matter-sheet .matter-action-chevron {
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 0;
+}
+:root[data-hand] .matter-sheet .matter-action[aria-expanded="true"] > .matter-action-chevron {
+  rotate: 90deg;
+}
+:root[data-hand] .matter-sheet .matter-action-rule {
+  margin: 6px var(--sheet-side);
+}
+:root[data-hand] .matter-sheet .matter-action-unfolded {
+  margin-inline-start: 29px;
+  padding-inline-start: 0;
+}
+:root[data-hand]
+  .matter-sheet
+  :is(.matter-action, .matter-menu-item):active:not([aria-disabled="true"], :disabled) {
+  background: var(--matter-press);
+}
+
+/* What a popover holds at the desk lies in the sheet with no frame of its own. */
+:root[data-hand]
+  .matter-sheet
+  :is(.matter-menu, .conversation-commands, .conversation-schedules-panel) {
+  position: static;
+  z-index: auto;
+  gap: 0;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  animation: none;
+}
+:root[data-hand] .matter-sheet .matter-menu-item,
+:root[data-hand] .matter-sheet .conversation-commands > .conversation-command {
+  min-height: var(--matter-row);
+  padding: 8px var(--sheet-side);
+  border-radius: 0;
+  color: var(--matter-text);
+  font: var(--matter-size-body) / 1.35 var(--matter-font);
+}
+:root[data-hand] .matter-sheet .matter-menu-item {
+  flex: none;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-content: center;
+  gap: 1px 16px;
+}
+:root[data-hand] .matter-sheet .matter-menu-check > .matter-icon {
+  width: 20px;
+  height: 20px;
+}
+:root[data-hand] .matter-sheet .matter-menu-description {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+:root[data-hand] .matter-sheet .matter-menu-group {
+  padding: 12px var(--sheet-side) 4px;
+  color: var(--matter-text-secondary);
+  font: 500 var(--matter-size-caption) var(--matter-font);
+}
+:root[data-hand] .matter-sheet .conversation-menu-rule {
+  width: auto;
+  margin: 6px var(--sheet-side);
+}
+/* An approval's other answers are none of them checked: they start where the sheet does. */
+:root[data-hand] .matter-sheet .conversation-approval-menu > .matter-menu-item {
+  grid-template-columns: minmax(0, 1fr);
+}
+:root[data-hand] .matter-sheet .conversation-approval-menu .matter-menu-check {
+  display: none;
+}
+/* A long list's search stands over it; the list scrolls under it. */
+.matter-sheet-body:has(> .matter-sheet-search) {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.matter-sheet-search {
+  flex: none;
+  padding: 0 var(--sheet-side) 8px;
+}
+:root[data-hand] .matter-sheet .matter-search {
+  height: var(--matter-target);
+  padding-inline-start: 14px;
+  border-radius: var(--matter-radius-pill);
+}
+:root[data-hand] .matter-sheet .matter-search > input {
+  font-size: var(--matter-size-body);
+}
+.matter-sheet-found {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 16px;
+}
+.matter-sheet-none {
+  margin: 0;
+  padding: 14px var(--sheet-side);
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+
+/* ── The conversation's own ── */
+:root[data-hand] .matter-sheet .conversation-add-menu > .conversation-command {
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 16px;
+}
+:root[data-hand] .matter-sheet .conversation-add-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--matter-text-secondary);
+}
+:root[data-hand] .matter-sheet .conversation-gluon-picker {
+  position: static;
+  width: auto;
+}
+:root[data-hand] .matter-sheet .conversation-allowed-list {
+  max-height: none;
+  overflow: visible;
+}
+:root[data-hand]
+  .matter-sheet
+  .conversation-allowed-list
+  :is(.matter-setting, .allowed-group-head) {
+  padding-inline: var(--sheet-side);
+}
+:root[data-hand] .matter-sheet .conversation-allowed-list .matter-setting-name {
+  color: var(--matter-text);
+  font-size: var(--matter-size-small);
+}
+:root[data-hand] .matter-sheet .conversation-allowed-menu > .matter-menu-item {
+  padding-inline-start: var(--sheet-side);
+}
+:root[data-hand] .matter-sheet .conversation-gluon-picker > .matter-gluon-picker {
+  width: auto;
+  max-height: none;
+  /* A ring round its search stays inside what scrolls. */
+  padding: 4px 12px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+:root[data-hand] .matter-sheet .conversation-schedules-panel,
+:root[data-hand] .matter-sheet .conversation-usage-panel {
+  padding: 0 var(--sheet-side);
+}
+:root[data-hand] .matter-sheet .conversation-usage-panel {
+  gap: 12px;
+}
+
+/* The agent's picker: its search, the agents' icons in a row that scrolls,
+   the models, which take the room, then the effort and its foot. Its parts
+   are the sheet's own column. */
+.matter-sheet-body:has(> .conversation-picker-menu) {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+:root[data-hand] .matter-sheet .conversation-picker-menu {
+  flex: 0 1 auto;
+  flex-direction: column;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+:root[data-hand] .matter-sheet .conversation-picker-rail {
+  flex-direction: row;
+  gap: 4px;
+  padding: 0 var(--sheet-side) 8px;
+  border: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+:root[data-hand] .matter-sheet .conversation-picker-agent {
+  width: var(--matter-target);
+  height: var(--matter-target);
+  border-radius: var(--matter-radius-large);
+}
+:root[data-hand] .matter-sheet .conversation-picker-agent :is(svg, .matter-agent-icon) {
+  width: 22px;
+  height: 22px;
+}
+:root[data-hand] .matter-sheet .conversation-picker-main {
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+:root[data-hand] .matter-sheet .conversation-picker-pane {
+  flex: 0 1 auto;
+  gap: 0;
+  overflow: hidden;
+}
+:root[data-hand] .matter-sheet .conversation-picker-head {
+  gap: 8px;
+  padding: 0 var(--sheet-side) 8px;
+  font: 600 var(--matter-size-title) / 1.3 var(--matter-font-display);
+}
+:root[data-hand] .matter-sheet .conversation-picker-search {
+  height: var(--matter-target);
+  margin: 0 var(--sheet-side) 8px;
+  padding: 0 14px;
+  border-color: var(--matter-border-subtle);
+  border-radius: var(--matter-radius-pill);
+  background: color-mix(in srgb, var(--matter-text) 4%, transparent);
+  font: var(--matter-size-body) var(--matter-font);
+}
+:root[data-hand] .matter-sheet .conversation-picker-columns {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  max-height: none;
+  overflow: hidden;
+}
+:root[data-hand] .matter-sheet .conversation-picker-values {
+  flex: 0 1 auto;
+  gap: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+:root[data-hand] .matter-sheet .conversation-picker-values > .conversation-menu-heading {
+  display: none;
+}
+:root[data-hand] .matter-sheet .conversation-picker-row {
+  flex: none;
+}
+:root[data-hand] .matter-sheet .conversation-picker-row > .matter-menu-item {
+  flex: 1 1 auto;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+}
+:root[data-hand] .matter-sheet .conversation-picker-default {
+  font-size: var(--matter-size-small);
+}
+:root[data-hand] .matter-sheet .conversation-picker-star {
+  width: var(--matter-target);
+  height: var(--matter-target);
+  margin-inline-end: 8px;
+}
+:root[data-hand] .matter-sheet .conversation-picker-star > svg {
+  width: 18px;
+  height: 18px;
+}
+/* The row over it shows the agent's icon already. */
+:root[data-hand] .matter-sheet .conversation-picker-head > .matter-agent-icon {
+  display: none;
+}
+/* The effort: its name over its values, one line of them, which scrolls along
+   where an agent has more than fit. */
+:root[data-hand] .matter-sheet .conversation-picker-values[data-effort] {
+  flex: none;
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 34px var(--sheet-side) 8px;
+  border-top: 1px solid var(--matter-border-subtle);
+  border-left: 0;
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+:root[data-hand]
+  .matter-sheet
+  .conversation-picker-values[data-effort]
+  > .conversation-menu-heading {
+  position: sticky;
+  left: 0;
+  flex: none;
+  display: block;
+  width: 0;
+  margin-inline-end: -4px;
+  padding: 0;
+  overflow: visible;
+  color: var(--matter-text-secondary);
+  font: var(--matter-size-small) var(--matter-font);
+  white-space: nowrap;
+  translate: 0 -34px;
+}
+:root[data-hand] .matter-sheet .conversation-picker-values[data-effort] .matter-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--matter-target);
+  padding: 0 10px;
+  border-radius: var(--matter-radius-pill);
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+:root[data-hand]
+  .matter-sheet
+  .conversation-picker-values[data-effort]
+  .conversation-picker-default {
+  margin: 0;
+}
+:root[data-hand] .matter-sheet .conversation-picker-values[data-effort] .matter-menu-check,
+/* The engine's own is said of the one chosen alone, so its levels fit a line. */
+  :root[data-hand]
+  .matter-sheet
+  .conversation-picker-values[data-effort]
+  .matter-menu-item:not([aria-checked="true"])
+  > .conversation-picker-default {
+  display: none;
+}
+:root[data-hand]
+  .matter-sheet
+  .conversation-picker-values[data-effort]
+  .matter-menu-item[aria-checked="true"] {
+  background: var(--matter-accent-glow);
+  color: var(--matter-text-strong);
+}
+:root[data-hand] .matter-sheet .conversation-switch {
+  min-height: var(--matter-target);
+  font-size: var(--matter-size-small);
+}
+/* Its foot's words start and end where the rows over them do. */
+:root[data-hand] .matter-sheet .conversation-picker-foot {
+  gap: 4px;
+  padding: 8px var(--sheet-side) 12px;
+}
+:root[data-hand] .matter-sheet .conversation-picker-foot > .conversation-reconnect {
+  padding-inline-end: 0;
+}
+:root[data-hand]
+  .matter-sheet
+  .conversation-picker-slot
+  > .conversation-choice:first-child
+  > .conversation-switch {
+  padding-inline-start: 0;
+}
+:root[data-hand]
+  .matter-sheet
+  :is(.conversation-menu-note, .conversation-picker-other > p, .conversation-picker-loading) {
+  padding: 12px var(--sheet-side);
+  border: 0;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+
+/* ── A dialog ──
+   The same sheet (Modal.tsx), its title at the sheet's size and its answers at
+   its foot: the main one the width of it, the others quiet under it. */
+:root[data-hand] .matter-modal-backdrop:has(> .matter-modal-content) {
+  position: fixed;
+  align-items: flex-end;
+  padding: 0 calc(var(--sheet-gap) + var(--safe-right)) calc(var(--sheet-gap) + var(--safe-bottom))
+    calc(var(--sheet-gap) + var(--safe-left));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: none;
+}
+:root[data-hand] .matter-modal-backdrop:has(> .matter-modal-content) > .matter-dialog-backdrop-btn {
+  background: var(--sheet-dim);
+  touch-action: none;
+}
+:root[data-hand] .matter-modal-backdrop > .matter-modal-content {
+  max-width: 480px;
+  max-height: var(--sheet-tallest);
+  margin: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--sheet-side) 12px;
+  border-color: var(--matter-glass-edge);
+  border-radius: var(--sheet-radius);
+  outline: none;
+  background: var(--sheet-fill);
+  /* What a field brought into sight keeps clear of: the handle, the answers. */
+  scroll-padding: 28px 0 140px;
+}
+:root[data-hand] .matter-modal-content.matter-confirm-modal {
+  overflow: hidden;
+}
+/* It stays while what is under it scrolls. */
+.matter-modal-content > .matter-sheet-handle {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  margin: 0 calc(-1 * var(--sheet-side)) -11px;
+  background: var(--sheet-fill);
+}
+:root[data-hand]
+  .matter-modal-content
+  :is(.matter-confirm-title, h2:first-of-type:not(h2 ~ h2, li *)) {
+  color: var(--matter-text-strong);
+  font: 600 var(--matter-size-title) / 1.3 var(--matter-font-display);
+}
+:root[data-hand] .matter-confirm-body {
+  overscroll-behavior: contain;
+  font-size: var(--matter-size-body);
+}
+/* Its answers: Matter's own row of them, and a form's last row of buttons. */
+:root[data-hand]
+  .matter-modal-content
+  :is(
+    .matter-confirm-actions,
+    :is(div, footer):last-child:has(> .matter-button):not(:has(> :not(.matter-button)))
+  ) {
+  position: sticky;
+  z-index: 1;
+  bottom: -12px;
+  display: flex;
+  flex: none;
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: 4px;
+  margin: 0 calc(-1 * var(--sheet-side)) -12px;
+  padding: 8px var(--sheet-side) 12px;
+  background: var(--sheet-fill);
+}
+:root[data-hand]
+  .matter-modal-content
+  :is(
+    .matter-confirm-actions,
+    :is(div, footer):last-child:has(> .matter-button):not(:has(> :not(.matter-button)))
+  )
+  > .matter-button {
+  width: 100%;
+  min-height: 52px;
+  border-radius: var(--matter-radius-pill);
+  font: 600 var(--matter-size-body) var(--matter-font);
+}
+:root[data-hand]
+  .matter-modal-content
+  :is(
+    .matter-confirm-actions,
+    :is(div, footer):last-child:has(> .matter-button):not(:has(> :not(.matter-button)))
+  )
+  > .matter-button:not([data-variant="primary"], [data-variant="danger"]) {
+  border-color: transparent;
+  background: none;
+  color: var(--matter-text-secondary);
+  font-weight: 500;
+}
+
+/* A short page (the keyboard up, or the phone on its side): its answers are
+   one row, the main one last and wider, so what they answer keeps its room. */
+@media (max-height: 560px) {
+  :root[data-hand] .matter-modal-backdrop > .matter-modal-content {
+    scroll-padding-bottom: 84px;
+  }
+  :root[data-hand]
+    .matter-modal-content
+    :is(
+      .matter-confirm-actions,
+      :is(div, footer):last-child:has(> .matter-button):not(:has(> :not(.matter-button)))
+    ) {
+    flex-flow: row wrap;
+    gap: 8px;
+  }
+  :root[data-hand]
+    .matter-modal-content
+    :is(
+      .matter-confirm-actions,
+      :is(div, footer):last-child:has(> .matter-button):not(:has(> :not(.matter-button)))
+    )
+    > .matter-button {
+    flex: 1 1 0;
+    width: auto;
+    min-width: max-content;
+  }
+  :root[data-hand]
+    .matter-modal-content
+    :is(
+      .matter-confirm-actions,
+      :is(div, footer):last-child:has(> .matter-button):not(:has(> :not(.matter-button)))
+    )
+    > .matter-button:last-child:not(:only-child) {
+    flex-grow: 2;
+  }
+}
+
+/* A dialog that has the sheet's own head (HandChooser.tsx). */
+:root[data-hand] .matter-modal-content > .matter-sheet-head {
+  margin-inline: calc(-1 * var(--sheet-side));
+  padding-block-end: 0;
+}
+.matter-sheet-head > h2.matter-sheet-name {
+  margin: 0;
+}
+
+/* ── A phone on its side, its keyboard up or not ──
+   A part that scrolls by itself is what gives way there, down to nothing: each
+   part has its own height and the sheet scrolls as one, what is typed to find a
+   row and its answers staying. */
+@media (orientation: landscape) and (max-height: 480px) {
+  :root[data-hand] :is(.matter-modal-backdrop > .matter-modal-content, .matter-sheet-body) {
+    overflow-y: auto;
+  }
+  /* But a picture shown whole, which has the room there is. */
+  :root[data-hand]
+    :is(.matter-modal-content, .matter-sheet-body)
+    > :not(.marketplace-picture-full) {
+    flex-basis: auto;
+    flex-shrink: 0;
+  }
+  /* A finger on any part of it scrolls the sheet: a part that contained its own
+     scroll would keep it, with nothing left to scroll. */
+  :root[data-hand]
+    :is(.matter-modal-backdrop > .matter-modal-content, .matter-sheet > .matter-sheet-body)
+    * {
+    overscroll-behavior-y: auto;
+  }
+  :root[data-hand] .matter-sheet :is(.matter-sheet-search, .conversation-picker-search) {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--sheet-fill);
+    /* Brought into sight, it brings the first of what it finds. */
+    scroll-margin-block-end: 74px;
+  }
+  /* Its ground reaches the sheet's sides, over the stars that pass under it. */
+  :root[data-hand] .matter-sheet .conversation-picker-search {
+    background: color-mix(in srgb, var(--matter-text) 4%, var(--sheet-fill));
+    box-shadow: 0 0 0 var(--sheet-side) var(--sheet-fill);
+    clip-path: inset(0 calc(-1 * var(--sheet-side)) -8px);
+  }
+  /* What its search stays over scrolls with the sheet, however tall the picker
+     was held (AgentPicker.tsx). */
+  :root[data-hand]
+    .matter-sheet
+    :is(
+      .conversation-picker-menu,
+      .conversation-picker-main,
+      .conversation-picker-pane,
+      .conversation-picker-columns
+    ) {
+    min-height: max-content;
+    overflow: visible;
+  }
+  /* One line at its end, as upright: the wide page's is a column beside. */
+  :root[data-hand] .matter-sheet .conversation-picker-foot {
+    flex: none;
+    flex-direction: row;
+  }
+}
+
+/* A finger resting on what it may open selects none of its words. */
+[data-holding],
+[data-holding] * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

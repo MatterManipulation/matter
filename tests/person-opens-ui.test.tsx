@@ -90,5 +90,7 @@ test("Open on a card with no place of its own brings forward the quark's window 
   const atOne = navigated(started([quarkWindow("review")]), "quark:review", roundOne);
   const after = await openFromCard(atOne);
   expect(after.open).toEqual(["quark:review"]);
+  // A card is of an item, its place known or not.
+  expect(after.pages["quark:review"]).toBe("item");
   expect(after.places["quark:review"]).toEqual(roundOne);
 });

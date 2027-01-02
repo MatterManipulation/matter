@@ -28,8 +28,11 @@ const motionsOver = (slot: HTMLElement): Animation[] =>
 
 /** Whether a place is drawn: not while its window is put away (minimized,
  * behind another's tab), nor hidden by a style of its own or an ancestor's. A
- * page is parked while its place isn't, and keeps no focus there. */
+ * page is parked while its place isn't, and keeps no focus there. Nor while
+ * its window's pages move (`SidebarLayout` in the hand): drawn above the
+ * window, it would lie over the list. */
 export const isDrawn = (slot: HTMLElement): boolean =>
+  !slot.closest("[data-page-moving]") &&
   slot.checkVisibility({ visibilityProperty: true, opacityProperty: true });
 
 /** A frame exactly over `slot`, clipped as the slot's ancestors clip it; or

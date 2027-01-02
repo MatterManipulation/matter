@@ -10,6 +10,8 @@ The launcher icon (`drawable-nodpi/matter_icon.png`) is the desktop icon's artwo
 
 Matter's page can open the same pairing screen from Computers. Closing it returns to the open page. System Back leaves the app if the current page answers that it handled nothing, or if the same page leaves two Back presses unanswered. Back has no effect while a navigation is pending.
 
+From Android 14 on, a swipe from the edge tells the page how far it is with `window.matterBackPreview?.(progress)`, 0 to 1, and `null` once it is cancelled. The Back that commits is `window.matterBack()`, once, as for a button. While the page says Back would leave the app (`window.matterDevice.backLeaves(true)`), the shell leaves Back to Android, which shows its own way home. The page says `false` as soon as Back has something to do again. A page that never says it is asked at each Back. `BackGesture.kt` holds this. Older Android versions tell an app nothing until Back commits, so `res/values*/back.xml` turns it on from 14.
+
 For forwarded resources of 2 GiB or more, WebView adds `Content-Length: 0` alongside any `Content-Length` from the computer.
 
 The shared screen and its style generator live in `phone/pairing/`. Run `node phone/pairing/prepare-pairing.mjs <assets>` from the repository root to generate the screen bundle.
@@ -34,7 +36,13 @@ The page gets Android’s default network state at startup and when it changes. 
 
 The host frame pads for the keyboard alone and consumes `WindowInsets` so WebView never adds a second copy. The remaining system-bar and display-cutout insets reach both Matter's page and the pairing screen on `:root` as `--matter-inset-{top,right,bottom,left}` (CSS pixels, rounded up) through `bridge.js`, on Android 8 (API 26) through 16: API 30+ reads `WindowInsets.Type.systemBars() | displayCutout()` and `ime()` separately, while API 26–29 separates the bottom keyboard from `stableInsetBottom` (and `displayCutout` on API 28–29). Background art and window grounds fill edge-to-edge behind the bars while chrome, text and controls clear `--compact-*` and `--safe-*`.
 
+From Android 11 on, the shell tells Matter's page how the keyboard moves as it starts to: `window.matterKeyboard?.(heights, page, ms, start)`, the heights of its top over the page's foot, evenly spread over `ms` from `start`, and the page's height without it, in CSS pixels. With no `ms` it is the height the keyboard rests at. The page answers `true` while the field with the focus stands at its foot, as the bar's and a conversation's do: it then moves the field itself and makes the keyboard's room itself, and its height never changes. For any other answer the shell takes the room off the page's height at once, as on older Android versions and for older pages. Insets are sent with the height they go with, and `bridge.js` applies them in the frame that has it.
+
+While a view has its whole page bare (`window.matterDevice.bare(true)`) the system's bars go with the page's own, from Android 11 on; a swipe from an edge shows them for a moment. The insets the page is told are those with the bars there, so nothing under them moves.
+
 Touch feedback follows Android settings and uses at most one pulse per 100 ms. Pairing gives feedback when a computer is added or refused. External links answer whether Android could open them.
+
+WebView refuses a page the clipboard, so `navigator.clipboard.readText()` and `read()` ask the app, for text alone. `bridge.js` asks only at a press, as the browser counts one (`navigator.userActivation`), and the app answers Matter's own page while it is in front with no pairing screen over it, within 5 seconds of a touch or key it saw itself; leaving the app or losing the focus ends that. A screen reader's click reaches the app as neither, so while one explores by touch the app asks for no press of its own. Anything else is refused with the browser's own `NotAllowedError`. From Android 12 on, the system says so when Matter first reads what another app copied.
 
 The Android Sharesheet accepts text, links and files read from Matter's three served origins. Android gives the receiving app time to open the copy, which expires after ten minutes. Matter receives no completion signal from that app.
 

@@ -419,4 +419,17 @@ final class PageTests: XCTestCase {
         return HTTPAnswer(status: 200, headers: ["Content-Length": "\(data.count)",
                                                  "Content-Security-Policy": policy], body: data)
     }
+
+    func testAPageThatFollowsTheKeyboardGetsItsSizeOnceItIsUpAndBeforeItGoes() {
+        XCTAssertEqual(keyboardRoom(given: 0, next: 300, followed: true), 0)
+        XCTAssertEqual(keyboardRoom(given: 0, next: 300, followed: false), 300)
+        XCTAssertEqual(keyboardRoom(given: 300, next: 0, followed: true), 0)
+        XCTAssertEqual(keyboardRoom(given: 300, next: 260, followed: true), 260)
+    }
+
+    func testThePageHearsWhereTheKeyboardIs() {
+        XCTAssertEqual(keyboardAt(height: 300.5, page: 874, end: 0),
+                       "window.matterKeyboard?.([300.5], 874.0, 1, undefined, 0.0)")
+        XCTAssertEqual(keyboardAt(height: 0, page: 874, end: nil), "window.matterKeyboard?.([0.0], 874.0)")
+    }
 }

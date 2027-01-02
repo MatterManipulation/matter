@@ -12,7 +12,7 @@
         android:allowBackup="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:enableOnBackInvokedCallback="false"
+        android:enableOnBackInvokedCallback="@bool/matter_back_gesture"
         android:usesCleartextTraffic="false"
         android:theme="@style/MatterTheme">
         <provider

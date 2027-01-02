@@ -35,6 +35,12 @@ const line = (max: number) =>
 const json = Schema.declare<JsonValue>(isJsonValue, { toCodecJson: () => undefined });
 const ownIds = (items: readonly { id: string }[]) =>
   new Set(items.map(({ id }) => id)).size === items.length;
+/** One place in the quark's window, as `Palette.open` gives it. */
+export const placeTargetSchema = Schema.Struct({
+  kind: Schema.Literal("place"),
+  view: text(64),
+  params: Schema.optionalKey(json),
+});
 const paletteTargetSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("method"),
@@ -42,11 +48,7 @@ const paletteTargetSchema = Schema.Union([
     member: text(64),
     input: Schema.optionalKey(json),
   }),
-  Schema.Struct({
-    kind: Schema.Literal("place"),
-    view: text(64),
-    params: Schema.optionalKey(json),
-  }),
+  placeTargetSchema,
   Schema.Struct({
     kind: Schema.Literal("operation"),
     operation: text(64),

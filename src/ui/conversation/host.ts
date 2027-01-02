@@ -311,6 +311,8 @@ export interface ConversationHost {
   quarks?: {
     icon(installation: string): string | undefined;
     senderIcon(id: string): string | undefined;
+    /** The colour a quark's icon has in the hand, by its installation (`quarkHue`). */
+    hue?(installation: string): string | undefined;
     tool: QuarkTools;
   };
   /** The kind of a computer this page reaches, by its ID, as the person

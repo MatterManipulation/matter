@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DesktopBridge } from "../sdk/desktop.ts";
-import { rowMark, shownMarkWidth, stageMark } from "./mark-place.ts";
+import { handMark, rowMark, shownMarkWidth, stageMark } from "./mark-place.ts";
 import { rowEnds, rowMarkLeft, type TitleRowFit, titleRowRoom } from "./title-row.ts";
 
 /** What Chromium tells a page whose title bar Electron draws the window's
@@ -62,18 +62,24 @@ function useTitleRowRoom(
  * answer, which keeps the headers clear of the mark. */
 export function useTitleRow({
   width,
+  height,
   bridge,
   inRow,
   size,
   compact,
+  inHand,
 }: {
   width: number;
+  height: number;
   bridge: Pick<DesktopBridge, "platform" | "inApp" | "windowState" | "onWindowState">;
   inRow: boolean;
   /** The mark's width in the row, as Settings says (`MARK_SIZE`). */
   size: number;
   /** The page draws one window under one row (`isCompact`). */
   compact: boolean;
+  /** The page is in the hand: the mark is in the bar at its foot, and nothing
+   * of Matter's takes room in the row. */
+  inHand: boolean;
 }) {
   const room = useTitleRowRoom(width, bridge);
   const inTheRow = rowMark(
@@ -82,12 +88,14 @@ export function useTitleRow({
     compact,
   );
   const onStage = stageMark();
-  const mark = inRow ? inTheRow : onStage;
+  const inTheHand = handMark(height);
+  const settled = inHand ? inTheHand : inTheRow;
+  const mark = inRow ? settled : onStage;
   // Where what pours from the mark starts, and what goes home to it lands.
-  const middle = inRow ? inTheRow.middle : { x: width / 2, y: onStage.middle };
+  const middle = inRow ? settled.middle : { x: width / 2, y: onStage.middle };
   return {
     middle,
-    bare: rowEnds(room, inTheRow.end, width),
+    bare: inHand ? { start: 0, end: width } : rowEnds(room, inTheRow.end, width),
     withFit: (fit: TitleRowFit) => ({ room, mark, ends: fit.bare }),
   };
 }

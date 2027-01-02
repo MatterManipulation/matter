@@ -25,6 +25,23 @@ test("a quark's CSS styles its own classes, never Matter's: a @matter/ui part ta
   ]);
 });
 
+test("a quark's CSS for a phone names the page before :scope: without it the rule would match nothing", () => {
+  const css = [
+    "[data-hand] .row { gap: 0; }",
+    "[data-hand] :scope .row, .mine[data-hand], [data-hand='south'] .card { gap: 0; }",
+    "[data-hand] :scope .row, :is([data-hand], .x) .row { gap: 0; }",
+    ".row { [data-hand] & { gap: 0; } }",
+    "@media (min-width: 1px) { [data-hand] > .row { gap: 0; } }",
+  ].join("\n");
+  const problems = scopeProblems(css, "ui/styles.css", "pdf");
+  expect(problems.map((problem) => problem.split(": ")[0])).toEqual([
+    "ui/styles.css:1",
+    "ui/styles.css:3",
+    "ui/styles.css:5",
+  ]);
+  expect(problems[0]).toContain("[data-hand] :scope");
+});
+
 test("a quark's CSS may hold what its scope keeps to its UI", () => {
   const css = [
     "/* :root, body and @font-face in a comment */",

@@ -2,7 +2,8 @@
      centred over the top of the page where the bar itself opens
      (`cardTop`, title-row.ts). News is its one row; a question goes on under
      it, taller as it needs. Agent work leaves the window usable; a person's
-     own confirmation uses the dialog scrim. ── */
+     own confirmation uses the dialog scrim. In the hand they are a card at the
+     page's foot (hand-card.css). ── */
 :root {
   /* Where small notices show: in the bar's place, and under a card there now.
      With no room for one under it, 140 px higher, over its middle, clear of the

@@ -13,7 +13,7 @@
   z-index: 412;
 }
 /* In the place a card keeps for it, it is over that card, and with it over the
-   scrim of a dialog (waiting.css). */
+   scrim of a dialog. */
 .nucleus[data-seated]:not([data-bar]) {
   z-index: 407;
 }
@@ -94,6 +94,58 @@
   outline-offset: -2px;
 }
 
+/* In the hand it is the first of the bar's shapes, a circle at the foot of every
+   page (dock.css), at its place whatever moves over it: over the window and home,
+   under what a window opens over itself, a sheet or a dialog (`WINDOW_BAND`). */
+.nucleus[data-place="bar"] {
+  z-index: 101;
+  left: calc(12px + var(--safe-left));
+  bottom: calc(8px + var(--safe-bottom));
+  box-sizing: border-box;
+  width: var(--matter-bar);
+  height: var(--matter-bar);
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: 26px;
+  background: var(--compact-glass);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-small);
+  transition: opacity var(--matter-motion-quick) var(--matter-ease-out);
+}
+.nucleus[data-place="bar"] .nucleus-mark {
+  inset: -1px;
+  transform: none;
+  border-radius: 26px;
+  touch-action: none;
+}
+.nucleus[data-place="bar"]:has(.nucleus-mark:active) {
+  background: color-mix(in srgb, var(--matter-text) 8%, var(--matter-raised));
+}
+.nucleus[data-place="bar"] .nucleus-updates-dot {
+  top: 9px;
+  right: 9px;
+}
+/* It goes while a view has its whole page bare (`useFullPage`). */
+.app-root:has(.matter-workspace:not([data-home]) [data-bare]:not([inert], [hidden] *, [inert] *))
+  .nucleus[data-place="bar"] {
+  visibility: hidden;
+  opacity: 0;
+}
+/* It steps aside while the person types, in the bar, anywhere on the page or in a card
+   over it: the bar has its room. */
+:root:has(
+    :is(
+        input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+        textarea,
+        [contenteditable]:not([contenteditable="false"])
+      ):focus,
+    .matter-workspace:not([data-home])
+      .conversation-composer[data-opened]:not([hidden] *, [inert] *)
+  )
+  .nucleus[data-place="bar"] {
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
+}
+
 /* Home, its menu filling a compact page (compact.css). */
 .nucleus-panel {
   /* A fieldset: none of its own margin, border or minimum width. */
@@ -152,7 +204,7 @@
   margin: 0;
   padding: 4px 8px;
   color: var(--matter-text-secondary);
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   line-height: 1.35;
 }
 /* Try now: quiet, at the line's end, in words. */
@@ -165,7 +217,7 @@
   background: transparent;
   color: var(--matter-text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   cursor: pointer;
 }
 .nucleus-away-try:hover,
@@ -195,7 +247,7 @@
   background: transparent;
   color: var(--matter-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   text-align: left;
   cursor: pointer;
 }

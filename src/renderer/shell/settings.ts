@@ -82,7 +82,7 @@ export type OpensOn = { readonly computer: string } | typeof SHOWN_NOW;
 export const SHOWN_NOW = "shown now";
 
 /** Written to open Settings' window, from anywhere in the shell, at
- * `target`, else at the page it was at. At the computer it is asked on,
+ * `target`, else at the page it was at (in the hand, on its list). At the computer it is asked on,
  * away or not (its pages then say where it stands); asked with nothing of a
  * computer in hand, at the computer of the window in front, when that window
  * is one connected computer's, while an away window's leaves the last
@@ -102,7 +102,7 @@ export const openSettingsAtom = Atom.writable(
     if (target) ctx.set(settingsTargetAtom, target);
     // Opened again, it no longer waits to close.
     ctx.set(leaveSettingsAtom, { part: "window", leave: undefined });
-    ctx.set(windowAreaAtom, opened(area, "settings"));
+    ctx.set(windowAreaAtom, opened(area, "settings", target ? "item" : "list"));
     if (!(target && (("setting" in target && target.setting) || ("row" in target && target.row))))
       ctx.set(personOpenedAtom, "settings");
   },

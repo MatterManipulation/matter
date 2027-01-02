@@ -1,0 +1,3 @@
+<resources>
+    <bool name="matter_back_gesture">false</bool>
+</resources>

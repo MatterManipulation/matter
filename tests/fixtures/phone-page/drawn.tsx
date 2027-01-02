@@ -1,19 +1,28 @@
 // Matter's page over one computer's Board, whose windows draw what a fixture
 // gives, and what a fixture reads of the page it drew.
-import type { FunctionComponent } from "react";
+import type { ComponentType, FunctionComponent } from "react";
 import { createRoot } from "react-dom/client";
 import { saveArea } from "../../../src/home/window-area.ts";
 import { MatterApp } from "../../../src/renderer/App.tsx";
 import { started } from "../../../src/renderer/window-area.ts";
-import { defineUi } from "../../../src/sdk/ui.ts";
+import { defineUi, type LayoutProps } from "../../../src/sdk/ui.ts";
 import { computer, views } from "../../spans-fixture.tsx";
 import { HERE, quarkWindow } from "../../window-fixture.ts";
 
-export function drawBoard(Home: FunctionComponent) {
+export function drawBoard(
+  Home: FunctionComponent,
+  layout?: ComponentType<LayoutProps<typeof views>>,
+) {
   const mac = computer(HERE, "mac", []);
   localStorage.clear();
   saveArea(started([quarkWindow("board", 1, HERE)]));
-  const board = { default: defineUi({ views, components: { home: Home, item: Home } }) };
+  const board = {
+    default: defineUi({
+      views,
+      components: { home: Home, item: Home },
+      ...(layout ? { layout } : {}),
+    }),
+  };
   createRoot(document.body.appendChild(document.createElement("div"))).render(
     <MatterApp bridge={mac.matter} agentBridge={mac.agent} loadQuark={async () => board} />,
   );

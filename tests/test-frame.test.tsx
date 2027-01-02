@@ -7,6 +7,8 @@ import {
   SidebarLayout,
   useActionMenu,
   useCompact,
+  useInHand,
+  useSidebar,
   useWindowInSight,
   WindowActions,
   WindowDock,
@@ -83,6 +85,66 @@ test("a compact frame has a foot on every side, and what its window would show o
   );
   expect(container.querySelector('[role="dialog"], [role="alertdialog"]')).not.toBeNull();
   expect(container.querySelector('section[aria-label="Page"]')?.closest("[inert]")).not.toBeNull();
+});
+
+test("a frame in the hand draws a phone's pages: the list first, a pick over it, and the ways back", async () => {
+  const frame = testFrame({ hand: true });
+  const Says = () => <p>{useInHand() ? "in the hand" : "at a desk"}</p>;
+  function Rows() {
+    const { picked, showEndPanel, showList } = useSidebar();
+    return (
+      <>
+        <WindowActions more={[[{ label: "New", onSelect: () => {} }]]} />
+        <button type="button" onClick={picked}>
+          Pick
+        </button>
+        <button type="button" onClick={showEndPanel}>
+          Details
+        </button>
+        <button type="button" onClick={showList}>
+          Gone
+        </button>
+      </>
+    );
+  }
+  await act(async () =>
+    root.render(
+      frame.wrap(
+        <SidebarLayout sidebar={<Rows />} endPanel={<p>Its details</p>} endPanelLabel="Details">
+          <WindowActions actions={[{ label: "Share", icon: "share", onSelect: () => {} }]} />
+          <Says />
+        </SidebarLayout>,
+      ),
+    ),
+  );
+  /** The one page in reach. */
+  const shown = () =>
+    ["sidebar", "sidebar-main", "end-panel"].filter(
+      (page) => !container.querySelector(`.matter-${page}`)?.hasAttribute("inert"),
+    );
+  const press = (name: string) =>
+    act(async () =>
+      [...container.querySelectorAll("button")].find((each) => each.textContent === name)?.click(),
+    );
+  expect(document.documentElement.hasAttribute("data-hand")).toBe(true);
+  expect(container.textContent).toContain("in the hand");
+  expect(shown()).toEqual(["sidebar"]);
+  // Each page's acts are its own.
+  expect(frame.actions().actions).toEqual([]);
+  expect(frame.actions().more[0]?.[0]).toMatchObject({ label: "New" });
+  await press("Pick");
+  expect(shown()).toEqual(["sidebar-main"]);
+  expect(frame.actions().actions.map(({ label }) => label)).toEqual(["Share"]);
+  expect(frame.actions().more).toEqual([]);
+  await press("Details");
+  expect(shown()).toEqual(["end-panel"]);
+  await act(async () => void expect(frame.back()).toBe("closed"));
+  expect(shown()).toEqual(["sidebar-main"]);
+  await press("Gone");
+  expect(shown()).toEqual(["sidebar"]);
+  expect(frame.back()).toBe("none");
+  await act(async () => root.render(null));
+  expect(document.documentElement.hasAttribute("data-hand")).toBe(false);
 });
 
 test("setCompact switches between wide and compact while keeping state", async () => {

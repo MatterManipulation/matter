@@ -13,12 +13,15 @@ export function LeadButton({
   action,
   size,
   glyph = false,
+  quiet = false,
   onOff,
 }: {
   action: WindowLead;
   size?: "sm";
   /** Drawn by its icon alone, its words its name; else by its words alone. */
   glyph?: boolean;
+  /** Never filled: an act for now and then (`WindowLead.quiet`). */
+  quiet?: boolean;
   onOff?: () => void;
 }) {
   const keysOf = useContext(WindowFrameContext)?.keysOf;
@@ -33,7 +36,7 @@ export function LeadButton({
     >
       <Button
         size={size}
-        variant={action.danger ? "danger" : off ? undefined : "primary"}
+        variant={action.danger ? "danger" : off || quiet ? undefined : "primary"}
         aria-label={action.label}
         aria-description={says}
         aria-pressed={action.pressed}

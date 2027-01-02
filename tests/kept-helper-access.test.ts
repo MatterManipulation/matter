@@ -225,3 +225,42 @@ it.effect(
       }).pipe(Effect.provide(layer));
     }),
 );
+
+it.effect("an agent that took another's place in its quark's window ends what that one said", () =>
+  Effect.gen(function* () {
+    const kept = yield* makeKept();
+    const agent = (key: string) =>
+      ({ kind: "quark", installation: "code", key, record: key }) as const;
+    const about = (id: string) => ({
+      quark: { id: "code", title: "Code" },
+      name: "Fix",
+      opens: { kind: "place" as const, view: "thread", params: { id } },
+    });
+    const said = (activity?: SessionView["activity"]) =>
+      ({ ...viewIn("claude", "default"), approvals: [], activity }) as SessionView;
+    const standing = Effect.map(SubscriptionRef.get(kept.activity), (all) =>
+      all.map(({ owner, activity }) => [owner.key, activity?.state]),
+    );
+    yield* kept.quarkView(agent("first"), about("one"), said({ state: "plan", since: 1 }));
+    yield* kept.quarkView(agent("other"), about("two"), said({ state: "failed", since: 2 }));
+    expect(yield* standing).toEqual([
+      ["first", "plan"],
+      ["other", "failed"],
+    ]);
+    yield* kept.quarkView(agent("edited"), about("one"), said());
+    expect(yield* standing).toEqual([
+      ["first", undefined],
+      ["other", "failed"],
+      ["edited", undefined],
+    ]);
+    // Work is never hidden by it, and is said at no place: that is the other's now.
+    yield* kept.quarkView(agent("first"), about("one"), said({ state: "working", since: 3 }));
+    expect((yield* standing)[0]).toEqual(["first", "working"]);
+    const places = (yield* SubscriptionRef.get(kept.activity)).map(
+      ({ opens, replaced }) => replaced ?? opens?.params,
+    );
+    expect(places).toEqual([true, { id: "two" }, { id: "one" }]);
+    yield* kept.forgetAgent(agent("other"));
+    expect((yield* standing).map(([key]) => key)).toEqual(["first", "edited"]);
+  }),
+);

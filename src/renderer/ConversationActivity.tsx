@@ -21,7 +21,7 @@ const second = () => Math.floor(Date.now() / 1000);
 
 /** Only this label follows Matter's clock, shared by every row and stopped
  * while the page is hidden. Closing the menu removes its listeners. */
-function Elapsed({ since }: { since: number }) {
+export function Elapsed({ since }: { since: number }) {
   const now = useSyncExternalStore(subscribe, second);
   const seconds = Math.max(0, Math.floor((now * 1000 - since) / 1000));
   const text =

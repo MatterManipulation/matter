@@ -20,14 +20,21 @@ import {
   shownIn,
   type WindowArea,
   type WindowId,
+  type WindowPage,
 } from "./window-area.ts";
 import { placementsFor, type WindowLayout } from "./window-layout.ts";
 import { samePlace } from "./window-places.ts";
 
 /** A request to open a quark's window, and, when the page knows it, the
- * computer whose quark it is: a window's own `open` names its window's. */
+ * computer whose quark it is: a window's own `open` names its window's.
+ * `item` is for a caller with a thing of the quark's in hand (a card, a
+ * notification, a draft), which may name no place for it: in the hand the
+ * window shows its item then too. */
 export type OpenRequest = Extract<ShellRequest, { action: "open" }> & {
   readonly computer?: string;
+  readonly item?: true;
+  /** The page of the hand it is for, where that isn't the item's. */
+  readonly page?: WindowPage;
 };
 type OpenOptions = { layout: WindowLayout; quarks: Reached };
 

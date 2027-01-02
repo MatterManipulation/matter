@@ -17,9 +17,9 @@ export function useSettingsHeadComputer() {
   const connectedIds = new Set(connected.map(({ id }) => id));
   const offline = roster.filter(({ id }) => !connectedIds.has(id));
   const choices = [...connected, ...offline];
-  const name = choices.find(({ id }) => id === on)?.name;
-  if (on === null || name === undefined || choices.length < 2) return null;
-  return { on, name, choices, connectedIds, here: held.here?.computer.id };
+  const at = choices.find(({ id }) => id === on);
+  if (on === null || at === undefined || choices.length < 2) return null;
+  return { on, name: at.name, icon: at.icon, choices, connectedIds, here: held.here?.computer.id };
 }
 
 /** The computer a page of Settings is drawn for, after its title, where it
