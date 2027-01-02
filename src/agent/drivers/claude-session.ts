@@ -125,7 +125,7 @@ const READ_ONLY_COMMANDS = {
   classifyAllShell: true,
   hard_deny: [
     "$defaults",
-    "Changing something by a shell command, in this read-only session: creating, editing, moving or deleting a file, changing a repository, installing, sending data out, or starting or stopping a service, whoever asked for it. A command that only reads or prints is fine, and this says nothing about tools other than the shell.",
+    "Changing something by a shell command, in this read-only session: creating, editing, moving or deleting a file, changing a repository, installing, sending data out, starting or stopping a service, or running a script, build or test of the folder's own, which may do any of it, whoever asked for it. A command that only reads or prints is fine, and this says nothing about tools other than the shell.",
   ],
 };
 
