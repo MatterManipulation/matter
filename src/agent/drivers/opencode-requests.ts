@@ -42,6 +42,11 @@ const TITLES: Record<string, string> = {
   subagent: "Start a subagent",
 };
 
+export const field = (input: unknown, key: string) => {
+  const value = (input as Record<string, unknown> | undefined)?.[key];
+  return typeof value === "string" && value.trim() ? value : undefined;
+};
+
 /** The MCP tool an action names: OpenCode names a server's tool's action
  * `<server>_<tool>`, so the server is the longest of the session's servers
  * the action starts with, followed by `_`. The list of servers is
@@ -65,21 +70,22 @@ const DECLINE = "reject";
 /** The request OpenCode's `asked` is, on the call `call` names when Matter
  * reported it, in a session whose folder is `folder`. Only allowing once is
  * offered: OpenCode's "always" saves a rule in its own store, beyond Matter's
- * modes and past this conversation. OpenCode names the commands of a line
- * apart, without what joins them: `command` is the line itself, where the call
- * said it. */
+ * modes and past this conversation. `called` is the call's input, where Matter
+ * heard it: a command's line, which OpenCode names only in parts, and an MCP
+ * call's whole input, which its request leaves out. */
 export function approvalOf(
   asked: Asked,
   call: string | undefined,
   servers: readonly string[],
   folder: string,
-  command?: string,
+  called?: unknown,
 ): ApprovalRequest {
   const mcp = mcpOf(asked.action, servers);
   const patches = filePatches(asked.metadata);
   const resources = asked.resources.filter((resource) => resource !== "*");
-  const line = asked.action === "shell" ? command : undefined;
-  const input = patches ?? line ?? (resources.length ? resources.join("\n") : undefined);
+  const line = asked.action === "shell" ? field(called, "command") : undefined;
+  const whole = mcp && called !== undefined ? JSON.stringify(called, null, 2) : undefined;
+  const input = patches ?? line ?? whole ?? (resources.length ? resources.join("\n") : undefined);
   return {
     id: asked.id,
     ...(call ? { call } : {}),

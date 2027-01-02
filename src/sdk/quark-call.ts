@@ -1,6 +1,8 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { operationTool } from "./tool-names.ts";
+import { MATTER_TOOLS } from "./matter-names.ts";
+import { skillFile } from "./skill-file.ts";
+import { operationTool, toolPrefix } from "./tool-names.ts";
 
 const target = Schema.Struct({ quark: Schema.NonEmptyString, operation: Schema.NonEmptyString });
 
@@ -19,4 +21,16 @@ export function quarkCallTool(input: string | undefined): string | undefined {
   }
   const named = Option.getOrUndefined(Schema.decodeUnknownOption(target)(parsed));
   return named && operationTool(named.quark, named.operation);
+}
+
+/** What the skill of a quark with operations begins with, for an agent that
+ * may be listed none of the quarks' tools (`SMALL_TOOLS_HEADER`). Without,
+ * OpenCode's agents search their own tools for each one the skill names first. */
+export const quarkCallLine = (quark: string) =>
+  `Where this quark's tools aren't in your list, call them through \`${MATTER_TOOLS.quarkCall}\`, with quark \`${quark}\`; \`operation\` is the tool's name, without \`${toolPrefix(quark)}\`.`;
+
+/** A skill's file with that line first in its body. */
+export function skillByQuarkCall(quark: string, text: string): string {
+  const { body } = skillFile(text);
+  return `${text.slice(0, text.length - body.length)}${quarkCallLine(quark)}\n\n${body.trimStart()}`;
 }

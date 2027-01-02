@@ -26,6 +26,7 @@ import {
 } from "../src/agent/drivers/opencode-server.ts";
 import { Event } from "../src/agent/drivers/opencode-wire.ts";
 import { turnFailure } from "../src/agent/engine-failures.ts";
+import { quarkCallTool } from "../src/sdk/quark-call.ts";
 
 const ROOT = "ses_root";
 const CHILD = "ses_child";
@@ -285,6 +286,33 @@ describe("subagents and requests", () => {
       session: ROOT,
       request: expect.objectContaining({ input: command }),
     });
+  });
+
+  test("a call of Matter's quark call is asked about with its whole input, however long, so it is judged as the operation it names", () => {
+    const name = "matter_matter_quark_call";
+    const input = { quark: "code", operation: "submit", input: { text: "x".repeat(40_000) } };
+    const { actions } = run(fresh(), [
+      {
+        type: "session.tool.input.started",
+        data: { ...at(ROOT), assistantMessageID: "m1", id: "c1", name },
+      },
+      {
+        type: "session.tool.called",
+        data: { ...at(ROOT), assistantMessageID: "m1", id: "c1", input },
+      },
+      {
+        type: "permission.asked",
+        data: {
+          ...at(ROOT),
+          id: "per_1",
+          action: name,
+          resources: ["*"],
+          source: { type: "tool", id: "c1" },
+        },
+      },
+    ]);
+    const asked = actions.flatMap((each) => (each.kind === "approve" ? [each.request] : []));
+    expect(asked.map((request) => quarkCallTool(request.input))).toEqual(["matter_code_submit"]);
   });
 
   test("a subagent's session run again for a later call is that call's", () => {

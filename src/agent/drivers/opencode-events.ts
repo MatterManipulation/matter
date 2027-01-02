@@ -11,7 +11,14 @@ import type {
   ToolReport,
   TurnEnd,
 } from "./engine.ts";
-import { approvalOf, mcpOf, questionOf, questionTool, toolKindOf } from "./opencode-requests.ts";
+import {
+  approvalOf,
+  field,
+  mcpOf,
+  questionOf,
+  questionTool,
+  toolKindOf,
+} from "./opencode-requests.ts";
 import type { Event, Failure, Tokens } from "./opencode-wire.ts";
 import { shownPath } from "./shown-path.ts";
 
@@ -249,7 +256,7 @@ function reduce(table: Table, event: Event): Step {
             known,
             table.servers,
             table.folder,
-            known && field(table.calls.get(known)?.input, "command"),
+            known && table.calls.get(known)?.input,
           ),
         },
       ]);
@@ -647,11 +654,6 @@ const tool = (
   call: string,
   report: ToolReport,
 ): Step => ({ table, events: [{ ...owned, kind: "tool", call, report }], actions: [] });
-
-const field = (input: unknown, key: string) => {
-  const value = (input as Record<string, unknown> | undefined)?.[key];
-  return typeof value === "string" && value.trim() ? value : undefined;
-};
 
 /** A known act reads as the other engines' steps; an unknown tool keeps its own name. */
 function titleOf(name: string, input: unknown, folder: string): string {

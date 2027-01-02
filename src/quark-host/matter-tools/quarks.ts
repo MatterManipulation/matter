@@ -12,6 +12,7 @@ import { GLUON_LIMITS, type GluonItem, type GluonRef, gluonSearchReach } from ".
 import { QUARK_LIMITS } from "../../sdk/limits.ts";
 import { MATTER_TOOLS } from "../../sdk/matter-names.ts";
 import { jsonContent, textContent } from "../../sdk/mcp-results.ts";
+import { quarkCallLine } from "../../sdk/quark-call.ts";
 import { placeOf } from "../../sdk/setup.ts";
 import { skillFile } from "../../sdk/skill-file.ts";
 import { Gluons } from "../gluon-hub.ts";
@@ -194,7 +195,7 @@ const quarkSkill = (quarks: readonly QuarkDescriptor[], quark: string, skill: st
       );
     const folder = join(installed.skillsFolder, skill);
     const body = skillFile(yield* readText(join(folder, "SKILL.md"))).body.trim();
-    return { body, folder };
+    return { body, folder, operations: installed.manifest.operations };
   });
 
 /** One quark's share of a search of gluons, or why it couldn't answer. */
@@ -431,7 +432,7 @@ export const quarkTools = {
       "Read a matching skill with quark and skill, or in Matter pass personal alone with the folder name when you can't open its file. Omit all fields to list skills.",
     input: skillInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
-    run: ({ personal, quark, skill }, { caller }) =>
+    run: ({ personal, quark, skill }, { caller, whileSmall }) =>
       Effect.gen(function* () {
         if (personal !== undefined) {
           if (caller.kind !== "agent") return yield* new PersonalSkillUnavailable();
@@ -453,7 +454,8 @@ export const quarkTools = {
           );
           return textContent(listed + names);
         }
-        const { body, folder } = yield* quarkSkill(quarks, quark, skill);
+        const { body: own, folder, operations } = yield* quarkSkill(quarks, quark, skill);
+        const body = whileSmall && operations.length ? `${quarkCallLine(quark)}\n\n${own}` : own;
         // Files beside SKILL.md are the skill's too; say where, once there are any.
         const files = (yield* listFolder(folder)).filter((name) => name !== "SKILL.md");
         return textContent(files.length ? `${body}\n\nIts files are in ${folder}.` : body);
