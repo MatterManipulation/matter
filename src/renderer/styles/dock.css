@@ -270,6 +270,7 @@
   box-shadow: none;
   color: var(--matter-text);
   font: var(--matter-size-body) / 22px var(--matter-font);
+  text-overflow: ellipsis;
 }
 .app-root[data-hand] .matter-dock-field > input::placeholder {
   color: var(--matter-text-faint);

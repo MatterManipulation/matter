@@ -1,7 +1,6 @@
 import type { CommandKeys } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { ReactNode } from "react";
-import { compareVersions } from "../sdk/date-version.ts";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import { isMatterWindow } from "../sdk/windows.ts";
 import { BackgroundLayer } from "./backgrounds.tsx";
@@ -22,11 +21,8 @@ import { WebPages } from "./WebPages.tsx";
 import { TitleIcon, WindowDivider } from "./WindowFrame.tsx";
 import { WindowMotion } from "./WindowMotion.tsx";
 import type { webPages } from "./web-pages-engine.ts";
-import { pageOf, type WindowId } from "./window-area.ts";
+import { madeBeforeHand, pageOf, type WindowId } from "./window-area.ts";
 
-/** The first kit whose windows are pages in the hand: a sidebar made before it
- * may never say what the person picked. */
-const HAND_KIT = "2026.12.29.21";
 /** Matter's own windows run no quark's commands. */
 const NO_KEYS: Readonly<Record<string, CommandKeys>> = {};
 
@@ -166,11 +162,7 @@ export function WindowStage({
                 back={backOf(id)}
                 mayGoBack={mayGoBack(id)}
                 quark={ownQuarkOf(id)}
-                beforeHand={
-                  framed !== undefined &&
-                  !isKept(framed) &&
-                  compareVersions(framed.manifest.kit, HAND_KIT) < 0
-                }
+                beforeHand={madeBeforeHand(framed)}
                 owner={area.computers[id]}
                 computers={id === "conversation" ? conversationComputers() : undefined}
                 awayComputer={awayComputer}

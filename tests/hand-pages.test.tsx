@@ -911,6 +911,20 @@ test("a quark made before the hand has its page in its list's …, named as the 
   expect(labels()).not.toContain("The north");
 });
 
+test("a quark made before the hand opens at its own view, as it did before, and Back goes to its list", async () => {
+  await start(EMPTY_AREA, { kit: "2026.12.28.22" });
+  const tile = () => buttonIn(one(".nucleus-panel"), "Atlas");
+  await press(tile());
+  expect(shown()).toBe("item");
+  await back();
+  expect(shown()).toBe("list");
+  // Opened again from home, it is at its own view again.
+  await back();
+  expect(home()).toBe(true);
+  await press(tile());
+  expect(shown()).toBe("item");
+});
+
 test("a turn that ended says so while its conversation isn't on the page that shows, or is under home", async () => {
   let tell = (_: FinishedCard) => {};
   const onThread = withPage(

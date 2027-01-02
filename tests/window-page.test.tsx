@@ -11,6 +11,7 @@ import { saveArea, savedArea } from "../src/home/window-area.ts";
 import { MatterApp } from "../src/renderer/App.tsx";
 import { navigated, started, type WindowArea, withPage } from "../src/renderer/window-area.ts";
 import type { QuarkUiModule } from "../src/sdk/contracts.ts";
+import { KIT } from "../src/sdk/kit-version.ts";
 import { defineUi, type LayoutProps } from "../src/sdk/ui.ts";
 import { defineViews, viewsManifest } from "../src/sdk/views.ts";
 import { useNavigate } from "../src/sdk/window/everywhere.tsx";
@@ -51,7 +52,7 @@ const plain: QuarkUiModule = {
 
 const atlas = quarkOf(
   "atlas",
-  { ...WITH_WINDOW, title: "Atlas", views: viewsManifest(views) },
+  { ...WITH_WINDOW, title: "Atlas", views: viewsManifest(views), kit: KIT },
   { run: 1, rendererUrl: "app://matter/quarks/atlas/ui.js" },
 );
 

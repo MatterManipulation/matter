@@ -9,13 +9,14 @@ import {
   type WindowPage,
   type WindowRatios,
 } from "../contract/window-area.ts";
+import { compareVersions } from "../sdk/date-version.ts";
 import {
   isMatterWindow,
   type MatterWindow,
   type Placement,
   type WindowRect,
 } from "../sdk/windows.ts";
-import type { FramedQuark } from "./connections.ts";
+import { type FramedQuark, isKept } from "./connections.ts";
 import { swapped } from "./window-layout.ts";
 import { floatingHalf } from "./window-places.ts";
 
@@ -102,6 +103,15 @@ export function ownerOf(area: WindowArea, id: WindowId, reached: Reached): Frame
     (quark) => quark.computer === computer && quark.manifest.id === area.quarks[id]?.quarkId,
   );
 }
+
+/** The first kit whose windows are pages in the hand. */
+const HAND_KIT = "2026.12.29.21";
+
+/** Made before windows were pages in the hand: its list is what its sidebar
+ * was, which may be nothing a person opens it for (a PDF's comments), and may
+ * never say what they picked. */
+export const madeBeforeHand = (quark: FramedQuark | undefined): boolean =>
+  quark !== undefined && !isKept(quark) && compareVersions(quark.manifest.kit, HAND_KIT) < 0;
 
 /** Whether a quark window's computer is one the page holds no connection to. */
 export const awayFrom = (area: WindowArea, id: WindowId, reached: Reached): boolean => {

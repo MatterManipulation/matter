@@ -22,6 +22,7 @@ import {
   focusToggled,
   keptTo,
   locationIn,
+  madeBeforeHand,
   minied,
   minimizedWindow,
   navigated,
@@ -85,9 +86,9 @@ export const isElsewhereAtom = Atom.readable((get) => {
  * tile, a view's `open`, a notification, an agent, a hand-off to a draft)
  * comes through here, so each brings the same window forward on the same
  * computer. In the hand it shows the item when the request names a place or is
- * for an `item`, and else the list; a window named with no place is only
- * brought forward, as it was. Answers the plan, a refusal saying why nothing
- * changed. */
+ * for an `item`, and else the list, or the item of a quark made before the
+ * hand; a window named with no place is only brought forward, as it was.
+ * Answers the plan, a refusal saying why nothing changed. */
 export function openQuark(
   registry: AtomRegistry.AtomRegistry,
   request: OpenRequest,
@@ -105,7 +106,9 @@ export function openQuark(
       const there = place ? navigated(shown, id, place) : shown;
       if (request.view !== undefined || request.item)
         return withPage(there, id, request.page ?? "item");
-      return request.window === undefined ? withPage(there, id, "list") : there;
+      if (request.window !== undefined) return there;
+      const quark = ownerOf(there, id, registry.get(windowedAtom));
+      return withPage(there, id, request.page ?? (madeBeforeHand(quark) ? "item" : "list"));
     });
   }
   return planned;
