@@ -8,6 +8,7 @@ import type { AgentAbout } from "../../agent/conversation-news.ts";
 import { type AgentAccess, accessOfMode, allowsNoMore } from "../../agent/engines.ts";
 import type { QuarkAgentKey, ToAgent } from "../../agent/protocol.ts";
 import type { AgentView, SessionView } from "../../agent/view.ts";
+import { UNDER_WAY } from "../../contract/computers.ts";
 import {
   type HelperConversation,
   type OwnConversation,
@@ -78,13 +79,29 @@ const waitingOf = (
   ...linkedAsking(linked),
 ];
 
-const activityOf = (quarks: Iterable<QuarkView>): QuarkAgentActivity[] =>
-  [...quarks].map(({ owner, about, view }) => ({
-    owner,
-    ...about,
-    engine: view.engine,
-    ...(view.activity ? { activity: view.activity } : {}),
-  }));
+/** Each quark agent and its activity. A place in a quark's window shows one
+ * conversation: once another agent was opened at it (Code's Edit from here),
+ * what the one before left there, a plan or a failed turn, is over. What it
+ * still has under way, a schedule's turn, is said, at no place of its own. */
+const activityOf = (quarks: Iterable<QuarkView>): QuarkAgentActivity[] => {
+  const all = [...quarks];
+  const at = ({ owner, about }: QuarkView) =>
+    about.opens ? JSON.stringify([owner.installation, about.opens]) : owner;
+  const newest = new Map(all.map((each) => [at(each), each]));
+  return all.map((each) => {
+    const { activity } = each.view;
+    const { opens, ...about } = each.about;
+    const there = newest.get(at(each)) === each;
+    const stands = activity && (there || UNDER_WAY.has(activity.state));
+    return {
+      owner: each.owner,
+      ...about,
+      ...(there ? (opens ? { opens } : {}) : { replaced: true as const }),
+      engine: each.view.engine,
+      ...(stands ? { activity } : {}),
+    };
+  });
+};
 
 /** Effective known access of a linked helper: takes a pending/applying narrower
  * mode at once so downgrading an engine with `liveChoices: false` (e.g. Codex)
@@ -242,6 +259,11 @@ export const makeKept = Effect.fn("Agent.kept")(function* () {
         yield* Ref.update(ownViews, (now) => without(now, (each) => each === key));
         yield* changed;
       }),
+    /** A quark's agent deleted: it says nothing more. */
+    forgetAgent: (owner: QuarkAgentKey) =>
+      Ref.update(quarkViews, (now) => without(now, (key) => key === ownerName(owner))).pipe(
+        Effect.andThen(changed),
+      ),
     /** An installation's agents closed: nothing of theirs waits for the person. */
     forgetQuark: (installation: string) =>
       Ref.update(quarkViews, (now) =>

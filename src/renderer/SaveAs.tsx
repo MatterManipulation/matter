@@ -1,5 +1,5 @@
 import { Button, ConfirmModal, TextField } from "@matter/ui";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Problem, problemOf } from "../sdk/errors.ts";
 import type { FolderListing } from "../sdk/folders.ts";
 import type { Connection } from "./connections.ts";
@@ -22,9 +22,11 @@ const inFolder = (folder: FolderListing, name: string) =>
     : `${folder.path}${folder.separator}${name}`;
 
 /**
- * Matter's chooser saving a file: its name, Cancel and Save. Save answers the
+ * Matter's chooser saving a file: its name, Cancel and Save (the hand's
+ * sheet has no Cancel, and its Save says where, `saves`). Save answers the
  * name's path in the folder on screen once that computer says whether a file
- * of that name is there already; one that is asks once before it is replaced.
+ * of that name is there already; one that is asks once before it is replaced,
+ * and a folder too large to read whole answers nothing, and says so.
  * `still` says whether the folder pressed on is still the one on screen, and
  * a check that comes back after the person moved on, or changed Name,
  * answers nothing.
@@ -38,6 +40,7 @@ export function SaveAs({
   onProblem,
   onCancel,
   onSave,
+  saves = "Save",
 }: {
   connection: Connection;
   /** The folder on screen, while it answers the last ask; none while one is read. */
@@ -46,8 +49,9 @@ export function SaveAs({
   onName(name: string): void;
   still(): () => boolean;
   onProblem(problem: Problem): void;
-  onCancel(): void;
+  onCancel?: (() => void) | undefined;
   onSave(path: string): void;
+  saves?: ReactNode;
 }) {
   const [checking, setChecking] = useState(false);
   /** The file already there, by the name asked about and its path, asked
@@ -79,6 +83,11 @@ export function SaveAs({
         (entry) => entry.kind === "file" && sameFile(entry.name, typed, connection.matter.machine),
       );
       if (taken) setReplacing({ name: typed, path });
+      else if (there.stopped)
+        onProblem({
+          message: `Matter couldn't check whether ${typed} is there already.`,
+          guidance: "Save again, or under another name.",
+        });
       else onSave(path);
     } catch (cause) {
       if (shown() && asked === named.current) onProblem(problemOf(cause));
@@ -96,11 +105,13 @@ export function SaveAs({
         autoComplete="off"
       />
       <div className="pairing-sheet-actions">
-        <Button variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
+        {onCancel && (
+          <Button variant="ghost" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
         <Button type="submit" variant="primary" disabled={!path} busy={checking}>
-          Save
+          {saves}
         </Button>
       </div>
       {replacing && (

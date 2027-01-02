@@ -4,13 +4,16 @@ import {
   ActionMenu,
   Button,
   ConfirmModal,
+  HandRow,
   type MenuAction,
   RenameField,
   SettingRow,
   Tooltip,
   useActionMenu,
+  useInHand,
   usePopoverMenu,
 } from "@matter/ui";
+import { ComputerGlyph } from "@matter/ui/host";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import {
   type Behind,
@@ -18,7 +21,11 @@ import {
   type ReachedComputer,
   updateAsk,
 } from "../../../contract/computers.ts";
-import type { ComputerIcon as ComputerIconKind } from "../../../sdk/computer-icons.ts";
+import {
+  COMPUTER_ICON_LABELS,
+  COMPUTER_ICONS,
+  type ComputerIcon as ComputerIconKind,
+} from "../../../sdk/computer-icons.ts";
 import { type Problem, problemOf } from "../../../sdk/errors.ts";
 import { Icon } from "../../../ui/icons.tsx";
 import { WaitingWords } from "../../../ui/waiting.tsx";
@@ -66,7 +73,8 @@ export interface Access {
  * added here (`present`), its host left to its name's hover, and Not
  * connected where this device doesn't open it. A line under it says where
  * that computer can open this one (`access`). Removing, it says so and
- * offers nothing.
+ * offers nothing. In the hand it is one press, which opens the menu with all
+ * of that in it: Try now, Connect or Disconnect, and its icons.
  */
 export function ComputerCard({
   entry,
@@ -107,6 +115,7 @@ export function ComputerCard({
   const [renaming, setRenaming] = useState(false);
   /** The rename field ended by a key, so the keyboard goes back to "…". */
   const byKey = useRef(false);
+  const hand = useInHand();
   const iconMenu = usePopoverMenu(!canPickIcon);
   const more = useActionMenu({ disabled: removing || renaming });
   useEffect(() => {
@@ -156,6 +165,8 @@ export function ComputerCard({
     onProblem(undefined);
     live.matter.computers.icon(next).catch((cause: unknown) => onProblem(problemOf(cause)));
   };
+  const accessAct = accessOf(access);
+  const lets = access?.allowed === true;
   const label = (
     <span
       className={record?.computer.off ? "connections-name connections-off" : "connections-name"}
@@ -163,6 +174,79 @@ export function ComputerCard({
       {name}
     </span>
   );
+  if (hand) {
+    const said = (
+      <>
+        {line}
+        {lets && !removing && <span className="connections-lets">Can open this computer</span>}
+      </>
+    );
+    const reachIt = [
+      ...(shown?.tryNow
+        ? [{ label: "Try now", icon: "reload" as const, onSelect: shown.tryNow }]
+        : []),
+      ...(open
+        ? [
+            {
+              label: open.checked ? "Disconnect" : "Connect",
+              icon: open.checked ? ("away" as const) : ("link" as const),
+              disabled: open.disabled || open.busy,
+              onSelect: () => open.onChange(!open.checked),
+            },
+          ]
+        : []),
+      ...(update.action ? [{ ...update.action, icon: "arrowUp" as const }] : []),
+    ];
+    const itself = [
+      ...(canRename
+        ? [{ label: "Rename", icon: "pencil" as const, onSelect: () => setRenaming(true) }]
+        : []),
+      ...(canPickIcon
+        ? [
+            {
+              kind: "submenu" as const,
+              label: "Change icon",
+              icon: "laptop" as const,
+              groups: [
+                COMPUTER_ICONS.map((kind) => ({
+                  kind: "choice" as const,
+                  label: COMPUTER_ICON_LABELS[kind],
+                  checked: kind === icon,
+                  onSelect: () => pickIcon(kind),
+                })),
+              ],
+            },
+          ]
+        : []),
+    ];
+    const letIn = accessAct ? [{ ...accessAct, icon: "access" as const }] : [];
+    return (
+      <>
+        <HandRow
+          {...(renaming || removing ? {} : more.button)}
+          icon={icon ? <ComputerGlyph icon={icon} /> : <Icon name="desktop" />}
+          name={
+            renaming ? (
+              <RenameField name={name} label={`${name}'s name`} onDone={doneRename} />
+            ) : (
+              name
+            )
+          }
+          line={lets || (shown && shown.standing.kind !== "connected") ? said : line}
+        />
+        <ActionMenu
+          menu={more}
+          label={name}
+          groups={[
+            reachIt,
+            itself,
+            [...letIn, { label: "Remove", icon: "delete", danger: true, onSelect: onRemove }],
+          ]}
+        />
+        {update.modal}
+      </>
+    );
+  }
   return (
     // biome-ignore lint/a11y/useSemanticElements: a card of rows, named by its computer; a fieldset is each row's own.
     <div className="connections-computer" role="group" aria-label={name}>
@@ -195,7 +279,7 @@ export function ComputerCard({
           )
         }
         {...(line === undefined ? {} : { description: line })}
-        {...(access?.allowed && !removing ? { note: "Can open this computer" } : {})}
+        {...(lets && !removing ? { note: "Can open this computer" } : {})}
       >
         {!renaming && !removing && shown?.tryNow && (
           <Button size="sm" variant="ghost" aria-label={`Try ${name} now`} onClick={shown.tryNow}>
@@ -214,7 +298,7 @@ export function ComputerCard({
                 : undefined
             }
             update={update.action}
-            access={accessOf(access)}
+            access={accessAct}
             onRemove={onRemove}
           />
         )}

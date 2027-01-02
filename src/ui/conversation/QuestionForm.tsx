@@ -1,7 +1,6 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx
 import {
   type KeyboardEvent,
-  useEffect,
   useEffectEvent,
   useId,
   useLayoutEffect,
@@ -9,43 +8,31 @@ import {
   useState,
 } from "react";
 import {
-  answerFrom,
-  ownWords,
   picksOf,
-  type QuestionAnswer,
   type QuestionDraft,
   type QuestionField,
   questionTitle,
 } from "../../sdk/agent-questions.ts";
-import { unfitFields } from "../../sdk/agent-questions-schema.ts";
 import type { ConversationAddress } from "../../sdk/conversations.ts";
 import { escapeTaken } from "../escape-stack.ts";
-import { useFingerAnswer } from "../hand.ts";
 import { Icon } from "../icons.tsx";
 import { Button } from "../primitives.tsx";
 import { Tooltip } from "../Tooltip.tsx";
 import type { AnswerBox } from "./answer-box.ts";
 import { enterSends, NO_KEYS } from "./composing.ts";
-import { useConversationComputer } from "./host.ts";
-import { answerWords, lostLine, useLostAnswer } from "./lost-answers.ts";
 import { Menu, OwnWordsField, ROW, type Row, Rows, stepRows, Typed } from "./QuestionFields.tsx";
+import { ownOf, type QuestionReply, useQuestionAnswer } from "./question-answer.ts";
 import { questionCardTitle } from "./question-card-title.ts";
-import { dropQuestionDraft, useQuestionDraft } from "./question-drafts.ts";
 import type { ConversationQuestion as QuestionView } from "./types.ts";
 import { useFinger } from "./use-finger.ts";
 
-export { ROW };
-
-export type QuestionReply = { action: "accept"; content: QuestionAnswer } | { action: "decline" };
+export { type QuestionReply, ROW };
 
 type Choice = Extract<QuestionField, { kind: "choice" | "choices" }>;
 type Value = QuestionDraft[string];
 
 /** A single choice lists its options up to this many, and is a menu past it. */
 const LISTED_OPTIONS = 6;
-
-/** The beat between a press and its answer going, so the pick is seen. */
-export const PRESS_BEAT_MS = 200;
 
 const YES_NO: readonly Row[] = [
   { value: "yes", title: "Yes" },
@@ -73,33 +60,6 @@ function wordsOf(field: QuestionField, form: boolean) {
     name: named ? field.title : undefined,
     asked: field.description ?? (form ? undefined : field.title),
   };
-}
-
-/** The person's own words where the field takes them, typed or not. */
-const ownOf = (field: QuestionField, value: Value | undefined): string | undefined =>
-  "own" in field && field.own ? (ownWords(value) ?? "") : undefined;
-
-/** One reply at a time, held while the card arms (`armed`): what is on its
- * way to the agent, and whether the last one didn't reach it. */
-function useReplies(reply: (reply: QuestionReply) => Promise<boolean>, armed: boolean) {
-  const [sending, setSending] = useState<QuestionReply>();
-  const [failed, setFailed] = useState(false);
-  // A second press can land before `sending` holds the card.
-  const replying = useRef(false);
-  const touch = useFingerAnswer();
-  const send = async (next: QuestionReply) => {
-    if (replying.current || !armed) return;
-    replying.current = true;
-    const went = touch.press();
-    setSending(next);
-    setFailed(false);
-    // One that went with its computer's socket says so, kept above the card (`sendAnswer`).
-    if (await reply(next).catch(() => false)) return went();
-    replying.current = false;
-    setSending(undefined);
-    setFailed(true);
-  };
-  return { sending, failed, send, capture: touch.capture };
 }
 
 /**
@@ -153,32 +113,25 @@ export function QuestionForm({
   const { fields } = question;
   const form = useRef<HTMLFormElement>(null);
   const finger = useFinger();
-  const computer = useConversationComputer();
-  const ask = conversation && ({ owner: conversation, kind: "question", id: question.id } as const);
-  const [draft, setDraft] = useQuestionDraft(computer, ask, fields);
+  const {
+    draft,
+    change,
+    writeOwn,
+    toggled,
+    answer,
+    unfit,
+    touched,
+    touchAll,
+    ready,
+    sending,
+    send,
+    held,
+    afterBeat,
+    trouble,
+    capture,
+  } = useQuestionAnswer({ question, conversation, reply, armed, settled });
   const [folded, setFolded] = useState(false);
-  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
-  const { sending, failed, send, capture } = useReplies(async (next) => {
-    const taken = await reply(next);
-    if (taken && ask) dropQuestionDraft(computer, ask);
-    return taken;
-  }, armed);
-  const lost = useLostAnswer(computer, ask);
-  const lostSent =
-    lost?.sent.kind === "question"
-      ? lost.sent.reply.action === "accept"
-        ? answerWords(lost.sent.reply.content, fields) || undefined
-        : "no answer"
-      : undefined;
-  const beat = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(beat.current), []);
-  const answer = answerFrom(fields, draft);
-  const unfit = unfitFields(fields, answer);
-  // An answer that fits, to at least one field where the card has any: an
-  // engine may require none of what it asks, and an empty reply says nothing.
-  const ready = unfit.size === 0 && (fields.length === 0 || Object.keys(answer).length > 0);
   const pressSends = sendsOnPress(fields);
-  const held = sending !== undefined || !armed || settled;
   const isForm = question.message !== undefined;
   const single = fields.length === 1 ? fields[0] : undefined;
   // A lone question with no short name says its words in the head's row,
@@ -196,20 +149,10 @@ export function QuestionForm({
   const lent = box !== undefined && boxed !== undefined;
   const answering = lent && box.answers;
 
-  // A press waiting its beat goes only with the answer as it was pressed:
-  // any change, or the card held or settled, lets it go.
-  useEffect(() => {
-    if (held) clearTimeout(beat.current);
-  }, [held]);
-  const change = (key: string, value: Value) => {
-    clearTimeout(beat.current);
-    setDraft(key, value);
-    setTouched((current) => new Set(current).add(key));
-  };
   const submit = () => {
     if (held) return;
     if (ready) return void send({ action: "accept", content: answer });
-    setTouched(new Set(unfit));
+    touchAll();
   };
   const press = (field: QuestionField, index: number) => {
     if (held) return;
@@ -217,28 +160,15 @@ export function QuestionForm({
     if (!listed(field)) return;
     const option = field.options[index];
     if (!option) return;
-    const picked = picksOf(draft[field.key]);
-    if (field.kind === "choices") {
-      const next = picked.includes(option.value)
-        ? picked.filter((each) => each !== option.value)
-        : [...picked, option.value];
+    if (field.kind === "choices") return change(field.key, toggled(field, option.value));
+    if (!pressSends)
       return change(
         field.key,
-        field.own ? { picked: next, own: ownWords(draft[field.key]) ?? "" } : next,
+        picksOf(draft[field.key]).includes(option.value) ? "" : option.value,
       );
-    }
-    if (!pressSends) return change(field.key, picked.includes(option.value) ? "" : option.value);
     // A press is the answer: it shows picked a beat, then goes.
     change(field.key, option.value);
-    beat.current = setTimeout(
-      () => void send({ action: "accept", content: { [field.key]: option.value } }),
-      PRESS_BEAT_MS,
-    );
-  };
-  const writeOwn = (field: QuestionField, text: string) => {
-    if (field.kind === "choices")
-      change(field.key, { picked: picksOf(draft[field.key]), own: text });
-    else change(field.key, text === "" ? "" : { own: text });
+    afterBeat(() => void send({ action: "accept", content: { [field.key]: option.value } }));
   };
 
   // The box takes this question's own words while its own message is empty.
@@ -374,16 +304,10 @@ export function QuestionForm({
           )}
         </div>
       )}
-      {lost && sending === undefined ? (
-        <p className="confirm-note-status" data-error="true" role="status">
-          {lostLine(lost, lostSent)}
+      {trouble && (
+        <p className="confirm-note-status" data-error="true" role={trouble.role}>
+          {trouble.said}
         </p>
-      ) : (
-        failed && (
-          <p className="confirm-note-status" data-error="true" role="alert">
-            The answer didn't reach the agent.
-          </p>
-        )
       )}
     </form>
   );

@@ -29,6 +29,7 @@ import { AgentIcon } from "../AgentIcon.tsx";
 import { byFinger, useHand } from "../hand.ts";
 import { Icon } from "../icons.tsx";
 import { usePopoverMenu } from "../menu.tsx";
+import { Risen } from "../sheet.tsx";
 import { Tooltip } from "../Tooltip.tsx";
 import { useEngineOptions } from "./engine-options.ts";
 import { ConversationHostContext } from "./host.ts";
@@ -239,15 +240,17 @@ export function AgentPicker({
       return;
     }
     if (finger) return;
-    (search.current ?? wrap.current?.querySelector<HTMLElement>('[aria-checked="true"]'))?.focus();
-  }, [open, wrap]);
-  // As it opens, once placed, the model that runs is in view.
+    (search.current ?? panel.current?.querySelector<HTMLElement>('[aria-checked="true"]'))?.focus();
+  }, [open]);
+  // As it opens, once placed, the model that runs is in view, and in the
+  // hand's sheet, whose efforts are one scrolling line, the effort.
   useEffect(() => {
-    if (open && foot)
-      wrap.current
-        ?.querySelector('[aria-label="Model"] [aria-checked="true"]')
-        ?.scrollIntoView?.({ block: "nearest" });
-  }, [open, foot, wrap]);
+    if (!open || !foot) return;
+    for (const list of ['[aria-label="Model"]', ".matter-sheet [data-effort]"])
+      panel.current
+        ?.querySelector(`${list} [aria-checked="true"]`)
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [open, foot]);
   // A pick stores its value, the engine's own too: only the stored one again is no change.
   const pickModel = (value: string) => {
     close();
@@ -313,264 +316,268 @@ export function AgentPicker({
           <Chevron direction="down" />
         </button>
         {open && (
-          <div
-            ref={panel}
-            className="matter-menu conversation-menu conversation-picker-menu"
-            role="dialog"
-            aria-label="Agent and model"
-            data-searching={searching ? "" : undefined}
-            style={held === undefined ? undefined : { height: held }}
-            onKeyDown={moveInGroup}
-          >
-            {(onEngine || favourites) && (
-              <div className="conversation-picker-rail" role="radiogroup" aria-label="Agent">
-                {favourites && (
-                  <Tooltip label="Favourites">
-                    {/* biome-ignore lint/a11y/useSemanticElements: an icon button in a rail, which a radio input doesn't draw. */}
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={starred}
-                      className="conversation-picker-agent conversation-picker-stars"
-                      onClick={() => {
-                        hold();
-                        setStarred(true);
-                      }}
-                    >
-                      {STAR}
-                    </button>
-                  </Tooltip>
-                )}
-                {onEngine &&
-                  offered.map((each) => (
-                    <Tooltip key={each.id} label={each.name}>
+          <Risen className="matter-conversation" opener={wrap} onClose={close}>
+            <div
+              ref={panel}
+              className="matter-menu conversation-menu conversation-picker-menu"
+              role="dialog"
+              aria-label="Agent and model"
+              data-searching={searching ? "" : undefined}
+              style={held === undefined ? undefined : { height: held }}
+              onKeyDown={moveInGroup}
+            >
+              {(onEngine || favourites) && (
+                <div className="conversation-picker-rail" role="radiogroup" aria-label="Agent">
+                  {favourites && (
+                    <Tooltip label="Favourites">
                       {/* biome-ignore lint/a11y/useSemanticElements: an icon button in a rail, which a radio input doesn't draw. */}
                       <button
                         type="button"
                         role="radio"
-                        aria-checked={!starred && each.id === (other ?? viewed?.id)}
-                        className="conversation-picker-agent"
+                        aria-checked={starred}
+                        className="conversation-picker-agent conversation-picker-stars"
                         onClick={() => {
                           hold();
-                          setStarred(false);
-                          setQuery("");
-                          setLooking(each.id);
+                          setStarred(true);
                         }}
                       >
-                        <AgentIcon engine={each.id} size="md" />
+                        {STAR}
                       </button>
                     </Tooltip>
-                  ))}
-              </div>
-            )}
-            <div className="conversation-picker-main">
-              <div className="conversation-picker-pane">
-                <div className="conversation-picker-head">
-                  {starred ? (
-                    <span>Favourites</span>
-                  ) : (
-                    <>
-                      {viewed && <AgentIcon engine={viewed.id} />}
-                      <span>{viewed?.name ?? "Choose an agent"}</span>
-                    </>
                   )}
+                  {onEngine &&
+                    offered.map((each) => (
+                      <Tooltip key={each.id} label={each.name}>
+                        {/* biome-ignore lint/a11y/useSemanticElements: an icon button in a rail, which a radio input doesn't draw. */}
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={!starred && each.id === (other ?? viewed?.id)}
+                          className="conversation-picker-agent"
+                          onClick={() => {
+                            hold();
+                            setStarred(false);
+                            setQuery("");
+                            setLooking(each.id);
+                          }}
+                        >
+                          <AgentIcon engine={each.id} size="md" />
+                        </button>
+                      </Tooltip>
+                    ))}
                 </div>
-                {searches && (
-                  <input
-                    ref={search}
-                    type="search"
-                    className="conversation-picker-search"
-                    aria-label="Search models"
-                    placeholder="Search models"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "ArrowDown") {
-                        event.preventDefault();
-                        wrap.current
-                          ?.querySelector<HTMLElement>(
-                            `[aria-label="${starred ? "Favourites" : "Model"}"] [role="radio"]`,
-                          )
-                          ?.focus();
-                      } else if (event.key === "Enter") {
-                        event.preventDefault();
-                        const first = starred ? stars[0] : models[0];
-                        if (!first) return;
-                        if ("engine" in first) pickFavourite(first);
-                        else if (other) moveTo(other, first.value);
-                        else pickModel(first.value);
-                      }
-                    }}
-                  />
-                )}
-                {starred ? (
-                  <div className="conversation-picker-columns">
-                    <div
-                      className="conversation-picker-values"
-                      role="radiogroup"
-                      aria-label="Favourites"
-                    >
-                      {(favourites?.list.length ?? 0) === 0 && (
-                        <p className="conversation-menu-note">No favourites yet</p>
-                      )}
-                      {stars.map((each) => (
-                        <Row
-                          key={`${each.engine} ${each.model}`}
-                          name={each.name}
-                          checked={
-                            !moving && each.engine === engine.value && each.model === modelRuns
-                          }
-                          busy={
-                            busy(engineChoice, engine.choice) || busy(modelChoice, model?.choice)
-                          }
-                          icon={<AgentIcon engine={each.engine} />}
-                          star={{ on: true, toggle: () => favourites?.toggle(each) }}
-                          onPick={() => pickFavourite(each)}
-                        />
-                      ))}
-                    </div>
+              )}
+              <div className="conversation-picker-main">
+                <div className="conversation-picker-pane">
+                  <div className="conversation-picker-head">
+                    {starred ? (
+                      <span>Favourites</span>
+                    ) : (
+                      <>
+                        {viewed && <AgentIcon engine={viewed.id} />}
+                        <span>{viewed?.name ?? "Choose an agent"}</span>
+                      </>
+                    )}
                   </div>
-                ) : underWay ? (
-                  <p className="conversation-menu-note" role="status">
-                    Moving to {underWay.name}
-                  </p>
-                ) : other ? (
-                  firstRead ? (
-                    <p className="conversation-picker-loading">
-                      <Working label={`Loading ${viewed?.name}'s models`} />
-                      <span aria-hidden="true">Loading {viewed?.name}'s models…</span>
-                    </p>
-                  ) : otherModel ? (
-                    <>
-                      {/* Read before and failed now: the list stays, with why. */}
-                      {paneRead?.state === "ready" &&
-                        paneRead.problem &&
-                        problemPane(paneRead.problem)}
-                      <div className="conversation-picker-columns">
-                        <Values
-                          label="Model"
-                          option={otherModel}
-                          values={models}
-                          shown={undefined}
-                          needed={false}
-                          busy={busy(engineChoice, engine.choice)}
-                          stars={starsFor(other)}
-                          onPick={(value) => moveTo(other, value)}
-                          empty={query ? "No model fits that" : undefined}
-                        />
-                      </div>
-                    </>
-                  ) : paneRead?.state === "ready" ||
-                    (paneRead?.state === "failed" && paneRead.problem.code === UNTIL_STARTED) ? (
-                    // An agent with no models to list is taken by its one row, and so is one
-                    // whose choices are read once a conversation on it starts.
-                    <div className="conversation-picker-other">
-                      {paneRead.state === "failed" && <p role="note">{paneRead.problem.message}</p>}
-                      <button
-                        type="button"
-                        className="matter-menu-item"
-                        aria-disabled={busy(engineChoice, engine.choice) || undefined}
-                        onClick={() => {
-                          if (!busy(engineChoice, engine.choice)) moveTo(other);
-                        }}
+                  {searches && (
+                    <input
+                      ref={search}
+                      type="search"
+                      className="conversation-picker-search"
+                      aria-label="Search models"
+                      placeholder="Search models"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "ArrowDown") {
+                          event.preventDefault();
+                          panel.current
+                            ?.querySelector<HTMLElement>(
+                              `[aria-label="${starred ? "Favourites" : "Model"}"] [role="radio"]`,
+                            )
+                            ?.focus();
+                        } else if (event.key === "Enter") {
+                          event.preventDefault();
+                          const first = starred ? stars[0] : models[0];
+                          if (!first) return;
+                          if ("engine" in first) pickFavourite(first);
+                          else if (other) moveTo(other, first.value);
+                          else pickModel(first.value);
+                        }
+                      }}
+                    />
+                  )}
+                  {starred ? (
+                    <div className="conversation-picker-columns">
+                      <div
+                        className="conversation-picker-values"
+                        role="radiogroup"
+                        aria-label="Favourites"
                       >
-                        <span className="matter-menu-check" aria-hidden="true" />
-                        <span className="matter-menu-name">Use {viewed?.name}</span>
-                      </button>
+                        {(favourites?.list.length ?? 0) === 0 && (
+                          <p className="conversation-menu-note">No favourites yet</p>
+                        )}
+                        {stars.map((each) => (
+                          <Row
+                            key={`${each.engine} ${each.model}`}
+                            name={each.name}
+                            checked={
+                              !moving && each.engine === engine.value && each.model === modelRuns
+                            }
+                            busy={
+                              busy(engineChoice, engine.choice) || busy(modelChoice, model?.choice)
+                            }
+                            icon={<AgentIcon engine={each.engine} />}
+                            star={{ on: true, toggle: () => favourites?.toggle(each) }}
+                            onPick={() => pickFavourite(each)}
+                          />
+                        ))}
+                      </div>
                     </div>
-                  ) : paneRead?.state === "failed" ? (
-                    problemPane(paneRead.problem)
-                  ) : null
-                ) : (
-                  <>
-                    {optionsProblem &&
-                    options.length === 0 &&
-                    optionsUntilUsed &&
-                    onEngine &&
-                    engine.value ? (
-                      // Its choices are read once a conversation on it starts: choosing it does.
+                  ) : underWay ? (
+                    <p className="conversation-menu-note" role="status">
+                      Moving to {underWay.name}
+                    </p>
+                  ) : other ? (
+                    firstRead ? (
+                      <p className="conversation-picker-loading">
+                        <Working label={`Loading ${viewed?.name}'s models`} />
+                        <span aria-hidden="true">Loading {viewed?.name}'s models…</span>
+                      </p>
+                    ) : otherModel ? (
+                      <>
+                        {/* Read before and failed now: the list stays, with why. */}
+                        {paneRead?.state === "ready" &&
+                          paneRead.problem &&
+                          problemPane(paneRead.problem)}
+                        <div className="conversation-picker-columns">
+                          <Values
+                            label="Model"
+                            option={otherModel}
+                            values={models}
+                            shown={undefined}
+                            needed={false}
+                            busy={busy(engineChoice, engine.choice)}
+                            stars={starsFor(other)}
+                            onPick={(value) => moveTo(other, value)}
+                            empty={query ? "No model fits that" : undefined}
+                          />
+                        </div>
+                      </>
+                    ) : paneRead?.state === "ready" ||
+                      (paneRead?.state === "failed" && paneRead.problem.code === UNTIL_STARTED) ? (
+                      // An agent with no models to list is taken by its one row, and so is one
+                      // whose choices are read once a conversation on it starts.
                       <div className="conversation-picker-other">
-                        <p role="note">{optionsProblem}</p>
+                        {paneRead.state === "failed" && (
+                          <p role="note">{paneRead.problem.message}</p>
+                        )}
                         <button
                           type="button"
                           className="matter-menu-item"
+                          aria-disabled={busy(engineChoice, engine.choice) || undefined}
                           onClick={() => {
-                            close();
-                            if (engine.value) void onEngine(engine.value);
+                            if (!busy(engineChoice, engine.choice)) moveTo(other);
                           }}
                         >
                           <span className="matter-menu-check" aria-hidden="true" />
-                          <span className="matter-menu-name">
-                            Use {current?.name ?? engine.value}
-                          </span>
+                          <span className="matter-menu-name">Use {viewed?.name}</span>
                         </button>
                       </div>
-                    ) : (
-                      optionsProblem &&
+                    ) : paneRead?.state === "failed" ? (
+                      problemPane(paneRead.problem)
+                    ) : null
+                  ) : (
+                    <>
+                      {optionsProblem &&
                       options.length === 0 &&
-                      problemPane(
-                        paneRead?.state === "failed"
-                          ? paneRead.problem
-                          : { message: optionsProblem },
-                        needsSetup,
-                      )
-                    )}
-                    <div className="conversation-picker-columns">
-                      {model && (
-                        <Values
-                          label="Model"
-                          option={model}
-                          values={models}
-                          shown={modelRuns}
-                          needed={needed === model.id}
-                          busy={busy(modelChoice, model.choice)}
-                          stars={engine.value && starsFor(engine.value)}
-                          onPick={pickModel}
-                          empty={query ? "No model fits that" : undefined}
-                        />
+                      optionsUntilUsed &&
+                      onEngine &&
+                      engine.value ? (
+                        // Its choices are read once a conversation on it starts: choosing it does.
+                        <div className="conversation-picker-other">
+                          <p role="note">{optionsProblem}</p>
+                          <button
+                            type="button"
+                            className="matter-menu-item"
+                            onClick={() => {
+                              close();
+                              if (engine.value) void onEngine(engine.value);
+                            }}
+                          >
+                            <span className="matter-menu-check" aria-hidden="true" />
+                            <span className="matter-menu-name">
+                              Use {current?.name ?? engine.value}
+                            </span>
+                          </button>
+                        </div>
+                      ) : (
+                        optionsProblem &&
+                        options.length === 0 &&
+                        problemPane(
+                          paneRead?.state === "failed"
+                            ? paneRead.problem
+                            : { message: optionsProblem },
+                          needsSetup,
+                        )
                       )}
-                      {effort && (
-                        <Values
-                          label={effort.name}
-                          option={effort}
-                          values={effort.values}
-                          shown={effortRuns}
-                          needed={needed === effort.id}
-                          busy={busy(effortChoice, effort.choice)}
-                          effort
-                          onPick={(value) => {
-                            close();
-                            const stored = effortChoice.choice?.value ?? effort.value;
-                            if (value !== stored || effortChoice.choice?.state === "failed")
-                              void effortChoice.pick(value);
-                          }}
-                        />
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-              <div className="conversation-picker-foot" hidden={other !== undefined}>
-                {/* Permissions and the engine's other choices, which outlive the picker. */}
-                <div ref={setFoot} className="conversation-picker-slot" />
-                {onRestart && !other && (
-                  <button
-                    type="button"
-                    className="conversation-switch conversation-reconnect"
-                    title={`Restart ${current?.name}. It keeps this conversation when it can.`}
-                    data-problem={failed ? "" : undefined}
-                    onClick={() => {
-                      close();
-                      onRestart();
-                    }}
-                  >
-                    <Icon name="restart" />
-                    <span className="conversation-switch-value">Restart {current?.name}</span>
-                  </button>
-                )}
+                      <div className="conversation-picker-columns">
+                        {model && (
+                          <Values
+                            label="Model"
+                            option={model}
+                            values={models}
+                            shown={modelRuns}
+                            needed={needed === model.id}
+                            busy={busy(modelChoice, model.choice)}
+                            stars={engine.value && starsFor(engine.value)}
+                            onPick={pickModel}
+                            empty={query ? "No model fits that" : undefined}
+                          />
+                        )}
+                        {effort && (
+                          <Values
+                            label={effort.name}
+                            option={effort}
+                            values={effort.values}
+                            shown={effortRuns}
+                            needed={needed === effort.id}
+                            busy={busy(effortChoice, effort.choice)}
+                            effort
+                            onPick={(value) => {
+                              close();
+                              const stored = effortChoice.choice?.value ?? effort.value;
+                              if (value !== stored || effortChoice.choice?.state === "failed")
+                                void effortChoice.pick(value);
+                            }}
+                          />
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+                <div className="conversation-picker-foot" hidden={other !== undefined}>
+                  {/* Permissions and the engine's other choices, which outlive the picker. */}
+                  <div ref={setFoot} className="conversation-picker-slot" />
+                  {onRestart && !other && (
+                    <button
+                      type="button"
+                      className="conversation-switch conversation-reconnect"
+                      title={`Restart ${current?.name}. It keeps this conversation when it can.`}
+                      data-problem={failed ? "" : undefined}
+                      onClick={() => {
+                        close();
+                        onRestart();
+                      }}
+                    >
+                      <Icon name="restart" />
+                      <span className="conversation-switch-value">Restart {current?.name}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
+          </Risen>
         )}
       </span>
       <Feedback label="Agent" value={shown?.name ?? "Agent"} choice={engineChoice.choice} />

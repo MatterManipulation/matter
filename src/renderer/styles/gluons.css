@@ -535,6 +535,16 @@ button.matter-gluon-chip-main:focus-visible,
 .matter-gluon-peek-body .quark-slot-view {
   max-height: 260px;
 }
+/* Upright in the hand it has an open card's height, over its chip where there
+   is too little beside it, and never past the head or the bar (`keepPlaced`). */
+@media (orientation: portrait) {
+  [data-hand] .matter-gluon-peek {
+    --menu-least: 500px;
+  }
+  [data-hand] .matter-gluon-peek-body .quark-slot-view {
+    max-height: 420px;
+  }
+}
 /* A waiting open card lifts the 420 px cap to about three quarters of its
    window's height, CSS only, on that card alone. */
 .matter-gluon-item[data-open][data-needs-you] .matter-gluon-card-body .quark-slot-view {
@@ -822,3 +832,115 @@ button.matter-gluon-chip-main:focus-visible,
 .matter-gluon-picker-off > .matter-button {
   margin-left: auto;
 }
+
+/* biome-ignore-start lint/style/noDescendingSpecificity: the hand's sizes follow the whole of the desk's */
+/* ━━ A list and its picker in the hand ━━
+   A quiet heading, then rows a finger's size, their names where a hand row's are. */
+[data-hand] .matter-gluons-head {
+  min-height: var(--matter-target);
+  /* Its + ends where the rows' own do. */
+  margin-right: -12px;
+}
+[data-hand] .matter-gluons-heading {
+  color: var(--matter-text-secondary);
+  font: 500 var(--matter-size-caption) / 1.4 var(--matter-font);
+}
+[data-hand]
+  :is(
+    .matter-gluons-hint,
+    .matter-gluon-status,
+    .matter-gluon-guidance,
+    .matter-gluon-action,
+    .matter-gluon-undo,
+    .matter-gluon-picker-line,
+    .matter-gluon-option-status,
+    .matter-gluon-picker-off
+  ) {
+  font-size: var(--matter-size-small);
+  line-height: 1.4;
+}
+[data-hand] .matter-gluon-group {
+  gap: 0;
+}
+[data-hand] .matter-gluon-main {
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-content: center;
+  gap: 2px 14px;
+  min-height: var(--matter-row);
+  padding-block: 8px;
+}
+[data-hand] :is(.matter-gluon-main, .matter-gluon-option) > .matter-gluon-title {
+  font: 500 var(--matter-size-body) / 1.3 var(--matter-font);
+}
+[data-hand] :is(.matter-gluon-main, .matter-gluon-picker) .matter-quark-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 0;
+}
+[data-hand] .matter-gluon-mark {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+}
+[data-hand] .matter-gluon-row {
+  gap: 0;
+}
+[data-hand] .matter-gluon-tool {
+  width: var(--matter-target);
+  height: var(--matter-target);
+  /* By the title's first line; the last one's glyph ends where the row does. */
+  margin: 4px 0 0;
+}
+[data-hand] .matter-gluon-tool:last-child {
+  margin-right: -6px;
+}
+[data-hand] .matter-gluon-tool svg {
+  width: 20px;
+  height: 20px;
+}
+[data-hand] .matter-gluon > .matter-gluon-guidance {
+  padding-inline-start: 40px;
+}
+[data-hand] .matter-gluon > .matter-gluon-action {
+  margin-inline-start: 34px;
+}
+[data-hand] .matter-gluon-undo {
+  min-height: var(--matter-row);
+}
+/* The picker is part of the page, under the list, with no box of its own. */
+[data-hand] .matter-gluons-foot > .matter-gluon-picker {
+  gap: 8px;
+  padding: 4px 0 0;
+  border: 0;
+  background: none;
+}
+[data-hand] .matter-gluon-picker-quark {
+  gap: 14px;
+  padding-top: 8px;
+  font: 500 var(--matter-size-caption) / 1.4 var(--matter-font);
+}
+[data-hand] .matter-gluon-picker-line {
+  padding-inline-start: 40px;
+}
+[data-hand] .matter-gluon-option {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-content: center;
+  align-items: start;
+  gap: 2px 14px;
+  min-height: var(--matter-row);
+}
+/* Under its title, where there is room for it. */
+[data-hand] .matter-gluon-option-status {
+  grid-column: 2;
+}
+[data-hand] .matter-gluon-picker-off {
+  gap: 14px;
+}
+[data-hand] .matter-gluon-check {
+  width: 18px;
+  height: 18px;
+  margin: 0 1px;
+}
+/* biome-ignore-end lint/style/noDescendingSpecificity: as above */

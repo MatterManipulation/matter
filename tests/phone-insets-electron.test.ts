@@ -41,6 +41,8 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
       buildPhonePage("compact-keyboard"),
       buildPhonePage("phone-menus"),
       buildPhonePage("phone-head"),
+      buildPhonePage("phone-bar"),
+      buildPhonePage("phone-short-sheets"),
     ]);
     await writeFile(
       join(folder, "page.html"),
@@ -201,6 +203,13 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
         expect(menu.bottom, where).toBeLessThanOrEqual(page.height - insets.bottom);
         expect(menu.left, where).toBeGreaterThanOrEqual(insets.left);
         expect(menu.right, where).toBeLessThanOrEqual(page.width - insets.right);
+        // Each is the one sheet, 8 px over the system's bar and at most 85% of the page.
+        expect(menu.bottom, where).toBeCloseTo(page.height - insets.bottom - 8, 0);
+        expect(menu.height, where).toBeLessThanOrEqual(page.height * 0.85 + 1);
+        if (page.width < 480) {
+          expect(menu.left, where).toBeCloseTo(insets.left + 8, 0);
+          expect(menu.right, where).toBeCloseTo(page.width - insets.right - 8, 0);
+        }
       }
   });
 
@@ -218,5 +227,159 @@ describe.skipIf(!drawable)("phone insets, compact keyboard, and phone menus in E
       { visible: true, hasOk: true },
     ]);
     expect(remainingAfterOk).toBe(0);
+  });
+
+  test("on its side, its keyboard up too, a full sheet scrolls as one, what is typed and its answers staying", () => {
+    const { sized } = measured.shortSheets;
+    expect(sized.map(({ height }: { height: number }) => height)).toEqual([360, 188]);
+    const head = { folder: true, up: true, name: true, save: true };
+    for (const { height, ...at } of sized) {
+      // With the keyboard up its name and answer have the rows' room.
+      expect(at.saving, `saving at ${height}`).toEqual({
+        typing: head,
+        scrolled: head,
+        last: height === 360,
+        scrolling: ["sheet"],
+        reaches: true,
+      });
+      expect(at.refused, `a save that failed at ${height}`).toBe(true);
+      // What it states scrolls over its foot, which stays.
+      expect(at.answering, `a request at ${height}`).toMatchObject({
+        typing: { send: true, cancel: true },
+        scrolled: { send: true, cancel: true },
+        last: true,
+        scrolling: ["hand-card-thing"],
+      });
+      expect(at.entered, `a folder gone into at ${height}`).toBe(0);
+      expect(at.searching, `searching at ${height}`).toMatchObject({
+        typing: { search: true, row: true },
+        last: true,
+        scrolling: ["sheet"],
+        reaches: true,
+      });
+      expect(at.picking, `picking at ${height}`).toMatchObject({
+        typing: { search: true, row: true },
+        scrolled: { search: true },
+        last: true,
+        scrolling: ["sheet"],
+        reaches: true,
+      });
+      expect(at.filling, `filling at ${height}`).toMatchObject({
+        typing: { field: true, create: true },
+        scrolled: { create: true },
+        last: true,
+        scrolling: ["sheet"],
+        reaches: true,
+      });
+    }
+  });
+
+  /** The page's own foot, over the system's bar. */
+  const foot = () => measured.phoneBar.page.height - measured.phoneBar.insets.bottom;
+
+  test("in the hand the mark is a circle at the foot of every page, in one place", () => {
+    const { bars, home } = measured.phoneBar;
+    expect(bars.both.mark).toMatchObject({ left: 12, width: 52, height: 52, bottom: foot() - 8 });
+    for (const [name, bar] of Object.entries<Record<string, unknown>>(bars)) {
+      expect(bar.mark, name).toEqual(bars.both.mark);
+      expect(bar.marks, name).toBe(1);
+    }
+    expect(home.mark).toEqual(bars.both.mark);
+  });
+
+  test("the bar holds a field and an act, either alone, or neither, on the mark's line", () => {
+    const { page, bars } = measured.phoneBar;
+    const line = { top: bars.both.mark.top, height: 52 };
+    expect(bars.both.field).toMatchObject({ ...line, left: 72, right: page.width - 72 });
+    expect(bars.both.act).toMatchObject({ ...line, width: 52, right: page.width - 12 });
+    expect(bars.field.field).toMatchObject({ ...line, left: 72, right: page.width - 12 });
+    expect(bars.field.act).toBeUndefined();
+    expect(bars.act.field).toBeUndefined();
+    expect(bars.act.act).toMatchObject({ ...line, left: 72, right: page.width - 12 });
+    expect(bars.neither).not.toHaveProperty("field");
+    for (const name of ["both", "field", "act", "neither"]) {
+      expect(bars[name].scrolls.bottom, name).toBeLessThanOrEqual(bars.both.mark.top - 8);
+      expect(bars[name].fades, name).toBe(true);
+    }
+  });
+
+  test("an act that is off says why over the bar", () => {
+    const { said } = measured.phoneBar;
+    expect(said.words).toBe("Nothing to commit yet");
+  });
+
+  test("the message box at rest is the bar's field; opened, it has the mark's room", () => {
+    const { page, bars, typing, writing } = measured.phoneBar;
+    const { mark, composer } = bars.talk;
+    expect(composer).toMatchObject({ top: mark.top, height: 52, left: 72, right: page.width - 12 });
+    expect(bars.talk.markShows).toBe(true);
+    expect(writing.composer).toMatchObject({
+      left: 12,
+      right: page.width - 12,
+      bottom: composer.bottom,
+    });
+    expect(writing.composer.height).toBeGreaterThan(52);
+    expect(writing.markShows).toBe(false);
+    expect(typing.field.left).toBe(12);
+    expect(typing.markShows).toBe(false);
+  });
+
+  test("a box that takes no words says why whole, and a card over the box has the bar's width", () => {
+    const { page, bars } = measured.phoneBar;
+    expect(bars.blocked.composer).toMatchObject({ left: 72, right: page.width - 12 });
+    expect(bars.blocked.composer.height).toBeGreaterThan(52);
+    expect(bars.blocked.composer.bottom).toBe(bars.talk.composer.bottom);
+    expect(bars.asks.card).toMatchObject({ left: 12, right: page.width - 12 });
+    expect(bars.asks.card.bottom).toBeLessThanOrEqual(bars.asks.mark.top);
+  });
+
+  test("what home's search finds takes home's place, the best over the bar, five whole with the keyboard up", () => {
+    const { page, insets, home, sized } = measured.phoneBar;
+    const [, typing, onItsSide] = sized;
+    const whole = ({ list, rows }: typeof home.search) =>
+      rows.filter(
+        (row: typeof list) => row.top >= list.top && row.bottom <= list.bottom && row.height >= 52,
+      ).length;
+    const { list, rows, field, homeShows, homeAfter } = home.search;
+    expect(list).toMatchObject({ top: insets.top, left: 0, right: page.width });
+    expect(list.bottom).toBeLessThanOrEqual(field.top);
+    // Best first, drawn upwards, the list starting at it.
+    expect(rows[0].bottom).toBe(list.bottom - 12);
+    expect(rows[1].bottom).toBe(rows[0].top);
+    for (const row of rows) expect(row.right).toBeLessThanOrEqual(page.width);
+    expect(homeShows).toBe(false);
+    expect(homeAfter).toBe(true);
+    expect(whole(typing.home.search)).toBeGreaterThanOrEqual(5);
+    expect(whole(onItsSide.home.search)).toBeGreaterThanOrEqual(1);
+  });
+
+  test("what home's search finds keeps its place while the keyboard moves the bar, and ends over it after", () => {
+    const { list, field, risen } = measured.phoneBar.home.search;
+    expect(risen.halfUp.field.top).toBeLessThan(field.top - 50);
+    expect(risen.halfUp.list).toEqual(list);
+    expect(risen.up.list.top).toBe(list.top);
+    expect(risen.up.list.bottom).toBeLessThanOrEqual(risen.up.field.top);
+    expect(risen.up.list.height).toBeGreaterThan(300);
+  });
+
+  test("home's tiles stay over the bar as its lines scroll, on its side in one row", () => {
+    const { page, insets, home, sized } = measured.phoneBar;
+    expect(home.field).toMatchObject({ top: home.mark.top, left: 72, right: page.width - 12 });
+    expect(home.tiles).toHaveLength(10);
+    expect(home.tiles[0].left).toBe(home.tiles[5].left);
+    expect(home.tiles[9].bottom).toBeLessThanOrEqual(home.mark.top);
+    expect(home.activity.bottom).toBeLessThanOrEqual(home.tiles[0].top);
+    expect(home.heading.top).toBeGreaterThanOrEqual(insets.top);
+    // Its counts are on the dots' line, over the first of what they count.
+    expect(home.heading.top + home.heading.bottom).toBe(home.dots.top + home.dots.bottom);
+    expect(home.activity.top).toBeGreaterThanOrEqual(home.heading.bottom);
+    const [turned] = sized;
+    expect(turned.home.mark).toMatchObject({ height: 44, bottom: turned.page.height - 8 });
+    expect(new Set(turned.home.tiles.map((tile: { top: number }) => tile.top)).size).toBe(1);
+    expect(turned.both.act).toMatchObject({
+      height: 44,
+      top: turned.both.mark.top,
+      right: turned.page.width - turned.insets.right - 12,
+    });
   });
 });

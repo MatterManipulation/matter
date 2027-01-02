@@ -98,6 +98,23 @@ describe("quark agents' sessions", () => {
   );
 
   it.effect(
+    "tells where its conversation opens as its quark last said, and records none of it",
+    () =>
+      Effect.gen(function* () {
+        const { home, sessions, changes, descriptor } = yield* setup();
+        const at = (id: string) => ({ kind: "place" as const, view: "thread", params: { id } });
+        const told = () => changes.at(-1)?.about?.opens;
+        yield* sessions.get(owner("c1-builder"), { ...descriptor, opens: at("one") }, "t");
+        yield* sessions.send(owner("c1-builder"), person("m1", "Go"));
+        expect(told()).toEqual(at("one"));
+        yield* sessions.get(owner("c1-builder"), { ...descriptor, opens: at("two") }, "t");
+        yield* TestClock.adjust(1_000);
+        expect(told()).toEqual(at("two"));
+        expect(yield* loadDescriptor(home, "inst-a", "c1-builder")).toEqual(descriptor);
+      }).pipe(Effect.provide(wholeFiles)),
+  );
+
+  it.effect(
     "refuses another folder for an agent already recorded, and a folder that isn't one",
     () =>
       Effect.gen(function* () {

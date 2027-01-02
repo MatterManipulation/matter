@@ -70,14 +70,14 @@
 .engine-card-here {
   margin-top: 2px;
   color: var(--matter-text-faint);
-  font: 400 12px var(--matter-font);
+  font: 400 var(--matter-size-small) var(--matter-font);
 }
 .engine-card-account,
 .access-card-line {
   display: block;
   margin-top: 4px;
   color: var(--matter-text-secondary);
-  font: 400 12px var(--matter-font);
+  font: 400 var(--matter-size-small) var(--matter-font);
 }
 .engine-card:hover:not(:disabled),
 .access-card:hover:not(:disabled) {
@@ -106,7 +106,7 @@
 .engine-setup-elsewhere {
   margin: 0;
   color: var(--matter-text-secondary);
-  font-size: 13px;
+  font-size: var(--matter-size-body);
 }
 /* Its dots lead the words, so their room is after them. */
 .engine-status > .matter-working {
@@ -130,7 +130,7 @@
   margin: 0;
 }
 .engine-setup-signin {
-  font-size: 13px;
+  font-size: var(--matter-size-body);
 }
 .engine-setup-code {
   display: flex;
@@ -139,7 +139,7 @@
 }
 .engine-setup-problem {
   color: var(--matter-danger);
-  font-size: 13px;
+  font-size: var(--matter-size-body);
 }
 .engine-setup-problem p + p {
   color: var(--matter-text-secondary);

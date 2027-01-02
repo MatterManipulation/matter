@@ -5,9 +5,12 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { focusBack } from "../focus-back.ts";
 import type { ConversationMatch } from "./find.ts";
 import { drawnForFind } from "./find-owner.ts";
+import { laidOutTop } from "./transcript-geometry.ts";
+
 export function useTranscriptFind({
   scroller,
   inView,
+  inInk,
   setFollowing,
   kept,
   place,
@@ -15,6 +18,8 @@ export function useTranscriptFind({
   scroller: RefObject<HTMLDivElement | null>;
   /** How much of the conversation is in view: what its box leaves. */
   inView(): number;
+  /** The part of it that is read whole. */
+  inInk(): { top: number; bottom: number };
   setFollowing(now: boolean): void;
   kept: RefObject<{ row: HTMLElement; at: number } | undefined>;
   place(element: HTMLElement, top: number): void;
@@ -33,17 +38,34 @@ export function useTranscriptFind({
       if (!element || !range || typeof range.getBoundingClientRect !== "function") return;
       setFollowing(false);
       kept.current = undefined;
-      const top = range.getBoundingClientRect().top - element.getBoundingClientRect().top;
-      const height = inView();
-      if (top < 24 || top > height - 48) place(element, element.scrollTop + top - height / 3);
+      const match = range.getBoundingClientRect();
+      const top = match.top - element.getBoundingClientRect().top;
+      const ink = inInk();
+      // Its lines whole.
+      if (top < ink.top || top + Math.max(24, match.height) > ink.bottom)
+        place(element, element.scrollTop + top - inView() / 3);
     },
-    [inView, place, setFollowing, kept, scroller],
+    [inView, inInk, place, setFollowing, kept, scroller],
   );
+  /** On a compact page Find has room of its own over the first words, which
+   * comes and goes with it: what is read stays where it is, or the row already
+   * kept there. */
+  const stay = () => {
+    const element = scroller.current;
+    if (kept.current || !element?.closest("[data-compact]")) return;
+    const row = [...element.querySelectorAll<HTMLElement>("[data-row]")].find(
+      (each) => laidOutTop(each, element) + each.offsetHeight > element.scrollTop,
+    );
+    if (row) kept.current = { row, at: laidOutTop(row, element) - element.scrollTop };
+  };
   /** Matter's Find command, for this conversation (`findOwner`): it searches
    * it, earlier rows included. The shell's shortcut registry decides when. */
   const findKey = useEffectEvent(() => {
     setFollowing(false);
-    if (finding === 0) foundFrom.current = document.activeElement;
+    if (finding === 0) {
+      foundFrom.current = document.activeElement;
+      stay();
+    }
     setFinding((times) => times + 1);
   });
   useEffect(() => {
@@ -57,6 +79,7 @@ export function useTranscriptFind({
     setFoundFold((before) => ({ keys: new Set(match?.folds ?? []), at: before.at + 1 }));
   };
   const closeFind = () => {
+    stay();
     setFinding(0);
     setFindMatch(undefined);
     setFoundFold((before) => ({ keys: new Set(), at: before.at + 1 }));

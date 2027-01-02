@@ -16,18 +16,22 @@ import {
 } from "./title-row.ts";
 
 /** Where Matter's mark is drawn, in CSS pixels on the page: on the stage, top
- * centre, while the first open holds the screen; in the title row, at its
- * start and as wide as Settings says, everywhere else. */
+ * centre, while the first open holds the screen; in the hand, in a circle at
+ * the start of the bar at the page's foot; in the title row, at its start and
+ * as wide as Settings says, everywhere else. */
 export interface MarkPlace {
+  at: "stage" | "row" | "bar" | "card";
   width: number;
-  /** Its canvas's top left; on the stage, its top, centred across. */
+  /** Its canvas's top left; on the stage, its top, centred across; in the bar,
+   * from the middle of its circle, which the page's styles place (nucleus.css). */
   canvas: { left: number | null; top: number };
   /** The pointer's room on the canvas, for a growth, centred across it. */
   hit(growth: number): { top: number; width: number; height: number };
   /** How far inside the canvas's right edge the updates dot sits, so its right
    * edge aligns with the mark's own end (`end`) at every mark size. */
   dotInset: number;
-  /** Where the first open's cards start under it. */
+  /** Where the first open's cards start under it; in the hand, the small bar's
+   * under a window's head. */
   drop: number;
 }
 
@@ -46,6 +50,7 @@ export function shownMarkWidth(size: number, room: TitleRowRoom, compact: boolea
 export function stageMark(): MarkPlace & { middle: number } {
   const { canvas, extent, centre } = markLayout(STAGE_MARK_WIDTH, 1);
   return {
+    at: "stage",
     width: STAGE_MARK_WIDTH,
     canvas: { left: null, top: 0 },
     hit: (growth) => markHit(STAGE_MARK_WIDTH, growth, TITLE_ROW_HEIGHT),
@@ -80,6 +85,7 @@ export function rowMark(
   const end = left + extent.width;
   const canvasEnd = canvasLeft + canvas.width;
   return {
+    at: "row",
     width,
     canvas: { left: canvasLeft, top },
     // The whole header's height, as wide as the shapes.
@@ -96,6 +102,41 @@ export function rowMark(
   };
 }
 
+/** How wide the mark is drawn in the hand: its shapes 46 px across, clear of
+ * its circle's edge even on its side, where that is 44 (`--matter-bar`). */
+const HAND_MARK_WIDTH = 43;
+/** The bar in the hand, as the page's styles draw it (`--matter-bar`, dock.css):
+ * how far it keeps from the page's sides and foot, and how tall it is upright. */
+const HAND_BAR = { side: 12, foot: 8, height: 52 } as const;
+/** How far down the page a window's head reaches in the hand: a list's, the taller. */
+const HAND_HEAD = 56;
+
+/** The middle of the mark's circle in the hand, from the page's left. */
+export const HAND_MARK_MIDDLE = HAND_BAR.side + HAND_BAR.height / 2;
+/** Where the small bar starts in the hand: under the window's head, or over
+ * home at the top. A page too short for its head has it at the top too, by the
+ * one rule that takes the head away (compact.css). */
+export function handCardTop(home: boolean): number {
+  return home ? HAND_BAR.foot : HAND_HEAD + HAND_BAR.foot;
+}
+
+/** The mark in the hand, in the bar at the foot of a page `height` tall. */
+export function handMark(height: number): MarkPlace & { middle: { x: number; y: number } } {
+  const { canvas, extent, centre, unit } = markLayout(HAND_MARK_WIDTH, 1);
+  return {
+    at: "bar",
+    width: HAND_MARK_WIDTH,
+    canvas: { left: -canvas.width / 2, top: -Math.round(centre.y + unit * 0.04) },
+    hit: () => ({ top: 0, width: HAND_BAR.height, height: HAND_BAR.height }),
+    dotInset: Math.round((canvas.width - extent.width) / 2),
+    drop: handCardTop(false),
+    middle: {
+      x: HAND_MARK_MIDDLE,
+      y: height - HAND_BAR.foot - HAND_BAR.height / 2,
+    },
+  };
+}
+
 /** How wide the mark is drawn in a card's place for it (`.mark-card-seat`):
  * one that asks shows it as a pulsar, whose thin beam wants more of it. */
 const SEAT_MARK_WIDTH = { asks: 54, tells: 38 } as const;
@@ -107,6 +148,7 @@ export function seatMark(seat: SeatPlace): MarkPlace {
   const { canvas, extent, centre, unit } = markLayout(width, 1);
   const top = Math.round(seat.y - (centre.y + unit * 0.04));
   return {
+    at: "card",
     width,
     canvas: { left: Math.round(seat.x - canvas.width / 2), top },
     hit: (growth) => ({

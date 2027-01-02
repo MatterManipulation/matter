@@ -1,4 +1,4 @@
-import { Button, ListState, ProblemNotice, SettingsCard } from "@matter/ui";
+import { Button, ListState, ProblemNotice, SettingsCard, useInHand, WindowDock } from "@matter/ui";
 import {
   SCHEDULE_GROUPS,
   type ScheduleEditing,
@@ -17,7 +17,7 @@ import { MatterSign } from "../../ui/conversation/marks.tsx";
 import { QuarkIcon } from "../../ui/QuarkIcon.tsx";
 import { NavIcon } from "../nav-icon.tsx";
 import { SourceIcon } from "../SourceIcon.tsx";
-import { PageActions } from "./Setting.tsx";
+import { PageActions, useAwayReason } from "./Setting.tsx";
 
 /** The conversation a schedule writes to, as its row names it, and where a
  * press takes the person: Matter's, a quark's agent (`agent`, its own name,
@@ -74,19 +74,24 @@ export function SchedulesSettings({
   const shown = useScheduleBook();
   const [editing, setEditing] = useState<ScheduleEditing>();
   const schedules = shown.status === "ready" ? shown.schedules : [];
-  const add = (
-    <Button
-      size="sm"
-      variant="ghost"
-      icon={<NavIcon name="add" />}
-      onClick={() => setEditing({ conversation: { kind: "matter" }, sendsTo: "Matter" })}
-    >
-      New schedule
-    </Button>
+  const hand = useInHand();
+  const disabled = useAwayReason();
+  const make = () => setEditing({ conversation: { kind: "matter" }, sendsTo: "Matter" });
+  const add = hand ? (
+    <WindowDock
+      label="Schedules"
+      lead={{ label: "New schedule", quiet: true, disabled, onSelect: make }}
+    />
+  ) : (
+    <PageActions>
+      <Button size="sm" variant="ghost" icon={<NavIcon name="add" />} onClick={make}>
+        New schedule
+      </Button>
+    </PageActions>
   );
   return (
     <>
-      <PageActions>{add}</PageActions>
+      {add}
       {shown.status === "loading" && <ListState tone="loading">Loading schedules…</ListState>}
       {shown.status === "failed" && <ProblemNotice problem={shown.problem} />}
       {shown.status === "ready" && shown.unsaved && (

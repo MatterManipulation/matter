@@ -1,6 +1,7 @@
 import { open as openFile, readFile } from "node:fs/promises";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberHandle from "effect/FiberHandle";
@@ -315,6 +316,7 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
         quark: owner.quark,
         name: descriptor.name,
         ...(descriptor.place ? { place: descriptor.place } : {}),
+        ...(descriptor.opens ? { opens: descriptor.opens } : {}),
       },
     });
     Queue.offerUnsafe(running.restRequested, undefined);
@@ -371,7 +373,8 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     Effect.provideService(References.PreventSchedulerYield, true),
   );
   /** The same agent asked for again: its folder is fixed; name,
-   * instructions and place take the latest, the instructions before its next prompt. */
+   * instructions, place and where it opens take the latest, the instructions
+   * before its next prompt. */
   const reopened = Effect.fn("QuarkSessions.reopened")(function* (
     running: Running,
     asked: AgentDescriptor,
@@ -382,7 +385,8 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     if (
       recorded.name !== descriptor.name ||
       recorded.instructions !== descriptor.instructions ||
-      recorded.place !== descriptor.place
+      recorded.place !== descriptor.place ||
+      !Equal.equals(recorded.opens, descriptor.opens)
     ) {
       yield* inHome(
         saveDescriptor(
@@ -413,7 +417,9 @@ export const makeQuarkSessions = Effect.fn("QuarkSessions.make")(function* (deps
     recorded: AgentDescriptor | undefined,
   ) {
     const engine = asked.engine ?? recorded?.engine ?? (yield* deps.matterEngine);
-    return yield* checked(() => validDescriptor({ ...asked, engine }));
+    const kept = yield* checked(() => validDescriptor({ ...asked, engine }));
+    // Said at each open, it is in no record (`AgentDescriptor.opens`).
+    return asked.opens ? { ...kept, opens: asked.opens } : kept;
   });
   const start = Effect.fn("QuarkSessions.start")(function* (
     owner: QuarkAgentOwner,

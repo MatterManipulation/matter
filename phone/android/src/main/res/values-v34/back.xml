@@ -1,0 +1,4 @@
+<resources>
+    <!-- Android 14 tells an app how far a back gesture is (BackGesture.kt). -->
+    <bool name="matter_back_gesture">true</bool>
+</resources>

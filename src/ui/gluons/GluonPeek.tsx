@@ -44,6 +44,7 @@ export function GluonPeek({ gluon, item, anchor, onClose }: GluonPeekProps) {
   const peek = useRef<HTMLDivElement>(null);
   const into = frame?.dialogs?.layer ?? document.body;
   const fixed = into === document.body;
+  const hand = frame?.hand;
   const returnFocus = () =>
     focusBack(anchor.current?.querySelector(".matter-gluon-chip-main") ?? anchor.current, {
       preventScroll: true,
@@ -75,7 +76,7 @@ export function GluonPeek({ gluon, item, anchor, onClose }: GluonPeekProps) {
   useLayoutEffect(() => {
     const element = peek.current;
     if (!host || !element) return;
-    return keepPlaced(element, () => {
+    const place = () => {
       const rect = anchor.current?.getBoundingClientRect();
       if (!rect) return undefined;
       const box = fixed
@@ -85,8 +86,11 @@ export function GluonPeek({ gluon, item, anchor, onClose }: GluonPeekProps) {
       element.style.setProperty("--peek-below", `${rect.bottom - box.top}px`);
       element.style.setProperty("--peek-above", `${box.bottom - rect.top}px`);
       return rect;
-    });
-  }, [anchor, fixed, host, into]);
+    };
+    // Upright in the hand it keeps over the chip's bar; on its side a phone has no room for that.
+    const upright = () => hand && window.innerHeight > window.innerWidth;
+    return keepPlaced(element, place, () => (upright() && anchor.current) || element);
+  }, [anchor, fixed, hand, host, into]);
   if (!host) return null;
   // Hand focus back to the chip before opening the target so closing Large
   // through ModalBackdrop returns focus to the chip instead of document.body.

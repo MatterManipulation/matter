@@ -3,11 +3,8 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { QuestionField } from "../src/sdk/agent-questions.ts";
 import type { AnswerBox, AnswerSlot } from "../src/ui/conversation/answer-box.ts";
-import {
-  PRESS_BEAT_MS,
-  QuestionForm,
-  type QuestionReply,
-} from "../src/ui/conversation/QuestionForm.tsx";
+import { QuestionForm, type QuestionReply } from "../src/ui/conversation/QuestionForm.tsx";
+import { PRESS_BEAT_MS } from "../src/ui/conversation/question-answer.ts";
 import { pressKey as key, typeInto as type } from "./page-controls.ts";
 import { container, root, rootPerTest } from "./page-root.ts";
 

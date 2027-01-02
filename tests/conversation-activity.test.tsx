@@ -126,6 +126,24 @@ test("Matter waiting precedes a quark working, with names, states and elapsed ti
   expect(shown.closed).toEqual([true, true]);
 });
 
+test("a finished plan is under what needs the person, never under work", async () => {
+  await show(null, [
+    code,
+    {
+      ...code,
+      owner: { ...owner, key: "plan" },
+      name: "Split it",
+      activity: { state: "plan", since: NOW - 60_000 },
+    },
+  ]);
+  const under = (heading: string) =>
+    [...container.querySelectorAll(`fieldset[aria-label="${heading}"] [role="menuitem"]`)].map(
+      (each) => each.getAttribute("aria-label"),
+    );
+  expect(under("Needs you")).toEqual(["Code · Split it, Plan ready"]);
+  expect(under("Working")).toEqual(["Code · Fix navigation, Working"]);
+});
+
 test("only a confirmation's exact conversation waits, and several requests remain one row", () => {
   const request: ConfirmationRequest = {
     id: "confirm",

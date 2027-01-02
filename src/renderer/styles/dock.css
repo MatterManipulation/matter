@@ -46,7 +46,7 @@
 }
 /* Its words are as far in as a search's, take the room there is and are cut
    short; a run of controls in it keeps its size, and each is 40 px and round. */
-:where(.matter-dock > span) {
+:where(.matter-dock > span, .matter-dock-field > span) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -54,7 +54,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:where(.matter-dock > button, .matter-dock > :not(.matter-search) > button) {
+:where(
+  .matter-dock > button,
+  .matter-dock > :not(.matter-search) > button,
+  .matter-dock-field > :not(.matter-search) > button
+) {
   min-width: 40px;
   min-height: 40px;
   border-radius: var(--matter-radius-pill);
@@ -111,4 +115,212 @@
     min-height: 44px;
     padding-block: 1px;
   }
+}
+
+/* ━━ In the hand: the bar ━━
+   One row at the foot of every page, the mark at its start (nucleus.css), then
+   the page's field and its act, each a shape of its own. Its room is a page's
+   with a dock or without: the mark stands there alone, and what scrolls ends
+   over it. A page whose picture runs to the screen's edge lies under it by a
+   margin of its own, less `--matter-bar-room`. */
+.app-root[data-hand] .matter-dock-foot {
+  --dock-band: calc(var(--matter-bar) + 20px);
+  position: relative;
+  z-index: 1;
+  display: block;
+  box-sizing: border-box;
+  min-height: var(--dock-band);
+  padding: 12px 12px 8px calc(20px + var(--matter-bar));
+  pointer-events: none;
+}
+.app-root[data-hand] .matter-dock-foot > * {
+  pointer-events: auto;
+}
+/* The mark steps aside for the words being typed, in the bar or over it, and the bar has its room. */
+:root[data-hand]:has(
+    :is(
+        input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+        textarea,
+        [contenteditable]:not([contenteditable="false"])
+      ):focus
+  )
+  .matter-dock-foot {
+  padding-inline-start: 12px;
+}
+/* A side that holds a layout has its sides' own, and a conversation has its box. */
+.app-root[data-hand]
+  :is(.floating-window-body, .matter-sidebar-main, .matter-end-panel):has(
+    .matter-sidebar-layout,
+    .conversation-dock
+  )
+  > .matter-dock-foot:empty {
+  display: none;
+}
+/* Over a keyboard that took of the page's height the mark has stepped aside: no
+   room is kept for it alone. */
+:root[data-keyboard-took] .app-root[data-hand] .matter-dock-foot:empty {
+  display: none;
+}
+.app-root[data-hand] .matter-dock:not(.palette-dock) {
+  align-items: stretch;
+  gap: 8px;
+  min-height: var(--matter-bar);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.app-root[data-hand] :is(.matter-dock-field, .palette-dock) {
+  box-sizing: border-box;
+  height: var(--matter-bar);
+  min-height: 0;
+  padding: 0 5px;
+  border: 1px solid var(--matter-glass-edge);
+  border-radius: 26px;
+  background: var(--compact-glass);
+  box-shadow: var(--matter-edge-light), var(--matter-shadow-small);
+  font-size: var(--matter-size-body);
+}
+.matter-dock-field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.matter-dock-field:empty {
+  display: none;
+}
+.app-root[data-hand] .matter-dock:has(.matter-search:focus-within) {
+  box-shadow: none;
+}
+.app-root[data-hand]
+  :is(.matter-dock-field:has(.matter-search:focus-within), .palette-dock:has(> input:focus)) {
+  box-shadow: var(--matter-focus-ring), var(--matter-shadow-small);
+}
+/* Its magnifier is home's, and its words begin where home's do. */
+.app-root[data-hand] .matter-dock-field > .matter-search {
+  gap: 10px;
+  padding-inline-start: 11px;
+  font-size: var(--matter-size-body);
+}
+.app-root[data-hand] .matter-dock-field > .matter-search > .matter-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+/* Over the magnifier and its room, so the whole field takes the press (touch.css). */
+.app-root[data-hand] .matter-dock-field > .matter-search > input {
+  margin-inline-start: -42px;
+  padding-inline-start: 42px;
+}
+/* Words that may run on: the pill grows upwards with their lines, to five, and
+   then they scroll. The room over and under them is the border's, so no line
+   shows cut there and a press on it types; a web view without field-sizing
+   keeps to one line. */
+.app-root[data-hand] .matter-dock-field:has(> textarea) {
+  height: auto;
+  min-height: var(--matter-bar);
+}
+.app-root[data-hand] .matter-dock-field:has(> textarea:focus) {
+  box-shadow: var(--matter-focus-ring), var(--matter-shadow-small);
+}
+.app-root[data-hand] .matter-dock-field > textarea {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: calc(1lh + 28px);
+  min-height: 0;
+  max-height: calc(5lh + 28px);
+  margin: 0;
+  padding: 0 11px;
+  border: 0 solid transparent;
+  border-block-width: 14px;
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  box-shadow: none;
+  color: var(--matter-text);
+  font: var(--matter-size-body) / 22px var(--matter-font);
+}
+.app-root[data-hand] .matter-dock-field > textarea::placeholder {
+  color: var(--matter-text-faint);
+}
+@supports (field-sizing: content) {
+  .app-root[data-hand] .matter-dock-field > textarea {
+    height: auto;
+    field-sizing: content;
+  }
+}
+/* One line of a quark's own words: the pill is its box and has its ring. */
+.app-root[data-hand] .matter-dock-field:has(> input:not([type="range"]):focus) {
+  box-shadow: var(--matter-focus-ring), var(--matter-shadow-small);
+}
+.app-root[data-hand] .matter-dock-field > input:not([type="range"]) {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 11px;
+  border: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  color: var(--matter-text);
+  font: var(--matter-size-body) / 22px var(--matter-font);
+  text-overflow: ellipsis;
+}
+.app-root[data-hand] .matter-dock-field > input::placeholder {
+  color: var(--matter-text-faint);
+}
+/* The act: a circle after the field, or in words, as wide as the bar, alone. It
+   stays at the foot of a field that has grown. */
+.app-root[data-hand] .matter-dock:not(.palette-dock) > .matter-dock-lead {
+  display: flex;
+  align-items: flex-end;
+}
+.app-root[data-hand] .matter-dock-lead:only-child {
+  flex: 1;
+}
+.app-root[data-hand] .matter-dock-lead:only-child > .matter-button {
+  flex: 1;
+  min-width: 0;
+}
+.app-root[data-hand] .matter-dock:not(.palette-dock) > .matter-dock-lead > .matter-button {
+  min-height: var(--matter-bar);
+  border-radius: 26px;
+  box-shadow: var(--matter-shadow-small);
+  font-size: var(--matter-size-body);
+  font-weight: 600;
+}
+.app-root[data-hand]
+  .matter-dock:not(.palette-dock)
+  > .matter-dock-lead
+  > .matter-button[data-icon-only] {
+  width: var(--matter-bar);
+  height: var(--matter-bar);
+}
+.app-root[data-hand]
+  .matter-dock:not(.palette-dock)
+  > .matter-dock-lead
+  > [data-icon-only]
+  .matter-button-icon {
+  width: 22px;
+  height: 22px;
+}
+/* Not the next step, or off: the bar's own fill, never the accent's. */
+.app-root[data-hand]
+  .matter-dock:not(.palette-dock)
+  > .matter-dock-lead
+  > .matter-button:not([data-variant], [data-active]) {
+  border-color: var(--matter-glass-edge);
+  background: var(--compact-glass);
+  color: var(--matter-text);
+}
+.app-root[data-hand] .matter-dock-lead > .matter-button[aria-disabled="true"] {
+  /* Solid still: whatever the page shows lies under it. */
+  opacity: 1;
+  color: var(--matter-text-faint);
 }

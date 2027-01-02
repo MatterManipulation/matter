@@ -1,10 +1,11 @@
 import { Tooltip } from "@matter/ui";
-import { useEscapeLayer } from "@matter/ui/host";
+import { holdFrom, useEscapeLayer } from "@matter/ui/host";
 import {
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
+  type TouchEvent as ReactTouchEvent,
   type RefObject,
   useCallback,
   useEffect,
@@ -17,12 +18,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type ThemePalette, themeVariables } from "../sdk/appearance.ts";
+import { moveFocus } from "../ui/focus-back.ts";
 import { tabStops } from "../ui/tab-stops.ts";
 import { markNow, onFrames } from "./clock.ts";
 import type { CommandKey } from "./command-key.ts";
 import { listenForDoubleTap } from "./double-tap.ts";
 import { type MarkPainter, markPainter } from "./mark-painter.ts";
-import { barMark, type MarkPlace, seatMark, warpLean } from "./mark-place.ts";
+import { barMark, HAND_MARK_MIDDLE, type MarkPlace, seatMark, warpLean } from "./mark-place.ts";
 import { useSeatPlace } from "./mark-seat.ts";
 import { isArrow, menuStep } from "./menu-keys.ts";
 import { motionMs, motionStill, motionToken } from "./motion.ts";
@@ -106,7 +108,7 @@ function usePaintedMark(
     pausing = false,
     voice,
     warped,
-    lost,
+    made,
     onLost,
   }: {
     palette: ThemePalette;
@@ -124,8 +126,9 @@ function usePaintedMark(
     /** How many times it has opened out of a point (`useWarp`), each as what
      * it turned to on the way. */
     warped: number;
-    /** How many canvases GPU resets have ended; `onLost` counts one, and the next is `canvas`. */
-    lost: number;
+    /** Which canvas `canvas` is: another after a GPU reset, which `onLost` counts, and where the
+     * hand draws it apart from its circle. */
+    made: string;
     onLost: () => void;
   },
 ) {
@@ -143,14 +146,14 @@ function usePaintedMark(
   useEffect(() => {
     const target = canvas.current;
     if (!target) return;
-    const made = markPainter(target, onLost);
-    painter.current = made;
+    const next = markPainter(target, onLost);
+    painter.current = next;
     repaint.current();
     return () => {
-      made.dispose();
+      next.dispose();
       painter.current = null;
     };
-  }, [canvas, lost, onLost]);
+  }, [canvas, made, onLost]);
   // What it shows follows what Matter is doing, flowing from where it is;
   // still, it paints each change once. Turning to what it already shows changes nothing.
   useEffect(() => {
@@ -206,15 +209,11 @@ export interface NucleusControl {
 }
 
 /** As the first open ends, the mark moves from the stage to its place in the
- * title row, from where it was drawn and as large, once. */
-function useMoveToRow(
-  nucleus: RefObject<HTMLDivElement | null>,
-  art: RefObject<HTMLSpanElement | null>,
-  inRow: boolean,
-) {
+ * title row (in the hand, the bar), from where it was drawn and as large, once. */
+function useMoveToRow(art: RefObject<HTMLSpanElement | null>, inRow: boolean) {
   const was = useRef<{ inRow: boolean; rect: DOMRect } | null>(null);
   useLayoutEffect(() => {
-    const element = nucleus.current;
+    const element = art.current?.parentElement;
     if (!element || !art.current) return;
     // The art's own box: the nucleus starts at the pointer's room, a place's own distance above or below it.
     const rect = art.current.getBoundingClientRect();
@@ -235,7 +234,7 @@ function useMoveToRow(
         easing: motionToken("--matter-ease-move") || "ease-in-out",
       },
     );
-  }, [nucleus, art, inRow]);
+  }, [art, inRow]);
 }
 
 /** The colour of the point of light the mark warps through: its own, as bright
@@ -246,8 +245,22 @@ function flashOf(inks: StreamInks, state: MarkState): string {
   return paint ? `rgb(${paint.join(" ")})` : "currentColor";
 }
 
+/** In the hand the windows under home take no keys and are read to no one: it
+ * shows in their place. They are back in the draw that puts it away, before a
+ * window it opened takes the focus. */
+function useHomeHolds(open: boolean) {
+  useLayoutEffect(() => {
+    const workspace = open && document.querySelector<HTMLElement>(".matter-workspace");
+    if (!workspace) return;
+    workspace.inert = true;
+    return () => {
+      workspace.inert = false;
+    };
+  }, [open]);
+}
+
 /** How near a card's place is to the mark's own for the mark to be simply
- * there: a phone's card opens out of the mark. */
+ * there: a narrow window's card opens out of the mark. */
 const NEAR = 40;
 
 /**
@@ -305,11 +318,14 @@ function useBarHolds(open: boolean, mark: RefObject<HTMLButtonElement | null>) {
  * on a desktop the bar, centred over the windows, which a scrim dims, the
  * mark's art warping to over it (`useWarp`) while its button stays in the
  * row; filling a compact page, home. While a card shows, the mark is in the
- * place the card keeps for it (`markSeat`), its button with it. With no window
+ * place the card keeps for it (`markSeat`), and its button with it; the
+ * hand's cards keep none, and it stays in its circle. With no window
  * or card up, it opens by itself, the bar without its scrim, and can be
  * closed as usual. It moves up to MARK_FPS frames a second, only while it is
  * shown, and stops where it is while nothing happens and the person is in
- * another window; under reduced motion it holds each shape still.
+ * another window; under reduced motion it holds each shape still. In the hand
+ * it sits in the bar at the page's foot: a press goes home, and at home back to
+ * the window that was in front; held, it opens the open windows (`onHold`).
  */
 export function Nucleus({
   palette,
@@ -331,6 +347,7 @@ export function Nucleus({
   command,
   dictation,
   voice,
+  onHold,
   cardTop = 0,
 }: {
   palette: ThemePalette;
@@ -375,6 +392,8 @@ export function Nucleus({
   dictation: MarkState["dictation"];
   /** How loud the person speaks now (0–1), while dictation listens. */
   voice: () => number;
+  /** In the hand, what holding it opens. */
+  onHold?: (() => void) | undefined;
   /** Where the page's cards start, which moves the mark with one. */
   cardTop?: number;
 }) {
@@ -391,6 +410,7 @@ export function Nucleus({
   const barred = !fills;
   const button = useRef<HTMLButtonElement>(null);
   const { noteFocus, focusBack, releaseWorkspace } = useBarHolds(barred && open, button);
+  useHomeHolds(!barred && open && place.at === "bar");
   // As the page starts, home kept showing shows whatever is open behind it.
   const starting = useRef(kept?.shown ?? false);
   const filled = useRef(fills);
@@ -424,12 +444,14 @@ export function Nucleus({
   const figure = useRef<HTMLSpanElement>(null);
   const flash = useRef<HTMLSpanElement>(null);
   const { taken, seated } = useSeatPlace(cardTop);
+  const inHand = place.at === "bar";
   /** The middle of each spot it can be drawn at, and how wide it is there. */
   const spots = {
     home: {
       // On the stage, centred across.
-      x:
-        place.canvas.left === null
+      x: inHand
+        ? HAND_MARK_MIDDLE
+        : place.canvas.left === null
           ? window.innerWidth / 2
           : place.canvas.left + markLayout(place.width, 1).canvas.width / 2,
       y: place.canvas.top + markLayout(place.width, 1).centre.y,
@@ -457,15 +479,16 @@ export function Nucleus({
     waiting,
     notified,
     trouble,
-    pointing: hovering || open,
+    // In its circle in the hand it keeps its size.
+    pointing: (hovering || open) && !inHand,
     dictation,
   };
   const inBar = spot === "bar";
   // Its button goes with it to a card; over the bar it stays in the row.
   const drawn = spot === "card" && seated ? seatMark(seated) : place;
   const { width } = drawn;
-  const inRow = place.canvas.left !== null;
-  useMoveToRow(nucleus, art, inRow);
+  const inRow = place.at !== "stage";
+  useMoveToRow(art, inRow);
   const growth = growthFor(state);
   const box = markLayout(width, 1).canvas;
   /** How wide it is drawn now, over the bar too. */
@@ -473,6 +496,7 @@ export function Nucleus({
   const hit = drawn.hit(growth);
   const bar = barMark();
   const inks = useThemeInks(palette);
+  const made = `${lost}${inHand ? " in the hand" : ""}`;
   // Under a finger it rests at rest, a phone's battery and its scrolling's
   // frames kept: it moves while an agent works, something waits for the
   // person, or dictation listens. With a mouse it moves as ever while the
@@ -491,7 +515,7 @@ export function Nucleus({
     pausing: !here && atRest,
     voice,
     warped,
-    lost,
+    made,
     onLost,
   });
 
@@ -500,7 +524,7 @@ export function Nucleus({
   const close = useCallback(() => {
     if (barred) focusBack.current = true;
     setOpen(false);
-    if (!barred) button.current?.focus();
+    if (!barred) moveFocus(button.current);
   }, [barred, focusBack]);
   const handOver = useCallback(() => {
     if (!barred) return close();
@@ -546,7 +570,9 @@ export function Nucleus({
   // while nothing opened over it.
   // Filling the page it is home, the page's root: Escape closes it, the page's Back never does.
   // The bar's field takes Escape itself: it goes back from a row's actions first.
-  useEscapeLayer(close, open && !barred, undefined, { root: fills });
+  // In the hand with no window to go back to, home stays.
+  const leave = () => (inHand && empty ? undefined : close());
+  useEscapeLayer(leave, open && !barred, undefined, { root: fills });
   useEffect(() => {
     // Home is the page: what lies over it, a card that arrived, is no press elsewhere.
     if (!open || fills) return;
@@ -565,15 +591,20 @@ export function Nucleus({
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [open, fills, close, barred]);
-  // Opened, its first item takes the focus; shown for an empty screen, only
-  // a focus nothing holds, so one a card gave back to the mark stays there.
+  // Opened, its first item that can be pressed takes the focus; shown for an
+  // empty screen, only a focus nothing holds, so one a card gave back to the
+  // mark stays there.
   useEffect(() => {
     // The bar's field takes it as it opens.
     if (!open || barred) return;
     const held = document.activeElement;
     if (!automatic.current || !held || held === document.body)
-      panel.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, [open, barred]);
+      moveFocus(
+        panel.current?.querySelector<HTMLElement>(
+          inHand ? '[role="menuitem"]:not(:disabled, [aria-disabled="true"])' : '[role="menuitem"]',
+        ),
+      );
+  }, [open, barred, inHand]);
   // Every arrow moves: the menu is rows, an item alone or the items a
   // `data-menu-row` holds side by side.
   const onMenuKey = (event: KeyboardEvent<HTMLElement>) => {
@@ -634,6 +665,13 @@ export function Nucleus({
     );
     rows[to.row]?.[to.col]?.focus();
   };
+  const held = inHand &&
+    menu &&
+    onHold && {
+      onTouchStart: (event: ReactTouchEvent<HTMLElement>) => holdFrom(event, onHold),
+      // A phone's own answer to a long press, which would come over the windows.
+      onContextMenu: (event: { preventDefault(): void }) => event.preventDefault(),
+    };
   // The bar closes only as it is put away: a press on what takes no focus in
   // it (its padding, a heading) gives the focus back to its field, and
   // another app taking the keyboard leaves it as it was.
@@ -646,67 +684,76 @@ export function Nucleus({
     });
   };
 
+  // It starts where the pointer's room does, the art drawn from its canvas's
+  // top above or below: the room's edge, its focus ring's, is then one offset
+  // on the page. At a page zoom each offset is snapped to a layout unit, and
+  // two added could put the ring a fraction outside the row.
+  const placed = {
+    width: box.width,
+    height: box.height,
+    top: drawn.canvas.top + hit.top,
+    // On the stage, centred across: by its left alone, so the art over the
+    // bar, fixed, is placed by the page and not by this box.
+    left: drawn.canvas.left ?? `calc(50% - ${box.width / 2}px)`,
+  };
+  const drawing = (
+    <span
+      ref={art}
+      className="nucleus-art"
+      aria-hidden="true"
+      data-bar={inBar || undefined}
+      style={
+        inBar
+          ? {
+              width: bar.canvas.width,
+              height: bar.canvas.height,
+              top: `calc(var(--matter-bar-top) - ${bar.above}px)`,
+              left: `calc(50% - ${bar.canvas.width / 2}px)`,
+            }
+          : inHand
+            ? {
+                top: `calc(50% + ${place.canvas.top}px)`,
+                left: `calc(50% + ${place.canvas.left}px)`,
+              }
+            : { top: -hit.top }
+      }
+    >
+      <span
+        ref={figure}
+        className="nucleus-figure"
+        style={{ transformOrigin: `50% ${markLayout(shown, 1).centre.y}px` }}
+      >
+        <canvas
+          key={made}
+          ref={canvas}
+          style={inBar ? bar.canvas : { width: box.width, height: box.height }}
+        />
+      </span>
+      <span
+        ref={flash}
+        className="nucleus-flash"
+        style={
+          {
+            top: markLayout(shown, 1).centre.y,
+            width: shown * 1.15,
+            "--nucleus-flash": flashOf(inks, state),
+          } as CSSProperties
+        }
+      />
+    </span>
+  );
   return (
     <>
       <div
         ref={nucleus}
         className="nucleus"
-        data-place={inRow ? "row" : "stage"}
+        data-place={place.at}
         data-bar={inBar || undefined}
         data-seated={spot === "card" || undefined}
-        style={{
-          width: box.width,
-          height: box.height,
-          // It starts where the pointer's room does, the art drawn from its
-          // canvas's top above or below: the room's edge, its focus ring's, is
-          // then one offset on the page. At a page zoom each offset is snapped
-          // to a layout unit, and two added could put the ring a fraction
-          // outside the row.
-          top: drawn.canvas.top + hit.top,
-          // On the stage, centred across: by its left alone, so the art over
-          // the bar, fixed, is placed by the page and not by this box.
-          left: drawn.canvas.left ?? `calc(50% - ${box.width / 2}px)`,
-        }}
+        // In the hand its circle is the bar's own, placed by its styles.
+        style={inHand ? undefined : placed}
       >
-        <span
-          ref={art}
-          className="nucleus-art"
-          aria-hidden="true"
-          data-bar={inBar || undefined}
-          style={
-            inBar
-              ? {
-                  width: bar.canvas.width,
-                  height: bar.canvas.height,
-                  top: `calc(var(--matter-bar-top) - ${bar.above}px)`,
-                  left: `calc(50% - ${bar.canvas.width / 2}px)`,
-                }
-              : { top: -hit.top }
-          }
-        >
-          <span
-            ref={figure}
-            className="nucleus-figure"
-            style={{ transformOrigin: `50% ${markLayout(shown, 1).centre.y}px` }}
-          >
-            <canvas
-              key={lost}
-              ref={canvas}
-              style={inBar ? bar.canvas : { width: box.width, height: box.height }}
-            />
-          </span>
-          <span
-            ref={flash}
-            className="nucleus-flash"
-            style={
-              {
-                top: markLayout(shown, 1).centre.y,
-                width: shown * 1.15,
-                "--nucleus-flash": flashOf(inks, state),
-              } as CSSProperties
-            }
-          />
-        </span>
+        {drawing}
         <Tooltip
           label={label}
           shortcut={{
@@ -723,7 +770,8 @@ export function Nucleus({
             aria-expanded={menu ? open : undefined}
             // Out of sight, the keyboard doesn't reach it either.
             tabIndex={hidden ? -1 : undefined}
-            style={{ top: 0, width: hit.width, height: hit.height }}
+            style={inHand ? undefined : { top: 0, width: hit.width, height: hit.height }}
+            {...held}
             onPointerEnter={() => setHovering(true)}
             onPointerLeave={() => setHovering(false)}
             // Where the focus is before the press gives it to the mark.
@@ -733,7 +781,7 @@ export function Nucleus({
             onClick={() => {
               automatic.current = false;
               if (!menu) return;
-              if (open) return close();
+              if (open) return leave();
               noteFocus();
               setOpen(true);
             }}
@@ -744,7 +792,7 @@ export function Nucleus({
           <span
             className="nucleus-updates-dot"
             aria-hidden="true"
-            style={{ top: `calc(50% - ${hit.top}px)`, right: drawn.dotInset }}
+            style={inHand ? undefined : { top: `calc(50% - ${hit.top}px)`, right: drawn.dotInset }}
           />
         )}
       </div>

@@ -13,6 +13,10 @@ export function drawnFrom(popup: Element, opener: Element): () => void {
   return () => openers.delete(popup);
 }
 
+/** The sheet `opener`'s popover is drawn in, in the hand (`Risen`). */
+export const sheetOf = (opener: Element): Element | undefined =>
+  [...document.querySelectorAll(".matter-sheets")].find((sheet) => openers.get(sheet) === opener);
+
 /** Whether `target` is in `part`, or in a popup opened from it. */
 export function within(part: Element, target: Node | null): boolean {
   let node = target;

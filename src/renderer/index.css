@@ -35,4 +35,9 @@
 @import "./matter.css";
 @import "./styles/dock.css";
 @import "./styles/compact.css";
+@import "./styles/hand-head.css";
+@import "./styles/hand-home.css";
 @import "./styles/touch.css";
+@import "./styles/sheet.css";
+@import "./styles/hand-card.css";
+@import "./styles/hand-chooser.css";

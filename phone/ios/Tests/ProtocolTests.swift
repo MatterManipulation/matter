@@ -246,6 +246,11 @@ final class ProtocolTests: XCTestCase {
         }
         let offline = ComputerProtocol { _ in throw URLError(.notConnectedToInternet) }
         await failure("COMPUTER_UNREACHABLE") { try await offline.pair(link, code: "0421", device: "iPhone") }
+        let cutOff = ComputerProtocol { request in
+            guard request.httpMethod == "HEAD" else { throw URLError(.networkConnectionLost) }
+            return HTTPAnswer(status: 200)
+        }
+        await failure("COMPUTER_LINK_REFUSED") { try await cutOff.pair(link, code: "0421", device: "iPhone") }
         let noIdentity = ComputerProtocol { request in
             if request.httpMethod == "HEAD" { return HTTPAnswer(status: 200) }
             if request.httpMethod == "POST" {

@@ -2,6 +2,7 @@ import type { QuarkAgentActivity } from "../agent/bridge.ts";
 import { type EngineId, engineSpec } from "../agent/engines.ts";
 import type { LinkedView } from "../agent/linked-trees.ts";
 import type { ConversationActivity, SessionView } from "../agent/view.ts";
+import { namedPlace } from "../sdk/agent-label.ts";
 import { AGENT_STANDS_ON_PERSON, type AgentStanding } from "../sdk/agent-state.ts";
 import { askedIn, type ConfirmationRequest } from "../sdk/confirmations.ts";
 import {
@@ -24,6 +25,9 @@ export interface ActiveConversation extends ConversationActivity {
   /** Its name in its parts: whose it is, which the row never cuts first,
    * and where it is in that quark, cut at its end where the row is short. */
   title: WindowTitle;
+  /** The conversation alone, as the person knows it: its place in its quark,
+   * else its agent's name. */
+  thing: string;
   engine: EngineId;
 }
 
@@ -42,6 +46,7 @@ export function activeConversations(
             owner: { kind: "matter" } as const,
             name: "Matter",
             title: { quark: "Matter" },
+            thing: "Matter",
             engine: matter.engine,
             activity: matter.activity,
           },
@@ -49,7 +54,8 @@ export function activeConversations(
       : []),
     ...agents.map(({ owner, name, place, quark, engine, activity }) => {
       const title = windowTitle(quark.title, [place, name].filter(Boolean).join(" · "));
-      return { owner, name: titleText(title), title, engine, activity };
+      const thing = namedPlace(quark.title, place) ?? name;
+      return { owner, name: titleText(title), title, thing, engine, activity };
     }),
   ];
   return conversations
@@ -73,7 +79,8 @@ export function activeConversations(
     .concat(
       linked.map(({ helper, from, engine, standing }) => {
         const title = { quark: engineSpec(engine).title, place: `from ${from}` };
-        return { owner: helper, name: titleText(title), title, engine, ...standing };
+        const name = titleText(title);
+        return { owner: helper, name, title, thing: name, engine, ...standing };
       }),
     )
     .sort(byGroup);
@@ -86,9 +93,10 @@ export const byGroup = (a: ActiveConversation, b: ActiveConversation): number =>
 /** The menu's groups, in its order: what needs the person, what failed, work. */
 export const ACTIVITY_GROUPS = ["Needs you", "Failed", "Working"] as const;
 
-/** The group a conversation's row is under, by its index in `ACTIVITY_GROUPS`. */
+/** The group a conversation's row is under, by its index in `ACTIVITY_GROUPS`.
+ * A plan is the person's to read, though its agent asks nothing on a card. */
 export const groupOf = (state: AgentStanding): number =>
-  AGENT_STANDS_ON_PERSON.has(state) ? 0 : state === "failed" ? 1 : 2;
+  AGENT_STANDS_ON_PERSON.has(state) || state === "plan" ? 0 : state === "failed" ? 1 : 2;
 
 /** It works, or waits on work it started: the mark works with it. */
 export const atWork = (state: AgentStanding): boolean => groupOf(state) === 2;

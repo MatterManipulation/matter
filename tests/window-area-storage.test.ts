@@ -1,16 +1,11 @@
 import { expect, test } from "vitest";
 import { saveArea, savedArea } from "../src/home/window-area.ts";
 import { EMPTY_AREA, minied, moved, started } from "../src/renderer/window-area.ts";
+import { storage as mapStorage } from "./map-storage.ts";
 import { quarkWindow } from "./window-fixture.ts";
 
 test("the small window and where the person moved it round-trip, and one that isn't open isn't read", () => {
-  let stored: string | null = null;
-  const storage = {
-    getItem: () => stored,
-    setItem: (_key: string, value: string) => {
-      stored = value;
-    },
-  };
+  const storage = mapStorage();
   const area = moved(
     minied(started([quarkWindow("a"), quarkWindow("a", 2)]), "quark:a#2"),
     "quark:a#2",
@@ -18,7 +13,9 @@ test("the small window and where the person moved it round-trip, and one that is
   );
   saveArea(area, storage);
   expect(savedArea(storage)).toEqual(area);
-  stored = JSON.stringify({ ...JSON.parse(stored ?? "{}"), mini: { id: "quark:gone" } });
+  const key = "matter:ui:window-area:v1";
+  const stored = JSON.parse(storage.getItem(key) ?? "{}");
+  storage.setItem(key, JSON.stringify({ ...stored, mini: { id: "quark:gone" } }));
   expect(() => savedArea(storage)).toThrow(
     expect.objectContaining({ code: "WINDOW_AREA_UNREADABLE" }),
   );

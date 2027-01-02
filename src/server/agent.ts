@@ -575,18 +575,23 @@ const make = Effect.fn("Agent.make")(function* (config: AgentConfig) {
       }),
     );
     // One that settles while its quark stops isn't kept: the stop closes it.
-    // Kept as a get: opened again after a crash, it is read whole.
+    // Kept as a get: opened again after a crash, it is read whole, as its
+    // quark last described it, which a read of its journal doesn't.
     if (
       (request.op === "get" || request.op === "open") &&
       (yield* SynchronizedRef.get(installations)).get(owner.installation)?.kind !== "closing"
     ) {
-      yield* Ref.update(openAgents, (now) =>
-        new Map(now).set(ownerName(owner), { owner, request: { ...request, op: "get" } }),
-      );
+      yield* Ref.update(openAgents, (now) => {
+        const name = ownerName(owner);
+        const descriptor = request.descriptor ?? now.get(name)?.request.descriptor;
+        const kept = { ...request, op: "get" as const, ...(descriptor ? { descriptor } : {}) };
+        return new Map(now).set(name, { owner, request: kept });
+      });
       yield* replayReports(owner);
     }
     if (request.op === "delete") {
       yield* Ref.update(openAgents, (now) => withoutKey(now, ownerName(owner)));
+      yield* kept.forgetAgent(owner);
       yield* dropReports((report) => sameAgent(report.owner, owner));
     }
     return value;

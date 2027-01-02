@@ -616,8 +616,9 @@ struct ComputerProtocol {
         var request = try ask(origin, "/pair", method: "POST", timeout: approvalTimeout)
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("token=\(formValue(link.token))&code=\(code)&name=\(formValue("Matter on \(device)"))".utf8)
-        let response = try await contacting(nil, request)
-        if response.status == 403 { throw PhoneFailure(.linkRefused) }
+        try await checkNetwork(request, computer: nil)
+        // The computer answered just before: cut off while it asks there, the link is spent.
+        guard let response = try? await exchange(request), response.status != 403 else { throw PhoneFailure(.linkRefused) }
         guard response.status == 204, let session = sessionCookie(response.header("Set-Cookie"), named: origin.cookieName)
         else { throw PhoneFailure(.answeredWrong) }
         do {

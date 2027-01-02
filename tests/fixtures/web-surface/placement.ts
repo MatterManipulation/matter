@@ -116,6 +116,7 @@ export async function placement(options: {
     banner: await js("fixture.banner()"),
     flight: await js("fixture.motion('flight')"),
     arrival: await js("fixture.motion('arrival')"),
+    pages: await js("fixture.pages()"),
     slide: await js("fixture.slide()"),
     decorative: await js("fixture.decorative()"),
     scripted: await js("fixture.scripted()"),
