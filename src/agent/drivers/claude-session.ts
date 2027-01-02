@@ -691,12 +691,14 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     return { stopped: true };
   });
   /** The rule for a read-only session's commands, on in plan mode and off in
-   * any other. Never among the options it starts with: those outlast a mode. */
+   * any other. Never among the options it starts with: those outlast a mode.
+   * A Claude Code that refuses it goes on without, held by plan mode's words. */
   const holdCommands = async (mode: string) => {
-    if (start.strictReadOnly)
-      await engine.applyFlagSettings({
-        autoMode: mode === ENGINES.claude.readOnlyMode ? READ_ONLY_COMMANDS : null,
-      });
+    if (!start.strictReadOnly) return;
+    const autoMode = mode === ENGINES.claude.readOnlyMode ? READ_ONLY_COMMANDS : null;
+    await engine
+      .applyFlagSettings({ autoMode })
+      .catch((cause) => log(`its rule for commands wasn't taken: ${failureAccount(cause)}`));
   };
   const setMode = Effect.fn("ClaudeSession.setMode")(function* (mode: string) {
     if (!isMode(mode))
@@ -735,7 +737,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       },
       proposalId,
     );
-    if (carriesOn) yield* native("apply_flag_settings", () => holdCommands(mode));
+    if (carriesOn) yield* Effect.promise(() => holdCommands(mode));
     else
       yield* setMode(mode).pipe(
         Effect.mapError((cause) => (cause instanceof EngineUnreadable ? cause : unreadable(cause))),
@@ -1003,7 +1005,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     });
     const init = yield* startNative("initialize", () => engine.initializationResult());
     models = init.models;
-    yield* startNative("apply_flag_settings", () => holdCommands(start.mode));
+    yield* Effect.promise(() => holdCommands(start.mode));
     if (model !== DEFAULT && models.some((entry) => entry.value === model))
       yield* startNative("set_model", () => engine.setModel(modelId(model)));
     stream.allCommands = init.commands;

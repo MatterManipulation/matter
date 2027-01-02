@@ -553,16 +553,10 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     if (mode === modes.own && chosen === modes.own && (!its || its.mode === its.modes.own))
       return "allow" as const;
     // For a read-only helper, a server's tool that changes something is
-    // refused, never put to the person. So is the rest on Claude and Codex,
-    // which ask about nothing that only reads, but for Claude where its auto
-    // mode is off: a page, or a file outside its folder. OpenCode asks about
-    // each command, `git diff` too, which a review needs.
-    if (
-      planning &&
-      deps.bound &&
-      (server !== undefined || deps.engine === "claude" || deps.engine === "codex")
-    )
-      return "deny" as const;
+    // refused, never put to the person. What its engine asks itself is theirs:
+    // it may only read, as `git diff` on OpenCode, or a page on Claude where
+    // its auto mode is off.
+    if (planning && deps.bound && server !== undefined) return "deny" as const;
     // Read only where Matter holds it: the session's, or a helper's on an
     // engine whose read-only mode is Matter's (Pi).
     const heldByMatter =

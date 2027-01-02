@@ -22,11 +22,7 @@ const table = (["claude", "codex", "opencode", "pi"] as const).flatMap((helper) 
     helper,
     access,
     expected:
-      access === "own"
-        ? "allowed"
-        : access === "read" && helper !== "opencode"
-          ? "declined"
-          : "card",
+      access === "own" ? "allowed" : access === "read" && helper === "pi" ? "declined" : "card",
   })),
 );
 it.effect.each(table)(

@@ -121,6 +121,31 @@ effectTest(
 );
 
 effectTest(
+  "a read-only agent starts, and changes mode, on a Claude Code that refuses the rule for its commands",
+  async () => {
+    const engine = fakeEngine();
+    const { query } = engine.sdk;
+    engine.sdk.query = (input) => ({
+      ...query(input),
+      applyFlagSettings: async () => {
+        throw new Error("nothing in this request was applied: autoMode");
+      },
+    });
+    const session = await driverWith(engine).driver.open(
+      { ...START, mode: "plan", strictReadOnly: true },
+      hostFor().host,
+    );
+    await session.setMode("auto");
+    await session.setMode("plan");
+    expect(engine.calls).toEqual([
+      ["setPermissionMode", "auto"],
+      ["setPermissionMode", "plan"],
+    ]);
+    await session.close("done");
+  },
+);
+
+effectTest(
   "a read-only agent with Matter's tools is told to give its result, not a plan; a side question and a person's conversation hear Claude's own plan workflow",
   async () => {
     const opened = async (given: { strictReadOnly?: true; endpoint?: undefined }) => {
