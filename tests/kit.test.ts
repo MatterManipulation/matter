@@ -562,6 +562,10 @@ describe("an installed kit, its home moved", () => {
       ".",
     ]);
     await execute(biome, biomeArgs, { ...biomeOptions, cwd: folder, env: cmdEnv });
+    // Its notes name only scripts it has.
+    const notes = await readFile(join(folder, "AGENTS.md"), "utf8");
+    const named = [...notes.matchAll(/npm run (\w+)/g)].map(([, script]) => script);
+    expect(Object.keys(repository.scripts)).toEqual(expect.arrayContaining(named));
 
     const made = await manifest();
     await expect(quark(["new", "my-list"], { cwd: root, env: cmdEnv })).rejects.toThrow(

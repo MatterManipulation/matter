@@ -1,8 +1,9 @@
 # AGENTS.md
 
-Build against the installed Matter kit. Read `node_modules/@matter/sdk/.kit/docs/quark-contract.md` and `matter_quark_guide`; the nearest example shows the shape. Build and review to `node_modules/@matter/sdk/.kit/docs/building-quarks.md`.
+Build against the installed Matter kit. A fix or a small change needs this folder's source and `matter_quark_guide`'s topic for it (`checking` when something fails), no other docs. For a part you haven't used, search `node_modules/@matter/sdk/.kit/docs/quark-contract.md`, never read it whole; the nearest example shows the shape. A whole new quark is built and reviewed to `building-quarks.md` beside it.
 
-- Add `<Matter home>/bin` to PATH, run `npm install`, then `npm run validate`; `matter-quark link` refreshes editor links. Install a source folder with `matter_quark_install_folder`.
+- With `<Matter home>/bin` on PATH, `npm run format; npm run validate` formats, type-checks, tests and lints in seconds: wait for it in the one call (`npm install` first only without `node_modules`). `matter-quark link` refreshes editor links. Install a source folder with `matter_quark_install_folder`.
+- What the window can do, agents can: a new method gets a `tool`.
 - Declare services, settings and commands in `src/service.ts`, implement them in `src/index.ts`; declare places in `ui/views.ts`, draw them in `ui/index.tsx`.
 - Import Effect by module: `import * as Effect from "effect/Effect"`.
 - In `start`, fork with `Effect.forkScoped` (the scope is the run's); a handler's work that must outlive its call is `Quark.background(work)`. Use a service through its static helpers (`Quark.background`, `Poller.every`).

@@ -7,6 +7,7 @@
     "typecheck": "matter-quark check",
     "test": "matter-quark test",
     "check": "biome check .",
+    "format": "matter-quark link && biome check --write .",
     "validate": "npm run typecheck && npm test && npm run check"
   },
   "devDependencies": {
