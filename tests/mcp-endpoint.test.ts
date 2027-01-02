@@ -13,7 +13,9 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as Effect from "effect/Effect";
+import * as JsonSchema from "effect/JsonSchema";
 import * as Schema from "effect/Schema";
+import * as SchemaRepresentation from "effect/SchemaRepresentation";
 import { expect, onTestFinished } from "vitest";
 import type { UnderCall } from "../src/agent/protocol.ts";
 import { endpointCredentials, endpointToken, saveEndpoint } from "../src/home/mcp.ts";
@@ -881,6 +883,53 @@ it.live(
       const [ok, okThrough] = await both("get", { files: ["a.txt"] });
       expect(data(ok)).toMatchObject({ value: 0 });
       expect(okThrough).toEqual(ok);
+    }),
+);
+
+it.live(
+  "a field a tool doesn't take is refused, at any depth, also from OpenCode, which decodes a call by the listed schema first",
+  () =>
+    Effect.promise(async () => {
+      const at = Schema.Struct({ x: Schema.Finite });
+      const { home, installed } = await fixture(await root(), {
+        operationDefinitions: [
+          {
+            name: "matter_fixture_get",
+            inputSchema: inputJsonSchema(
+              Schema.Struct({ at: Schema.optionalKey(at) }),
+              1,
+              "get",
+            ) as Tool["inputSchema"],
+          },
+        ],
+      });
+      const { rpc } = await matter(installed, home);
+      const { tools }: { tools: Tool[] } = await rpc("tools/list");
+      const call = async (name: string, input: unknown) => {
+        const listed = tools.find((tool) => tool.name === name)?.inputSchema;
+        if (!listed) throw new Error(`${name} isn't listed`);
+        // As OpenCode 2.7.0 makes it: what the decoded schema doesn't name is gone.
+        const decoded = Schema.decodeUnknownSync(
+          SchemaRepresentation.fromJsonSchemaDocument(
+            JsonSchema.fromSchemaDraft07(listed),
+          ) as Schema.Decoder<unknown>,
+        )(input);
+        return data(await rpc("tools/call", { name, arguments: decoded }));
+      };
+      expect(await call("matter_fixture_get", { at: { x: 1 } })).toMatchObject({ value: 0 });
+      const refused = await call("matter_fixture_get", { on: "studio" });
+      expect(refused).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+      expect(refused.guidance).toContain("Give the input in the shape of the tool's inputSchema.");
+      expect(refused.guidance).toContain(`another computer, use ${MATTER_TOOLS.quarkCall} with on`);
+      // Another computer is named only to an agent that asked for one.
+      const inside = await call("matter_fixture_get", { at: { x: 1, on: true } });
+      expect(inside).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+      expect(inside.guidance).toContain("input/at must NOT have additional properties ('on')");
+      expect(inside.guidance).not.toContain("another computer");
+      expect(await call(MATTER_TOOLS.open, { quark: "fixture", nope: true })).toMatchObject({
+        ok: false,
+        code: "INVALID_INPUT",
+      });
     }),
 );
 

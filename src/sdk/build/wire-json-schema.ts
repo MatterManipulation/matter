@@ -206,11 +206,14 @@ export function outputJsonSchema(output: Schema.Constraint, what: string): Recor
 
 /** What an agent needs to write input. The package and the caller's decoder
  * keep their checks; listing their safe-integer ceiling and UUID regex adds
- * nothing to integer and uuid. Walk schema positions, leaving literals alone. */
+ * nothing to integer and uuid. Nor does it list that an object takes no other
+ * fields: OpenCode then drops one the agent gives and calls without it, where
+ * Matter refuses the call. Walk schema positions, leaving literals alone. */
 export function listedJsonSchema<T extends Record<string, unknown>>(schema: T): T {
   return mapJsonSchema(schema, (node) => {
     if (node.type === "integer" && node.maximum === Number.MAX_SAFE_INTEGER) delete node.maximum;
     if (node.format === "uuid") delete node.pattern;
+    if (node.additionalProperties === false) delete node.additionalProperties;
     return node;
   }) as T;
 }
