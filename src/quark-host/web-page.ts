@@ -5,9 +5,10 @@ import { get as getHttps } from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { CHECK_LIMITS } from "../home/schedules.ts";
 import { matterFailure } from "../sdk/coded-error.ts";
 
-const PAGE_LIMITS = { bytes: 4 * 1024 * 1024, ms: 20_000, hops: 3 } as const;
+const PAGE_LIMITS = { bytes: 3 * 1024 * 1024, ms: 20_000, hops: 3 } as const;
 
 /** Addresses no page is read from: this computer's, its networks' and every
  * other that isn't public, IPv6's that carry an IPv4 one (6to4, Teredo) too. */
@@ -112,6 +113,27 @@ export function wordsOf(html: string) {
     .join("\n");
 }
 
+/** The charset its header names; a name no one knows is told without it. */
+function decoderOf(header: string): TextDecoder {
+  try {
+    return new TextDecoder(/charset="?([\w-]+)/i.exec(header)?.[1]);
+  } catch {
+    throw unread("It is in a charset Matter doesn't know.");
+  }
+}
+
+/** Where `url` leads, if that is the same site, as the person approved it: its
+ * host and port, or its https where it was plain http. What it says of any
+ * other place is an address alone, never the site's own words. */
+function onwards(url: URL, location: string): URL {
+  const to = new URL(location, url);
+  const page = pageAddress(to.href);
+  const safer = url.port ? url.origin : `https://${url.hostname}`;
+  if (page && (page.origin === url.origin || page.origin === safer)) return page;
+  const where = (page?.href ?? `${to.protocol}//${to.host}`).slice(0, CHECK_LIMITS.page);
+  throw unread(`It leads to ${where}: if that is the page meant, name it in uses instead.`);
+}
+
 const read = async (from: URL, signal: AbortSignal): Promise<Record<string, string>> => {
   let url = from;
   for (let hop = 0; ; hop++) {
@@ -119,39 +141,44 @@ const read = async (from: URL, signal: AbortSignal): Promise<Record<string, stri
     const status = answer.statusCode ?? 0;
     if (status >= 300 && status < 400 && answer.headers.location) {
       answer.destroy();
-      const to = new URL(answer.headers.location, url);
-      // The person approved this site: only it, never less safely.
-      if (to.hostname !== from.hostname || (url.protocol === "https:" && to.protocol !== "https:"))
-        throw unread(`It leads to ${to.href}: if that is the page meant, name it in uses instead.`);
       if (hop === PAGE_LIMITS.hops) throw unread("It leads on and on.");
-      url = to;
+      url = onwards(url, answer.headers.location);
       continue;
     }
     if (status !== 200) throw unread(`The site answered ${status}.`);
-    const type = answer.headers["content-type"] ?? "";
-    if (!/text|json|xml/.test(type)) throw unread(`It is ${type || "of no type"}, not text.`);
+    const header = answer.headers["content-type"] ?? "";
+    const [type = "of no type"] = /^[\w.+-]{1,60}\/[\w.+-]{1,60}(?=\s*(;|$))/.exec(header) ?? [];
+    if (!/text|json|xml/i.test(type)) throw unread(`It is ${type}, not text.`);
+    if (!/^(identity)?$/i.test(answer.headers["content-encoding"] ?? ""))
+      throw unread("It came compressed, which Matter didn't ask for.");
     const parts: Buffer[] = [];
     let bytes = 0;
     for await (const part of answer as AsyncIterable<Buffer>) {
       bytes += part.length;
-      if (bytes > PAGE_LIMITS.bytes) throw unread("It is over 4 MB.");
+      if (bytes > PAGE_LIMITS.bytes) throw unread("It is over 3 MB.");
       parts.push(part);
     }
-    const charset = /charset="?([\w-]+)/i.exec(type)?.[1] ?? "utf-8";
-    const source = new TextDecoder(charset).decode(Buffer.concat(parts));
-    if (!/html/.test(type)) return { text: source, source };
+    const source = decoderOf(header)
+      .decode(Buffer.concat(parts))
+      // Each would be six characters on its way to the script.
+      .replace(/(?![\t\n\r])\p{Cc}/gu, " ");
+    if (!/html/i.test(type)) return { text: source, source };
     const text = wordsOf(source);
     if (!text) throw unread("It shows no words until its scripts run, which a check never does.");
     return { text, source };
   }
 };
 
+/** Why a connection failed, by its code: the rest may be the site's own words. */
+const codeOf = (error: unknown) =>
+  error instanceof Error && "code" in error && typeof error.code === "string"
+    ? error.code
+    : "no answer";
+
 /** GETs `url` with nothing of the person's: no cookies, no sign-in. */
 export const readPage = (url: URL) =>
   Effect.tryPromise({
     try: (signal) => read(url, AbortSignal.any([signal, AbortSignal.timeout(PAGE_LIMITS.ms)])),
     catch: (error) =>
-      error instanceof PageUnread
-        ? error
-        : unread(error instanceof Error ? `${url.host}: ${error.message}` : String(error)),
+      error instanceof PageUnread ? error : unread(`${url.host} didn't answer: ${codeOf(error)}.`),
   });

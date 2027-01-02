@@ -62,6 +62,7 @@ test("a check that reads a page names its whole address, and says when it didn't
     ["Bread price", rule],
     ["Bread price", rule, "It didn't find it."],
   ]);
-  // Its site is asked for no icon.
-  expect(container.querySelector("img")).toBeNull();
+  // Its site is asked for no icon: the clock stands in.
+  const icons = [...container.querySelectorAll(".schedule-row-icon")];
+  expect(icons.map((icon) => icon.firstElementChild?.tagName)).toEqual(["svg", "svg", "svg"]);
 });

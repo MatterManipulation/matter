@@ -1,4 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -8,7 +9,7 @@ import { onTestFinished } from "vitest";
 import type { ConnectorTool } from "../src/contract/integrations.ts";
 import { Schedules } from "../src/home/schedules.ts";
 import { type AgentTool, AgentTools } from "../src/quark-host/agent-tools.ts";
-import { MATTER_AGENT } from "../src/quark-host/callers.ts";
+import { type Caller, MATTER_AGENT, requestCallerFor } from "../src/quark-host/callers.ts";
 import { HostPorts, OwnAgents, type PortFailure } from "../src/quark-host/ports.ts";
 import { QuarkStates } from "../src/quark-host/quark-states.ts";
 import { Scripts } from "../src/quark-host/scripts.ts";
@@ -166,8 +167,26 @@ export async function checkBench() {
   onTestFinished(() => endpoint.dispose());
   const json = (result: CallToolResult) =>
     JSON.parse((result.content[0] as { text: string }).text) as Record<string, unknown>;
-  const call = async (name: string, input: unknown) =>
-    json(await endpoint.call(name, input, agentRequest(MATTER_AGENT)));
+  const call = async (name: string, input: unknown, caller: Caller = MATTER_AGENT) =>
+    json(
+      await endpoint.call(name, input, {
+        ...agentRequest(caller),
+        // Who asks, as Matter's endpoint names the caller.
+        asker: requestCallerFor(caller, () => Effect.die(new Error("No quark's agent asks"))),
+      }),
+    );
+  /** Answers one card, giving what the agent that asked for it hears. */
+  const decide = async (
+    asked: Record<string, unknown>,
+    card: { id: string },
+    decision: "confirmed" | "cancelled" = "confirmed",
+    caller: Caller = MATTER_AGENT,
+  ) => {
+    queue.resolve({ id: card.id, decision });
+    const task = asked.task as string;
+    await endpoint.tasks.ended(task);
+    return json(endpoint.tasks.status(task, caller));
+  };
   return {
     tools,
     told,
@@ -190,6 +209,7 @@ export async function checkBench() {
       reaches = false;
     },
     call,
+    decide,
     cards: () => queue.snapshot(),
     /** Sets a check and answers its card, giving what its agent hears. */
     async set(input: object, decision: "confirmed" | "cancelled" = "confirmed") {
@@ -202,16 +222,20 @@ export async function checkBench() {
       });
       const [card] = queue.snapshot();
       if (!card) return { answer: asked };
-      queue.resolve({ id: card.id, decision });
-      const task = asked.task as string;
-      await endpoint.tasks.ended(task);
-      return { card, answer: json(endpoint.tasks.status(task, MATTER_AGENT)) };
+      return { card, answer: await decide(asked, card, decision) };
     },
     /** Moves on `minutes`, and lets what came due finish. */
     async pass(minutes: number) {
       await runtime.runPromise(TestClock.adjust(minutes * MINUTES));
       await runtime.runPromise(scheduler.idle);
     },
+    /** Sets the computer's clock back. */
+    setBack: (minutes: number) =>
+      runtime.runPromise(
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          TestClock.setTime(now - minutes * MINUTES),
+        ),
+      ),
     turnQuarks: (on: boolean) => {
       quarksOn = on;
     },

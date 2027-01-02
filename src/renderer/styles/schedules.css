@@ -73,6 +73,8 @@
 }
 .schedule-row-rule {
   color: var(--matter-text-secondary);
+  /* A web page's address has nowhere to break. */
+  overflow-wrap: anywhere;
   font: var(--matter-size-small) / 1.45 var(--matter-font);
 }
 /* Why it stopped, or its last run didn't go. */

@@ -228,7 +228,7 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
     case "add": {
       const { text, repeat, on = true } = request;
       yield* refuseRepeat(repeat, request.check !== undefined);
-      const first = request.check && (yield* unapproved(request.check, undefined, request));
+      const first = request.check && (yield* untriedPages(request.check, request));
       const before = first
         ? undefined
         : request.check && (yield* triedCheck(request.check, null, request));
@@ -272,7 +272,12 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
         // A check set again starts again.
         on: request.on ?? (request.check !== undefined || again || schedule.on),
       };
-      const shown = { text: schedule.text, repeat: schedule.repeat, on: schedule.on };
+      const shown = {
+        text: schedule.text,
+        repeat: schedule.repeat,
+        on: schedule.on,
+        ...(schedule.check ? { check: schedule.check } : {}),
+      };
       // Nothing changes: nothing to ask.
       if (sameDraft(next, shown) && !request.check)
         return { ok: true as const, name: scheduleName(next.text), changed: schedule.id };
@@ -284,14 +289,14 @@ const answerOf = Effect.fn("AgentSchedules.answer")(function* (
         (was && next.on && !schedule.on
           ? { script: was.script, uses: was.uses.map(({ name }) => name) }
           : undefined);
-      const first = trial && (yield* unapproved(trial, was, request));
+      const first = trial && (yield* untriedPages(trial, request));
       const before = first
         ? undefined
         : trial && (yield* triedCheck(trial, was?.last ?? null, request));
       const check = first ?? before?.check ?? was;
       // Its agent mended what stopped, and all the person approved is as it
-      // was: its name, how often, and the quarks it reads. Its pages too, or it
-      // would be untried here (`unapproved`).
+      // was: its name, how often, and the quarks it reads. One of pages always
+      // asks (`untriedPages`).
       const mended =
         was?.proven === true &&
         before !== undefined &&
@@ -392,17 +397,14 @@ const triedCheck = Effect.fnUntraced(function* (
   return { check, wake };
 });
 
-/** The check, untried, where it reads a page its person hasn't approved for
- * it: nothing is asked of that page before they do. */
-const unapproved = Effect.fnUntraced(function* (
+/** The check, untried, where it reads pages: nothing is asked of a site before
+ * the person's yes, whatever they said yes to before. */
+const untriedPages = Effect.fnUntraced(function* (
   { script, uses: names }: ScriptAsk,
-  was: Check | undefined,
   { conversation }: ScheduleAsk,
 ) {
-  const known = new Set(was?.uses.map(({ name }) => name));
   const caller = callerOf(conversation);
-  const asked = names.flatMap((name) => pageAddress(name)?.href ?? []);
-  if (!caller || asked.every((page) => known.has(page))) return undefined;
+  if (!caller || !names.some((name) => pageAddress(name))) return undefined;
   const uses = yield* Scripts.use((scripts) => scripts.tools(names, caller));
   return { script, uses, last: null } satisfies Check;
 });
