@@ -930,6 +930,9 @@ it.effect(
       expect(task.sandboxPolicy).toEqual({ type: "readOnly", networkAccess: false });
       for (const each of ["sandboxPolicy", "approvalPolicy", "approvalsReviewer"] as const)
         expect(task[each]).toEqual(plan[each]);
+      // A side question has no endpoint, and hears Codex's own plan mode.
+      const side = yield* opened({ mode: "plan", strictReadOnly: true, endpoint: undefined });
+      expect((yield* side.prompt()).params.collaborationMode).toMatchObject({ mode: "plan" });
     }),
 );
 
