@@ -20,7 +20,7 @@ export interface QuarkGuidePaths {
 
 /** Every `IconName`: `tests/window-doc-example.test.ts` holds it to the kit's. */
 const ICONS =
-  "access add agent allowed arrowDown arrowLeft arrowRight arrowUp attach away background caution check chevronDown chevronLeft chevronRight chevronUp clock close cloud code conversation copy cornerLeftUp current delete desktop devices dictate edit endPanel execute fast fetch file focus folder folderAdd gluon help hide history important key laptop link linux logs marketplace matter minimize miniPc more naming note ownWindow panelBottom pencil pending pin quarks question quote read redo reload restart restore run search server settings share show sidebar sliders splitHorizontal splitVertical squareMenu star stop stopped subagent switchMode theme think tip tool undo unpin waiting warning workstation wrap you";
+  "access add agent allowed arrowDown arrowLeft arrowRight arrowUp attach away background caution check chevronDown chevronLeft chevronRight chevronUp clear clock close cloud code conversation copy cornerLeftUp current delete desktop devices dictate edit endPanel execute fast fetch file fileDiff focus folder folderAdd gluon help hide history important key laptop link linux logs marketplace matter minimize miniPc more naming note openWindows ownWindow panelBottom paste pencil pending pin quarks question quote read redo reload restart restore run search selectAll server settings share show sidebar sliders splitHorizontal splitVertical squareMenu star stop stopped subagent switchMode theme think tip tool undo unpin waiting warning workstation wrap you";
 
 /** The guide to building a quark, read through `matter_quark_guide`. Its
  * topics follow what the builder is doing, so making a quark that keeps data
