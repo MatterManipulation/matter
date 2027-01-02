@@ -22,7 +22,7 @@
 .quark-lead {
   margin: 0;
   padding-inline: 14px;
-  font-size: 13px;
+  font-size: var(--matter-size-body);
   line-height: 1.5;
   color: var(--matter-text-secondary);
   text-wrap: pretty;
@@ -33,7 +33,7 @@
   align-items: center;
   gap: 8px;
   margin: 14px 0 0;
-  font-size: 13px;
+  font-size: var(--matter-size-body);
   color: var(--matter-text);
 }
 /* A changed quark's notice has its line under the button. */
@@ -115,7 +115,7 @@
   border: 0;
   background: transparent;
   color: var(--matter-text-strong);
-  font: 500 13px var(--matter-font);
+  font: 500 var(--matter-size-body) var(--matter-font);
   text-align: left;
   cursor: pointer;
 }
@@ -156,7 +156,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  font-size: 13px;
+  font-size: var(--matter-size-body);
   color: var(--matter-text);
 }
 .quark-notification + .quark-notification {
@@ -171,7 +171,7 @@
 /* What an allowed action needs before it can be turned on, under its name. */
 .quark-permission-need {
   margin-top: 3px;
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   color: var(--matter-warn);
 }
 /* ── A quark's own window: its view, under a card while a settings page needs setup ── */
@@ -199,11 +199,11 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--matter-size-body);
   color: var(--matter-text);
 }
 .quark-setup-text span {
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   color: var(--matter-text-secondary);
 }
 .quark-setup-card > :last-child {
@@ -241,7 +241,7 @@
   border: 1px solid var(--matter-border-subtle);
   border-radius: var(--matter-radius-small);
   background: var(--matter-sunken);
-  font: 11px / 1.55 var(--matter-font-mono);
+  font: var(--matter-size-caption) / 1.55 var(--matter-font-mono);
 }
 .quark-log-line {
   display: grid;
@@ -288,11 +288,11 @@
 }
 .allowed-quark-off {
   margin: 4px 14px 0;
-  font-size: 12px;
+  font-size: var(--matter-size-small);
   color: var(--matter-text-faint);
 }
 .allowed-all {
   margin: 14px 0 0;
   padding-inline: 14px;
-  font-size: 13px;
+  font-size: var(--matter-size-body);
 }

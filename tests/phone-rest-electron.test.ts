@@ -71,8 +71,8 @@ describe.skipIf(!drawable)("phone conversation and subagents in Electron", () =>
     // The pill's glass, with no blur of its own; whole where a card is tucked behind it.
     expect(scene.rest).toMatchObject({ boxGlass: "none", boxClear: true });
     expect(scene.card).toMatchObject({ boxGlass: "none", boxClear: false });
-    // What is brought into view keeps clear of the box and of the fade over it.
-    expect(scene.rest.clears).toBe(`${scene.rest.dock + 24}px`);
+    // What is brought into view keeps clear of the box and of "Scroll to end" over it.
+    expect(scene.rest.clears).toBe(`${scene.rest.dock + 72}px`);
     // What a message carried stays in its column at any width, its name cut short.
     for (const { chips } of scene.carried) {
       expect(chips).toHaveLength(2);
@@ -95,6 +95,17 @@ describe.skipIf(!drawable)("phone conversation and subagents in Electron", () =>
     expect(scene.readingClosed.open).toBe(false);
     expect(scene.readingOpen.readTop).toBe(scene.reading.readTop);
     expect(scene.readingClosed.readTop).toBe(scene.reading.readTop);
+    // What Find goes to is read whole: under its bar, over the fade and "Scroll to end".
+    // What is read stays where it is as Find comes and goes.
+    for (const { said, opened, closed } of scene.matches) {
+      expect(said.length).toBeGreaterThan(10);
+      for (const { under, over } of said) {
+        expect(under).toBeGreaterThanOrEqual(0);
+        expect(over).toBeGreaterThanOrEqual(0);
+      }
+      expect(Math.abs(opened)).toBeLessThan(1);
+      expect(Math.abs(closed)).toBeLessThan(1);
+    }
     // A card answered leaves the last row where it was, over an open box too.
     expect(scene.cardOpen.gap).toBe(scene.card.gap);
     expect(scene.cardGone.room).toBeGreaterThan(0);
@@ -169,8 +180,11 @@ describe.skipIf(!drawable)("phone conversation and subagents in Electron", () =>
       const size = `${folded.page.width}x${folded.page.height}`;
       expect(rests.before, size).toMatchObject({ room: 0, under: 0, scrolls: true });
       for (const after of [rests.pressed, rests.swiped]) expect(after, size).toEqual(rests.before);
-      for (const during of [rests.open, rests.ended])
-        expect(during, size).toMatchObject({ room: 0, under: 0, above: rests.before.above });
+      for (const during of [rests.open, rests.ended]) {
+        expect(during, size).toMatchObject({ room: 0, under: 0 });
+        // The open list's top may stand on a half pixel, which a scroll can't.
+        expect(Math.abs(during.above - rests.before.above), size).toBeLessThanOrEqual(1);
+      }
       expect(readUp.before.under, size).toBeGreaterThan(400);
       for (const after of [readUp.pressed, readUp.open, readUp.swiped, readUp.ended])
         expect(after, size).toMatchObject({ room: 0, at: readUp.before.at });

@@ -215,6 +215,30 @@ test("a call the server gives up is cancelled on the desk, whose handler is inte
   await held.stopped();
 });
 
+test("a cancelled call that must end first, as a click a page's dialog holds, keeps no other call waiting", async () => {
+  const { connect, desk } = await setUp();
+  const fake = fakeDesk([]);
+  const started = Deferred.makeUnsafe<void>();
+  const answered = Deferred.makeUnsafe<void>();
+  await connect({
+    ...fake,
+    window: {
+      ...fake.window,
+      startedWell: Deferred.succeed(started, undefined).pipe(
+        Effect.andThen(Deferred.await(answered)),
+        Effect.as(true),
+        Effect.uninterruptible,
+      ),
+      // What the first one waits for comes by the same connection.
+      keepDrafts: Effect.asVoid(Deferred.succeed(answered, undefined)),
+    },
+  });
+  const click = Effect.runFork(desk("window").startedWell);
+  await Effect.runPromise(Deferred.await(started));
+  await Effect.runPromise(Fiber.interrupt(click));
+  await Effect.runPromise(desk("window").keepDrafts);
+});
+
 test("a desk that goes mid-call fails the call CLIENT_GONE, ends its handler, and the next desk starts clean", async () => {
   const { connect, desk } = await setUp();
   const fake = fakeDesk([]);

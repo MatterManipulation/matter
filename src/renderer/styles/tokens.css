@@ -21,7 +21,9 @@
      them; iOS and mobile browsers fall through to env(safe-area-inset-*). */
   --safe-top: var(--matter-inset-top, env(safe-area-inset-top, 0px));
   --safe-right: var(--matter-inset-right, env(safe-area-inset-right, 0px));
-  --safe-bottom: var(--matter-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --system-bottom: var(--matter-inset-bottom, env(safe-area-inset-bottom, 0px));
+  /* A phone's keyboard too, while the page makes its room (keyboard.ts). */
+  --safe-bottom: var(--system-bottom);
   --safe-left: var(--matter-inset-left, env(safe-area-inset-left, 0px));
 }
 :root[data-shape="square"] {
@@ -29,6 +31,42 @@
   --matter-radius-small: 0px;
   --matter-radius-large: 0px;
   --matter-radius-pill: 0px;
+}
+
+/* ── Sizes ──
+   Each has a value at the desk and one in the hand (a compact page under a
+   finger, `useFrame`), so what uses them is right in both. */
+:root {
+  --matter-size-large: 21px;
+  --matter-size-title: 14px;
+  --matter-size-body: 13px;
+  --matter-size-small: 12px;
+  --matter-size-caption: 11px;
+  --matter-size-code: 12px;
+  --matter-row: 32px;
+  --matter-row-tall: 44px;
+  --matter-gutter: 12px;
+  --matter-target: 28px;
+  --matter-bar: 0px;
+  --matter-bar-room: 0px;
+  --matter-head-room: 0px;
+}
+:root[data-hand] {
+  --matter-size-large: 24px;
+  --matter-size-title: 17px;
+  --matter-size-body: 16px;
+  --matter-size-small: 14px;
+  --matter-size-caption: 13px;
+  --matter-size-code: 12.5px;
+  --matter-row: 52px;
+  --matter-row-tall: 64px;
+  --matter-gutter: 16px;
+  --matter-target: 44px;
+  --matter-bar: 52px;
+  /* The bar, 8 px over it and 12 px under it, as a dock's foot has, and the system's own. */
+  --matter-bar-room: calc(var(--matter-bar) + 20px + var(--safe-bottom));
+  /* A page's head stands over the view, not on it, until the view asks (hand-head.css). */
+  --matter-head-room: 0px;
 }
 
 /* ── Motion ──
@@ -106,22 +144,28 @@ body {
   height: 100dvh;
 }
 
-/* ── Scrollbars ── */
-::-webkit-scrollbar {
+/* ── Scrollbars ──
+   Not in the hand: styling one there would take a phone's own, which lies over
+   the page and takes no width (`--matter-scrollbar` is 0 there). `:where`
+   adds nothing to what a rule weighs. */
+:root[data-hand] {
+  --matter-scrollbar: 0px;
+}
+:where(:root:not([data-hand]), :root:not([data-hand]) *)::-webkit-scrollbar {
   width: var(--matter-scrollbar);
   height: var(--matter-scrollbar);
 }
-::-webkit-scrollbar-track {
+:where(:root:not([data-hand]), :root:not([data-hand]) *)::-webkit-scrollbar-track {
   background: transparent;
 }
-::-webkit-scrollbar-thumb {
+:where(:root:not([data-hand]), :root:not([data-hand]) *)::-webkit-scrollbar-thumb {
   border-radius: var(--matter-radius-pill);
   background: var(--matter-border);
 }
-::-webkit-scrollbar-thumb:hover {
+:where(:root:not([data-hand]), :root:not([data-hand]) *)::-webkit-scrollbar-thumb:hover {
   background: var(--matter-text-faint);
 }
-::-webkit-scrollbar-corner {
+:where(:root:not([data-hand]), :root:not([data-hand]) *)::-webkit-scrollbar-corner {
   background: transparent;
 }
 

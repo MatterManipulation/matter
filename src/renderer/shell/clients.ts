@@ -70,7 +70,12 @@ async function handToDraft(
     .find((quark) => quark.enabled && quark.installation === address.installation);
   // The draft's own quark's window comes forward, on its own computer.
   if (owner)
-    openQuark(registry, { action: "open", quark: owner.manifest.id, computer: owner.computer });
+    openQuark(registry, {
+      action: "open",
+      quark: owner.manifest.id,
+      computer: owner.computer,
+      item: true,
+    });
 }
 
 /** A quark's client asked for something once its computer is no longer one

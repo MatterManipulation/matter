@@ -10,9 +10,11 @@ import {
   questionCardTitle,
   type RequestAnswered,
   ROW,
+  SECOND_TAP_MS,
   type ShownAsk,
   useArmed,
   useEscapeLayer,
+  useSheets,
 } from "@matter/ui/host";
 import {
   type KeyboardEvent,
@@ -35,14 +37,18 @@ import type { ConversationAddress } from "../sdk/conversations.ts";
 import type { ShownConversation } from "../sdk/desktop.ts";
 import { focusBack } from "../ui/focus-back.ts";
 import { connectionOf } from "./connections.ts";
+import { HandOwnRequest } from "./hand-card/HandOwnRequest.tsx";
+import { HandWaiting } from "./hand-card/HandWaiting.tsx";
 import { MarkCardHead } from "./MarkCardHead.tsx";
 import { leaveToMark } from "./motion.ts";
 import { connectionsAtom, deviceAtom } from "./shell/registry.tsx";
+import { underSheet, useClosedSheets, useUnderSheet } from "./under-sheet.ts";
 import {
   type AgentItem,
   answeredIn,
   chosenItem,
   conversationOf,
+  isPersons,
   lineWho,
   shownAskOf,
   type WaitingItem,
@@ -62,7 +68,10 @@ const BAR = "[data-matter-bar]";
  * you. Each answer goes to the item's own owner (main's queue over trusted
  * IPC, or Matter's agent), and answering one shows the next oldest.
  * Agent work leaves the window usable. A person's own confirmation holds
- * the window with the shared modal scrim, focus and Escape handling.
+ * the window with the shared modal scrim, focus and Escape handling. In the
+ * hand it is a card at the page's foot (`HandWaiting`), and a confirmation of
+ * their own the one sheet, as every confirm of theirs is (`HandOwnRequest`): a
+ * sheet the person opens lies over the card, out of reach until it is gone.
  * Nothing typed lands in an agent's card by accident: what a conversation out
  * of sight asks takes no focus, nor does anything while the person types.
  * With the focus on the item, Enter moves into it (a question's first option,
@@ -77,6 +86,7 @@ export function WaitingDialog({
   onLater,
   go,
   shows,
+  placed = () => true,
   pick,
   onMore,
   computerOf = () => undefined,
@@ -106,6 +116,9 @@ export function WaitingDialog({
   /** Whether a window in sight shows the conversation on its computer: there
    * Open has nowhere to go. */
   shows(conversation: ShownConversation, computer: string): boolean;
+  /** Whether the page knows where the conversation is, so Open goes to it and not
+   * to its quark's list. */
+  placed?(conversation: ShownConversation, computer: string): boolean;
   /** A computer's name, while the card has several to tell apart; none with one. */
   computerOf?(computer: string): string | undefined;
   /** A request the person picked outside the dialog, from a notification. */
@@ -123,15 +136,20 @@ export function WaitingDialog({
     if (pick) setChosen(pick.id);
   }, [pick]);
   const now = useNow();
+  const sheets = useSheets();
+  /** One step back inside the phone's card: to the question before. */
+  const stepBack = useRef<(() => void) | null>(null);
   const detail = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const titleId = useId();
+  const covered = useUnderSheet(card);
+  // A second tap, meant for the sheet that just closed, is no answer.
+  const closed = useClosedSheets();
+  const settled = useArmed(closed > 0, String(closed), SECOND_TAP_MS);
   /** Whether the person is answering here: the focus was last in the card, and
    * went only with a button that waits for its answer or goes with its question. */
   const answering = useRef(false);
-  const item =
-    items.find((item) => item.kind === "confirmation" && item.request.caller?.kind === "person") ??
-    chosenItem(items, chosen, kept);
+  const item = items.find(isPersons) ?? chosenItem(items, chosen, kept);
   const shownNow = item?.id ?? null;
   // The pick over (`useWaiting`), the choice is what shows or none: one that isn't
   // on the card now comes to it later as any other does.
@@ -142,21 +160,32 @@ export function WaitingDialog({
     item?.kind === "confirmation" && postureOf(item.request.caller) === "person"
       ? item.request.id
       : undefined;
-  const later = () => leaveToMark(card.current, onLater);
+  // On the phone the card sinks as a sheet does, once it has gone (`HandCard`).
+  const later = () => {
+    if (!sheets) return leaveToMark(card.current, onLater);
+    // Put away by them, it leaves its place at once (sheet-motion.ts).
+    if (card.current) card.current.dataset.away = "";
+    onLater();
+  };
   // Its computer away, nothing of it is answered, a cancel of the person's
   // own included: the card's way out is to be put away, by Escape too.
   const held = useAtomValue(connectionsAtom);
   const itemAway = item !== undefined && connectionOf(held, item.computer)?.state.kind === "away";
-  // One that came while Matter's bar is open lies under it: Escape is the bar's.
-  useEscapeLayer(later, item !== undefined && (!started || itemAway), () =>
-    !started && document.querySelector(BAR) ? card.current : null,
-  );
   // What a conversation out of sight asks: Open goes there.
   const asked = !item || started ? undefined : answeredIn(item);
   const where = asked && item && !shows(asked, item.computer) ? asked : undefined;
+  // One that came while Matter's bar or a sheet is open lies under it: Escape is that one's.
+  const back = () => (stepBack.current ? stepBack.current() : later());
+  useEscapeLayer(
+    back,
+    item !== undefined && (!started || itemAway),
+    () =>
+      !started && (document.querySelector(BAR) || underSheet(card.current)) ? card.current : null,
+    { aside: true },
+  );
   // The item shown changed (the one before was answered, or the card just
   // opened): a focus left on nothing goes to the item, but not one the person
-  // types with, one in Matter's open bar, nor for what they weren't looking at
+  // types with, one in Matter's open bar or a sheet over it, nor for what they weren't looking at
   // and didn't pick, unless they were answering here.
   const shownId = item?.id;
   const picked = shownId !== undefined && shownId === chosen;
@@ -164,7 +193,7 @@ export function WaitingDialog({
   useEffect(() => {
     const active = document.activeElement;
     if (started || !shownId || card.current?.contains(active)) return;
-    if (active?.closest(BAR)) return;
+    if (active?.closest(BAR) || underSheet(card.current)) return;
     if (elsewhere && !(answering.current && active === document.body)) return;
     if (!picked && active?.matches(TYPING)) return;
     detail.current?.focus();
@@ -211,6 +240,37 @@ export function WaitingDialog({
   // conversation, which gives way first.
   const on = computerOf(item.computer);
   const { who, conversation } = lineWho(item);
+  const asker = [who, on].filter(Boolean).join(" · ");
+  if (sheets) {
+    const answers = { answer, approve, reply };
+    return scope(
+      item.computer,
+      started && item.kind === "confirmation" ? (
+        <HandOwnRequest
+          key={item.id}
+          item={item}
+          on={on}
+          away={itemAway}
+          answers={answers}
+          onLater={later}
+        />
+      ) : (
+        <HandWaiting
+          ref={card}
+          item={item}
+          behind={items.length - 1}
+          on={on}
+          inert={covered}
+          settled={settled}
+          stepBack={stepBack}
+          onOpen={where && (() => go(where, item.computer, shownAskOf(item)))}
+          opens={asked !== undefined && placed(asked, item.computer)}
+          onAway={later}
+          answers={answers}
+        />
+      ),
+    );
+  }
   const drawn = (
     <section
       ref={card}
@@ -237,7 +297,7 @@ export function WaitingDialog({
           titleId={titleId}
           asks
           title={<ItemTitle item={item} />}
-          who={[who, on].filter(Boolean).join(" · ")}
+          who={asker}
           about={conversation}
           when={relativeTime(item.askedAt, now)}
           // The person's own confirmation is answered before anything else.

@@ -8,6 +8,9 @@ export interface MarkFacts {
   shows: boolean;
   /** Something waits for the person's answer, and they haven't put it away. */
   waiting: boolean;
+  /** On a phone, the page in front asks something itself, where a line would lie
+   * over its answers: news and installs wait until that is answered. */
+  asksInPlace: boolean;
   /** The installs no window shows. */
   installs: UnwatchedInstalls | undefined;
   /** Matter's agent was asked to fix one, in its conversation in front: the
@@ -43,6 +46,7 @@ export function underTheMark(facts: MarkFacts): UnderTheMark {
   const ownInstalls = installsStepAside ? undefined : installs;
   if (!facts.shows) return { kind: "none" };
   if (facts.waiting) return { kind: "waiting" };
+  if (facts.asksInPlace) return { kind: "none" };
   if (ownInstalls && installsAsk(ownInstalls))
     return { kind: "failedInstall", installs: ownInstalls };
   if (facts.notification) return { kind: "notification", notification: facts.notification };

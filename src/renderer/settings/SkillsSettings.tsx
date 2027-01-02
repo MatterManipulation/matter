@@ -1,6 +1,15 @@
-import { Button, Icon, ListState, Pill, ProblemNotice } from "@matter/ui";
+import {
+  Button,
+  HandRow,
+  Icon,
+  ListState,
+  Pill,
+  ProblemNotice,
+  useInHand,
+  WindowDock,
+} from "@matter/ui";
 import { useComputerAway } from "@matter/ui/host";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { QuarkSkillListing, SkillsBridge, YourSkill } from "../../contract/skills.ts";
 import { AGENT_ENGINE_NAMES, AGENT_ENGINES, type AgentEngine } from "../../sdk/agents.ts";
 import type { QuarkDescriptor } from "../../sdk/contracts.ts";
@@ -13,13 +22,14 @@ import { useOnTheComputer } from "../shell/connection.tsx";
 import { GuidePage } from "./GuidePage.tsx";
 import { OnlyHere, useOnlyHereLabel } from "./OnlyHere.tsx";
 import { NOTHING_HELD, type OnlyHeld, OnlyIn, sayGiven } from "./OnlyIn.tsx";
-import { PageActions } from "./Setting.tsx";
+import { PageActions, useAwayReason } from "./Setting.tsx";
 import { SkillForm } from "./SkillForm.tsx";
 import { QuarkSkillPage, YourSkillPage } from "./SkillPage.tsx";
 import { SkillSharing, sharingNote, useSkillSharing } from "./SkillSharing.tsx";
 import { SKILL_FILE } from "./skill-files.ts";
 import { GUIDE, ImportGlyph, type OpenedSkill, personalSkill, QuarkMark } from "./skill-parts.tsx";
 import { useReading } from "./use-reading.ts";
+import { WhichSheet } from "./WhichSheet.tsx";
 
 /** What Teach a skill puts in Matter's message box, the caret after it, for
  * the person to finish: their first message then says what the skill is for.
@@ -96,6 +106,7 @@ export function SkillsSettings({
   onUnsaved(unsaved: boolean): void;
 }) {
   const onTheComputer = useOnTheComputer();
+  const hand = useInHand();
   const [yours, readYours] = useReading(useCallback(() => skills.yours(), [skills]));
   const sharing = useSkillSharing(skills, shown, readYours);
   const [quarkSkills, readQuarkSkills] = useReading(useCallback(() => skills.quarks(), [skills]));
@@ -125,6 +136,9 @@ export function SkillsSettings({
   };
 
   const [creating, setCreating] = useState(false);
+  // In the hand the bar's one act asks which of the two ways first.
+  const [choosing, setChoosing] = useState(false);
+  const disabled = useAwayReason();
   const onlyHereLabel = useOnlyHereLabel();
   // In the list once it matters: sharing is on, or there is a computer to
   // share with, since turning it on at either copies every other skill at once.
@@ -160,6 +174,8 @@ export function SkillsSettings({
     if (content) content.scrollTop = left.current;
   }, [listed]);
 
+  /** Read, and there is none: the page says what a skill is. */
+  const none = yours.state === "read" && yours.value.every((skill) => skill.only);
   const rows = quarkSkillRows(quarkSkills.state === "read" ? quarkSkills.value : [], quarks);
   if (opened?.kind === "guide") return <GuidePage skills={skills} openExternal={openExternal} />;
   if (opened?.kind === "quark") {
@@ -240,15 +256,23 @@ export function SkillsSettings({
   }
   return (
     <div ref={page} className="skills-page">
+      {hand && (
+        <WindowDock
+          label="Skills"
+          lead={{ label: "New skill", quiet: true, disabled, onSelect: () => setChoosing(true) }}
+        />
+      )}
       <PageActions>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={<Icon name="add" />}
-          onClick={() => setCreating(true)}
-        >
-          New skill
-        </Button>
+        {!hand && (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Icon name="add" />}
+            onClick={() => setCreating(true)}
+          >
+            New skill
+          </Button>
+        )}
         {onTheComputer && (
           <Button
             size="sm"
@@ -261,6 +285,24 @@ export function SkillsSettings({
           </Button>
         )}
       </PageActions>
+      {choosing && (
+        <WhichSheet
+          title="New skill"
+          ways={[
+            {
+              icon: <Icon name="agent" />,
+              name: "Ask an agent to write it",
+              onSelect: () => onAsk(TEACH),
+            },
+            {
+              icon: <Icon name="pencil" />,
+              name: "Write it yourself",
+              onSelect: () => setCreating(true),
+            },
+          ]}
+          onClose={() => setChoosing(false)}
+        />
+      )}
       {creating && (
         <SkillForm
           title="New skill"
@@ -285,49 +327,44 @@ export function SkillsSettings({
             <h3 id="skills-yours" className="skills-section-title">
               Your skills
             </h3>
-            <p className="skills-section-intro">
-              Instructions for one kind of work. Agents read one when that work comes up. New
-              conversations always have your latest.
-            </p>
+            {(!hand || none) && (
+              <p className="skills-section-intro">
+                Instructions for one kind of work. Agents read one when that work comes up. New
+                conversations always have your latest.
+              </p>
+            )}
           </div>
           <SkillSharing {...sharing} />
         </header>
         <div className="skills-tiles">
-          <button type="button" className="skills-tile skills-teach" onClick={() => onAsk(TEACH)}>
-            <span className="skills-tile-title">
-              <NavIcon name="add" />
-              Teach a skill
-            </span>
-            <span className="skills-tile-text">
-              Say how you want something done. An agent writes it down.
-            </span>
-          </button>
+          {!hand && (
+            <button type="button" className="skills-tile skills-teach" onClick={() => onAsk(TEACH)}>
+              <span className="skills-tile-title">
+                <NavIcon name="add" />
+                Teach a skill
+              </span>
+              <span className="skills-tile-text">
+                Say how you want something done. An agent writes it down.
+              </span>
+            </button>
+          )}
           {yours.state === "read" &&
             yours.value.map((skill) => {
               if (skill.only) return null;
               const note = sharingNote(sharing.view, skill.name);
               return (
                 <div key={skill.name} className="skills-card">
-                  <button
-                    type="button"
-                    className="skills-tile"
-                    onClick={() => open({ kind: "yours", name: skill.name })}
-                  >
-                    <span className="skills-tile-title">{skillTitle(skill.name)}</span>
-                    {skill.state === "unreadable" ? (
-                      <span className="skills-tile-text" data-tone="danger">
-                        Matter can't read this skill.
-                      </span>
-                    ) : (
-                      skill.description && (
-                        <span className="skills-tile-text" title={skill.description}>
-                          {skill.description}
-                        </span>
-                      )
-                    )}
-                    {note && <span className="skills-share-note">{note}</span>}
-                  </button>
-                  {offersKeeping && (
+                  <SkillTile
+                    name={skillTitle(skill.name)}
+                    text={skill.state === "ready" ? skill.description : undefined}
+                    wrong={
+                      skill.state === "unreadable" ? "Matter can't read this skill." : undefined
+                    }
+                    note={note}
+                    onOpen={() => open({ kind: "yours", name: skill.name })}
+                  />
+                  {/* In the hand a row is one press: its page has the switch. */}
+                  {offersKeeping && !hand && (
                     <OnlyHere
                       skills={skills}
                       sharing={sharing.view}
@@ -389,6 +426,67 @@ export function SkillsSettings({
   );
 }
 
+/** A skill in the lists, one press to its page. Its description is written for
+ * agents and runs long: the hand's row leaves it to the skill's page. */
+function SkillTile({
+  mark,
+  name,
+  kind,
+  text,
+  wrong,
+  note,
+  onOpen,
+}: {
+  mark?: ReactNode;
+  name: string;
+  /** What it is, where it is no skill. */
+  kind?: string;
+  text?: string | undefined;
+  /** Why it can't be used, in its description's place. */
+  wrong?: string | undefined;
+  /** What else must be known of it. */
+  note?: string | undefined;
+  onOpen(): void;
+}) {
+  const hand = useInHand();
+  if (hand)
+    return (
+      <HandRow
+        icon={mark}
+        name={name}
+        value={kind}
+        line={wrong ? <span data-tone="danger">{wrong}</span> : note}
+        goes
+        onClick={onOpen}
+      />
+    );
+  return (
+    <button type="button" className="skills-tile" onClick={onOpen}>
+      <span className="skills-tile-title">
+        {mark}
+        <span>{name}</span>
+        {kind && (
+          <Pill size="xs" variant="ghost">
+            {kind}
+          </Pill>
+        )}
+      </span>
+      {wrong ? (
+        <span className="skills-tile-text" data-tone="danger">
+          {wrong}
+        </span>
+      ) : (
+        text && (
+          <span className="skills-tile-text" title={kind ? undefined : text}>
+            {text}
+          </span>
+        )
+      )}
+      {note && <span className="skills-share-note">{note}</span>}
+    </button>
+  );
+}
+
 /** Quark skills use the same tiles as personal skills, with their source icon. */
 function QuarkSkills({
   id,
@@ -413,32 +511,22 @@ function QuarkSkills({
       </header>
       <div className="skills-tiles">
         {rows.map((row) => (
-          <button
+          <SkillTile
             key={`${row.quark.installation}/${row.name}`}
-            type="button"
-            className="skills-tile"
-            onClick={() => onOpen({ kind: "quark", quark: row.quark.manifest.id, skill: row.name })}
-          >
-            <span className="skills-tile-title">
-              <QuarkMark quark={row.quark} />
-              {skillTitle(row.name)}
-            </span>
-            <span className="skills-tile-text" title={row.description}>
-              {row.description}
-            </span>
-          </button>
+            mark={<QuarkMark quark={row.quark} />}
+            name={skillTitle(row.name)}
+            text={row.description}
+            onOpen={() => onOpen({ kind: "quark", quark: row.quark.manifest.id, skill: row.name })}
+          />
         ))}
         {guide && (
-          <button type="button" className="skills-tile" onClick={guide}>
-            <span className="skills-tile-title">
-              <NavIcon name="quarks" />
-              {GUIDE.title}
-              <Pill size="xs" variant="ghost">
-                Guide
-              </Pill>
-            </span>
-            <span className="skills-tile-text">{GUIDE.description}</span>
-          </button>
+          <SkillTile
+            mark={<NavIcon name="quarks" />}
+            name={GUIDE.title}
+            kind="Guide"
+            text={GUIDE.description}
+            onOpen={guide}
+          />
         )}
       </div>
     </section>

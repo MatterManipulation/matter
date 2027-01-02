@@ -1,3 +1,4 @@
+import type { Asker } from "@matter/ui/host";
 import { type FocusEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 import type { FinishedCard } from "../sdk/desktop.ts";
 import type { UnseenNotification } from "../sdk/notifications.ts";
@@ -58,14 +59,19 @@ export interface UnderTheMarkActions {
   waiting(): ReactNode;
   installs: Pick<
     Parameters<typeof InstallCard>[0],
-    "onCancel" | "onAskToFix" | "onUpdate" | "openOf" | "onDismiss" | "onGone"
+    "onCancel" | "onAskToFix" | "onUpdate" | "openOf" | "askerOf" | "onDismiss" | "onGone"
   >;
   notification: {
+    /** Whose it is, by its ring in the hand. */
+    asker?: Asker;
     open(notification: UnseenNotification): void;
     dismiss(notification: UnseenNotification): void;
     gone(): void;
   };
   finished: {
+    asker?: Asker;
+    /** Its conversation's own name, which the hand's line has over what it says. */
+    name?: string | undefined;
     open(finished: FinishedCard): void;
     gone(): void;
   };
@@ -88,7 +94,7 @@ export function drawUnderTheMark(card: Card, actions: UnderTheMarkActions) {
       );
     case "notification": {
       const { notification } = card;
-      const { open, dismiss, gone } = actions.notification;
+      const { asker, open, dismiss, gone } = actions.notification;
       const { title, body } = notification.notification;
       return (
         <GivesFocusBack key={`notification:${notification.id}`}>
@@ -97,6 +103,7 @@ export function drawUnderTheMark(card: Card, actions: UnderTheMarkActions) {
             title={title}
             who={notification.quark.title}
             about={body}
+            {...(asker ? { asker } : {})}
             onOpen={() => open(notification)}
             onDismiss={() => dismiss(notification)}
             onGone={gone}
@@ -106,7 +113,7 @@ export function drawUnderTheMark(card: Card, actions: UnderTheMarkActions) {
     }
     case "finished": {
       const { finished } = card;
-      const { open, gone } = actions.finished;
+      const { asker, name, open, gone } = actions.finished;
       return (
         <GivesFocusBack key={`finished:${finished.id}`}>
           <NotificationCard
@@ -114,6 +121,8 @@ export function drawUnderTheMark(card: Card, actions: UnderTheMarkActions) {
             label={`${finished.from}: ${finished.line}`}
             title={finished.from}
             about={finished.line}
+            {...(name ? { name } : {})}
+            {...(asker ? { asker } : {})}
             onOpen={() => open(finished)}
             onDismiss={gone}
             onGone={gone}

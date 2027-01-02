@@ -3,12 +3,16 @@ import { intoDraft, sendFromAfar } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import type { QuarkAgentActivity } from "../agent/bridge.ts";
+import { type QuarkConversationTarget, targetKey } from "../sdk/conversations.ts";
 import type { DesktopBridge, ShownConversation } from "../sdk/desktop.ts";
+import { viewsOf } from "../sdk/views.ts";
 import type { Device } from "./bridges.ts";
 import { connectionOf, type PlacedQuark } from "./connections.ts";
 import { engineReadinessOn } from "./conversation-host.tsx";
 import { useDrawnConversations } from "./drawn-conversations.ts";
 import { fixRequest } from "./QuarkProblem.tsx";
+import { quarkActivityAtom } from "./shell/facts.ts";
 import { connectionsAtom } from "./shell/registry.tsx";
 import {
   conversationOn,
@@ -23,6 +27,11 @@ import { planReusing } from "./window-requests.ts";
 type WindowArea = ReturnType<typeof useWindowArea>;
 
 const MATTER = { kind: "matter" } as const;
+
+/** Where its quark says its window shows an agent's conversation
+ * (`AgentDescriptor.opens`), as a request to open that window asks for it. */
+const saidPlace = (opens: QuarkAgentActivity["opens"]) =>
+  opens && { view: opens.view, params: opens.params ?? {}, item: true as const };
 
 /**
  * Matter's conversation and the quarks' conversations as the person is
@@ -58,10 +67,27 @@ export function useConversationOpens({
     const computer = registry.get(windowAreaAtom).computers[window];
     if (computer !== undefined) device.kept?.placed(computer, conversation, window, at);
   });
-  /** A turn's conversation, as its notice or card opens it: a quark's in
-   * the installation it ended in, never another under its ID, at the place
-   * it was drawn last, else, or once its quark no longer has that place,
-   * its quark's window. One that can't open says why. */
+  /** Where a quark's conversation on computer `on` opens: where this page drew
+   * it last, else where its quark says it is; nowhere known when neither does,
+   * once its quark no longer has that view, or shows another conversation there. */
+  const placeOf = (conversation: QuarkConversationTarget, on: string) => {
+    const key = targetKey(conversation);
+    const said = registry.get(quarkActivityAtom(on)).find(({ owner }) => targetKey(owner) === key);
+    if (said?.replaced) return undefined;
+    const at = conversations.whereIs(conversation) ?? saidPlace(said?.opens);
+    const quark = everyQuark.find(
+      (each) => each.installation === conversation.installation && each.computer === on,
+    );
+    return at?.view && quark && !viewsOf(quark.manifest)[at.view] ? undefined : at;
+  };
+  /** Whether opening a conversation goes to it, and not to its quark's list. */
+  const isPlaced = (conversation: ShownConversation, on: string) =>
+    conversation.kind === "matter" || placeOf(conversation, on) !== undefined;
+  /** A turn's conversation, as its notice, its card or its line opens it: a
+   * quark's in the installation it ended in, never another under its ID, at its
+   * place (`placeOf`), else, or once its quark no longer has that place, its
+   * quark's window, in the hand at its list: what the window showed last is
+   * another conversation. One that can't open says why. */
   const showConversation = (conversation: ShownConversation, on: string) => {
     if (conversation.kind === "matter") return openConversation({ computer: on });
     const owner = everyQuark.find(
@@ -70,10 +96,11 @@ export function useConversationOpens({
     if (!owner) return void toast.error("That conversation's quark was removed.");
     const quark = owner.manifest.id;
     const { computer } = owner;
-    const at = conversations.placeOf(conversation);
+    const at = placeOf(conversation, on);
     // As a notification takes the person: the quark's window they are in goes there.
-    let plan = openQuarkWindow({ action: "open", quark, computer, ...at }, planReusing);
-    if (!plan.ok && at) plan = openQuarkWindow({ action: "open", quark, computer }, planReusing);
+    const list = { action: "open", quark, computer, page: "list" } as const;
+    let plan = openQuarkWindow(at ? { action: "open", quark, computer, ...at } : list, planReusing);
+    if (!plan.ok && at) plan = openQuarkWindow(list, planReusing);
     openedForPerson(plan);
     if (!plan.ok) toast.error(plan.failure.message);
   };
@@ -81,7 +108,7 @@ export function useConversationOpens({
   // computer's: its desktop tells only of its own turns.
   const noticeOpened = useEffectEvent(showConversation);
   useEffect(() => own?.onShowConversation((shown) => noticeOpened(shown, ownId)), [own, ownId]);
-  return { conversationFocus, openConversation, conversations, showConversation };
+  return { conversationFocus, openConversation, conversations, isPlaced, showConversation };
 }
 
 /**

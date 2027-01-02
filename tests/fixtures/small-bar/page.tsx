@@ -13,6 +13,8 @@ import type { FinishedCard, QuarksSnapshot } from "../../../src/sdk/desktop.ts";
 import type { NotificationsView, UnseenNotification } from "../../../src/sdk/notifications.ts";
 import { appearanceSnapshot } from "../../appearance-fixture.ts";
 import { agentBridge, desktopBridge, noQuarkChanges } from "../../bridge-fixture.ts";
+import { ONE_SCREEN_VIEWS } from "../../one-screen.ts";
+import { quarkOf, stateOf, WITH_WINDOW } from "../../window-fixture.ts";
 import "../../../src/renderer/index.css";
 
 /** What the page hears as main tells it. */
@@ -60,7 +62,21 @@ const tellAsks = () => {
 };
 const asked = new URLSearchParams(location.search);
 const look = appearanceSnapshot();
+/** What home has tiles for. */
+const TILES = "Browser Terminal Code Projects Slides Draw Screens PDF Jira Devices".split(" ");
 const bridge = desktopBridge({
+  ...(asked.has("tiles") && {
+    state: async () =>
+      stateOf(
+        ...TILES.map((title) =>
+          quarkOf(
+            title.toLowerCase(),
+            { ...WITH_WINDOW, title, views: ONE_SCREEN_VIEWS },
+            { run: 1, rendererUrl: `app://matter/quarks/${title}/ui.js` },
+          ),
+        ),
+      ),
+  }),
   platform: asked.get("platform") === "linux" ? "linux" : "darwin",
   appearance: {
     snapshot: {
@@ -160,6 +176,9 @@ const failure = (id: string, title: string, reason: string) =>
 const build = (id: string, title: string) =>
   ({ id, quark: id, title, kind: "install", by: "agent", step: "building" }) as const;
 
+/** The card: the small bar's, or the phone's while it is on its way neither in nor out. */
+const CARD = ":is(.mark-card, .hand-card-layer:not([data-leaving]) > .hand-card)";
+
 /** What a test, or a look at it, has Matter say. */
 const scenes = {
   command: () => {
@@ -236,6 +255,22 @@ const scenes = {
     };
     tellAsks();
   },
+  /** A question as wide as a foot says one. */
+  wide: () => {
+    const description = `${"W".repeat(20)} ${"W".repeat(20)} ${"W".repeat(17)}?`;
+    const options = [{ value: "a", title: "This one" }];
+    waiting = {
+      ...waiting,
+      questions: [
+        {
+          id: "q3",
+          askedAt: minutes(1),
+          fields: [{ key: "way", kind: "choice", title: "Way", description, options }],
+        } as unknown as QuestionView,
+      ],
+    };
+    tellAsks();
+  },
   theme: () => {
     asking = [
       ...asking,
@@ -276,6 +311,35 @@ const scenes = {
         caller: undefined,
         notification: { title: "Release checklist finished", body: "Every step is ticked." },
         confirmLabel: "Allow",
+      } as unknown as Parameters<typeof request>[0]),
+    ];
+    tellAsks();
+  },
+  turnOn: () => {
+    asking = [
+      ...asking,
+      request({
+        id: "r5",
+        title: "Turn on “Export design files” for Screens?",
+        confirmLabel: "Turn on",
+        declineLabel: "Keep off",
+        deliberate: true,
+        requester: { id: "screens", installation: "screens", title: "Screens" },
+        caller: { kind: "outside", name: "Codex" },
+        permission: {
+          quark: "Screens",
+          action: "Export design files",
+          asks: true,
+          askedBy: "Codex, outside Matter",
+          call: {
+            title: "Export a design",
+            fields: [
+              { name: "file", value: "sample" },
+              { name: "to", value: "/home/ada/Downloads/sample.png" },
+            ],
+          },
+          covers: [{ title: "Export a design", asks: true }],
+        },
       } as unknown as Parameters<typeof request>[0]),
     ];
     tellAsks();
@@ -335,7 +399,9 @@ const scenes = {
     quarks.tell(NO_QUARKS);
     notices.tell({ unseen: [], allowed: {} });
     toast.dismiss();
-    find('.mark-card button[aria-label="Dismiss"]')?.click();
+    [...document.querySelectorAll<HTMLElement>(`${CARD} button`)]
+      .find((each) => (each.getAttribute("aria-label") ?? each.textContent) === "Dismiss")
+      ?.click();
   },
 };
 type Scene = keyof typeof scenes;
@@ -348,7 +414,7 @@ const box = (element: Element | null | undefined) => {
 const find = (selector: string) => document.querySelector<HTMLElement>(selector);
 /** What the small bar is now, and where the mark is. */
 const now = () => {
-  const card = find(".mark-card");
+  const card = find(CARD);
   const middle = (element: Element | null) => {
     const at = box(element);
     return at && { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
@@ -359,10 +425,30 @@ const now = () => {
     head: box(find(".mark-card-head")),
     seat: middle(find(".mark-card-seat")),
     mark: middle(find(".nucleus-mark")),
-    seated: find(".nucleus")?.hasAttribute("data-seated") ?? false,
+    button: box(find(".nucleus-mark")),
+    seated: find(".nucleus[data-seated]") !== null,
     inBar: find(".nucleus")?.hasAttribute("data-bar") ?? false,
     exact: box(find(".conversation-pending-exact")),
     answers: box(find(".mark-card .conversation-approval-options")),
+    /** The phone's card: its foot, and what it is about over it. */
+    foot: box(find(`${CARD} .hand-card-foot`)),
+    thing: box(find(`${CARD} .hand-card-thing`)),
+    /** What its foot says is cut off. */
+    cut: [...document.querySelectorAll(`${CARD}:not([data-line]) .hand-card-says`)].some(
+      (says) => says.scrollHeight > says.clientHeight + 1,
+    ),
+    /** How far down its words, fields and links reach, whatever box words stand in. */
+    stated: Math.max(
+      0,
+      ...[...document.querySelectorAll(`${CARD} .hand-card-thing :is(p, li, pre, dd, input, a)`)]
+        .filter((each) => !each.matches(".matter-sr-only"))
+        .map((each) => {
+          if (each.matches("input, a")) return each.getBoundingClientRect().bottom;
+          const words = document.createRange();
+          words.selectNodeContents(each);
+          return words.getBoundingClientRect().bottom;
+        }),
+    ),
     buttons: [...(card?.querySelectorAll("button") ?? [])].map((button) => ({
       label: button.getAttribute("aria-label") ?? button.textContent,
       ...box(button),
@@ -372,8 +458,10 @@ const now = () => {
       .filter((each) => each.scrollWidth > each.clientWidth + 1 && each.clientWidth > 0)
       .filter((each) => getComputedStyle(each).textOverflow !== "ellipsis")
       .map((each) => each.className),
+    /** Home's quarks in the hand, while it shows. */
+    tiles: box(find(".hand-home-tiles")),
     toast: box(find("[data-sonner-toast]")),
-    menu: box(find(".mark-card .matter-menu")),
+    menu: box(find(":is(.mark-card, .matter-sheet) .matter-menu")),
     why: box(find(".conversation-decline-field")),
     focus: document.activeElement?.className ?? null,
   };
@@ -416,7 +504,7 @@ async function warp() {
 /** Presses a button of the card, or a choice in its menu, once it takes one. */
 async function press(label: string) {
   const named = () =>
-    [...document.querySelectorAll<HTMLButtonElement>(".mark-card button")].find(
+    [...document.querySelectorAll<HTMLButtonElement>(`:is(${CARD}, .matter-sheet) button`)].find(
       (button) => (button.getAttribute("aria-label") ?? button.textContent) === label,
     );
   for (let at = 0; at < 240 && named()?.disabled !== false; at++) await frame();
@@ -484,7 +572,259 @@ async function moved() {
   return { before, after, layers };
 }
 
+/** What a press at the middle of the card's ✓ would land on. */
+const underAllow = () => {
+  const allow = find(`${CARD} [aria-label="Allow"]`);
+  const at = box(allow);
+  const hit = at && document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+  if (hit && allow?.contains(hit)) return "Allow";
+  return hit?.closest(".matter-sheets, .matter-modal-backdrop") ? "sheet" : "page";
+};
+
+/** On a phone, a sheet the person opens while a question's card waits, by a
+ * hold of the mark (over all of Matter) or the page's own "…" (in its window),
+ * which both lie clear of a card this short: what a press on Allow lands on before, under it, as it sinks, as
+ * a second tap would come, and after. */
+async function covered(by: "mark" | "page") {
+  scenes.command();
+  await settle();
+  const before = underAllow();
+  if (by === "page") find('.hand-head [aria-label^="More for"]')?.click();
+  else {
+    const mark = find(".nucleus-mark");
+    const at = box(mark);
+    if (!mark || !at) throw new Error("No mark");
+    const touch = new Touch({
+      identifier: 1,
+      target: mark,
+      clientX: at.left + 9,
+      clientY: at.top + 9,
+    });
+    const event = (type: string, touches: Touch[]) =>
+      mark.dispatchEvent(
+        new TouchEvent(type, { bubbles: true, cancelable: true, touches, changedTouches: [touch] }),
+      );
+    event("touchstart", [touch]);
+    await new Promise((done) => setTimeout(done, 700));
+    event("touchend", []);
+  }
+  await settle();
+  const under = underAllow();
+  find(".matter-sheet-scrim, .matter-modal-backdrop > .matter-dialog-backdrop-btn")?.click();
+  const closed = performance.now();
+  const at = (ms: number) =>
+    new Promise((done) => setTimeout(done, closed + ms - performance.now()));
+  await frame();
+  const leaving = find("[data-leaving]") !== null;
+  const sinking = underAllow();
+  await at(450);
+  const second = underAllow();
+  await at(1_000);
+  const after = underAllow();
+  scenes.clear();
+  await settle();
+  return { before, under, leaving, sinking, second, after };
+}
+
+/** On a phone, a dialog at work, which can't be closed: the card it may wait on
+ * is over it. */
+async function atWork() {
+  scenes.command();
+  await settle();
+  const dialog = document.body.appendChild(document.createElement("div"));
+  dialog.className = "matter-modal-backdrop";
+  dialog.dataset.held = "";
+  await settle();
+  const layer = (selector: string) => Number(getComputedStyle(find(selector) ?? dialog).zIndex);
+  const layers = { dialog: layer(".matter-modal-backdrop"), card: layer(".hand-card-layer") };
+  dialog.remove();
+  scenes.clear();
+  await settle();
+  return layers;
+}
+
+/** The phone's card for `scene` as `away` puts it away: how far down it is in each frame after. */
+async function sinks(scene: Scene, away: string) {
+  scenes[scene]();
+  await settle();
+  const was = box(find(CARD));
+  const tops: number[] = [];
+  find(away)?.click();
+  for (let at = 0; at < 60 && find(".hand-card"); at++) {
+    tops.push(box(find(".hand-card"))?.top ?? 0);
+    await frame();
+  }
+  await settle();
+  return { was, tops, after: box(find(".hand-card")) };
+}
+
+/** The person types in a card, or goes on to as their keyboard comes up: where its field and its answers are, and whether
+ * the mark's circle shows, before and as they do. */
+async function typing() {
+  const shows = () => {
+    const mark = find('.nucleus[data-place="bar"]');
+    return mark?.checkVisibility({ visibilityProperty: true });
+  };
+  const before = shows();
+  const field = document.querySelector<HTMLInputElement>(`${CARD} input`);
+  for (let at = 0; at < 240 && field?.disabled; at++) await frame();
+  field?.focus();
+  await settle();
+  return { ...typedNow(), circle: [before, shows()] };
+}
+
+/** What the person's page has under the card that `scene` raises, and takes of
+ * their taps: where the middle of the card's `part` is, once it takes one. */
+let taken: number[] = [];
+async function standsOver(scene: Scene, part: string) {
+  const under = document.createElement("button");
+  under.className = "under-the-card";
+  // Their own request may lie over another sheet of theirs, as high as it.
+  const level = scene === "own" ? 2000 : 300;
+  under.style.cssText = `position: fixed; inset: 0; z-index: ${level}; opacity: 0`;
+  document.body.prepend(under);
+  scenes[scene]();
+  await settle();
+  // Past the moment its answers wait.
+  await new Promise((done) => setTimeout(done, 700));
+  taken = [];
+  under.addEventListener("click", (event) => taken.push(event.clientY));
+  const at = box(find(`:is(.hand-card, .hand-card-sheet) ${part}`));
+  if (!at) throw new Error(`No ${part} on ${scene}`);
+  return { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
+}
+/** On a phone, a line of news as it comes: where its middle is, and what each tap on it presses. */
+let pressed: (string | null)[] = [];
+const hears = (event: Event) => {
+  const button = event.target instanceof Element ? event.target.closest("button") : null;
+  pressed.push(button && (button.getAttribute("aria-label") ?? button.textContent));
+};
+async function newsComes() {
+  pressed = [];
+  document.addEventListener("click", hears, true);
+  scenes.finished();
+  while (!find(".hand-card[data-line]")) await frame();
+  const came = Date.now();
+  await settle();
+  const at = box(find(".hand-card[data-line]"));
+  if (!at) throw new Error("No news");
+  return { came, x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
+}
+/** What the taps pressed so far, and whether the line is there. */
+const newsNow = () => ({ pressed: [...pressed], shows: find(".hand-card[data-line]") !== null });
+const newsOver = async () => {
+  document.removeEventListener("click", hears, true);
+  scenes.clear();
+  await settle();
+};
+/** How far down the page took each tap, once the card has gone. */
+const takenThere = async () => {
+  const gone = find(":is(.hand-card, .hand-card-sheet)") === null;
+  const page = taken;
+  find(".under-the-card")?.remove();
+  scenes.clear();
+  await settle();
+  return { gone, page, left: document.querySelectorAll(".hand-card-place").length };
+};
+
+/** On a phone's home, three that need the person and a line of news for `scene`:
+ * where the line is among what home shows, from its start and scrolled to its end. */
+async function overHome(scene: Scene) {
+  scenes.command();
+  scenes.long();
+  scenes.endless();
+  await settle();
+  const without = box(find(".hand-home-tiles"));
+  scenes[scene]();
+  await settle();
+  const look = () => ({
+    line: box(find(CARD)),
+    activity: box(find(".hand-home-activity")),
+    lines: box(find(".hand-home-lines")),
+    tiles: box(find(".hand-home-tiles")),
+  });
+  const start = look();
+  for (const scroller of [".hand-home", ".hand-home-activity"]) find(scroller)?.scrollBy(0, 1e6);
+  await frame();
+  await frame();
+  const rows = document.querySelectorAll(".hand-home-row");
+  const end = { ...look(), rows: rows.length, last: box(rows[rows.length - 1]) };
+  find(".hand-home")?.scrollTo(0, 0);
+  scenes.clear();
+  await settle();
+  return { without, start, end };
+}
+
+/** On a phone on its side the person types in the page's message box as an
+ * agent asks for `scene`: the card with the little its keyboard leaves. */
+async function askedBeside(scene: Scene, top: number, tall = 92) {
+  document.documentElement.style.setProperty("--matter-inset-top", `${top}px`);
+  const dock = document.body.appendChild(document.createElement("div"));
+  dock.className = "conversation-dock";
+  dock.style.cssText = `position: fixed; inset: auto 0 0; height: ${tall}px`;
+  dock.appendChild(document.createElement("textarea")).focus();
+  scenes[scene]();
+  await settle();
+  asksBeside = find(CARD);
+  return besideNow();
+}
+let asksBeside: HTMLElement | null = null;
+/** What of that card is there to see and to press, and whether it is the one it was. */
+const besideNow = () => {
+  const card = find(CARD);
+  const there = (part: string) =>
+    [...(card?.querySelectorAll<HTMLElement>(part) ?? [])].filter((each) => each.checkVisibility());
+  return {
+    same: card !== null && card === asksBeside,
+    card: box(card),
+    foot: box(find(`${CARD} .hand-card-foot`)),
+    who: box(find(`${CARD} .hand-card-who`)),
+    ring: box(find(`${CARD} .hand-card-ring`)),
+    name: box(find(`${CARD} .hand-card-name`)),
+    says: box(find(`${CARD} .hand-card-says`)),
+    dock: box(find("body > .conversation-dock")),
+    presses: there("button").map((each) => each.getAttribute("aria-label") ?? each.textContent),
+    thing: there(".hand-card-thing")[0]?.clientHeight ?? 0,
+  };
+};
+
+/** On an iPhone, three that ask, the longest first, as the person types in the
+ * page's message box over its keyboard: where the card is between the box and
+ * the system's bar. */
+async function overBox() {
+  const root = document.documentElement.style;
+  root.setProperty("--matter-inset-top", "62px");
+  root.setProperty("--matter-inset-bottom", "336px");
+  const dock = document.body.appendChild(document.createElement("div"));
+  dock.className = "conversation-dock";
+  dock.style.cssText = "position: fixed; inset: auto 0 336px; height: 120px";
+  dock.appendChild(document.createElement("textarea")).focus();
+  scenes.endless();
+  scenes.command();
+  scenes.long();
+  await settle();
+  return {
+    behind: find(CARD)?.dataset.behind,
+    card: box(find(CARD)),
+    grip: box(find(`${CARD} .hand-card-grip`)),
+    thing: box(find(`${CARD} .hand-card-thing`)),
+    dock: box(dock),
+  };
+}
+
+/** Where the field with the focus is on the phone's card, and its foot. */
+const typedNow = () => ({
+  height: window.innerHeight,
+  card: box(find(CARD)),
+  field: box(document.activeElement?.closest(CARD) ? document.activeElement : null),
+  foot: box(find(`${CARD} .hand-card-foot`)),
+});
+
 const small = {
+  askedBeside,
+  atWork,
+  besideNow,
+  covered,
   leaves,
   moved,
   press,
@@ -494,7 +834,17 @@ const small = {
     return now();
   },
   now,
+  overBox,
+  overHome,
   settle,
+  sinks,
+  standsOver,
+  newsComes,
+  newsNow,
+  newsOver,
+  taken: takenThere,
+  typedNow,
+  typing,
   warp,
 };
 export type SmallBar = typeof small;

@@ -107,6 +107,8 @@ test("a hand-off to this computer's Code goes to its draft and brings this compu
     .handToDraft({ to: "builder", items: [{ title: "Note", text: "Look at this" }] });
   const area = registry.get(windowAreaAtom);
   expect(area.active).toBe("quark:code#2");
+  // In the hand the draft shows, not the list over it.
+  expect(area.pages["quark:code#2"]).toBe("item");
   expect(area.computers["quark:code#2"]).toBe(HERE);
   expect(area.computers["quark:code"]).toBe(STUDIO.id);
 });

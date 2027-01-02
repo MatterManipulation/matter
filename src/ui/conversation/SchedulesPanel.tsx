@@ -6,6 +6,7 @@ import { Button, ProblemNotice } from "../primitives.tsx";
 import { useClockStyle } from "../relative-time.ts";
 import { type ScheduleEditing, ScheduleEditor } from "../ScheduleEditor.tsx";
 import { ScheduleRow } from "../ScheduleRow.tsx";
+import { Risen } from "../sheet.tsx";
 import { Tooltip } from "../Tooltip.tsx";
 import { useSchedules } from "./schedules.ts";
 
@@ -74,30 +75,32 @@ export function SchedulesButton({
         </Tooltip>
       )}
       {open && (
-        <div className="conversation-schedules-panel" role="dialog" aria-label="Schedules">
-          {shown.status === "loading" && <p className="schedule-list-note">Loading…</p>}
-          {shown.status === "failed" && <ProblemNotice problem={shown.problem} />}
-          {shown.status === "ready" && shown.unsaved && (
-            <ProblemNotice problem={{ message: "Matter couldn't save its schedules." }} />
-          )}
-          {schedules.length > 0 && (
-            <ul className="schedule-list">
-              {schedules.map((schedule) => (
-                <ScheduleRow
-                  key={schedule.id}
-                  schedule={schedule}
-                  clock={clock}
-                  onEdit={(each) => edit({ schedule: each })}
-                />
-              ))}
-            </ul>
-          )}
-          <div className="schedule-list-actions">
-            <Button size="sm" onClick={() => edit({ conversation: owner })}>
-              New schedule
-            </Button>
+        <Risen className="matter-conversation" opener={wrap} name="Schedules" onClose={close}>
+          <div className="conversation-schedules-panel" role="dialog" aria-label="Schedules">
+            {shown.status === "loading" && <p className="schedule-list-note">Loading…</p>}
+            {shown.status === "failed" && <ProblemNotice problem={shown.problem} />}
+            {shown.status === "ready" && shown.unsaved && (
+              <ProblemNotice problem={{ message: "Matter couldn't save its schedules." }} />
+            )}
+            {schedules.length > 0 && (
+              <ul className="schedule-list">
+                {schedules.map((schedule) => (
+                  <ScheduleRow
+                    key={schedule.id}
+                    schedule={schedule}
+                    clock={clock}
+                    onEdit={(each) => edit({ schedule: each })}
+                  />
+                ))}
+              </ul>
+            )}
+            <div className="schedule-list-actions">
+              <Button size="sm" onClick={() => edit({ conversation: owner })}>
+                New schedule
+              </Button>
+            </div>
           </div>
-        </div>
+        </Risen>
       )}
       {editing && (
         <ScheduleEditor

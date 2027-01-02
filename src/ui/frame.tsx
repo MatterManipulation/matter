@@ -2,6 +2,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState } from "re
 import type { ConversationAddress } from "../sdk/conversations.ts";
 import { askArrived } from "./asks-arriving.ts";
 import type { CommandKeys } from "./command-keys.ts";
+import type { IconName } from "./icons.tsx";
 import type { MenuRow } from "./menu-level.tsx";
 
 interface FramePanel {
@@ -35,6 +36,19 @@ export interface WindowActs {
   readonly more: readonly (readonly MenuRow[])[];
 }
 
+/** The pages of a window in the hand: its list, the item over it, and the end
+ * panel over that. */
+export type PageName = "list" | "item" | "end";
+/** The place at each page's top where the window draws its head, and what the
+ * end panel is called and its glyph (`SidebarLayout`). */
+export interface PageHeads {
+  readonly list: HTMLElement;
+  readonly item: HTMLElement;
+  readonly end:
+    | { readonly at: HTMLElement; readonly label: string; readonly icon: IconName }
+    | undefined;
+}
+
 /** The window a view is drawn in, as Matter's frame offers it to the kit:
  * whether the person is in it, its side panels, and its header's actions. Matter
  * provides it around every window; outside one (a quark's own tests) there is
@@ -44,10 +58,20 @@ export interface WindowFrame {
   /** Whether it is the window the person is in. */
   active: boolean;
   /** Whether what it shows is seen: on screen, in front in its pane, and
-   * with no window in front of it overlapping it (`useWindowInSight`). */
+   * with no window in front of it overlapping it, on a phone that is not
+   * locked or in another app (`useWindowInSight`). */
   inSight: boolean;
   /** The page is compact: this window fills it (`isCompact`, window-layout.ts). */
   compact?: boolean;
+  /** The page is in the hand: compact, under a finger (`useInHand`). */
+  hand?: boolean;
+  /** Which page of the window shows in the hand, its list or the item over
+   * it, and the way to the other. Kept with the window, at the desk too,
+   * where nothing drawn reads it. */
+  page?: { readonly at: "list" | "item"; go(to: "list" | "item"): void };
+  /** Says the window draws its pages, whose heads go at `heads`, until the
+   * returned function is called. */
+  showPages?(heads: PageHeads): () => void;
   /** Registers a window command until its lease is released. */
   command(key: string, run: () => void): () => void;
   /** The keys that run the window's command `key` here (the person's own
@@ -59,11 +83,11 @@ export interface WindowFrame {
   sidebar: FramePanel;
   endPanel: FramePanel;
   /** Shows the view's acts in the header, or the pill's sheet, until the
-   * returned function is called. */
-  showActions(acts: WindowActs): () => void;
+   * returned function is called; in the hand, those of its `page`. */
+  showActions(acts: WindowActs, page?: PageName): () => void;
   /** Says a dock of the window's has `lead` (`WindowDock`), until the returned
-   * function is called: the title's dot is its too. */
-  showDockLead?(lead: LeadRow): () => void;
+   * function is called: the title's dot is its too, in the hand that of its `page`. */
+  showDockLead?(lead: LeadRow, page?: PageName): () => void;
   /** Where a dialog of this window goes, or null until the window is drawn:
    * it holds `body`, the window under its header, covering this window alone,
    * and is drawn in `layer`, over the body and over the window's web pages,

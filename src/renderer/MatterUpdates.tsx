@@ -1,4 +1,4 @@
-import { Button } from "@matter/ui";
+import { Button, useInHand } from "@matter/ui";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { CHECK_FOR_UPDATES, checkWords, FEED_STALE } from "../contract/update-words.ts";
 import type { UpdateReady, UpdatesView } from "../sdk/updates.ts";
@@ -113,6 +113,7 @@ export function MatterPanel({
   onCheck(): Promise<void>;
 }) {
   const [pressed, setPressed] = useState(false);
+  const hand = useInHand();
   const actionRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
 
@@ -182,7 +183,14 @@ export function MatterPanel({
   let control: ReactNode;
   if (view.ready) {
     control = onApply ? (
-      <Button ref={actionRef} size="sm" variant="primary" disabled={applying} onClick={onApply}>
+      <Button
+        ref={actionRef}
+        size="sm"
+        // In the hand only the bar has a filled button.
+        {...(hand ? {} : { variant: "primary" as const })}
+        disabled={applying}
+        onClick={onApply}
+      >
         {TAKES[view.ready.how].label}
       </Button>
     ) : (

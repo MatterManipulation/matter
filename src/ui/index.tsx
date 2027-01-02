@@ -44,9 +44,11 @@ export {
 export { useFinger } from "./conversation/use-finger.ts";
 export { WindowDock } from "./dock.tsx";
 export { useEscapeToClose } from "./escape-stack.ts";
+export { useFullPage } from "./full-page.ts";
 export type { Beside } from "./gluons/beside.ts";
 export { GluonBox, type GluonBoxProps } from "./gluons/GluonBox.tsx";
 export { GluonList, type GluonListProps } from "./gluons/GluonList.tsx";
+export { HandRow } from "./hand-row.tsx";
 export { Icon, IconFrame, type IconName } from "./icons.tsx";
 export { ModalBackdrop, ModalPanel } from "./Modal.tsx";
 export { MenuField, type MenuOption, usePopoverMenu } from "./menu.tsx";
@@ -72,7 +74,7 @@ export { type NamingRan, type RenameEntry, RenameField, useRename } from "./rena
 export { SettingRow, SettingsAdvanced, SettingsCard, SettingsGroup } from "./settings.tsx";
 export { type Sidebar, SidebarLayout, useSidebar } from "./sidebar.tsx";
 export { Tooltip, type TooltipSide } from "./Tooltip.tsx";
-export { useCompact } from "./use-compact.ts";
+export { useCompact, useInHand } from "./use-compact.ts";
 export {
   useWindowInSight,
   type WindowActionList,

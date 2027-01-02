@@ -50,7 +50,7 @@
 }
 .skill-document-actions > span {
   color: var(--matter-text-secondary);
-  font: 12px var(--matter-font);
+  font: var(--matter-size-small) var(--matter-font);
 }
 .skill-document-actions [data-unsaved] {
   color: var(--matter-danger);
@@ -77,7 +77,7 @@
 .skill-document {
   container: skill-document / inline-size;
   color: var(--matter-text);
-  font: 13px / 1.5 var(--matter-font);
+  font: var(--matter-size-body) / 1.5 var(--matter-font);
 }
 .skill-reader,
 .skill-editor {
@@ -107,13 +107,13 @@
   min-width: 0;
 }
 .skill-purpose strong {
-  font: 600 12px / 1.5 var(--matter-font);
+  font: 600 var(--matter-size-small) / 1.5 var(--matter-font);
   color: var(--matter-text-secondary);
 }
 .skill-purpose p {
   max-width: var(--measure);
   margin: 4px 0 0;
-  font: 13px / 1.5 var(--matter-font);
+  font: var(--matter-size-body) / 1.5 var(--matter-font);
 }
 .skill-reading {
   max-width: var(--measure);
@@ -177,7 +177,7 @@
 .skill-plain,
 .skill-script pre {
   padding: 22px var(--edge);
-  font: 13px / 1.7 var(--matter-font-mono);
+  font: var(--matter-size-body) / 1.7 var(--matter-font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 0;
@@ -243,7 +243,7 @@
   gap: 8px;
   padding: 14px clamp(16px, 2.4%, 22px);
   border-bottom: 1px solid var(--matter-border-subtle);
-  font: 500 12px / 1.5 var(--matter-font);
+  font: 500 var(--matter-size-small) / 1.5 var(--matter-font);
 }
 .skill-save-error > p {
   flex-basis: 100%;
@@ -252,7 +252,7 @@
 .skill-description {
   display: block;
   min-width: 0;
-  font: 600 12px / 1.5 var(--matter-font);
+  font: 600 var(--matter-size-small) / 1.5 var(--matter-font);
   color: var(--matter-text-secondary);
   cursor: text;
 }
@@ -272,7 +272,7 @@
   margin: 0 -8px;
   width: calc(100% + 16px);
   padding: 3px 7px;
-  font: 13px / 1.5 var(--matter-font);
+  font: var(--matter-size-body) / 1.5 var(--matter-font);
   border-color: transparent;
   background: transparent;
 }
@@ -331,7 +331,7 @@
   display: block;
   margin-top: 2px;
   max-width: 17ch;
-  font: 11px / 1.4 var(--matter-font);
+  font: var(--matter-size-caption) / 1.4 var(--matter-font);
   color: var(--matter-text-secondary);
 }
 .skill-help-sheet button:hover,
@@ -339,7 +339,7 @@
   background: var(--matter-hover);
 }
 .skill-help-sheet code {
-  font: 12px / 1.4 var(--matter-font-mono);
+  font: var(--matter-size-code) / 1.4 var(--matter-font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--matter-text-secondary);
@@ -453,4 +453,9 @@
     min-height: 40px;
     min-width: 40px;
   }
+}
+
+/* In the hand a skill's page has no line across it: space parts its head from its text. */
+[data-hand] .skill-purpose {
+  border-bottom: 0;
 }

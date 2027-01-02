@@ -105,11 +105,13 @@ export interface AppOpened {
   prefersBorder: boolean;
 }
 
-/** A quark’s conversation; activity is absent at rest. */
+/** A quark’s conversation; activity is absent at rest. `replaced` once its
+ * quark's window shows another where it was: it has no place there. */
 export interface QuarkAgentActivity extends AgentAbout {
   owner: QuarkConversation;
   engine: EngineId;
   activity?: ConversationActivity;
+  replaced?: true;
 }
 
 /** One of a quark's agents with something waiting for the person. */

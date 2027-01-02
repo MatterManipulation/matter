@@ -1,14 +1,20 @@
 import {
+  ActionMenu,
   Button,
   ConfirmModal,
+  HandRow,
   Icon,
+  type IconName,
   ListState,
+  type MenuAction,
   ProblemNotice,
   SearchField,
   SettingRow,
   SettingsCard,
   Switch,
   Tooltip,
+  useActionMenu,
+  useInHand,
 } from "@matter/ui";
 import { ComputerAwayContext, SegmentedControl } from "@matter/ui/host";
 import {
@@ -377,6 +383,52 @@ function Description({ item }: { item: Connector }) {
   );
 }
 
+/** A connector or plugin in the hand: one press, which opens its menu, saying
+ * what it is over its acts, or, with nothing to do, reads that in its row. */
+function ConnectorRow({
+  item,
+  icon,
+  acts,
+  said,
+  problem,
+  state,
+  end,
+}: {
+  item: Connector;
+  icon: ReactNode;
+  acts: readonly MenuAction<{ icon: IconName }>[];
+  /** What it must say now, under its name. */
+  said: ReactNode;
+  /** The change asked of it that failed. */
+  problem: ReactNode;
+  state: ReactNode;
+  end: ReactNode;
+}) {
+  const menu = useActionMenu();
+  const [open, setOpen] = useState(false);
+  const whole = item.description ?? item.marketplace;
+  return (
+    <>
+      <HandRow
+        {...(acts.length > 0
+          ? menu.button
+          : whole
+            ? { "aria-expanded": open, onClick: () => setOpen(!open) }
+            : {})}
+        icon={icon}
+        name={item.name}
+        line={said ?? (open && whole)}
+        problem={problem}
+        value={state}
+        end={end && <span className="integrations-end">{end}</span>}
+      />
+      {acts.length > 0 && (
+        <ActionMenu menu={menu} label={item.name} name={item.name} detail={whole} groups={[acts]} />
+      )}
+    </>
+  );
+}
+
 /** Why the available items aren't all here, said above them. */
 function directoryProblem(noun: string, page: string, shown: boolean) {
   if (!shown) return `Couldn’t load available ${noun}.`;
@@ -455,6 +507,7 @@ function Results({
   /** How the available items stand, over their place in the list. */
   children: ReactNode;
 }) {
+  const hand = useInHand();
   const account = engine !== "antigravity" && !pluginPage ? DIRECTORY[engine] : undefined;
   const noun = pluginPage ? "plugins" : "connectors";
   const search = useDeferredValue(query.trim().toLowerCase());
@@ -532,7 +585,8 @@ function Results({
       if (!target) return <Status state={state} />;
       return (
         <>
-          {item.removable && (
+          {/* In the hand its row's menu has it. */}
+          {item.removable && !hand && (
             <Tooltip label={`Uninstall ${name}`}>
               <Button
                 size="sm"
@@ -604,6 +658,52 @@ function Results({
       </>
     );
   }
+  /** In the hand, what its row's menu has: every act but its switch. */
+  function handActs(item: Connector, update?: Change) {
+    if (update && ("pending" in update || "completed" in update)) return [];
+    const { id, name, marketplace, state } = item;
+    const icon = "link" as const;
+    if (account && (state === "available" || state === "needs-auth"))
+      return [
+        {
+          label: `${state === "needs-auth" ? "Sign in at" : "Connect in"} ${account.provider}`,
+          icon,
+          onSelect: () => open(item.url ?? account.url, id),
+        },
+        ...(id === setup
+          ? [{ label: "Check again", icon: "reload" as const, disabled: checking, onSelect: check }]
+          : []),
+      ];
+    if (!pluginPage || engine === "antigravity" || !marketplace) return [];
+    if (!validPluginName(id) || !validPluginName(marketplace)) return [];
+    const target = { engine, name: id, marketplace };
+    if (state === "available")
+      return [
+        {
+          label: "Install",
+          icon: "add" as const,
+          onSelect: () =>
+            ask({
+              item,
+              action: {
+                ...target,
+                kind: "install",
+                ...(item.accountInstall ? { accountInstall: true } : {}),
+              },
+            }),
+        },
+      ];
+    return item.removable
+      ? [
+          {
+            label: `Uninstall ${name}`,
+            icon: "delete" as const,
+            danger: true,
+            onSelect: () => ask({ item, action: { ...target, kind: "uninstall" } }),
+          },
+        ]
+      : [];
+  }
   function row(item: Connector) {
     const update = changes?.get(keyOf(item));
     const pending =
@@ -621,6 +721,37 @@ function Results({
       ) : (
         <Description item={item} />
       );
+    if (hand) {
+      const acts = handActs(item, update);
+      const failed = update !== undefined && "problem" in update;
+      const waits = update && ("pending" in update || "completed" in update);
+      // What its menu does isn't at the row's end too: a switch, or how it stands.
+      const end = (acts.length === 0 || item.switchable || waits) && control(item, update);
+      return (
+        <ConnectorRow
+          key={keyOf(item)}
+          item={item}
+          icon={<ConnectorIcon item={item} bridge={bridge} />}
+          acts={acts}
+          said={!failed && pending && account ? description : undefined}
+          problem={failed && description}
+          state={
+            end ? undefined : item.state === "needs-auth" ? (
+              "Sign in"
+            ) : item.state === "available" ? (
+              pluginPage ? (
+                "Install"
+              ) : (
+                "Connect"
+              )
+            ) : (
+              <Status state={item.state} />
+            )
+          }
+          end={end}
+        />
+      );
+    }
     return (
       <SettingRow
         key={keyOf(item)}

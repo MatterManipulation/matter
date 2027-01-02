@@ -68,6 +68,8 @@ type At =
    * submenus unfold under their rows, each a layer of Escape's one stack held
    * to `within`, and no pointer passing over it moves a thing. */
   | { readonly kind: "sheet"; readonly head: ReactNode; within(): Element | null }
+  /** The rows alone of a sheet in the hand (`Sheet`), as the pill's sheet has them. */
+  | { readonly kind: "risen"; within(): Element | null }
   | { readonly kind: "unfolded"; within(): Element | null };
 
 /** The rows a key moves among in `menu`: those that can be chosen. */
@@ -110,12 +112,14 @@ export function MenuLevel({
   const typed = useRef({ text: "", at: -TYPE_AHEAD_PAUSE });
   const pointer = useRef<{ x: number; y: number } | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const shown = groups.filter((group) => group.length > 0);
+  const drawn = groups.filter((group) => group.length > 0);
+  const shown = where.kind === "risen" ? dangerLast(drawn) : drawn;
   // A sign's column, for its signs or a check, or none: one for a menu's every
   // row, and a group's own in a sheet, whose groups are of several owners.
   const inGroup = (group: readonly MenuRow[]) =>
     group.some((entry) => signOf(entry) !== undefined || checkedOf(entry) !== undefined);
-  const columnOf = where.kind === "placed" ? () => shown.some(inGroup) : inGroup;
+  const columnOf =
+    where.kind === "placed" || where.kind === "risen" ? () => shown.some(inGroup) : inGroup;
   const subId = `${id}-sub`;
   const unfolded = where.kind === "unfolded";
 
@@ -150,7 +154,9 @@ export function MenuLevel({
   const lightFirst = useEffectEvent(() => {
     const element = menu.current;
     if (byKeys && document.activeElement === element)
-      light(where.kind === "sheet" ? rowsOf(element)[0] : firstOf(element));
+      light(
+        where.kind === "sheet" || where.kind === "risen" ? rowsOf(element)[0] : firstOf(element),
+      );
   });
   useLayoutEffect(() => {
     placeNow();
@@ -372,8 +378,19 @@ export function MenuLevel({
 const MENU_CLASS = {
   placed: "matter-action-menu",
   sheet: "window-sheet",
+  risen: "matter-sheet-rows",
   unfolded: "matter-action-unfolded",
 } as const;
+
+const isDanger = (entry: MenuRow) => "danger" in entry && entry.danger === true;
+/** `groups` with what removes or ends something last, after all else. */
+function dangerLast(groups: readonly (readonly MenuRow[])[]): readonly (readonly MenuRow[])[] {
+  const rows = groups.flat();
+  const dangers = rows.filter(isDanger);
+  if (rows.slice(rows.length - dangers.length).every(isDanger)) return groups;
+  const others = groups.map((group) => group.filter((entry) => !isDanger(entry)));
+  return [...others, dangers].filter((group) => group.length > 0);
+}
 
 /** The entry drawn at `at`, a row's place (`data-matter-action`). */
 function entryAt(shown: readonly (readonly MenuRow[])[], at: string) {

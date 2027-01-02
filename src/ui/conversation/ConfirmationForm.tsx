@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useContext, useEffect, useId, useRef, useState } from "react";
 import {
   CONFIRMATION_NOTE_MAX,
   type ConfirmationRequest,
@@ -8,23 +8,18 @@ import {
   postureOf,
   takesNote,
 } from "../../sdk/confirmations.ts";
-import { type Problem, problemLine, problemOf } from "../../sdk/errors.ts";
-import { useFingerAnswer } from "../hand.ts";
+import { problemOf } from "../../sdk/errors.ts";
 import { Icon } from "../icons.tsx";
 import { Button } from "../primitives.tsx";
 import { Tooltip } from "../Tooltip.tsx";
 import { noEnter } from "./ApprovalOptions.tsx";
-import { useComputerAway } from "./away.ts";
 import { enterSends, NO_KEYS } from "./composing.ts";
 import { Diff, keyed } from "./Diff.tsx";
-import { ConversationHostContext, useConversationComputer } from "./host.ts";
-import { lostLine, useLostAnswer } from "./lost-answers.ts";
-import { COMPUTER_DIDNT_ANSWER } from "./unknown-outcome.ts";
+import { ConversationHostContext } from "./host.ts";
+import { declineOf, type RequestAnswered, useRequestAnswer } from "./request-answer.ts";
 import { useFinger } from "./use-finger.ts";
 
-/** How main took an answer: `ok` false when the request had already ended,
- * with why when something else stopped it. */
-export type RequestAnswered = { ok: true } | { ok: false; problem?: Problem };
+export type { RequestAnswered };
 
 /**
  * A request Matter holds for the person, as the waiting card and the
@@ -50,85 +45,34 @@ export function ConfirmationForm({
   carded?: boolean;
 }) {
   const finger = useFinger();
-  const touch = useFingerAnswer();
-  const [note, setNote] = useState("");
-  const [noting, setNoting] = useState(false);
+  const {
+    note: [note, setNote],
+    value: [inputValue, setInputValue],
+    typed: [typed, setTyped],
+    sending,
+    troubles,
+    setProblem,
+    away,
+    ready,
+    careful,
+    masked,
+    send,
+    capture,
+  } = useRequestAnswer({ request, answer, armed });
+  const [noting, setNoting] = useState<"kept" | "asked" | false>(false);
+  // One kept from before the card went, or typed on another form of it, shows
+  // here too, as an answer sends it; it takes no focus by itself.
+  if (note !== "" && !noting) setNoting("kept");
   const noteField = useRef<HTMLTextAreaElement>(null);
   // The field appears because the person asked for it: they type there next.
   useEffect(() => {
-    if (noting) noteField.current?.focus();
+    if (noting === "asked") noteField.current?.focus();
   }, [noting]);
-  const [inputValue, setInputValue] = useState("");
   const [shown, setShown] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<Problem | "ended" | "unreached">();
-  // A second click or key can land before `sending` disables the buttons.
-  const answering = useRef(false);
   const inputId = useId();
-  // The pattern crosses the bridge: one that doesn't compile leaves the
-  // request unapprovable, which fails closed.
-  const pattern = useMemo(() => {
-    if (!request.input?.pattern) return null;
-    try {
-      return new RegExp(request.input.pattern);
-    } catch {
-      return "invalid" as const;
-    }
-  }, [request.input?.pattern]);
-  // Sent verbatim: a password may begin or end with a space.
-  const inputSatisfied =
-    !request.input ||
-    (pattern !== "invalid" &&
-      inputValue.length > 0 &&
-      (pattern === null || pattern.test(inputValue)));
-  // Exactly as asked: the name of what is at stake, character for character.
-  const typedSatisfied = !request.typeToConfirm || typed === request.typeToConfirm;
-  const ready = armed && !sending && inputSatisfied && typedSatisfied;
-  // Its computer away, nothing it holds is answered, a cancel included: what
-  // is typed stays, and its way out is the card's own ×.
-  const away = useComputerAway();
-  const send = async (decision: "confirmed" | "cancelled", alternative?: true) => {
-    if (answering.current || away) return;
-    answering.current = true;
-    const went = touch.press();
-    const kept = note.trim();
-    setSending(true);
-    setProblem(undefined);
-    // Done only once main has taken it: the request leaves then.
-    const answered = await answer({
-      id: request.id,
-      decision,
-      ...(alternative ? { alternative } : {}),
-      ...(decision === "cancelled" && kept ? { note: kept } : {}),
-      ...(decision === "confirmed" && inputValue ? { inputValue } : {}),
-    }).catch((): "unreached" => "unreached");
-    answering.current = false;
-    setSending(false);
-    if (answered === "unreached") setProblem("unreached");
-    else if (!answered.ok) setProblem(answered.problem ?? "ended");
-    else went();
-  };
-  // An answer its computer went away with: it says so while the request
-  // still waits there, and goes again only at a press.
-  const lost = useLostAnswer(useConversationComputer(), { kind: "confirmation", id: request.id });
-  const lostSent =
-    lost?.sent.kind === "confirmation"
-      ? lost.sent.resolution.decision === "confirmed"
-        ? lost.sent.resolution.alternative
-          ? request.alternative?.label
-          : request.confirmLabel
-        : (request.declineLabel ?? (postureOf(request.caller) === "person" ? "Cancel" : "Decline"))
-      : undefined;
-  const said =
-    lost && typeof problem === "object" && problem.code === COMPUTER_DIDNT_ANSWER
-      ? undefined
-      : problem;
   const declineLabel = note.trim()
     ? `${request.declineLabel ?? "Decline"} with note`
-    : (request.declineLabel ?? (postureOf(request.caller) === "person" ? "Cancel" : "Decline"));
-  // Enter answers only what the person meant to answer with it.
-  const careful = request.danger === true || request.deliberate === true;
+    : declineOf(request);
   const { permission } = request;
   // On Matter's card turning an action on, a focused answer takes Enter as it
   // takes Space: the card takes no focus by itself, so a key reaches an
@@ -138,12 +82,11 @@ export function ConfirmationForm({
   const named = useId();
   const remembered = `${named}-remembered`;
   const staysOn = `${named}-stays-on`;
-  const masked = request.input?.secret === true;
   return (
     <form
       className="matter-conversation confirm-form"
       data-turns-on={permission ? "" : undefined}
-      {...touch.capture}
+      {...capture}
       onSubmit={(event) => {
         event.preventDefault();
         // Enter in its one field answers (its buttons never submit), never a
@@ -237,7 +180,7 @@ export function ConfirmationForm({
             </label>
           ) : (
             !carded && (
-              <button type="button" className="confirm-add-note" onClick={() => setNoting(true)}>
+              <button type="button" className="confirm-add-note" onClick={() => setNoting("asked")}>
                 Add a note for the agent
               </button>
             )
@@ -257,20 +200,11 @@ export function ConfirmationForm({
           </label>
         )}
         {sending ? <p className="confirm-note-status">Sending your answer…</p> : null}
-        {lost && !sending ? (
-          <p className="confirm-note-status" data-error="true" role="status">
-            {lostLine(lost, lostSent)}
+        {troubles.map(({ said, role }) => (
+          <p key={role} className="confirm-note-status" data-error="true" role={role}>
+            {said}
           </p>
-        ) : null}
-        {said ? (
-          <p className="confirm-note-status" data-error="true" role="alert">
-            {said === "ended"
-              ? "This request had already ended."
-              : said === "unreached"
-                ? "The answer didn't reach Matter."
-                : problemLine(said)}
-          </p>
-        ) : null}
+        ))}
       </div>
       <div className="confirm-answers">
         {permission && (
@@ -280,7 +214,7 @@ export function ConfirmationForm({
         )}
         <Button
           size="sm"
-          onClick={() => void send("cancelled")}
+          onClick={() => void send("cancelled", { note })}
           disabled={sending || away || (!armed && postureOf(request.caller) !== "person")}
           data-modal-initial-focus=""
           aria-describedby={permission ? remembered : undefined}
@@ -293,7 +227,7 @@ export function ConfirmationForm({
             size="sm"
             disabled={!ready}
             onKeyDown={noEnter(careful)}
-            onClick={() => void send("confirmed", true)}
+            onClick={() => void send("confirmed", { alternative: true })}
           >
             {request.alternative.label}
           </Button>
@@ -315,7 +249,7 @@ export function ConfirmationForm({
             <button
               type="button"
               className="matter-menu-button conversation-approval-more"
-              onClick={() => setNoting(true)}
+              onClick={() => setNoting("asked")}
             >
               <Icon name="more" />
             </button>
@@ -328,7 +262,7 @@ export function ConfirmationForm({
 
 /** What a request states: a summary, its labelled rows, any details under
  * their heading, and the change it would make, as diffs. */
-function RequestFacts({ request }: { request: ConfirmationRequest }) {
+export function RequestFacts({ request }: { request: ConfirmationRequest }) {
   const details = request.details?.items.length ? request.details : undefined;
   const { sourceIcon } = useContext(ConversationHostContext) ?? {};
   // Matter's word for what it reads: never a quark's.
@@ -393,7 +327,7 @@ function RequestFacts({ request }: { request: ConfirmationRequest }) {
  * under Details, closed, then every tool the switch covers, from the installed
  * manifest, marked where the quark asks the person itself. Its title is said
  * once it shows, for whoever hears the page. */
-function PermissionFacts({
+export function PermissionFacts({
   permission,
   title,
   summary,
@@ -482,7 +416,7 @@ function PermissionFacts({
 }
 
 /** Keeps a held Enter or Space, repeating, from pressing what it lands on. */
-const freshPressOnly = (event: KeyboardEvent) => {
+export const freshPressOnly = (event: KeyboardEvent) => {
   if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
 };
 

@@ -1,5 +1,6 @@
 import type { Entry, Sender } from "../home/transcript.ts";
 import type { AgentChoice } from "../sdk/agent-state.ts";
+import type { AgentDescriptor } from "../sdk/agents.ts";
 import type { QuarkConversation } from "../sdk/conversations.ts";
 import type { SessionView } from "./view.ts";
 /** An agent's state and journal at one sequence number: a change numbered
@@ -47,4 +48,6 @@ export interface AgentAbout {
   quark: Sender;
   name: string;
   place?: string;
+  /** Where its quark's window shows it (`AgentDescriptor.opens`). */
+  opens?: NonNullable<AgentDescriptor["opens"]>;
 }

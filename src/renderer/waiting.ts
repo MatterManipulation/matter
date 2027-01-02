@@ -298,6 +298,10 @@ export function answeredIn(item: WaitingItem): ShownConversation | undefined {
     : { kind: "matter" };
 }
 
+/** Whether the person's own press started it: theirs to answer before anything else. */
+export const isPersons = (item: WaitingItem): boolean =>
+  item.kind === "confirmation" && postureOf(item.request.caller) === "person";
+
 /** Whose an item is, named once, and the conversation it is in, as its card
  * says them. */
 export function lineWho(item: WaitingItem): { who: string; conversation?: string } {

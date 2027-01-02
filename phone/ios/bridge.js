@@ -120,6 +120,8 @@
         },
       }),
       haptic(kind) { void call("haptic", { kind }).catch(() => {}); },
+      // Whether a view has its whole page bare: the system's bars go with the page's own.
+      bare(on) { void call("bare", { on }).catch(() => {}); },
       share: (what) => opened("share", { what }),
     }),
   });

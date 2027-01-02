@@ -48,6 +48,12 @@ internal fun pageBack(
     else -> PageBack.MISSING_HANDLER
 }
 
+/** Tells the page how far a back gesture is, 0 to 1, or null once it is cancelled. An older page has no such function. */
+internal fun backPreview(progress: Float?): String = "window.matterBackPreview?.($progress)"
+
+/** The pairing screen over a page answers Back itself. */
+internal fun systemTakesBack(pageLeaves: Boolean, pairing: Boolean): Boolean = pageLeaves && !pairing
+
 internal val FailureCode.sessionRefused: Boolean
     get() = this == FailureCode.COMPUTER_UNPAIRED || this == FailureCode.COMPUTER_NOT_THE_SAME
 
@@ -95,6 +101,13 @@ internal class HapticGate {
         return true
     }
 }
+
+/** As long as a browser counts a press. */
+private const val PRESS_MS = 5_000L
+
+/** Whether the page may read the clipboard now. A screen reader's click reaches no activity as a press, so none is asked while it explores by touch. */
+internal fun clipboardReadable(pressedAt: Long?, now: Long, exploring: Boolean): Boolean =
+    exploring || (pressedAt != null && now - pressedAt <= PRESS_MS)
 
 internal fun openExternal(raw: String, launch: (URI) -> Boolean): Boolean =
     externalLink(raw)?.let(launch) ?: false

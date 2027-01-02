@@ -89,16 +89,14 @@ flushSync(() =>
           <div className="nucleus-menu" data-home="">
             <div className="nucleus-home-rows" />
           </div>
-          <div className="matter-dock-foot nucleus-home-dock">
-            <Palette
-              entries={found}
-              uses={new Map()}
-              iconOf={() => undefined}
-              dock={{ onAsk: noop }}
-              onRun={noop}
-              onClose={noop}
-            />
-          </div>
+          <Palette
+            entries={found}
+            uses={new Map()}
+            iconOf={() => undefined}
+            dock={{ hand: false, onAsk: noop }}
+            onRun={noop}
+            onClose={noop}
+          />
         </fieldset>
       </div>
       <div

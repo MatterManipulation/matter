@@ -8,7 +8,14 @@ export type { QuarkClient, QuarkViewProps } from "./contracts.ts";
 export { type LoopbackPort, useLoopbackPort } from "./loopback-port.ts";
 export { LoopbackView } from "./loopback-view.tsx";
 export type { CardCaller } from "./tool-caller.ts";
-export type { CardPropsOf, DefinedUi, GluonProps, PlaceProps, UiDefinition } from "./ui.ts";
+export type {
+  CardPropsOf,
+  DefinedUi,
+  GluonProps,
+  LayoutProps,
+  PlaceProps,
+  UiDefinition,
+} from "./ui.ts";
 export { defineUi, useWindowName } from "./ui.ts";
 export { useMatterVariables } from "./use-matter-variables.ts";
 export type { CardDefinition, GluonDefinition, Navigate, Open, ViewDefinitions } from "./views.ts";

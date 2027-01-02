@@ -77,6 +77,7 @@ const actions: WindowActions = {
   close() {},
   navigate() {},
   about() {},
+  openWindows() {},
   showOn() {},
   swap: { start() {}, move() {}, finish() {}, cancel() {}, keyDown() {} },
   showAsks: () => () => {},
@@ -179,6 +180,8 @@ function draw(
               {frames.map(({ id, rect, tile, onScreen, inSight }) => (
                 <ShownWindow
                   compact={false}
+                  hand={false}
+                  page="item"
                   keys={{}}
                   key={id}
                   id={id}
