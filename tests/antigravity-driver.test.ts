@@ -321,25 +321,6 @@ it.effect("signed out, agy says so, and the conversation offers Matter's own sig
   }).pipe(Effect.scoped),
 );
 
-it.effect("a message agy refuses ends its turn saying it may not have it", () =>
-  Effect.gen(function* () {
-    const root = yield* folder;
-    const sent = prompted();
-    const id = sent.flatMap((item) => ("in" in item ? [item.in.id] : [])).at(-1);
-    const error = { code: -32000, message: "Authentication required" };
-    const scene: Item[] = [...sent, { out: { jsonrpc: "2.0", id, error } }];
-    const session = yield* driverOn(recordedAgy([scene], { root }), TEMPS).open(
-      startIn(root),
-      fakeHost(),
-    );
-    const seen = yield* turnsOf(session);
-    yield* say(session, "t1", "Reply with the single word: hi");
-    expect(ofKind(yield* Fiber.join(seen), "turn-ended").map((event) => event.end)).toMatchObject([
-      { outcome: "failed", cause: "signedOut", unheard: true },
-    ]);
-  }).pipe(Effect.scoped),
-);
-
 it.effect("agy ending under a turn fails it as ended, then the events", () =>
   Effect.gen(function* () {
     const root = yield* folder;

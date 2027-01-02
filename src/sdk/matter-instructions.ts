@@ -26,11 +26,13 @@ export const MATTER_INSTRUCTIONS = whole(
  * from the endpoint (`BRIEF_HEADER`). */
 export const MATTER_BRIEF = `${WHAT} ${START}.`;
 
-/** The same instructions as Matter tells them to that engine's agent, which
- * looks up the tools they name: where a window opens and a subagent comes
- * from, and no `matter_skill`, as its engine has the skills. */
-export const MATTER_TOLD = whole(
+/** The same instructions as Matter puts them in that engine's own prompt,
+ * saying what they are for: without that, Codex opened Matter's windows before
+ * work that had nothing to do with Matter. It looks up the tools they name:
+ * where a window opens and a subagent comes from, and no `matter_skill`, as
+ * its engine has the skills. */
+export const MATTER_TOLD = `Matter's instructions, for work that uses its tools:\n\n${whole(
   `Start with ${MATTER_TOOLS.windows}, ${MATTER_TOOLS.open} or ${MATTER_TOOLS.quarks}`,
   " and skill",
   `; a subagent on another engine, ${MATTER_TOOLS.subagentStart}`,
-);
+)}`;

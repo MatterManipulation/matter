@@ -43,7 +43,7 @@ import { personLine } from "../sdk/person.ts";
 import { type AgentPreferences, autoCompactTarget, preference } from "../sdk/preferences.ts";
 import type { ConnectorEngine } from "../sdk/schedules.ts";
 import { EMIT_MS, engineEnv, env, platform, REST_MS } from "./agent-config.ts";
-import { announcedTo, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
+import { ANNOUNCED, instructionsOf, keptAttachments, stackOf } from "./agent-context.ts";
 import { log, send } from "./agent-wire.ts";
 import { makeClaudeSdk, type SdkReadiness } from "./claude-sdk-fetch.ts";
 import { type Conversation, makeConversation } from "./conversation.ts";
@@ -377,7 +377,6 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
           list.some((each) => sameConversation(each, starter))
       : undefined;
     const on = yield* driver(engine, of.owner);
-    const announced = announcedTo(on.hearsBrief === true, of.helper !== undefined);
     return yield* makeEngineSession({
       engine,
       transcript: of.journal,
@@ -393,7 +392,8 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
         ? {
             endpoint: { url: mcp.url, token: of.token },
             toolsMoved: Ref.get(toolsMoved),
-            ...(announced ? { announced } : {}),
+            // A helper's first prompt is its task alone.
+            ...(of.helper ? {} : { announced: on.announced ?? ANNOUNCED }),
             continues,
             ...(starter
               ? {

@@ -1,6 +1,7 @@
 // Adapted from T3 Code (MIT, © T3 Tools Inc.): packages/provider-pi/src/server/mcpExtensionSource.ts
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { MATTER_TOLD } from "../../sdk/matter-instructions.ts";
 import { ALWAYS_LOADED_TOOLS, MATTER_SERVER } from "../../sdk/matter-names.ts";
 import {
   BRIEF_HEADER,
@@ -88,7 +89,10 @@ export default function matterGate(pi) {
   // As each run starts, Pi resolves its model's sign-in, as the run will:
   // one it can't renew (Pi's own code, "oauth") is reported by provider.
   // Only the code is read, never Pi's words.
-  pi.on("before_agent_start", async (_event, ctx) => {
+  pi.on("before_agent_start", async (event, ctx) => {
+    // Pi shows a server's instructions cut: its system prompt has Matter's whole.
+    if (url && token)
+      event.systemPromptOptions.sections.matter = ${JSON.stringify(MATTER_TOLD)};
     const provider = ctx.model?.provider;
     if (!provider) return;
     try {

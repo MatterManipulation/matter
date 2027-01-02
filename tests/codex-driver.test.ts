@@ -8,6 +8,7 @@ import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import { expect } from "vitest";
 import { MATTER_TOOL_TIMEOUT_S } from "../src/agent/drivers/codex-config.ts";
+import { MATTER_TOLD } from "../src/sdk/matter-instructions.ts";
 import { BRIEF_HEADER, TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
 import { server } from "./codex-test-server.ts";
 import { opened, START } from "./codex-test-session.ts";
@@ -37,7 +38,7 @@ it.effect(
       expect((yield* side.request("thread/start")).params).toEqual({
         cwd: "/work",
         // Nothing of the person's Codex setup is overridden: its question
-        // tools are theirs, as are its developer instructions.
+        // tools are theirs, and its developer instructions go before Matter's.
         config: {
           mcp_servers: {
             matter: {
@@ -58,6 +59,7 @@ it.effect(
         approvalPolicy: "on-request",
         approvalsReviewer: "auto_review",
         sandbox: "workspace-write",
+        developerInstructions: MATTER_TOLD,
       });
       expect(side.session.id).toBe("thread");
       expect(side.session.fresh).toBe(true);
@@ -129,7 +131,9 @@ it.effect.each([
         expect(side.session.fresh).toBe(false);
       }
       const start = yield* side.request(resume ? "thread/resume" : "thread/start");
-      expect(start.params.developerInstructions).toBeUndefined();
+      expect(start.params.developerInstructions).toBe(
+        `Keep the person's instructions.\n\n${MATTER_TOLD}`,
+      );
       expect(JSON.stringify(start.params.config)).not.toContain("request_user_input");
       expect(start.params).toMatchObject({
         approvalPolicy,
@@ -148,6 +152,18 @@ it.effect.each([
       });
       yield* side.completed();
     }),
+);
+
+it.effect(
+  "a side question, which reaches no tools of Matter's, leaves Codex's instructions be",
+  () =>
+    Effect.gen(function* () {
+      const side = yield* server({});
+      const { endpoint: _endpoint, ...start } = START;
+      yield* side.driver.open(start, fakeHost());
+      const { params } = yield* side.request("thread/start");
+      expect(params).not.toHaveProperty("developerInstructions");
+    }).pipe(Effect.scoped),
 );
 
 // Recorded from the pinned Codex in Plan on gpt-6-luna (`fixtures/codex-driver`).

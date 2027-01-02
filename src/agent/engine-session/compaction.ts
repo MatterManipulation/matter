@@ -323,8 +323,6 @@ export const makeSessionCompaction = Effect.fn("SessionCompaction.make")(functio
         }),
       );
       yield* Fiber.join(compacted);
-      // What the engine said of it goes in the lane first.
-      yield* Effect.yieldNow;
       // Compacted, the fork is a session of its own to take up again.
       yield* port.lane(
         Effect.gen(function* () {

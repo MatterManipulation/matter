@@ -223,8 +223,6 @@ export const piDriver = Effect.fn("Pi.make")(function* (config: PiDriverDeps) {
     questionNotes: false,
     // Every Pi Matter starts ignores the folder's own files (`launchPi`).
     untrustedFolders: true,
-    // It shows only their first line, cut.
-    hearsBrief: true,
     identity: brief(deps, tmpdir(), BRIEF, (connection) =>
       Effect.map(asked(connection, "get_available_models"), (data) => {
         const models = field(data, "models");

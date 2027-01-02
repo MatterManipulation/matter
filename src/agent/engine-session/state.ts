@@ -128,8 +128,7 @@ export const makeSessionState = Effect.fn("EngineSession.state")(function* (deps
   const unread = yield* Ref.make<UnreadCatchUp | undefined>(undefined);
   /** The digest of the instructions the session was last told: the session file's `told`. */
   const told = yield* Ref.make<string | undefined>(undefined);
-  /** The session has `announced` as it is: it started new on this connection
-   * and its engine shows it, or it was told here. */
+  /** The session started new on this connection, so it heard `announced` as it is. */
   const heardAnnounced = yield* Ref.make(false);
   /** Matter's tools don't reach this conversation, as a connection's watcher
    * last said: kept through a replacement until one says they do, and

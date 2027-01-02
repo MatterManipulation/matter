@@ -10,7 +10,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { MATTER_SERVER } from "../../sdk/matter-names.ts";
-import { BRIEF_HEADER, OWN_TOOLS_HEADER } from "../../sdk/tool-names.ts";
+import { OWN_TOOLS_HEADER } from "../../sdk/tool-names.ts";
 import {
   type ConfigOption,
   configured,
@@ -141,7 +141,6 @@ const serversOf = (endpoint: SessionStart["endpoint"]) =>
           headers: [
             { name: "Authorization", value: `Bearer ${endpoint.token}` },
             { name: OWN_TOOLS_HEADER.name, value: OWN_TOOLS_HEADER.value },
-            { name: BRIEF_HEADER.name, value: BRIEF_HEADER.value },
           ],
         },
       ]
@@ -205,8 +204,6 @@ export const antigravityDriver = Effect.fn("Antigravity.make")(function* (config
     // with nothing to turn them off: its ACP session checks no folder trust
     // and takes no trust setting (`agy acp --help` and its build, 1.5.17).
     untrustedFolders: false,
-    // It saves them to a file and names only the file.
-    hearsBrief: true,
     generate: agyGenerate(deps),
     identity: brief(deps, tmpdir(), () => Effect.succeed({ signedIn: true })).pipe(
       Effect.catchTag("ENGINE_SIGNED_OUT", () => Effect.succeed({ signedIn: false })),
@@ -680,7 +677,7 @@ const session = Effect.fn("Antigravity.session")(function* (
         if (classified) end = classified;
         if (end.cause === "signedOut") yield* emit([{ kind: "identity", signedIn: false }]);
       }
-      return yield* endTurn(result.refused ? { ...end, unheard: true } : end);
+      return yield* endTurn(end);
     }
     const now = yield* Ref.get(turns);
     const quotaFailure = check ? yield* check(result.answer.stopReason) : undefined;

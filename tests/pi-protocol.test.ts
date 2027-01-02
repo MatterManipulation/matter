@@ -16,7 +16,7 @@ import {
 import { connect, framer, type PiRecord } from "../src/agent/drivers/pi-rpc.ts";
 import { NO_TURN, type PiTurns, step, turnEnd } from "../src/agent/drivers/pi-turns.ts";
 
-import { MATTER_BRIEF } from "../src/sdk/matter-instructions.ts";
+import { MATTER_BRIEF, MATTER_TOLD } from "../src/sdk/matter-instructions.ts";
 import {
   BRIEF_HEADER,
   ECHO_HEADER,
@@ -46,11 +46,23 @@ describe("Matter's gate in Pi", () => {
     // Pi 1.5.0's ModelsError: a structured code beside its words.
     const failure = (code: string) =>
       Promise.reject(Object.assign(new Error("OAuth refresh failed for anthropic"), { code }));
-    expect((await gate.starts("anthropic", () => failure("oauth"))).map(gateNotice)).toEqual([
+    const told = async (auth: () => Promise<unknown>) =>
+      (await gate.starts("anthropic", auth)).told.map(gateNotice);
+    expect(await told(() => failure("oauth"))).toEqual([
       { gate: "matter", signIn: "failed", provider: "anthropic" },
     ]);
-    expect(await gate.starts("anthropic", () => failure("auth"))).toEqual([]);
-    expect(await gate.starts("anthropic", async () => ({ auth: { apiKey: "k" } }))).toEqual([]);
+    expect(await told(() => failure("auth"))).toEqual([]);
+    expect(await told(async () => ({ auth: { apiKey: "k" } }))).toEqual([]);
+  });
+
+  test("every run that reaches Matter has its instructions in Pi's system prompt; one that doesn't has none", async () => {
+    const signedIn = async () => ({ auth: { apiKey: "k" } });
+    const sections = async (env?: Record<string, string>) =>
+      (await (await loadGate(tools, env)).starts("anthropic", signedIn)).sections;
+    expect(
+      await sections({ [ENDPOINT_URL]: "http://matter.test/mcp", [ENDPOINT_TOKEN]: "t" }),
+    ).toEqual({ matter: MATTER_TOLD });
+    expect(await sections()).toEqual({});
   });
 
   test("Pi's own reads run unasked; the same name from anyone else is asked", async () => {

@@ -27,8 +27,8 @@ it("what connecting costs an agent: the host's list, the instructions and the gu
   expect(bytes({ tools: host })).toBeLessThanOrEqual(35_500);
   // Measured 726 (2026-12-29).
   expect(bytes(MATTER_INSTRUCTIONS)).toBeLessThanOrEqual(730);
-  // Measured 728 (2027-01-01).
-  expect(bytes(MATTER_TOLD)).toBeLessThanOrEqual(730);
+  // Measured 782 (2027-01-02), with what it says they are for.
+  expect(bytes(MATTER_TOLD)).toBeLessThanOrEqual(785);
   // Codex and Pi each cut a server's line at 250 characters.
   expect(MATTER_BRIEF.length).toBeLessThanOrEqual(200);
   // Measured 1,648 (2026-12-29).

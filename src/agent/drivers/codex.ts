@@ -8,6 +8,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import { MATTER_TOLD } from "../../sdk/matter-instructions.ts";
 import { MATTER_SERVER } from "../../sdk/matter-names.ts";
 import { BRIEF_HEADER, TOOLS_FOLLOW_HEADER } from "../../sdk/tool-names.ts";
 import { codexApps } from "./codex-apps.ts";
@@ -572,6 +573,15 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
             : theirs
               ? { mcp_servers: { [MATTER_SERVER]: { enabled_tools: [] } } }
               : {},
+          // Codex keeps these through a compaction. They take the place of the
+          // person's own, which go first.
+          ...(endpoint
+            ? {
+                developerInstructions: [setup.developer_instructions, MATTER_TOLD]
+                  .filter(Boolean)
+                  .join("\n\n"),
+              }
+            : {}),
           approvalPolicy: policy.approvalPolicy,
           approvalsReviewer: policy.approvalsReviewer,
           sandbox: policy.sandbox,
@@ -810,8 +820,8 @@ export const codexDriver = Effect.fn("codexDriver.make")(function* (config: Code
     questionNotes: true,
     // Its own trust decisions for the folder and those above it (`untrustedProjectArgs`).
     untrustedFolders: true,
-    // Its tool search cuts them in its list and repeats them whole with every tool it finds.
-    hearsBrief: true,
+    // Its tool search cuts the endpoint's and repeats them whole with every tool it finds.
+    announced: MATTER_TOLD,
     open,
     fork: open,
     setIntegration: (folder, action) =>
