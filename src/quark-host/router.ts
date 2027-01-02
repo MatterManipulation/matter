@@ -321,7 +321,9 @@ export class Router extends Context.Service<
               operation
                 ? invalidInput(operation.name, problem, {
                     detail: { inputSchema: operation.inputSchema },
-                    guidance: `Give the input in the shape of the tool's inputSchema. To call it on another computer, use ${MATTER_TOOLS.quarkCall} with on.`,
+                    ...(problem.includes("input must NOT have additional properties ('on')") && {
+                      guidance: `Give the input in the shape of the tool's inputSchema. To call it on another computer, use ${MATTER_TOOLS.quarkCall} with on.`,
+                    }),
                   })
                 : new MethodInputInvalid({ member: call.member, problem }),
             );

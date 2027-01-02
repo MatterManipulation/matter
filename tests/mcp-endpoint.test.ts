@@ -919,12 +919,17 @@ it.live(
       expect(await call("matter_fixture_get", { at: { x: 1 } })).toMatchObject({ value: 0 });
       const refused = await call("matter_fixture_get", { on: "studio" });
       expect(refused).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+      expect(refused.guidance).toContain("Give the input in the shape of the tool's inputSchema.");
       expect(refused.guidance).toContain(`another computer, use ${MATTER_TOOLS.quarkCall} with on`);
-      for (const [name, input] of [
-        ["matter_fixture_get", { at: { x: 1, z: 3 } }],
-        [MATTER_TOOLS.windows, { nope: true }],
-      ] as const)
-        expect(await call(name, input)).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+      // Another computer is named only to an agent that asked for one.
+      const inside = await call("matter_fixture_get", { at: { x: 1, on: true } });
+      expect(inside).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+      expect(inside.guidance).toContain("input/at must NOT have additional properties ('on')");
+      expect(inside.guidance).not.toContain("another computer");
+      expect(await call(MATTER_TOOLS.open, { quark: "fixture", nope: true })).toMatchObject({
+        ok: false,
+        code: "INVALID_INPUT",
+      });
     }),
 );
 

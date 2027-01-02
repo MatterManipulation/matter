@@ -25,3 +25,10 @@ test("a check holds at most SCHEMAS_HELD compiled schemas, and checks rightly pa
     "input must have required property 'field0'",
   );
 });
+
+test("each field an object doesn't take is named, an empty name too", () => {
+  const schema = { type: "object", properties: {}, additionalProperties: false };
+  expect(new JsonCheck().problem(schema, { on: 1, "": 1 }, "input")).toBe(
+    "input must NOT have additional properties ('on'), input must NOT have additional properties ('')",
+  );
+});
