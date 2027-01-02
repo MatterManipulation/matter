@@ -588,8 +588,10 @@
 :root[data-shape="square"] :is(.hand-card-circle, .hand-card-ring) {
   border-radius: 0;
 }
-/* A second tap, meant for what just closed over it, is no answer: it keeps it. */
+/* A second tap, meant for what just closed over it, is no answer: it keeps it. So
+   is one on its way to what it just moved over (use-hand-layer.ts). */
 .hand-card[data-settling] > *,
+.hand-card-layer[data-settling] > .hand-card > *,
 :root:has(:is(.matter-sheets, .matter-modal-backdrop)[data-leaving]) .hand-card > * {
   pointer-events: none;
 }

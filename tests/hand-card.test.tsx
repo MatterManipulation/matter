@@ -16,18 +16,56 @@ import { ComputerAwayContext } from "../src/ui/conversation/away.ts";
 import { forgetQuestionDrafts } from "../src/ui/conversation/question-drafts.ts";
 import { dismissTop } from "../src/ui/escape-core.ts";
 import { ConfirmModal } from "../src/ui/index.tsx";
+import { SECOND_TAP_MS } from "../src/ui/sheet-motion.ts";
 import { buttonIn, press, pressKey, typeInto } from "./page-controls.ts";
 import { root, rootPerTest } from "./page-root.ts";
 
 /** Past the moment a card that just came takes no press (`useArmed`). */
 const SETTLED_MS = 700;
 
+/** How tall the page is that a card's layer fills, which jsdom lays out as nothing. */
+let tall = 800;
+const heard = new Set<() => void>();
+/** The page is `px` tall from now on, as the card's layer hears it. */
+const pageOf = (px: number) => {
+  tall = px;
+  for (const resized of heard) resized();
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   document.documentElement.setAttribute("data-hand", "");
+  tall = 800;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly resized: () => void) {}
+      observe() {
+        heard.add(this.resized);
+      }
+      disconnect() {
+        heard.delete(this.resized);
+      }
+    },
+  );
+  // Its card ends at the page's foot, or as far over it as it is lifted.
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const lift = this.parentElement?.style.getPropertyValue("--card-lift");
+    return this.matches(".hand-card") ? tall - (Number.parseFloat(lift ?? "") || 0) : 0;
+  });
+  const box = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.matches(".hand-card-layer") ? new DOMRect(0, 0, 360, tall) : box.call(this);
+  });
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   document.documentElement.removeAttribute("data-hand");
   forgetQuestionDrafts();
 });
@@ -574,7 +612,7 @@ test("a card with no room for two lines of what is asked is tight, by the room i
   expect(tight()).toBe(true);
   const foot = card()?.querySelector(".hand-card-foot");
   shown = 48;
-  await act(async () => void window.dispatchEvent(new Event("resize")));
+  await act(async () => pageOf(900));
   expect(tight()).toBe(false);
   expect(card()?.querySelector(".hand-card-foot")).toBe(foot);
   // The next that asks is read anew.
@@ -583,6 +621,7 @@ test("a card with no room for two lines of what is asked is tight, by the room i
   expect(tight()).toBe(true);
   // They stop typing: the page has the room.
   await act(async () => field.blur());
+  await settle();
   expect(tight()).toBe(false);
 });
 
@@ -609,13 +648,73 @@ test("a card keeps over the bar the person types in, under a field further up, a
   // It comes without the focus, over what they type in.
   expect(document.activeElement).toBe(field);
   const lift = () => card()?.parentElement?.style.getPropertyValue("--card-lift");
-  expect(lift()).toBe(`${window.innerHeight - 700 + 8}px`);
+  expect(lift()).toBe("108px");
   // The page scrolled, its field is elsewhere.
   dock.getBoundingClientRect = () => ({ top: 600, bottom: 668 }) as DOMRect;
   dock.dispatchEvent(new Event("scroll"));
-  expect(lift()).toBe(`${window.innerHeight - 600 + 8}px`);
+  expect(lift()).toBe("208px");
   await act(async () => field?.blur());
+  await settle();
   expect(lift()).toBe("");
+});
+
+test("a press on Send ends before the card comes down over it, and what moved takes no press at once", async () => {
+  const box = document.body.appendChild(document.createElement("textarea"));
+  const send = document.body.appendChild(document.createElement("button"));
+  onTestFinished(() => [box, send].forEach((each) => void each.remove()));
+  box.getBoundingClientRect = () => new DOMRect(0, 600, 360, 60);
+  box.focus();
+  await draw([inThread("t1", "Fix the date test")]);
+  await settle();
+  const layer = card()?.parentElement;
+  const lift = () => layer?.style.getPropertyValue("--card-lift");
+  expect([lift(), layer?.hasAttribute("data-settling")]).toEqual(["208px", false]);
+  // The press takes the focus; its click is still to come.
+  await act(async () => send.focus());
+  expect(lift()).toBe("208px");
+  await act(async () => void vi.advanceTimersByTime(1));
+  expect([lift(), layer?.hasAttribute("data-settling")]).toEqual(["", true]);
+  await act(async () => void vi.advanceTimersByTime(SECOND_TAP_MS));
+  expect(layer?.hasAttribute("data-settling")).toBe(false);
+});
+
+test("a keyboard that takes the page's height leaves the card over the field, whatever the window says of its own", async () => {
+  const field = document.body.appendChild(document.createElement("textarea"));
+  onTestFinished(() => field.remove());
+  // An iPhone's window is as tall as before for a moment more.
+  vi.stubGlobal("innerHeight", 874);
+  tall = 874;
+  field.getBoundingClientRect = () => new DOMRect(0, 660, 402, 50);
+  field.focus();
+  await draw([inThread("t1", "Fix the date test")]);
+  const lift = () => card()?.parentElement?.style.getPropertyValue("--card-lift");
+  expect(lift()).toBe("222px");
+  field.getBoundingClientRect = () => new DOMRect(0, 430, 402, 50);
+  await act(async () => pageOf(538));
+  expect(lift()).toBe("116px");
+});
+
+test("a card that the keyboard's going takes along takes no press at once, as far over its field as before", async () => {
+  const field = document.body.appendChild(document.createElement("textarea"));
+  onTestFinished(() => field.remove());
+  // On its side, under a keyboard that takes the page's height.
+  tall = 200;
+  field.getBoundingClientRect = () => new DOMRect(0, 108, 800, 92);
+  field.focus();
+  await draw([inThread("t1", "Fix the date test")]);
+  await settle();
+  const layer = card()?.parentElement;
+  const now = () => [
+    layer?.style.getPropertyValue("--card-lift"),
+    layer?.hasAttribute("data-settling"),
+  ];
+  expect(now()).toEqual(["100px", false]);
+  // The keyboard goes, and the field keeps the focus.
+  field.getBoundingClientRect = () => new DOMRect(0, 298, 800, 92);
+  await act(async () => pageOf(390));
+  expect(now()).toEqual(["100px", true]);
+  await act(async () => void vi.advanceTimersByTime(SECOND_TAP_MS));
+  expect(now()).toEqual(["100px", false]);
 });
 
 test("why the person declines and a note stay typed over a form drawn again in the hand", async () => {
