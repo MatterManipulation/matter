@@ -85,3 +85,37 @@ effectTest(
     await session.close("done");
   },
 );
+
+effectTest(
+  "a read-only agent's commands that change something are refused by Claude Code for as long as it is in plan mode, and no other session's are",
+  async () => {
+    const callsOf = async (strictReadOnly: boolean, mode: string) => {
+      const engine = fakeEngine();
+      const session = await driverWith(engine).driver.open(
+        { ...START, mode, ...(strictReadOnly ? { strictReadOnly: true as const } : {}) },
+        hostFor().host,
+      );
+      // Not at the start: Claude Code keeps what it starts with, whatever the mode later.
+      expect(engine.options).not.toHaveProperty("settings");
+      await session.setMode("auto");
+      await session.setMode("plan");
+      await session.close("done");
+      return engine.calls;
+    };
+    const held = [
+      "applyFlagSettings",
+      {
+        autoMode: {
+          classifyAllShell: true,
+          hard_deny: ["$defaults", expect.stringContaining("read-only")],
+        },
+      },
+    ];
+    const free = ["applyFlagSettings", { autoMode: null }];
+    const [auto, plan] = ["auto", "plan"].map((mode) => ["setPermissionMode", mode]);
+    // On before plan mode is, off only after: never in plan mode without it.
+    expect(await callsOf(true, "plan")).toEqual([held, auto, free, held, plan]);
+    expect(await callsOf(true, "auto")).toEqual([free, auto, free, held, plan]);
+    expect(await callsOf(false, "plan")).toEqual([auto, plan]);
+  },
+);

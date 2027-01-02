@@ -117,6 +117,17 @@ const approvedFailure = Schema.Union([EngineEnded, EngineRefused, EngineUnreadab
 const ERROR_RESULT_PREFIX = /^Claude Code returned an error result:\s*/;
 const TRY_OR_SIGN_IN = "Try again, or sign in to Claude.";
 const DIDNT_START = "Claude didn't start";
+/** In plan mode Claude Code's own classifier decides each command, without
+ * asking Matter, and lets one that writes through (seen on 2.1.358). This is
+ * its rule for a session that is `strictReadOnly`; every command goes to it,
+ * those the person always allows too. */
+const READ_ONLY_COMMANDS = {
+  classifyAllShell: true,
+  hard_deny: [
+    "$defaults",
+    "Changing something by a shell command, in this read-only session: creating, editing, moving or deleting a file, changing a repository, installing, sending data out, or starting or stopping a service, whoever asked for it. A command that only reads or prints is fine, and this says nothing about tools other than the shell.",
+  ],
+};
 
 function claudeWords(cause: unknown): string | undefined {
   if (!(cause instanceof Error)) return undefined;
@@ -675,11 +686,27 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     yield* native("stop_task", () => engine.stopTask(task));
     return { stopped: true };
   });
+  /** The rule for a read-only session's commands, on in plan mode and off in
+   * any other. Never among the options it starts with: those outlast a mode. */
+  const holdCommands = async (mode: string) => {
+    if (start.strictReadOnly)
+      await engine.applyFlagSettings({
+        autoMode: mode === ENGINES.claude.readOnlyMode ? READ_ONLY_COMMANDS : null,
+      });
+  };
   const setMode = Effect.fn("ClaudeSession.setMode")(function* (mode: string) {
     if (!isMode(mode))
       return yield* new ModeRefused({ message: `Claude has no permission mode ${mode}` });
-    yield* operation("set_permission_mode", Schema.Union([ModeRefused, approvedFailure]), () =>
-      engine.setPermissionMode(mode),
+    yield* operation(
+      "set_permission_mode",
+      Schema.Union([ModeRefused, approvedFailure]),
+      async () => {
+        // On before plan mode is, off only after it: never in plan mode without.
+        const plans = mode === ENGINES.claude.readOnlyMode;
+        if (plans) await holdCommands(mode);
+        await engine.setPermissionMode(mode);
+        if (!plans) await holdCommands(mode);
+      },
     );
     // Plan routes the Haiku alias to Sonnet; the catalogue's resolved ID
     // keeps the model the person selected.
@@ -704,7 +731,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
       },
       proposalId,
     );
-    if (!carriesOn)
+    if (carriesOn) yield* native("apply_flag_settings", () => holdCommands(mode));
+    else
       yield* setMode(mode).pipe(
         Effect.mapError((cause) => (cause instanceof EngineUnreadable ? cause : unreadable(cause))),
       );
@@ -971,6 +999,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     });
     const init = yield* startNative("initialize", () => engine.initializationResult());
     models = init.models;
+    yield* startNative("apply_flag_settings", () => holdCommands(start.mode));
     if (model !== DEFAULT && models.some((entry) => entry.value === model))
       yield* startNative("set_model", () => engine.setModel(modelId(model)));
     stream.allCommands = init.commands;

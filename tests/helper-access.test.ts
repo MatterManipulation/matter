@@ -22,7 +22,11 @@ const table = (["claude", "codex", "opencode", "pi"] as const).flatMap((helper) 
     helper,
     access,
     expected:
-      access === "own" ? "allowed" : access === "read" && helper === "pi" ? "declined" : "card",
+      access === "own"
+        ? "allowed"
+        : access === "read" && helper !== "opencode"
+          ? "declined"
+          : "card",
   })),
 );
 it.effect.each(table)(
@@ -55,6 +59,44 @@ it.effect.each(table)(
         });
         expect((yield* child.session.view).approvals).toEqual([]);
       }
+    }),
+);
+it.effect.each(["claude", "codex", "opencode", "pi"] as const)(
+  "a read-only helper on %s is refused a server's tool that changes something, with no card for the person, and runs one that only reads",
+  (engine) =>
+    Effect.gen(function* () {
+      const h = yield* helperHarness({
+        parent: engine === "claude" ? "codex" : "claude",
+        access: "own",
+        childDeps: {
+          reads: () =>
+            Effect.succeed({ read: new Set(["matter_draw_list"]), asking: new Set<string>() }),
+        },
+      });
+      const started = yield* call(h, "sa1", {
+        engine,
+        access: "read",
+        description: "Look",
+        prompt: "Look.",
+      });
+      const child = h.child(started.id);
+      const c = yield* child.opened;
+      yield* Queue.take(c.prompts);
+      const asks = (server: string, tool: string) =>
+        c.host.approve({ ...approval(tool), server, mcp: { server, tool } });
+      expect(yield* asks("matter", "matter_draw_create")).toEqual({ option: "no", unasked: true });
+      expect(yield* asks("tracker", "create_issue")).toEqual({ option: "no", unasked: true });
+      expect(yield* asks("matter", "matter_draw_list")).toEqual({ option: "yes", unasked: true });
+      const list = (on?: string) =>
+        c.host.approve({
+          ...approval("matter_quark_call"),
+          server: "matter",
+          mcp: { server: "matter", tool: "matter_quark_call" },
+          input: JSON.stringify({ quark: "draw", operation: "list", ...(on ? { on } : {}) }),
+        });
+      expect(yield* list()).toEqual({ option: "yes", unasked: true });
+      expect(yield* list("Studio")).toEqual({ option: "no", unasked: true });
+      expect((yield* child.session.view).approvals).toEqual([]);
     }),
 );
 it.effect("a helper's next ask obeys a parent narrowed to Plan immediately", () =>

@@ -46,3 +46,21 @@ it.effect(
       expect((yield* other.opened).start).not.toHaveProperty("untrustedFolder");
     }).pipe(Effect.scoped),
 );
+
+it.effect(
+  "a helper, a side question and a quark's read-only agent are strictly read-only in that mode; a person's conversation isn't",
+  () =>
+    Effect.gen(function* () {
+      type Given = NonNullable<Parameters<typeof sessionHarness>[1]>;
+      const startOf = (deps: Given["deps"]) =>
+        Effect.gen(function* () {
+          const h = yield* sessionHarness({}, { deps, saved: { mode: "plan" } });
+          yield* h.session.open();
+          return (yield* h.opened).start;
+        });
+      const strict = { strictReadOnly: true };
+      expect(yield* startOf({ bound: () => Effect.succeed("plan") })).toMatchObject(strict);
+      expect(yield* startOf({ readOnly: true })).toMatchObject(strict);
+      expect(yield* startOf({})).not.toHaveProperty("strictReadOnly");
+    }).pipe(Effect.scoped),
+);

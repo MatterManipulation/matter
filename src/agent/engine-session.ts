@@ -17,7 +17,7 @@ import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { CutOffKind } from "../sdk/cut-off.ts";
 import { failureAccount, type Problem } from "../sdk/errors.ts";
 import type { ToolImage } from "../sdk/images.ts";
-import { MATTER_SERVER } from "../sdk/matter-names.ts";
+import { MATTER_SERVER, MATTER_TOOLS } from "../sdk/matter-names.ts";
 import type { ResumeMode } from "../sdk/preferences.ts";
 import { catchUp } from "./catch-up.ts";
 import { boundCommands } from "./commands.ts";
@@ -159,6 +159,8 @@ export interface SessionDeps {
   announced?: string;
   /** A quark made it read-only: its plan's Implement asks the person first. */
   readOnly?: boolean;
+  /** How the names of its own quark's tools start, for a quark's read-only agent. */
+  ownTools?: string;
   /** Its engine starts without its folder's setup (`SessionStart.untrustedFolder`). */
   untrustedFolder?: true;
   /** A side question's or a helper's: a plan it proposes is declined with
@@ -514,7 +516,8 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
   });
   const policy = Effect.fn("EngineSession.policy")(function* (
     server: string | undefined,
-    tool?: string,
+    named?: string,
+    there = false,
   ) {
     const current = yield* live;
     if (!current) return undefined;
@@ -535,6 +538,8 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       mode === readOnlyMode ||
       chosen === readOnlyMode ||
       (its !== undefined && its.mode === its.readOnlyMode);
+    // Read-only, a call on another computer is no tool of this one's.
+    const tool = planning && there ? MATTER_TOOLS.quarkCall : named;
     if (server === MATTER_SERVER && tool !== undefined && deps.reads) {
       const unasked = yield* deps.reads();
       // A tool of Matter's that only reads, as its quark declares it: every
@@ -547,14 +552,28 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     }
     if (mode === modes.own && chosen === modes.own && (!its || its.mode === its.modes.own))
       return "allow" as const;
+    // For a read-only helper, a server's tool that changes something is
+    // refused, never put to the person. So is the rest on Claude and Codex,
+    // which ask about nothing that only reads; OpenCode asks about each
+    // command, `git diff` too, which a review needs.
+    if (
+      planning &&
+      deps.bound &&
+      (server !== undefined || deps.engine === "claude" || deps.engine === "codex")
+    )
+      return "deny" as const;
     // Read only where Matter holds it: the session's, or a helper's on an
     // engine whose read-only mode is Matter's (Pi).
     const heldByMatter =
       deps.readOnly ||
       engineSpec(deps.engine).readOnlyBy === "matter" ||
       its?.readOnlyBy === "matter";
+    // Of Matter's tools that change something, a quark's read-only agent runs
+    // its own quark's alone: it answers its quark through them.
     if (planning && heldByMatter)
-      return server === MATTER_SERVER ? ("allow" as const) : ("deny" as const);
+      return server === MATTER_SERVER && (!deps.ownTools || tool?.startsWith(deps.ownTools))
+        ? ("allow" as const)
+        : ("deny" as const);
     return undefined;
   });
   const asks = yield* makeSessionAsks({
@@ -1122,6 +1141,7 @@ export interface SessionOf {
   /** A quark's agent, under which main records its processes; none for Matter's own. */
   owner?: QuarkAgentKey;
   readOnly?: boolean;
+  ownTools?: SessionDeps["ownTools"];
   /** An agent a quark opened with access "read", or a helper or side
    * question of one: its engine starts without its folder's setup. */
   untrustedFolder?: true;

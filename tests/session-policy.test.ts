@@ -611,3 +611,53 @@ it.effect(
       expect((yield* reader.session.view).questions).toEqual([]);
     }),
 );
+
+it.effect(
+  "a quark's read-only agent changes things only through its own quark's tools: another's, or another server's, is refused with no card",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* sessionHarness(
+        {},
+        {
+          deps: {
+            readOnly: true,
+            ownTools: "matter_code_",
+            reads: () =>
+              Effect.succeed({ read: new Set(["matter_draw_list"]), asking: new Set<string>() }),
+          },
+          saved: { mode: "plan" },
+        },
+      );
+      yield* h.session.send({ text: "write the guide" });
+      const c = yield* h.opened;
+      yield* Queue.take(c.prompts);
+      const asks = (server: string, tool: string) =>
+        c.host.approve({ ...approval(tool), server, mcp: { server, tool } });
+      const yes = { option: "yes", unasked: true };
+      const no = { option: "no", unasked: true };
+      expect(yield* asks("matter", "matter_code_submit_pull_request_guide")).toEqual(yes);
+      expect(yield* asks("matter", "matter_draw_list")).toEqual(yes);
+      expect(yield* asks("matter", "matter_draw_create")).toEqual(no);
+      expect(yield* asks("tracker", "create_issue")).toEqual(no);
+      // Through Matter's quark call, as the operation it names.
+      const through = (input: string) =>
+        c.host.approve({
+          ...approval("matter_quark_call"),
+          server: "matter",
+          mcp: { server: "matter", tool: "matter_quark_call" },
+          input,
+        });
+      const call = (quark: string) =>
+        JSON.stringify({ quark, operation: "submit_pull_request_guide", input: {} });
+      expect(yield* through(call("code"))).toEqual(yes);
+      expect(yield* through(call("draw"))).toEqual(no);
+      // One whose quark can't be read is nobody's.
+      expect(yield* through(call("code").slice(0, -1))).toEqual(no);
+      // On another computer it is that one's quark, which may change what this one's only reads.
+      const there = (quark: string, operation: string) =>
+        JSON.stringify({ quark, operation, input: {}, on: "Studio" });
+      expect(yield* through(there("code", "submit_pull_request_guide"))).toEqual(no);
+      expect(yield* through(there("draw", "list"))).toEqual(no);
+      expect((yield* h.session.view).approvals).toEqual([]);
+    }),
+);

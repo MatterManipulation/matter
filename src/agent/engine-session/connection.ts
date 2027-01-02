@@ -445,6 +445,7 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       ...(untrustedFolder ? { untrustedFolder } : {}),
       ...(port.deps.endpoint ? { endpoint: port.deps.endpoint } : {}),
       ...(port.deps.declinePlans ? { declinePlans: port.deps.declinePlans } : {}),
+      ...(port.deps.bound || port.deps.readOnly ? { strictReadOnly: true as const } : {}),
       choices: saved.choices,
       ...(skills.length ? { skills } : {}),
       ...(instructions ? { instructions } : {}),
