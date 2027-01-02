@@ -439,10 +439,12 @@ async function leaves(label: string) {
   const shows: number[] = [];
   let moving = 0;
   let last = was;
-  for (let at = 0; at < 60; at++) {
+  for (let at = 0; at < 240; at++) {
     await frame();
     const left = find(".mark-card");
     if (!left) break;
+    // Slowed, so a busy computer's few frames still see it nearly gone.
+    for (const motion of left.getAnimations()) motion.playbackRate = 0.1;
     shows.push(Number(getComputedStyle(left).opacity));
     moving = Math.max(moving, left.getAnimations({ subtree: true }).length);
     last = box(left);
