@@ -152,6 +152,7 @@ From `templates/quark-repository/package.json`, which `matter-quark new` lays ov
   "typecheck": "matter-quark check",
   "test": "matter-quark test",
   "check": "biome check .",
+  "format": "matter-quark link && biome check --write .",
   "validate": "npm run typecheck && npm test && npm run check"
 },
 ```

@@ -35,7 +35,7 @@ This makes `~/quarks/reading-list/` from the starter: a list its window changes,
 | In the folder | For |
 | --- | --- |
 | `src/`, `ui/`, `test/` | The starter's backend, window and tests ([What a quark is made of](/docs/make/anatomy)) |
-| `package.json` | `npm run validate`: type check, tests and lint |
+| `package.json` | `npm run validate`: type check, tests and lint. `npm run format` fixes formatting and import order |
 | `.gitignore`, `biome.json` | Ready for Git |
 | `.github/workflows/check.yml` | Pull-request check on GitHub: runs `check`, `test`, `biome check .` and `build` against Matter's kit |
 
