@@ -554,8 +554,9 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       return "allow" as const;
     // For a read-only helper, a server's tool that changes something is
     // refused, never put to the person. So is the rest on Claude and Codex,
-    // which ask about nothing that only reads; OpenCode asks about each
-    // command, `git diff` too, which a review needs.
+    // which ask about nothing that only reads, but for Claude where its auto
+    // mode is off: a page, or a file outside its folder. OpenCode asks about
+    // each command, `git diff` too, which a review needs.
     if (
       planning &&
       deps.bound &&
