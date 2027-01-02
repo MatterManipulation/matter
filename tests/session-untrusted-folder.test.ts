@@ -48,24 +48,19 @@ it.effect(
 );
 
 it.effect(
-  "a helper and a quark's read-only agent do their task read-only; a person's conversation, a side question and a Plan the person went back to don't",
+  "a helper, a side question and a quark's read-only agent are strictly read-only in that mode; a person's conversation isn't",
   () =>
     Effect.gen(function* () {
       type Given = NonNullable<Parameters<typeof sessionHarness>[1]>;
-      const startOf = (deps: Given["deps"], saved: Given["saved"] = { mode: "plan" }) =>
+      const startOf = (deps: Given["deps"]) =>
         Effect.gen(function* () {
-          const h = yield* sessionHarness({}, { deps, saved });
+          const h = yield* sessionHarness({}, { deps, saved: { mode: "plan" } });
           yield* h.session.open();
           return (yield* h.opened).start;
         });
-      const does = { doesTask: true };
-      expect(yield* startOf({ bound: () => Effect.succeed("plan") })).toMatchObject(does);
-      expect(yield* startOf({ readOnly: true })).toMatchObject(does);
-      expect(yield* startOf({})).not.toHaveProperty("doesTask");
-      for (const saved of [{ mode: "ask" }, { mode: "plan", beforePlan: "ask" }])
-        expect(yield* startOf({ readOnly: true }, saved)).not.toHaveProperty("doesTask");
-      expect(yield* startOf({ readOnly: true, endpoint: undefined })).not.toHaveProperty(
-        "doesTask",
-      );
+      const strict = { strictReadOnly: true };
+      expect(yield* startOf({ bound: () => Effect.succeed("plan") })).toMatchObject(strict);
+      expect(yield* startOf({ readOnly: true })).toMatchObject(strict);
+      expect(yield* startOf({})).not.toHaveProperty("strictReadOnly");
     }).pipe(Effect.scoped),
 );

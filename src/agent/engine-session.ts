@@ -552,8 +552,7 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
     }
     if (mode === modes.own && chosen === modes.own && (!its || its.mode === its.modes.own))
       return "allow" as const;
-    // A read-only helper does its task (`SessionStart.doesTask`), so it tries
-    // what a plan only names: a server's tool that changes something is
+    // For a read-only helper, a server's tool that changes something is
     // refused, never put to the person. So is the rest on Claude and Codex,
     // which ask about nothing that only reads; OpenCode asks about each
     // command, `git diff` too, which a review needs.

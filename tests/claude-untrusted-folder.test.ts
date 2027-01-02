@@ -87,12 +87,46 @@ effectTest(
 );
 
 effectTest(
-  "a session that does its task read-only stays in plan mode, told to give its result; any other hears Claude's own plan workflow",
+  "a read-only agent's commands that change something are refused by Claude Code for as long as it is in plan mode, and no other session's are",
   async () => {
-    const opened = async (doesTask: boolean) => {
+    const callsOf = async (strictReadOnly: boolean, mode: string) => {
       const engine = fakeEngine();
       const session = await driverWith(engine).driver.open(
-        { ...START, mode: "plan", ...(doesTask ? { doesTask: true as const } : {}) },
+        { ...START, mode, ...(strictReadOnly ? { strictReadOnly: true as const } : {}) },
+        hostFor().host,
+      );
+      // Not at the start: Claude Code keeps what it starts with, whatever the mode later.
+      expect(engine.options).not.toHaveProperty("settings");
+      await session.setMode("auto");
+      await session.setMode("plan");
+      await session.close("done");
+      return engine.calls;
+    };
+    const held = [
+      "applyFlagSettings",
+      {
+        autoMode: {
+          classifyAllShell: true,
+          hard_deny: ["$defaults", expect.stringContaining("read-only")],
+        },
+      },
+    ];
+    const free = ["applyFlagSettings", { autoMode: null }];
+    const [auto, plan] = ["auto", "plan"].map((mode) => ["setPermissionMode", mode]);
+    // On before plan mode is, off only after: never in plan mode without it.
+    expect(await callsOf(true, "plan")).toEqual([held, auto, free, held, plan]);
+    expect(await callsOf(true, "auto")).toEqual([free, auto, free, held, plan]);
+    expect(await callsOf(false, "plan")).toEqual([auto, plan]);
+  },
+);
+
+effectTest(
+  "a read-only agent with Matter's tools is told to give its result, not a plan; a side question and a person's conversation hear Claude's own plan workflow",
+  async () => {
+    const opened = async (given: { strictReadOnly?: true; endpoint?: undefined }) => {
+      const engine = fakeEngine();
+      const session = await driverWith(engine).driver.open(
+        { ...START, mode: "plan", ...given },
         hostFor().host,
       );
       const options = engine.options;
@@ -100,10 +134,13 @@ effectTest(
       return options;
     };
     const plain = started(["user", "project", "local"]);
-    expect(await opened(false)).toEqual(plain);
-    expect(await opened(true)).toEqual({
+    expect(await opened({})).toEqual(plain);
+    expect(await opened({ strictReadOnly: true })).toEqual({
       ...plain,
       planModeInstructions: expect.stringContaining("not a plan"),
     });
+    expect(await opened({ strictReadOnly: true, endpoint: undefined })).not.toHaveProperty(
+      "planModeInstructions",
+    );
   },
 );

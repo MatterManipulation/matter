@@ -148,15 +148,15 @@ export const agentDescriptorSchema = Schema.Struct({
   place: Schema.optional(
     Schema.Trim.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(120)),
   ),
-  /** `read` starts it in its engine's read-only mode (each engine's plan
-   * mode), saved on creation only, as if the person chose it:
-   * the person may change it. Without it, it starts as the person chose
-   * agents work in Settings → Providers; a quark can only ask for less. In that
-   * mode, on Claude and Codex, it does its task rather than propose a plan. Of
-   * the tools that change something, Matter's and other servers', only the
-   * quark's own run, on this computer alone and unasked. Its own edits and
-   * commands are held as its engine's plan mode holds them, which for a command
-   * on Claude is by telling the model, not by a sandbox. */
+  /** `read` starts it in its engine's read-only mode (each engine's plan mode),
+   * saved on creation only, as if the person chose it: the person may change
+   * it. Without it, it starts as the person chose agents work in Settings →
+   * Providers; a quark can only ask for less. In that mode, on Claude and
+   * Codex, it does its task rather than propose a plan. Of the tools that
+   * change something, Matter's and other servers', only the quark's own run,
+   * on this computer alone and unasked. Its own edits and commands are held as
+   * its engine's plan mode holds them: a command on Claude by Claude Code's
+   * classifier, a model's judgement, not by a sandbox. */
   access: Schema.optional(Schema.Literal("read")),
 });
 export type AgentDescriptor = typeof agentDescriptorSchema.Type;

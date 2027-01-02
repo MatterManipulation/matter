@@ -924,7 +924,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const plan = (yield* (yield* opened({ mode: "plan" })).prompt()).params;
-      const task = (yield* (yield* opened({ mode: "plan", doesTask: true })).prompt()).params;
+      const task = (yield* (yield* opened({ mode: "plan", strictReadOnly: true })).prompt()).params;
       expect(plan.collaborationMode).toMatchObject({ mode: "plan" });
       expect(task.collaborationMode).toMatchObject({ mode: "default" });
       expect(task.sandboxPolicy).toEqual({ type: "readOnly", networkAccess: false });
