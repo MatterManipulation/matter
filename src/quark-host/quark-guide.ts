@@ -109,7 +109,7 @@ A call is a method running for someone: the person in a window, an agent or anot
 From @matter/ui, their types in node_modules/@matter/ui/types/ui/ (index.d.ts names each one's file; topic window says the rest):
 
   const menu = useActionMenu()   // a row's acts
-  <li {...menu.target}>{name} <Button {...menu.button} aria-label={name} icon={<Icon name="more" />} /></li>
+  <li {...menu.target}>{name} <Button {...menu.button} aria-label="More" icon={<Icon name="more" />} /></li>
   <ActionMenu menu={menu} label={name} groups={[[{ label: "Delete", icon: "delete", danger: true, onSelect: ask }]]} />
   <ConfirmModal title="Delete it?" body="It can't be undone." confirmLabel="Delete" destructive onConfirm={remove} onCancel={keep} />
   <TextField type="date" value={day} onChange={(event) => setDay(event.target.value)} />   // takes its element's own props
