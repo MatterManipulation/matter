@@ -154,18 +154,6 @@ it.effect.each([
     }),
 );
 
-it.effect(
-  "a side question, which reaches no tools of Matter's, leaves Codex's instructions be",
-  () =>
-    Effect.gen(function* () {
-      const side = yield* server({});
-      const { endpoint: _endpoint, ...start } = START;
-      yield* side.driver.open(start, fakeHost());
-      const { params } = yield* side.request("thread/start");
-      expect(params).not.toHaveProperty("developerInstructions");
-    }).pipe(Effect.scoped),
-);
-
 // Recorded from the pinned Codex in Plan on gpt-6-luna (`fixtures/codex-driver`).
 it.effect("Codex's question that waits is a card whose answer goes back as Codex's", () =>
   Effect.gen(function* () {
@@ -391,18 +379,17 @@ it.effect("a refused resume is session gone and ends the acquired process", () =
     yield* Deferred.await(side.released);
   }),
 );
+const FORKED = {
+  thread: { id: "forked" },
+  model: "gpt-6-luna",
+  reasoningEffort: "low",
+  serviceTier: null,
+};
 it.effect(
   "a saved thread forks at the exact turn in the requested folder and can be ephemeral",
   () =>
     Effect.gen(function* () {
-      const side = yield* server({
-        "thread/fork": () => ({
-          thread: { id: "forked" },
-          model: "gpt-6-luna",
-          reasoningEffort: "low",
-          serviceTier: null,
-        }),
-      });
+      const side = yield* server({ "thread/fork": () => FORKED });
       const session = yield* available(side.driver.fork)(
         {
           ...START,
@@ -418,10 +405,23 @@ it.effect(
         lastTurnId: "checkpoint",
         ephemeral: true,
         excludeTurns: true,
+        developerInstructions: MATTER_TOLD,
       });
       expect(session.id).toBe("forked");
       expect(session.fresh).toBe(false);
     }),
+);
+it.effect(
+  "a side question, a fork that reaches no tools of Matter's, leaves Codex's instructions be",
+  () =>
+    Effect.gen(function* () {
+      const side = yield* server({ "thread/fork": () => FORKED });
+      const { endpoint: _endpoint, ...start } = START;
+      const from = { session: "saved", at: "checkpoint", folder: "/work" };
+      yield* available(side.driver.fork)({ ...start, from, ephemeral: true }, fakeHost());
+      const { params } = yield* side.request("thread/fork");
+      expect(params).not.toHaveProperty("developerInstructions");
+    }).pipe(Effect.scoped),
 );
 it.effect("a signed out account fails visibly and releases the process", () =>
   Effect.gen(function* () {
