@@ -7,6 +7,7 @@ import { AUTO_COMPACT_MAX_TOKENS, AUTO_COMPACT_MIN_TOKENS } from "../../sdk/pref
 import { AgentIcon } from "../AgentIcon.tsx";
 import { usePopoverMenu } from "../menu.tsx";
 import { resetTime, useClockStyle, useNow } from "../relative-time.ts";
+import { Risen } from "../sheet.tsx";
 import { usePersonAct } from "./controls.ts";
 import { ConversationHostContext } from "./host.ts";
 import { Working } from "./marks.tsx";
@@ -333,177 +334,184 @@ export function Usage({
         )}
       </button>
       {open && (
-        <div
-          ref={panel}
-          tabIndex={-1}
-          className="matter-menu conversation-menu conversation-usage-panel"
-          role="dialog"
-          aria-label="Usage"
+        <Risen
+          className="matter-conversation"
+          opener={wrap}
+          name="Usage"
+          onClose={() => setOpen(false)}
         >
-          {usage && context !== undefined && (
-            <div className="conversation-usage-row">
-              <span>Context</span>
-              <Bar
-                label="Context"
-                percent={context}
-                level={contextLevel}
-                tickPercent={tickPercent}
-                tickTitle={
-                  effectiveCap !== undefined
-                    ? `Auto-compacts around ${formatCompactTarget(effectiveCap)}`
-                    : undefined
-                }
-              />
-              <span className="conversation-usage-value">
-                {tokens(usage.used)} of {tokens(usage.size)}
-                {compact && (
-                  <Compact
-                    running={running}
-                    compacting={compacting || backgroundCompacting}
-                    onCompact={() => void compactNow(compact)}
-                  />
-                )}
-              </span>
-            </div>
-          )}
-          {usage && engine && targetStore && (
-            <div className="conversation-usage-target">
-              <div className="conversation-usage-target-row">
-                <span className="conversation-usage-target-label">
-                  Auto-compact ({engine.name})
+          <div
+            ref={panel}
+            tabIndex={-1}
+            className="matter-menu conversation-menu conversation-usage-panel"
+            role="dialog"
+            aria-label="Usage"
+          >
+            {usage && context !== undefined && (
+              <div className="conversation-usage-row">
+                <span>Context</span>
+                <Bar
+                  label="Context"
+                  percent={context}
+                  level={contextLevel}
+                  tickPercent={tickPercent}
+                  tickTitle={
+                    effectiveCap !== undefined
+                      ? `Auto-compacts around ${formatCompactTarget(effectiveCap)}`
+                      : undefined
+                  }
+                />
+                <span className="conversation-usage-value">
+                  {tokens(usage.used)} of {tokens(usage.size)}
+                  {compact && (
+                    <Compact
+                      running={running}
+                      compacting={compacting || backgroundCompacting}
+                      onCompact={() => void compactNow(compact)}
+                    />
+                  )}
                 </span>
-                <fieldset
-                  className="conversation-usage-pills"
-                  aria-label={`Auto-compact target for ${engine.name}`}
-                >
-                  {presets.map((preset) => {
-                    const active = !editingCustom && savedTarget === preset;
-                    return (
-                      <button
-                        key={preset ?? "default"}
-                        type="button"
-                        className="conversation-usage-pill"
-                        aria-pressed={active}
-                        data-active={active ? "" : undefined}
-                        onMouseDown={(event) => {
-                          // Prevent custom input's onBlur from overwriting a preset click.
-                          if (editingCustom) event.preventDefault();
-                        }}
-                        onClick={() => {
-                          customCancelled.current = true;
-                          setEditingCustom(false);
-                          setCustomError(undefined);
-                          targetStore.set(engine.id, preset);
-                        }}
-                      >
-                        {preset === undefined ? "Default" : formatCompactTarget(preset)}
-                      </button>
-                    );
-                  })}
-                  {allowsCustom &&
-                    (editingCustom ? (
-                      <input
-                        ref={customInput}
-                        type="text"
-                        className="conversation-usage-custom"
-                        aria-label={`Custom auto-compact target for ${engine.name}`}
-                        aria-invalid={customError ? true : undefined}
-                        aria-describedby={customError ? customErrorId : undefined}
-                        placeholder="250K"
-                        value={customDraft}
-                        onChange={(event) => {
-                          setCustomDraft(event.target.value);
-                          if (customError) setCustomError(undefined);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            customCancelled.current = false;
-                            commitCustom(false);
-                          } else if (event.key === "Escape") {
-                            event.preventDefault();
-                            event.stopPropagation();
+              </div>
+            )}
+            {usage && engine && targetStore && (
+              <div className="conversation-usage-target">
+                <div className="conversation-usage-target-row">
+                  <span className="conversation-usage-target-label">
+                    Auto-compact ({engine.name})
+                  </span>
+                  <fieldset
+                    className="conversation-usage-pills"
+                    aria-label={`Auto-compact target for ${engine.name}`}
+                  >
+                    {presets.map((preset) => {
+                      const active = !editingCustom && savedTarget === preset;
+                      return (
+                        <button
+                          key={preset ?? "default"}
+                          type="button"
+                          className="conversation-usage-pill"
+                          aria-pressed={active}
+                          data-active={active ? "" : undefined}
+                          onMouseDown={(event) => {
+                            // Prevent custom input's onBlur from overwriting a preset click.
+                            if (editingCustom) event.preventDefault();
+                          }}
+                          onClick={() => {
                             customCancelled.current = true;
                             setEditingCustom(false);
                             setCustomError(undefined);
-                            panel.current?.focus();
-                          }
-                        }}
-                        onBlur={() => commitCustom(true)}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        className="conversation-usage-pill"
-                        onClick={() => {
-                          customCancelled.current = false;
-                          setCustomError(undefined);
-                          setCustomDraft(
-                            savedTarget !== undefined ? formatCompactTarget(savedTarget) : "",
-                          );
-                          setEditingCustom(true);
-                        }}
-                      >
-                        Custom
-                      </button>
-                    ))}
-                </fieldset>
-              </div>
-              {customError && (
-                <p
-                  id={customErrorId}
-                  className="conversation-usage-note"
-                  data-tone="near"
-                  role="alert"
-                >
-                  {customError}
+                            targetStore.set(engine.id, preset);
+                          }}
+                        >
+                          {preset === undefined ? "Default" : formatCompactTarget(preset)}
+                        </button>
+                      );
+                    })}
+                    {allowsCustom &&
+                      (editingCustom ? (
+                        <input
+                          ref={customInput}
+                          type="text"
+                          className="conversation-usage-custom"
+                          aria-label={`Custom auto-compact target for ${engine.name}`}
+                          aria-invalid={customError ? true : undefined}
+                          aria-describedby={customError ? customErrorId : undefined}
+                          placeholder="250K"
+                          value={customDraft}
+                          onChange={(event) => {
+                            setCustomDraft(event.target.value);
+                            if (customError) setCustomError(undefined);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              customCancelled.current = false;
+                              commitCustom(false);
+                            } else if (event.key === "Escape") {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              customCancelled.current = true;
+                              setEditingCustom(false);
+                              setCustomError(undefined);
+                              panel.current?.focus();
+                            }
+                          }}
+                          onBlur={() => commitCustom(true)}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className="conversation-usage-pill"
+                          onClick={() => {
+                            customCancelled.current = false;
+                            setCustomError(undefined);
+                            setCustomDraft(
+                              savedTarget !== undefined ? formatCompactTarget(savedTarget) : "",
+                            );
+                            setEditingCustom(true);
+                          }}
+                        >
+                          Custom
+                        </button>
+                      ))}
+                  </fieldset>
+                </div>
+                {customError && (
+                  <p
+                    id={customErrorId}
+                    className="conversation-usage-note"
+                    data-tone="near"
+                    role="alert"
+                  >
+                    {customError}
+                  </p>
+                )}
+                <p className="conversation-usage-note">
+                  {savedTarget === undefined
+                    ? "Compacts when context fills up."
+                    : !targetInRange
+                      ? `Saved target (${formatCompactTarget(savedTarget)}) is above this model's ${tokens(usage.size)} context.`
+                      : isClaude
+                        ? `Compacts automatically around ${formatCompactTarget(savedTarget)}.`
+                        : savedTarget === usage.size
+                          ? "Compacts when context fills up."
+                          : `Compacts after a turn passes ${formatCompactTarget(savedTarget)}.`}
                 </p>
-              )}
-              <p className="conversation-usage-note">
-                {savedTarget === undefined
-                  ? "Compacts when context fills up."
-                  : !targetInRange
-                    ? `Saved target (${formatCompactTarget(savedTarget)}) is above this model's ${tokens(usage.size)} context.`
-                    : isClaude
-                      ? `Compacts automatically around ${formatCompactTarget(savedTarget)}.`
-                      : savedTarget === usage.size
-                        ? "Compacts when context fills up."
-                        : `Compacts after a turn passes ${formatCompactTarget(savedTarget)}.`}
+              </div>
+            )}
+            {problem && (
+              <p className="conversation-usage-note" data-tone="near" role="alert">
+                {problemLine(problem)}
               </p>
-            </div>
-          )}
-          {problem && (
-            <p className="conversation-usage-note" data-tone="near" role="alert">
-              {problemLine(problem)}
-            </p>
-          )}
-          {engine && quota && (quota.windows.length > 0 || quota.note) && (
-            <p className="conversation-usage-agent">
-              <AgentIcon engine={engine.id} />
-              {engine.name}
-            </p>
-          )}
-          {quota?.note && <p className="conversation-usage-note">{quota.note}</p>}
-          {quota?.windows.map((window) => (
-            <div key={window.id} className="conversation-usage-row">
-              <span>{window.label}</span>
-              <Bar
-                label={window.label}
-                percent={window.usedPercent}
-                level={tone(window.usedPercent)}
-              />
-              <span>
-                {Math.round(window.usedPercent)}%
-                {window.resetsAt ? ` · resets ${resetTime(window.resetsAt, now, clock)}` : ""}
-              </span>
-            </div>
-          ))}
-          {quota?.extraUsage && (
-            <p className="conversation-usage-note" data-tone="near">
-              Over your plan's limit: extra use is billed
-            </p>
-          )}
-        </div>
+            )}
+            {engine && quota && (quota.windows.length > 0 || quota.note) && (
+              <p className="conversation-usage-agent">
+                <AgentIcon engine={engine.id} />
+                {engine.name}
+              </p>
+            )}
+            {quota?.note && <p className="conversation-usage-note">{quota.note}</p>}
+            {quota?.windows.map((window) => (
+              <div key={window.id} className="conversation-usage-row">
+                <span>{window.label}</span>
+                <Bar
+                  label={window.label}
+                  percent={window.usedPercent}
+                  level={tone(window.usedPercent)}
+                />
+                <span>
+                  {Math.round(window.usedPercent)}%
+                  {window.resetsAt ? ` · resets ${resetTime(window.resetsAt, now, clock)}` : ""}
+                </span>
+              </div>
+            ))}
+            {quota?.extraUsage && (
+              <p className="conversation-usage-note" data-tone="near">
+                Over your plan's limit: extra use is billed
+              </p>
+            )}
+          </div>
+        </Risen>
       )}
     </span>
   );

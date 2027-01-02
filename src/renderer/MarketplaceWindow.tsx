@@ -11,12 +11,16 @@ import {
   SidebarLayout,
   TextField,
   Tooltip,
+  useInHand,
+  WindowActions,
+  WindowDock,
 } from "@matter/ui";
-import { ConversationMarkdown } from "@matter/ui/host";
+import { ConversationMarkdown, WindowFrameContext } from "@matter/ui/host";
 import {
   type FormEvent,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -41,8 +45,10 @@ import { platformsLabel, type QuarkPlatform } from "../sdk/quark-platforms.ts";
 import type { QuarkChangeResult } from "../server/quark-changes.ts";
 import { QuarkIcon } from "../ui/QuarkIcon.tsx";
 import { WaitingLine } from "../ui/waiting.tsx";
+import { useHeadPlace } from "./head-place.ts";
 import { marketplaceActions } from "./marketplace-actions.ts";
 import { NavIcon } from "./nav-icon.tsx";
+import { OnTheComputer } from "./on-the-computer.tsx";
 import { canAskToFix, fixRequest, QuarkProblem } from "./QuarkProblem.tsx";
 import { QuarkBuildProgress } from "./QuarksPanel.tsx";
 import { ReviewCard, useReview } from "./ReviewCard.tsx";
@@ -98,6 +104,7 @@ export function MarketplaceWindow({
   marketplaces,
   quarks,
   platform,
+  looking = false,
   onOpen,
   onAsk,
   openExternal,
@@ -106,11 +113,16 @@ export function MarketplaceWindow({
   quarks: DesktopBridge["quarks"];
   /** The system Matter runs on, as Node names it. */
   platform: string;
+  /** Only to look through and open what is installed: a quark's page says
+   * where it is installed or updated in place of the button. */
+  looking?: boolean;
   onOpen(id: string): void;
   onAsk(draft: string): void;
   openExternal(url: string): void;
 }) {
   const computer = useComputerId();
+  const hand = useInHand();
+  const frame = useContext(WindowFrameContext);
   const snapshot = useAtomValue(marketplacesAtom(computer));
   const marketsUnread = useAtomValue(marketplacesUnreadAtom(computer));
   const installed = useAtomValue(quarkChangesAtom(computer));
@@ -246,6 +258,19 @@ export function MarketplaceWindow({
       : undefined;
   };
 
+  /** In the hand, what a list's row says of its quark in place of its
+   * summary: a row's end has room for one button, its page says the rest. */
+  const rowNote = (market: MarketplaceView, entry: MarketplaceQuarkView) => {
+    if (!hand || !installed) return undefined;
+    const action = marketplaceActions(market, entry, installed.installed, platform);
+    if (action.kind === "conflict") return "Another copy is installed.";
+    const own = "installed" in action ? action.installed : undefined;
+    if (own?.problem) return own.problem;
+    if (action.kind === "newer")
+      return own ? "Update needs a newer Matter" : "Needs a newer Matter";
+    return action.kind === "changed" ? "You have your version." : undefined;
+  };
+
   /** A quark's actions: on its own page, Install or Update is the one filled
    * button; in a list, every row's is quiet. */
   const actions = (market: MarketplaceView, entry: MarketplaceQuarkView, onPage = false) => {
@@ -256,15 +281,20 @@ export function MarketplaceWindow({
     // A quark made for other systems says which on its tile: nothing to do here.
     if (action.kind === "unavailable" || action.kind === "elsewhere") return null;
     if (action.kind === "problem") return <ProblemNotice problem={PUBLISHER_FIX} />;
+    const inRow = hand && !onPage;
     if (action.kind === "conflict")
-      return <p className="marketplace-note">You have another copy of this quark installed.</p>;
+      return inRow ? null : (
+        <p className="marketplace-note">You have another copy of this quark installed.</p>
+      );
     if (action.kind === "newer")
       return (
         <div className="marketplace-actions">
-          {action.installed && openButton(action.installed)}
-          <p className="marketplace-note">
-            {action.installed ? "Update needs a newer Matter" : "Needs a newer Matter"}
-          </p>
+          {action.installed && !(inRow && action.installed.problem) && openButton(action.installed)}
+          {!inRow && (
+            <p className="marketplace-note">
+              {action.installed ? "Update needs a newer Matter" : "Needs a newer Matter"}
+            </p>
+          )}
         </div>
       );
     if (!("quark" in entry)) return null;
@@ -273,12 +303,23 @@ export function MarketplaceWindow({
     const key = entryKey(source);
     const failed = tileFailure(market, entry);
     const own = "installed" in action ? action.installed : undefined;
+    const opens = own && !(inRow && own.problem) ? openButton(own) : null;
     const verb =
       action.kind === "changed" ? "Replace with the original" : own ? "Update" : "Install";
+    if (looking) {
+      const elsewhere = onPage && action.kind !== "installed";
+      return opens || elsewhere ? (
+        <div className="marketplace-actions">
+          {opens}
+          {elsewhere && <OnTheComputer act={verb} />}
+        </div>
+      ) : null;
+    }
     return (
       <div className="marketplace-actions">
         {waiting(key)}
-        {own && (!failed || !own.problem) && openButton(own)}
+        {/* One act at a row's end in the hand: its page has both. */}
+        {own && (!failed || !own.problem) && !(inRow && action.kind === "update") && opens}
         {failed && canAskToFix(failed) ? (
           <Button size="sm" onClick={() => onAsk(fixRequest(`${title}: ${failed.message}`))}>
             Ask Matter to fix it
@@ -288,7 +329,9 @@ export function MarketplaceWindow({
           (action.kind === "install" || action.kind === "update" || action.kind === "changed") && (
             <Button
               size="sm"
-              {...(action.kind === "changed" || !onPage ? {} : { variant: "primary" as const })}
+              {...(action.kind === "changed" || !onPage || hand
+                ? {}
+                : { variant: "primary" as const })}
               aria-label={
                 action.kind === "changed"
                   ? `Replace ${title} with the original`
@@ -310,7 +353,9 @@ export function MarketplaceWindow({
               {`${verb}…`}
             </Button>
           )}
-        {action.kind === "changed" && <p className="marketplace-note">You have your version.</p>}
+        {action.kind === "changed" && !inRow && (
+          <p className="marketplace-note">You have your version.</p>
+        )}
       </div>
     );
   };
@@ -373,37 +418,40 @@ export function MarketplaceWindow({
           <h2 className="marketplace-shelf-name">{nameOf(market)}</h2>
           {market.description && <p className="marketplace-shelf-desc">{market.description}</p>}
         </div>
-        <span className="marketplace-head-actions">
-          <Tooltip label="Reload">
-            <Button
-              aria-label={`Reload ${nameOf(market)}`}
-              icon={<NavIcon name="reload" />}
-              disabled={locked || market.read.state === "reading"}
-              onClick={() => void reload(market.url)}
-            />
-          </Tooltip>
-          {!market.official && (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`Remove ${nameOf(market)}`}
-              disabled={locked}
-              onClick={() => void remove(market.url)}
-            >
-              {pending?.kind === "remove" && pending.url === market.url ? (
-                <span role="status">Removing…</span>
-              ) : (
-                "Remove"
-              )}
-            </Button>
-          )}
-        </span>
+        {/* In the hand they are in the head's sheet. */}
+        {!hand && (
+          <span className="marketplace-head-actions">
+            <Tooltip label="Reload">
+              <Button
+                aria-label={`Reload ${nameOf(market)}`}
+                icon={<NavIcon name="reload" />}
+                disabled={locked || market.read.state === "reading"}
+                onClick={() => void reload(market.url)}
+              />
+            </Tooltip>
+            {!market.official && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Remove ${nameOf(market)}`}
+                disabled={locked}
+                onClick={() => void remove(market.url)}
+              >
+                {pending?.kind === "remove" && pending.url === market.url ? (
+                  <span role="status">Removing…</span>
+                ) : (
+                  "Remove"
+                )}
+              </Button>
+            )}
+          </span>
+        )}
       </header>
       {market.problem && <ProblemNotice problem={MARKETPLACE_FIX} />}
     </>
   );
 
-  const list = (market: MarketplaceView) => {
+  const list = (market: MarketplaceView, opened: () => void = () => {}) => {
     const waiting = readState(market);
     if (waiting || market.read.state !== "read") return waiting;
     const entries = market.read.quarks;
@@ -441,9 +489,16 @@ export function MarketplaceWindow({
                 type="button"
                 className="marketplace-tile-open"
                 aria-label={`About ${entry.quark.title}`}
-                onClick={() => setPage({ market: market.url, ...listedSource(market, entry) })}
+                onClick={() => {
+                  setPage({ market: market.url, ...listedSource(market, entry) });
+                  opened();
+                }}
               >
-                <QuarkText quark={entry.quark} problem={tileFailure(market, entry)} />
+                <QuarkText
+                  quark={entry.quark}
+                  summary={rowNote(market, entry)}
+                  problem={tileFailure(market, entry)}
+                />
               </button>
               {actions(market, entry)}
             </li>
@@ -482,6 +537,13 @@ export function MarketplaceWindow({
       (quark) => quark.source.kind === "git" && samePlace(quark.source, page),
     );
   const pageStatus = pageMarket && readState(pageMarket);
+  useHeadPlace(
+    hand && page && frame?.page?.at !== "list"
+      ? pageEntry && "quark" in pageEntry
+        ? pageEntry.quark.title
+        : (pageInstalled?.title ?? "Quark")
+      : undefined,
+  );
   const railButton = (
     key: string,
     mark: ReactNode,
@@ -503,6 +565,199 @@ export function MarketplaceWindow({
       </span>
     </button>
   );
+  const notices = (
+    <>
+      {installed?.building.map((build) => (
+        <QuarkBuildProgress
+          key={build.id}
+          building={build}
+          onCancel={(id) =>
+            void quarks.cancelInstall(id).catch((cause) => setProblem(problemOf(cause)))
+          }
+        />
+      ))}
+      {/* Asked, and waiting for a place while others build. */}
+      {pending?.kind === "install" &&
+        !installed?.building.some((build) => build.quark === pending.quark) && (
+          // The press's own wait, as its review closed: said at once.
+          <WaitingLine atOnce>{`Installing ${pending.title}…`}</WaitingLine>
+        )}
+      {problem && (
+        <QuarkProblem problem={problem} onAskToFix={() => onAsk(fixRequest(problem.message))} />
+      )}
+      {marketsUnread && <ProblemNotice problem={marketsUnread} />}
+      {unread && <ProblemNotice problem={unread} />}
+      {snapshot?.problem && <ProblemNotice problem={snapshot.problem} />}
+      {installed?.problem && <ProblemNotice problem={{ message: installed.problem }} />}
+      {!snapshot && !marketsUnread && <ListState tone="loading">Loading marketplaces…</ListState>}
+    </>
+  );
+  const quarkPage = page && (
+    <div className="marketplace-page">
+      {!hand && (
+        <Button variant="link" className="marketplace-back" onClick={() => setPage(undefined)}>
+          Back to quarks
+        </Button>
+      )}
+      {pageMarket ? (
+        <>
+          {pageStatus}
+          {pageMarket.read.state === "read" &&
+            !pageStatus &&
+            (pageEntry ? (
+              "quark" in pageEntry ? (
+                <>
+                  <QuarkHead quark={pageEntry.quark} problem={tileFailure(pageMarket, pageEntry)}>
+                    {actions(pageMarket, pageEntry, true)}
+                  </QuarkHead>
+                  {/* One for a newer kit fetches nothing: its head's line says so. */}
+                  {kitStanding(pageEntry.quark) !== "newer" && (
+                    <MarketplaceQuarkPage
+                      key={JSON.stringify([
+                        page.url,
+                        page.path,
+                        pageEntry.commit ?? pageMarket.read.commit,
+                        pageEntry.tree,
+                      ])}
+                      marketplaces={marketplaces}
+                      source={page}
+                      entry={pageEntry}
+                      openExternal={openExternal}
+                    />
+                  )}
+                </>
+              ) : (
+                <ProblemNotice problem={PUBLISHER_FIX} />
+              )
+            ) : pageInstalled ? (
+              <QuarkHead quark={pageInstalled} summary="No longer in this marketplace.">
+                <div className="marketplace-actions">{openButton(pageInstalled)}</div>
+              </QuarkHead>
+            ) : (
+              <ListState>No longer in this marketplace.</ListState>
+            ))}
+        </>
+      ) : (
+        snapshot && <ProblemNotice problem={MARKETPLACE_REMOVED} />
+      )}
+    </div>
+  );
+  const shelves = (opened?: () => void) => (
+    <>
+      {snapshot?.marketplaces
+        .filter((market) => selected === undefined || market.url === selected)
+        .map((market) => (
+          <section className="marketplace-section" key={market.url} aria-label={nameOf(market)}>
+            {marketHead(market)}
+            {list(market, opened)}
+          </section>
+        ))}
+      {snapshot &&
+        selected !== undefined &&
+        !snapshot.marketplaces.some((market) => market.url === selected) && (
+          <ProblemNotice problem={MARKETPLACE_REMOVED} />
+        )}
+    </>
+  );
+  const addMarketplace = () => {
+    setFormProblem(undefined);
+    setAdding(true);
+  };
+  const dialogs = (
+    <>
+      {adding && (
+        <AddMarketplace
+          busy={pending?.kind === "add"}
+          problem={formProblem}
+          onCancel={() => setAdding(false)}
+          onSubmit={async (source) => {
+            const result = await run(
+              { kind: "add" },
+              () => marketplaces.add(source),
+              setFormProblem,
+            );
+            if (result?.ok) {
+              setAdding(false);
+              navigate(source.url);
+            } else if (result) setFormProblem(result.problem);
+          }}
+        />
+      )}
+      {reviews.held && (
+        <ReviewCard
+          held={reviews.held}
+          busy={
+            pending !== undefined ||
+            installed?.building.some((build) => build.quark === reviews.held?.review.quark.id) ===
+              true
+          }
+          openExternal={openExternal}
+          onAsk={onAsk}
+          onAccept={() => void accept()}
+          onCancel={reviews.close}
+        />
+      )}
+    </>
+  );
+  // In the hand the quarks are the list, and a quark's page is over it. The
+  // acts on the marketplaces themselves are the head's.
+  if (hand)
+    return (
+      <SidebarLayout
+        sidebar={
+          <SidebarPicks>
+            {(picked) => (
+              <div className="marketplace-content">
+                {notices}
+                {shelves(picked)}
+                <WindowActions
+                  more={[
+                    [
+                      ...(looking
+                        ? []
+                        : [
+                            {
+                              label: "Add marketplace",
+                              icon: "add" as const,
+                              disabled: locked || !snapshot,
+                              onSelect: addMarketplace,
+                            },
+                          ]),
+                      ...(snapshot?.marketplaces ?? []).map((market) => ({
+                        id: `reload ${market.url}`,
+                        label: `Reload ${nameOf(market)}`,
+                        icon: "reload" as const,
+                        disabled: locked || market.read.state === "reading",
+                        onSelect: () => void reload(market.url),
+                      })),
+                    ],
+                    (snapshot?.marketplaces ?? [])
+                      .filter((market) => !looking && !market.official)
+                      .map((market) => ({
+                        id: `remove ${market.url}`,
+                        label: `Remove ${nameOf(market)}`,
+                        icon: "delete" as const,
+                        danger: true,
+                        disabled: locked,
+                        onSelect: () => void remove(market.url),
+                      })),
+                  ]}
+                />
+                <WindowDock label="Search quarks">
+                  <SearchField label="Search quarks" value={query} onValue={setQuery} />
+                </WindowDock>
+              </div>
+            )}
+          </SidebarPicks>
+        }
+      >
+        <div className="marketplace-content">
+          {quarkPage && notices}
+          {quarkPage ?? <ListState>Choose a quark from the list.</ListState>}
+        </div>
+        {dialogs}
+      </SidebarLayout>
+    );
   return (
     <SidebarLayout
       width={200}
@@ -538,10 +793,7 @@ export function MarketplaceWindow({
                   <Button
                     icon={<NavIcon name="add" />}
                     disabled={locked || !snapshot}
-                    onClick={() => {
-                      setFormProblem(undefined);
-                      setAdding(true);
-                    }}
+                    onClick={addMarketplace}
                   />
                 </Tooltip>
               </div>
@@ -560,133 +812,10 @@ export function MarketplaceWindow({
             setPage(undefined);
           }}
         />
-        {installed?.building.map((build) => (
-          <QuarkBuildProgress
-            key={build.id}
-            building={build}
-            onCancel={(id) =>
-              void quarks.cancelInstall(id).catch((cause) => setProblem(problemOf(cause)))
-            }
-          />
-        ))}
-        {/* Asked, and waiting for a place while others build. */}
-        {pending?.kind === "install" &&
-          !installed?.building.some((build) => build.quark === pending.quark) && (
-            // The press's own wait, as its review closed: said at once.
-            <WaitingLine atOnce>{`Installing ${pending.title}…`}</WaitingLine>
-          )}
-        {problem && (
-          <QuarkProblem problem={problem} onAskToFix={() => onAsk(fixRequest(problem.message))} />
-        )}
-        {marketsUnread && <ProblemNotice problem={marketsUnread} />}
-        {unread && <ProblemNotice problem={unread} />}
-        {snapshot?.problem && <ProblemNotice problem={snapshot.problem} />}
-        {installed?.problem && <ProblemNotice problem={{ message: installed.problem }} />}
-        {!snapshot && !marketsUnread && <ListState tone="loading">Loading marketplaces…</ListState>}
-        {page ? (
-          <div className="marketplace-page">
-            <Button variant="link" className="marketplace-back" onClick={() => setPage(undefined)}>
-              Back to quarks
-            </Button>
-            {pageMarket ? (
-              <>
-                {pageStatus}
-                {pageMarket.read.state === "read" &&
-                  !pageStatus &&
-                  (pageEntry ? (
-                    "quark" in pageEntry ? (
-                      <>
-                        <QuarkHead
-                          quark={pageEntry.quark}
-                          problem={tileFailure(pageMarket, pageEntry)}
-                        >
-                          {actions(pageMarket, pageEntry, true)}
-                        </QuarkHead>
-                        {/* One for a newer kit fetches nothing: its head's line says so. */}
-                        {kitStanding(pageEntry.quark) !== "newer" && (
-                          <MarketplaceQuarkPage
-                            key={JSON.stringify([
-                              page.url,
-                              page.path,
-                              pageEntry.commit ?? pageMarket.read.commit,
-                              pageEntry.tree,
-                            ])}
-                            marketplaces={marketplaces}
-                            source={page}
-                            entry={pageEntry}
-                            openExternal={openExternal}
-                          />
-                        )}
-                      </>
-                    ) : (
-                      <ProblemNotice problem={PUBLISHER_FIX} />
-                    )
-                  ) : pageInstalled ? (
-                    <QuarkHead quark={pageInstalled} summary="No longer in this marketplace.">
-                      <div className="marketplace-actions">{openButton(pageInstalled)}</div>
-                    </QuarkHead>
-                  ) : (
-                    <ListState>No longer in this marketplace.</ListState>
-                  ))}
-              </>
-            ) : (
-              snapshot && <ProblemNotice problem={MARKETPLACE_REMOVED} />
-            )}
-          </div>
-        ) : (
-          <>
-            {snapshot?.marketplaces
-              .filter((market) => selected === undefined || market.url === selected)
-              .map((market) => (
-                <section
-                  className="marketplace-section"
-                  key={market.url}
-                  aria-label={nameOf(market)}
-                >
-                  {marketHead(market)}
-                  {list(market)}
-                </section>
-              ))}
-            {snapshot &&
-              selected !== undefined &&
-              !snapshot.marketplaces.some((market) => market.url === selected) && (
-                <ProblemNotice problem={MARKETPLACE_REMOVED} />
-              )}
-          </>
-        )}
+        {notices}
+        {quarkPage || shelves()}
       </div>
-      {adding && (
-        <AddMarketplace
-          busy={pending?.kind === "add"}
-          problem={formProblem}
-          onCancel={() => setAdding(false)}
-          onSubmit={async (source) => {
-            const result = await run(
-              { kind: "add" },
-              () => marketplaces.add(source),
-              setFormProblem,
-            );
-            if (result?.ok) {
-              setAdding(false);
-              navigate(source.url);
-            } else if (result) setFormProblem(result.problem);
-          }}
-        />
-      )}
-      {reviews.held && (
-        <ReviewCard
-          held={reviews.held}
-          busy={
-            pending !== undefined ||
-            installed?.building.some((build) => build.quark === reviews.held?.review.quark.id) ===
-              true
-          }
-          openExternal={openExternal}
-          onAsk={onAsk}
-          onAccept={() => void accept()}
-          onCancel={reviews.close}
-        />
-      )}
+      {dialogs}
     </SidebarLayout>
   );
 }
@@ -750,7 +879,7 @@ function QuarkText({
   problem,
 }: {
   quark: Shown;
-  summary?: string;
+  summary?: string | undefined;
   problem?: Problem;
 }) {
   const said = summary ?? quark.summary;
@@ -783,13 +912,15 @@ function QuarkHead({
   problem?: Problem;
   children: ReactNode;
 }) {
+  const hand = useInHand();
   const said = summary ?? quark.summary;
   return (
     <section className="marketplace-page-head" aria-label={quark.title}>
       <div className="marketplace-page-heading">
         <QuarkGlyph quark={quark} large />
         <div className="marketplace-page-text">
-          <h2 className="marketplace-page-title">{quark.title}</h2>
+          {/* In the hand the window's head has the title. */}
+          <h2 className={hand ? "matter-sr-only" : "marketplace-page-title"}>{quark.title}</h2>
           <QuarkMeta quark={quark} />
           {problem ? (
             <p className="marketplace-quark-problem" role="alert">

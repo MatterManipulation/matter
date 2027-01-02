@@ -76,6 +76,7 @@ export function WaitingCard({
   scopeOf,
   showConversation,
   shows,
+  placed,
   showBar,
   closeHome,
 }: {
@@ -88,6 +89,8 @@ export function WaitingCard({
   showConversation(conversation: ShownConversation, on: string): void;
   /** Whether a window in sight shows the conversation on its computer. */
   shows(conversation: ShownConversation, computer: string): boolean;
+  /** Whether the page knows the conversation's place there. */
+  placed(conversation: ShownConversation, computer: string): boolean;
   /** Opens the bar, or home, which lists what waits. */
   showBar(): void;
   /** Closes a phone's home, which would lie over the conversation Open goes to. */
@@ -119,20 +122,21 @@ export function WaitingCard({
           { op: "reply", question: item.question.id, reply },
         )
       }
-      onLater={dialog.later}
+      onLater={() => dialog.later(items)}
       go={(conversation, computer, ask) => {
         askInFront(computer, ask);
         closeHome();
         showConversation(conversation, computer);
       }}
       shows={shows}
+      placed={placed}
       computerOf={(computer) =>
         held.all.length > 1 ? connectionOf(held, computer)?.computer.name : undefined
       }
       pick={dialog.picked}
       // Put away with it: the bar lists every one, over nothing the card says.
       onMore={() => {
-        dialog.later();
+        dialog.later(items);
         showBar();
       }}
     />

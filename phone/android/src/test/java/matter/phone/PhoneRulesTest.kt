@@ -10,6 +10,18 @@ import org.junit.rules.TemporaryFolder
 class PhoneRulesTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun theClipboardIsReadWithinFiveSecondsOfAPress() {
+        assertTrue(clipboardReadable(pressedAt = 1_000, now = 1_000, exploring = false))
+        assertTrue(clipboardReadable(pressedAt = 1_000, now = 6_000, exploring = false))
+        assertFalse(clipboardReadable(pressedAt = 1_000, now = 6_001, exploring = false))
+        assertFalse(clipboardReadable(pressedAt = null, now = 1_000, exploring = false))
+    }
+
+    @Test fun aScreenReadersClickIsNoPressSoTheClipboardAsksForNone() {
+        assertTrue(clipboardReadable(pressedAt = null, now = 1_000, exploring = true))
+        assertTrue(clipboardReadable(pressedAt = 1_000, now = 60_000, exploring = true))
+    }
+
     @Test fun aLaterComputerWithTheShownFingerprintKeepsThePage() {
         assertEquals("shown", pageToShow("shown", mapOf(0 to "other", 1 to "shown")) { it })
     }
@@ -56,6 +68,18 @@ class PhoneRulesTest {
         assertEquals(PageBack.HANDLED, pageBack("true", 1, 1, 1, navigationPending = false))
         assertEquals(PageBack.IGNORE, pageBack("false", 1, 2, 1, navigationPending = false))
         assertEquals(PageBack.IGNORE, pageBack("false", 2, 2, 2, navigationPending = true))
+    }
+
+    @Test fun aBackGestureTellsThePageHowFarItIsAndWhenItIsCancelled() {
+        assertEquals("window.matterBackPreview?.(0.0)", backPreview(0f))
+        assertEquals("window.matterBackPreview?.(0.25)", backPreview(0.25f))
+        assertEquals("window.matterBackPreview?.(null)", backPreview(null))
+    }
+
+    @Test fun theSystemTakesBackOnlyWhereThePageInFrontSaysItLeaves() {
+        assertTrue(systemTakesBack(pageLeaves = true, pairing = false))
+        assertFalse(systemTakesBack(pageLeaves = false, pairing = false))
+        assertFalse(systemTakesBack(pageLeaves = true, pairing = true))
     }
 
     @Test fun offlineOffersNoReplacementForTheShownPage() {

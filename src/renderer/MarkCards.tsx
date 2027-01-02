@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import type { FinishedCard, ShownConversation } from "../sdk/desktop.ts";
 import type { UnseenNotification } from "../sdk/notifications.ts";
 import { type Connections, connectionOf } from "./connections.ts";
+import { askerOf, useAskers } from "./hand-card/askers.ts";
 import { dismissedInstallsAtom, withDismissed } from "./shell/facts.ts";
+import { everyQuarkAtom } from "./shell/matter-state.ts";
 import { installsAtom, noticeCardAtom, type On, unseenAtom } from "./shell/notices.ts";
 import { connectionsAtom } from "./shell/registry.tsx";
 import { type OpensOn, SHOWN_NOW } from "./shell/settings.ts";
@@ -15,7 +17,7 @@ import { underTheMark } from "./under-the-mark.ts";
 import type { useConversationOpens } from "./use-matter-conversation.ts";
 import type { usePersonOpens } from "./use-person-opens.ts";
 import type { useWindowArea } from "./use-window-area.ts";
-import type { WindowId } from "./window-area.ts";
+import { pageOf, type WindowId } from "./window-area.ts";
 import { planReusing } from "./window-requests.ts";
 
 type WindowArea = ReturnType<typeof useWindowArea>;
@@ -31,6 +33,7 @@ export function useMarkCards({
   registry,
   held,
   workspaceShows,
+  inHand,
   computerOfWindow,
   conversation: { conversations },
   windows: { area, open, minimized, owner, windowed, openQuarkWindow },
@@ -41,6 +44,9 @@ export function useMarkCards({
   held: Connections;
   /** Whether the first open is over and the windows show. */
   workspaceShows: boolean;
+  /** Home covers every window while it shows: a narrow window with a mouse has
+   * the one behind it in front still. */
+  inHand: boolean;
   /** The computer a window shows. */
   computerOfWindow(id: WindowId): string | undefined;
   conversation: ReturnType<typeof useConversationOpens>;
@@ -50,9 +56,13 @@ export function useMarkCards({
   closeHome?: () => void;
 }) {
   // Main hears whose window is in front: what that quark tells the person while
-  // Matter is in front too is seen already.
+  // Matter is in front too is seen already. Under home in the hand none is.
   const frontWindow =
-    workspaceShows && area.active && open.includes(area.active) && !minimized.includes(area.active)
+    workspaceShows &&
+    !(inHand && area.home) &&
+    area.active &&
+    open.includes(area.active) &&
+    !minimized.includes(area.active)
       ? area.active
       : null;
   // Each computer hears which of its quarks is in front, none when another
@@ -85,7 +95,8 @@ export function useMarkCards({
     return name ? `${from} · ${name}` : from;
   };
   // A turn that ended in another conversation while Matter is in front: its
-  // card, unless the window in front draws that very conversation.
+  // card, unless the window in front draws that very conversation, in the hand
+  // on the page it shows.
   const [finishedCard, setFinishedCard] = useState<On<FinishedCard> | null>(null);
   // A turn's card goes with its computer: one no longer held has nothing to open.
   const finished = finishedCard && connectionOf(held, finishedCard.computer) ? finishedCard : null;
@@ -95,7 +106,7 @@ export function useMarkCards({
       computerOfWindow(frontWindow) === turn.computer &&
       (turn.conversation.kind === "matter"
         ? frontWindow === "conversation"
-        : conversations.drawsIn(frontWindow, turn.conversation));
+        : conversations.drawsIn(frontWindow, turn.conversation, pageOf(area, frontWindow)));
     if (!inFront) setFinishedCard(turn);
   });
   // Every computer's turns that ended, each told by its own Matter.
@@ -131,6 +142,7 @@ export function useMarkCards({
           action: "open",
           quark: quark.id,
           computer,
+          item: true,
           ...(notification.place
             ? { view: notification.place.view, params: notification.place.params ?? {} }
             : {}),
@@ -148,11 +160,13 @@ export function useMarkCards({
   // replaying it can skip.
   const cardFor = ({
     waiting,
+    asksInPlace,
     installsStepAside,
-  }: Pick<Parameters<typeof underTheMark>[0], "waiting" | "installsStepAside">) =>
+  }: Pick<Parameters<typeof underTheMark>[0], "waiting" | "asksInPlace" | "installsStepAside">) =>
     underTheMark({
       shows: workspaceShows,
       waiting,
+      asksInPlace,
       installs: unwatched,
       installsStepAside,
       installsRead,
@@ -233,9 +247,13 @@ export function MarkCards({
     () => () => void document.documentElement.style.removeProperty("--mark-card-top"),
     [],
   );
+  const quarks = useAtomValue(everyQuarkAtom);
+  const notified = useAskers(carded?.computer ?? "");
+  const ended = useAskers(finished?.computer ?? "");
   return drawUnderTheMark(card, {
     waiting,
     installs: {
+      askerOf: (id) => askerOf(quarks.find((quark) => quark.manifest.id === id)),
       onCancel: (id) => {
         const on = installedOn.get(id);
         const matter = on === undefined ? undefined : connectionOf(held, on)?.matter;
@@ -269,6 +287,7 @@ export function MarkCards({
       onGone: readInstalls,
     },
     notification: {
+      ...(carded ? { asker: notified.quarkOf(carded.quark.id) } : {}),
       open: () => {
         clearCard();
         if (carded) openNotification(carded);
@@ -280,6 +299,12 @@ export function MarkCards({
       gone: clearCard,
     },
     finished: {
+      ...(finished
+        ? {
+            asker: ended.agentOf(finished.conversation),
+            name: ended.nameOf(finished.conversation),
+          }
+        : {}),
       open: () => {
         setFinishedCard(null);
         // Opened while its computer is still held: one gone took its card with it.

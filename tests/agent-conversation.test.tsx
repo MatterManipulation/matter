@@ -501,6 +501,25 @@ test("a window's own Beside takes every item's: its open card, its chip's peek a
   expect(document.querySelector("aside")).toBeNull();
 });
 
+test("what a quark says after the last answer is the last thing in the conversation's scroll, over the box, and is absent when the quark passes nothing or nothing was said yet", async () => {
+  const changed = <button type="button">3 files changed</button>;
+  const answered = withItems("after", [[round("r-1", "Logo, round 1")]], {
+    "r-1": live("Logo, round 1"),
+  });
+  const inScroll = () => container.querySelector(".conversation-content");
+  await answered.draw({ after: changed });
+  expect(inScroll()?.lastElementChild).toBe(buttonNamed("3 files changed"));
+  expect(container.querySelector(".conversation-dock")?.textContent).not.toContain("3 files");
+  await answered.draw({ after: undefined });
+  expect(buttonNamed("3 files changed")).toBeNull();
+  expect(inScroll()?.lastElementChild?.hasAttribute("data-row")).toBe(true);
+
+  const fresh = withItems("fresh", [], {});
+  await fresh.draw({ after: changed, empty: <p>Say hello</p> });
+  expect(shown()).toContain("Say hello");
+  expect(buttonNamed("3 files changed")).toBeNull();
+});
+
 test("a refused start in a conversation shows the engine's words with both Sign in and Try again", async () => {
   const signedIn: string[] = [];
   const { asked } = matter((request) =>

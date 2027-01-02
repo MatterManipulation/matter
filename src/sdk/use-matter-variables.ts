@@ -3,7 +3,8 @@ import { COLOR_ROLES, TYPE_AND_SHAPE_VARIABLES } from "./appearance.ts";
 
 const NAMES = [
   ...COLOR_ROLES,
-  ...TYPE_AND_SHAPE_VARIABLES,
+  // The bar's room comes and goes with a phone's keyboard, which is no change of appearance.
+  ...TYPE_AND_SHAPE_VARIABLES.filter((name) => name !== "--matter-bar-room"),
   "--matter-glass-density",
   "color-scheme",
 ];

@@ -1,3 +1,4 @@
+import { useAtomSet } from "@effect/atom-react/Hooks";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { useMemo, useRef } from "react";
 import type { Appearance } from "../sdk/appearance.ts";
@@ -10,12 +11,20 @@ import type { WindowActions } from "./ShownWindow.tsx";
 import { runtimeAtom } from "./shell/runtimes.ts";
 import type { stageWindows } from "./stage-windows.ts";
 import type { usePersonOpens } from "./use-person-opens.ts";
-import { useWindowArea } from "./use-window-area.ts";
+import { openWindowsShownAtom, useWindowArea } from "./use-window-area.ts";
 import type { WindowsShown } from "./use-window-requests.ts";
 import { useWindowRequests } from "./use-window-requests.ts";
 import { type SwapArea, useWindowSwap } from "./use-window-swap.ts";
 import type { drawnAsks } from "./waiting.ts";
-import { divided, placed, shownIn, shownOn, swappedWindows, type WindowId } from "./window-area.ts";
+import {
+  divided,
+  pageOf,
+  placed,
+  shownIn,
+  shownOn,
+  swappedWindows,
+  type WindowId,
+} from "./window-area.ts";
 import { windowBands } from "./window-bands.ts";
 import type { WindowDivider as Divider } from "./window-layout.ts";
 import { useWindowRecording } from "./window-recording.ts";
@@ -64,6 +73,7 @@ export function useWindowActions({
 }): WindowActions {
   const openThereNow = useRef(openThere);
   openThereNow.current = openThere;
+  const showOpenWindows = useAtomSet(openWindowsShownAtom);
   // What every window's frame does, the same for the page's life.
   return useMemo<WindowActions>(
     () => ({
@@ -85,6 +95,7 @@ export function useWindowActions({
       },
       navigate: navigateWindow,
       about: (quark) => showQuark(quark, OVERVIEW_TAB),
+      openWindows: () => showOpenWindows(true),
       // Matter's conversation is another one on each computer: nothing of
       // this one, its unsent words included, goes along.
       showOn: (id, computer) => changeArea((current) => shownOn(current, id, computer)),
@@ -103,6 +114,7 @@ export function useWindowActions({
       closeWindow,
       navigateWindow,
       showQuark,
+      showOpenWindows,
       swapHandlers,
       asks.show,
     ],
@@ -246,7 +258,8 @@ export function placedStage({
         undefined,
       )?.id ?? null;
   /** Whether a window in sight shows the conversation on its computer (Matter's,
-   * or a quark's window drawing that very one): the waiting dialog's `shows`. */
+   * or a quark's window drawing that very one, in the hand on the page it
+   * shows): the waiting dialog's `shows`. */
   const showsConversation = (conversation: ShownConversation, computer: string) =>
     frames.some(
       (frame) =>
@@ -254,7 +267,7 @@ export function placedStage({
         computerOfWindow(frame.id) === computer &&
         (conversation.kind === "matter"
           ? frame.id === "conversation"
-          : drawsIn(frame.id, conversation)),
+          : drawsIn(frame.id, conversation, pageOf(area, frame.id))),
     );
   return {
     active,

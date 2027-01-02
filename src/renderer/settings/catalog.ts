@@ -150,6 +150,14 @@ export const GROUP_TITLES: Record<(typeof SETTINGS_PAGES)[number]["group"], stri
 };
 export type SettingsPage = (typeof SETTINGS_PAGES)[number]["page"];
 
+/** Settings' list in the hand, a page of its own: what a person comes for on
+ * a phone first, in groups with space between them. */
+export const HAND_GROUPS: readonly { title?: string; pages: readonly SettingsPage[] }[] = [
+  { pages: ["you", "appearance", "chat", "dictation", "connections", "general"] },
+  { title: GROUP_TITLES.agents, pages: ["agent", "schedules", "allowed", "skills"] },
+  { pages: ["quarks", "about"] },
+];
+
 /** Whether Settings' `page` is shown where the page is drawn, `onTheComputer`
  * saying whether that is a computer's own window (`useOnTheComputer`): its
  * Dictation only there, the one place it is used; every other page

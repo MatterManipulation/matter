@@ -531,6 +531,19 @@ export function useFollowing({
     () => (scroller.current?.clientHeight ?? 0) - (dockSpace.current?.offsetHeight ?? 0),
     [],
   );
+  /** The part of it that is read whole: on a compact page not what its fades,
+   * "Scroll to end" and Find take of it (`scroll-padding`, compact.css). */
+  const inInk = useCallback(() => {
+    const element = scroller.current;
+    const { scrollPaddingTop = "", scrollPaddingBottom = "" } = element
+      ? getComputedStyle(element)
+      : {};
+    const under = Number.parseFloat(scrollPaddingBottom);
+    return {
+      top: Number.parseFloat(scrollPaddingTop) || 24,
+      bottom: under ? (element?.clientHeight ?? 0) - under : inView() - 24,
+    };
+  }, [inView]);
   return {
     gliding,
     glided,
@@ -539,6 +552,7 @@ export function useFollowing({
     room,
     dockSpace,
     inView,
+    inInk,
     following,
     away,
     touched,

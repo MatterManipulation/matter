@@ -4,7 +4,16 @@ import { Button, ListState, ProblemNotice } from "@matter/ui";
 import { HandContext, LoopbackContext, QuarkRunsContext, WebPagesContext } from "@matter/ui/host";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { CSSProperties, ReactNode } from "react";
-import { lazy, Suspense, useCallback, useContext, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from "react";
 import { Toaster } from "sonner";
 import type { AgentBridge } from "../agent/bridge.ts";
 import { saveArea, savedArea } from "../home/window-area.ts";
@@ -20,6 +29,7 @@ import { DictationLayer, useRecording } from "./dictation/DictationLayer.tsx";
 import { FileSheet } from "./FileSheet.tsx";
 import { FolderChooserSheet } from "./FolderChooser.tsx";
 import { MarkCards, useMarkCards } from "./MarkCards.tsx";
+import { handCardTop } from "./mark-place.ts";
 import { WEB_PAGES_NOWHERE } from "./on-the-computer.tsx";
 import { useFirstOpen } from "./onboarding/use-first-open.ts";
 
@@ -56,7 +66,7 @@ import { placedStage, useWindowActions, useWindowStage } from "./use-window-stag
 import { useWaitingAsks, WaitingCard } from "./WaitingCard.tsx";
 import { WindowStage, WindowTray } from "./WindowStage.tsx";
 import { WorkspaceMark } from "./WorkspaceMark.tsx";
-import { cardItems } from "./waiting.ts";
+import { answeredIn, cardItems, isPersons } from "./waiting.ts";
 import type { WindowArea } from "./window-area.ts";
 import { EMPTY_AREA, opened, withoutQuarkWindows } from "./window-area.ts";
 import { windowContents } from "./window-contents.tsx";
@@ -270,7 +280,7 @@ export function MatterWorkspace({
   const windows = stage.windows;
   const opens = usePersonOpens({ registry, windows, atHere });
   const parts = useComputerParts({ registry, device, held, quarkRuntimes, opens, windows });
-  const backNav = useBack({ registry, held, windows });
+  const backNav = useBack({ registry, device, held, windows });
   const windowActions = useWindowActions({ stage, opens, asks: waitingAsks.asks });
   const dictation = useAtomValue(dictationAtom);
   // Dictation is the app's own computer's: a page on another device records nothing for its takes.
@@ -291,16 +301,25 @@ export function MatterWorkspace({
   });
   const first = useFirstOpen({ ownId, conversation, windows });
   const { workspaceShows, toastsMounted } = first;
-  const { viewport, coarse, hand, compact, titleRow, pours, pour, pourHome, poured } = useFrame({
-    device,
-    workspaceShows,
-    markSize: appearance.mark.size,
-  });
+  const { viewport, coarse, hand, compact, inHand, titleRow, pours, pour, pourHome, poured } =
+    useFrame({
+      device,
+      workspaceShows,
+      markSize: appearance.mark.size,
+    });
   const closeHome = () => backNav.nucleusControl.current?.close();
+  const atHome = inHand && windows.area.home;
+  // One the person picked, by its notice, is answered on its card: home gives way.
+  const { picked } = waitingAsks.dialog;
+  const givesWay = useEffectEvent(() => atHome && closeHome());
+  useEffect(() => {
+    if (picked) givesWay();
+  }, [picked]);
   const cards = useMarkCards({
     registry,
     held,
     workspaceShows,
+    inHand,
     // Read as a turn ends, from the draw that placed the windows (below).
     computerOfWindow: (id) => computerOfWindow(id),
     conversation,
@@ -398,25 +417,41 @@ export function MatterWorkspace({
   const dialogItems = cardItems(waitingAsks.waiting, waitingAsks.drawn, (id) =>
     frames.some((frame) => frame.id === id && frame.inSight) ? computerOfWindow(id) : undefined,
   );
+  // Home in the hand lists what conversations ask: no card says it there too. Over a
+  // page that asks something itself, one at a time: only the person's own request
+  // shows, or the one they picked.
+  const { putAway, called } = waitingAsks.dialog;
+  const asksInPlace = inHand && dialogItems.length < waitingAsks.waiting.length;
+  // What they put away there waits on Home alone.
+  const kept = inHand ? dialogItems.filter(({ id }) => !putAway?.has(id)) : dialogItems;
+  const cardAsks = atHome
+    ? kept.filter((item) => answeredIn(item) === undefined)
+    : asksInPlace
+      ? kept.filter((item) => isPersons(item) || item.id === called)
+      : kept;
   const card = cards.cardFor({
-    waiting: dialogItems.length > 0 && waitingAsks.dialog.putAway === null,
+    waiting: cardAsks.length > 0 && (inHand || putAway === null),
+    asksInPlace,
     installsStepAside: matterAsks.askedMatter && matterAsks.conversationInFront,
   });
   const row = titleRow.withFit(placed.rowFit);
   backNav.drewFront(drawnFront);
   // The small bar's place, by the windows it would lie over.
-  const cardsTop = compact
-    ? COMPACT_CARD_TOP
-    : cardTop(
-        frames.flatMap((frame) => (frame.onScreen ? [frame.rect] : [])),
-        row.ends,
-        viewport.width,
-      );
+  const cardsTop = inHand
+    ? handCardTop(atHome)
+    : compact
+      ? COMPACT_CARD_TOP
+      : cardTop(
+          frames.flatMap((frame) => (frame.onScreen ? [frame.rect] : [])),
+          row.ends,
+          viewport.width,
+        );
   const shell = (
     <div
       className="app-root"
       data-intro={first.markHidden || undefined}
       data-compact={compact || undefined}
+      data-hand={inHand || undefined}
       style={
         {
           "--app-status-height": `${WINDOW_STATUS_HEIGHT}px`,
@@ -451,6 +486,7 @@ export function MatterWorkspace({
         own={own}
         viewport={viewport}
         compact={compact}
+        hand={inHand}
         row={row}
         workspaceShows={workspaceShows}
         buttonsFirst={buttonsFirst}
@@ -482,11 +518,12 @@ export function MatterWorkspace({
         waiting={() => (
           <WaitingCard
             asks={waitingAsks}
-            items={dialogItems}
+            items={cardAsks}
             held={held}
             scopeOf={parts.scopeOf}
             showConversation={conversation.showConversation}
             shows={placed.showsConversation}
+            placed={conversation.isPlaced}
             showBar={() => backNav.nucleusControl.current?.show()}
             closeHome={closeHome}
           />
@@ -506,6 +543,7 @@ export function MatterWorkspace({
         agentsWork={agentsWork}
         waitingAsks={waitingAsks}
         dialogItems={dialogItems}
+        onCard={card.kind === "waiting" ? cardAsks : []}
         card={card}
         visible={placed.visible}
         drawnFront={drawnFront}

@@ -197,7 +197,13 @@ internal class ComputerProtocol(
                 "$key=${URLEncoder.encode(value, Charsets.UTF_8.name())}"
             }
         val session = contacting {
-            ask(origin, "/pair", method = "POST", transfer = Transfer.APPROVAL, form = form, cancellation = cancellation).use {
+            val asked = try {
+                ask(origin, "/pair", method = "POST", transfer = Transfer.APPROVAL, form = form, cancellation = cancellation)
+            } catch (_: IOException) {
+                // The computer answered just before: cut off while it asks there, the link is spent.
+                throw PhoneFailure(FailureCode.COMPUTER_LINK_REFUSED)
+            }
+            asked.use {
                 if (it.status == 403) throw PhoneFailure(FailureCode.COMPUTER_LINK_REFUSED)
                 val received = if (it.status == 204) cookieFrom(it.headers, origin.cookieName) else null
                 received ?: throw PhoneFailure(FailureCode.COMPUTER_ANSWERED_WRONG)

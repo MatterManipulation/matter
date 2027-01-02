@@ -1,12 +1,15 @@
-import { askInFront } from "@matter/ui/host";
+import { useAtom } from "@effect/atom-react/Hooks";
+import { askInFront, useHand } from "@matter/ui/host";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import type { ThemePalette } from "../sdk/appearance.ts";
 import type { DesktopBridge } from "../sdk/desktop.ts";
 import type { DictationState } from "../sdk/dictation.ts";
 import type { paletteActs, useCommands } from "./Commands.tsx";
 import type { PlacedState } from "./connections.ts";
+import { OpenWindows } from "./HandHome.tsx";
+import { usedQuarks } from "./home-tiles.ts";
 import type { useMarkCards } from "./MarkCards.tsx";
 import { MatterMenu } from "./MatterMenu.tsx";
 
@@ -22,13 +25,16 @@ import type { stageWindows } from "./stage-windows.ts";
 import type { useUpdates } from "./Updates.tsx";
 
 import type { underTheMark } from "./under-the-mark.ts";
+import { useBarSwipe } from "./use-bar-touch.ts";
 import type { useAskMatter, useConversationOpens } from "./use-matter-conversation.ts";
 import type { usePersonOpens } from "./use-person-opens.ts";
 import type { useTitleRow } from "./use-title-row.ts";
-import { personOpenedAtom, type useWindowArea } from "./use-window-area.ts";
+import { openWindowsShownAtom, personOpenedAtom, type useWindowArea } from "./use-window-area.ts";
 import type { useWaitingAsks } from "./WaitingCard.tsx";
+import { TitleIcon } from "./WindowFrame.tsx";
 import { answeredIn, farAskOf, shownAskOf, type WaitingItem } from "./waiting.ts";
 import { rearranged, type WindowId } from "./window-area.ts";
+import { titleText } from "./window-places.ts";
 import { planOneAtATime } from "./window-requests.ts";
 
 /** Whether a row of the bar opens no window: a look, how windows sit, a
@@ -44,7 +50,9 @@ const opensNothing = (target: PaletteTarget): boolean =>
  * the bar's field over everything Matter and its quarks offer, which asks
  * Matter too; under it while nothing is typed, the menu: quarks, Matter's
  * status, its conversations, layouts and Matter's own windows. Compact, the
- * menu is home instead, with its windows and its own search.
+ * menu is home instead, with its windows and its own search. In the hand,
+ * holding the mark shows the open windows, and a finger's way along the bar
+ * goes from one to the next.
  */
 export function WorkspaceMark({
   palette,
@@ -52,6 +60,7 @@ export function WorkspaceMark({
   agentsWork,
   waitingAsks: { waiting, dialog },
   dialogItems,
+  onCard,
   card,
   visible,
   drawnFront,
@@ -74,9 +83,9 @@ export function WorkspaceMark({
   },
   names: { title, titleParts },
   opens: { openedForPerson, showQuark, openSettings, openForPerson },
-  conversation: { openConversation, showConversation, conversations },
+  conversation: { openConversation, showConversation, conversations, isPlaced },
   asking: { askMatter, sendToMatter, askToFix },
-  commands: { command },
+  commands: { command, paletteUses },
   searchBox,
   runFound,
   mark,
@@ -95,6 +104,8 @@ export function WorkspaceMark({
   waitingAsks: ReturnType<typeof useWaitingAsks>;
   /** What the waiting dialog shows (`cardItems`). */
   dialogItems: readonly WaitingItem[];
+  /** Of those, what its card says now; none while it doesn't show. */
+  onCard: readonly WaitingItem[];
   /** The small bar's card (`underTheMark`). */
   card: ReturnType<typeof underTheMark>;
   /** The open windows drawn. */
@@ -137,6 +148,42 @@ export function WorkspaceMark({
   const working = firstOpen.preparing || agentsWork;
   // Something waits for the person: the galaxy is a pulsar, once the first open is over.
   const asking = waiting.length > 0 && onboarding.step === "done";
+  const hand = useHand();
+  const inHand = mark.at === "bar";
+  const [windowsShown, setWindowsShown] = useAtom(openWindowsShownAtom);
+  /** The quark whose tile asks which of its windows to go to. */
+  const [asked, setAsked] = useState<{ readonly id: string; readonly name: string }>();
+  /** A quark's open windows, on any computer, the last used first. */
+  const windowsOf = (quarkId: string) =>
+    open
+      .filter((id) => area.quarks[id]?.quarkId === quarkId)
+      .toSorted((a, b) => area.recent.indexOf(b) - area.recent.indexOf(a));
+  /** An open window in a sheet of them, but for how that one says it. */
+  const rowOf = (id: WindowId) => {
+    const title = titleParts(id);
+    return {
+      id,
+      name: titleText(title),
+      icon: title.icon && <TitleIcon icon={title.icon} />,
+      computer: title.computer,
+    };
+  };
+  /** Brings an open window forward, over home too. */
+  const goTo = (id: WindowId) => {
+    setWindowsShown(false);
+    setAsked(undefined);
+    nucleusControl.current?.close();
+    raiseWindow(id);
+    registry.set(personOpenedAtom, id);
+  };
+  useBarSwipe(inHand && workspaceShows && !windowsShown && !asked, (way) => {
+    // From home, either way is back to the window in front.
+    const at = drawnFront ? open.indexOf(drawnFront) : -1;
+    const to = open[nucleusControl.current?.shown() ? at : at + way];
+    if (at < 0 || !to) return;
+    hand.touched("tap");
+    goTo(to);
+  });
   // So it is, in red, while the card says an install failed.
   const failed = card.kind === "failedInstall" && ("failed" as const);
   const restartQuarks = () =>
@@ -159,7 +206,7 @@ export function WorkspaceMark({
   const health = headline(summary, needs);
   const newest = unseen.at(-1);
   const heading = markHeading(health, waiting[0], newest);
-  return (
+  const nucleus = (
     <Nucleus
       palette={palette}
       label={
@@ -200,6 +247,14 @@ export function WorkspaceMark({
           : undefined
       }
       voice={voice}
+      {...(inHand
+        ? {
+            onHold: () => {
+              hand.touched("tap");
+              setWindowsShown(true);
+            },
+          }
+        : {})}
     >
       {(close, handOver) => {
         const menu = (
@@ -212,9 +267,13 @@ export function WorkspaceMark({
             onArrangement={(value) => changeArea((current) => rearranged(current, value))}
             // A tile brings its quark's window forward, wherever that window
             // is and on whichever computer, at any width (`planOneAtATime`).
-            onQuark={(quarkId) =>
-              openedForPerson(openQuarkWindow({ action: "open", quark: quarkId }, planOneAtATime))
-            }
+            onQuark={(quarkId) => {
+              const opened = openQuarkWindow({ action: "open", quark: quarkId }, planOneAtATime);
+              openedForPerson(opened);
+              // Home in the hand shows those used last: a tile's press is remembered as a search's.
+              if (inHand && opened.ok)
+                paletteUses.pick(`quark:${opened.quark.computer}\n${quarkId}`);
+            }}
             // What a tile says it opens is where its press lands: the same plan.
             tileOn={(quarkId) => {
               const plan = planOneAtATime(
@@ -279,10 +338,30 @@ export function WorkspaceMark({
                       registry.set(personOpenedAtom, id);
                     },
                     onClose: closeWindow,
+                    ...(inHand
+                      ? {
+                          hand: {
+                            waiting,
+                            onCard,
+                            onItem: (item: WaitingItem) =>
+                              dialogItems.some(({ id }) => id === item.id)
+                                ? dialog.pick(item.id)
+                                : openConversation(SHOWN_NOW),
+                            isPlaced,
+                            asksWhich: (id, name) => {
+                              const several = windowsOf(id).length > 1;
+                              if (several) setAsked({ id, name });
+                              return several;
+                            },
+                            used: usedQuarks(area, paletteUses.uses),
+                          },
+                        }
+                      : {}),
                     search: (
                       <PublishedPaletteView
                         {...searchBox}
                         dock={{
+                          hand: inHand,
                           onAsk: (words) => {
                             close();
                             askMatter(SHOWN_NOW, words);
@@ -327,5 +406,43 @@ export function WorkspaceMark({
         );
       }}
     </Nucleus>
+  );
+  return (
+    <>
+      {nucleus}
+      {windowsShown && inHand && (
+        <OpenWindows
+          windows={open.map((id) => {
+            const { quark, place } = titleParts(id);
+            return {
+              ...rowOf(id),
+              title: place ?? quark,
+              under: place && quark,
+              front: id === drawnFront,
+            };
+          })}
+          onWindow={goTo}
+          onCloseWindow={closeWindow}
+          onClose={() => setWindowsShown(false)}
+        />
+      )}
+      {asked && inHand && (
+        <OpenWindows
+          quark={asked.name}
+          windows={windowsOf(asked.id).map((id, at) => {
+            const { quark, place } = titleParts(id);
+            const [title = quark, ...under] = place?.split(" · ") ?? [];
+            return {
+              ...rowOf(id),
+              title,
+              under: under.join(" · ") || (at === 0 ? "Last used" : undefined),
+            };
+          })}
+          onWindow={goTo}
+          onCloseWindow={closeWindow}
+          onClose={() => setAsked(undefined)}
+        />
+      )}
+    </>
   );
 }

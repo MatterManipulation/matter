@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AgentPicker } from "../../../src/ui/conversation/AgentPicker.tsx";
 import { ActionMenu, MenuField, useActionMenu } from "../../../src/ui/index.tsx";
-import { box, drawBoard, find, frame } from "../phone-page/drawn.tsx";
+import { all, box, drawBoard, find, frame } from "../phone-page/drawn.tsx";
 import "../../../src/renderer/index.css";
 
 const noop = () => {};
@@ -112,6 +112,8 @@ drawBoard(Home);
 const settle = async () => {
   for (let at = 0; at < 30; at++) await frame();
 };
+/** The sheet on top: in the hand each menu is one. */
+const sheet = () => all(".matter-sheets:not([data-leaving]) > .matter-sheet").at(-1);
 const press = async (element: HTMLElement | null | undefined) => {
   element?.click();
   await settle();
@@ -141,12 +143,12 @@ Object.assign(window, {
       place(at);
       await settle();
       await press(find(".conversation-picker-toggle"));
-      return box(find(".conversation-picker-menu"));
+      return box(sheet());
     };
     const foot = await opened("foot");
     const choice = find('button[aria-label="Permissions"]');
     await press(choice);
-    const permissions = box(find('.conversation-menu[aria-label="Permissions"]'));
+    const permissions = box(sheet());
     await press(choice);
     await press(find(".conversation-picker-toggle"));
     const start = await opened("start");
@@ -154,10 +156,10 @@ Object.assign(window, {
     place("things");
     await settle();
     await press(find("#thing"));
-    const thing = box(find(".matter-action-menus > *"));
+    const thing = box(sheet());
     await press(find("#thing"));
     await press(find(".matter-menu-field .matter-menu-button"));
-    const field = box(find(".matter-menu-field > .matter-menu"));
+    const field = box(sheet());
     await press(find(".matter-menu-field .matter-menu-button"));
     place("foot");
     insets(false);

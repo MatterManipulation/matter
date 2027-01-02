@@ -2,6 +2,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { AgentEntry } from "../../../src/sdk/agent-entries.ts";
 import { AgentConversationView } from "../../../src/ui/conversation/AgentConversationView.tsx";
+import { runFind } from "../../../src/ui/conversation/find-owner.ts";
 import type { MessageDraft } from "../../../src/ui/conversation/message-draft.ts";
 import type { ConversationRequest } from "../../../src/ui/conversation/types.ts";
 import { type WindowFrame, WindowFrameContext } from "../../../src/ui/frame.tsx";
@@ -294,10 +295,47 @@ async function carried(width?: number) {
   pane.style.width = "";
   return said;
 }
+/** Goes through what Find finds of `word`: how far each match stands under Find's bar, and over the end of the ink. */
+async function matches(word: string) {
+  const top = () => find(`[data-row="${read}"]`).getBoundingClientRect().top;
+  const log = find('[role="log"]').getBoundingClientRect();
+  const read = [...document.querySelectorAll<HTMLElement>("[data-row]")].find(
+    (row) => row.getBoundingClientRect().bottom > log.top + 60,
+  )?.dataset.row;
+  const was = top();
+  runFind(find(".conversation"));
+  const drawn = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  await drawn();
+  const opened = top() - was;
+  const field = find(".conversation-find-field") as HTMLInputElement;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, word);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  await drawn();
+  const count = Number(find(".conversation-find-count").textContent?.split(" of ")[1]);
+  const said: { under: number; over: number }[] = [];
+  for (let at = 0; at < count; at++) {
+    const [range] = CSS.highlights.get("conversation-found-current") ?? [];
+    const match = (range as Range).getBoundingClientRect();
+    // "Scroll to end" has the last 44 px over the box, and the words fade out over the 28 above it.
+    const ink = find(".conversation-dock").getBoundingClientRect().top - 72;
+    said.push({
+      under: match.top - find(".conversation-find").getBoundingClientRect().bottom,
+      over: ink - match.bottom,
+    });
+    // Closed at the last one: at the first there is nothing over it to give the room back to.
+    if (at < count - 1) named("Next match")?.click();
+    await drawn();
+  }
+  const before = top();
+  named("Close find")?.click();
+  await drawn();
+  return { said, opened, closed: top() - before };
+}
 Object.assign(window, {
   atRest,
   measure,
   carried,
+  matches,
   set: (next: Set) => change(next),
   at: (selector: string) => {
     const box = find(selector).getBoundingClientRect();

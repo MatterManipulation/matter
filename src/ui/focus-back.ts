@@ -1,3 +1,13 @@
+import { pageInHand } from "./use-compact.ts";
+
+/** Gives `target` the focus as the page moves it, by no key of the person's:
+ * in the hand no ring is drawn for it, though what they did last was type. */
+export function moveFocus(target: HTMLElement | null | undefined, options?: FocusOptions): void {
+  // Not in TypeScript's own `FocusOptions` yet.
+  const quiet: FocusOptions & { focusVisible: boolean } = { ...options, focusVisible: false };
+  target?.focus(pageInHand() ? quiet : options);
+}
+
 /**
  * Gives the focus back to `target`, the element that had it before Matter
  * took it (a card that closed, a window change): only one still in the page
@@ -12,7 +22,7 @@ export function focusBack(target: Element | null, options?: FocusOptions): void 
   const frame = target.closest("webview")?.closest("[data-window-id]");
   const to = frame ? windowTitle(frame) : target;
   try {
-    to?.focus(options);
+    moveFocus(to, options);
   } catch {
     // Left where it is.
   }

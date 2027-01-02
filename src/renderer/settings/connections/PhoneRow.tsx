@@ -1,4 +1,14 @@
-import { Button, SettingRow, Tooltip } from "@matter/ui";
+import {
+  ActionMenu,
+  Button,
+  HandRow,
+  Icon,
+  SettingRow,
+  Tooltip,
+  useActionMenu,
+  useInHand,
+} from "@matter/ui";
+
 import { shownDeviceName } from "../../../contract/computers.ts";
 import type { PairedDevice } from "../../../sdk/devices.ts";
 
@@ -8,7 +18,8 @@ import type { PairedDevice } from "../../../sdk/devices.ts";
  * on the computer the page is on, which it would cut off. The line keeps to one line: where both don't
  * fit, the state stays and the address goes to a second line that is never
  * shown, and the line's tooltip says both; in a phone's narrowest pane the
- * state may take two (`devices.css`). */
+ * state may take two (`devices.css`). In the hand the row is one press, which
+ * opens its menu: Remove. */
 export function PhoneRow({
   device,
   state,
@@ -21,6 +32,8 @@ export function PhoneRow({
   onRemove: (() => void) | undefined;
 }) {
   const name = shownDeviceName(device);
+  const hand = useInHand();
+  const menu = useActionMenu();
   const line = device.from === undefined ? state : `${state} · ${device.from}`;
   const words = (
     <span className="devices-line">
@@ -33,6 +46,24 @@ export function PhoneRow({
       )}
     </span>
   );
+  if (hand)
+    return (
+      <>
+        <HandRow
+          {...(onRemove ? menu.button : {})}
+          icon={<Icon name="devices" />}
+          name={name}
+          line={line}
+        />
+        {onRemove && (
+          <ActionMenu
+            menu={menu}
+            label={name}
+            groups={[[{ label: "Remove", icon: "delete", danger: true, onSelect: onRemove }]]}
+          />
+        )}
+      </>
+    );
   return (
     <SettingRow
       name={

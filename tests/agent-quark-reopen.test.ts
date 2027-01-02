@@ -57,6 +57,19 @@ test("a quark's agent that was open is opened again, as its quark opened it, onc
   expect(opens.map((message) => message.request)).toEqual([open, { ...open, op: "get" }]);
 });
 
+test("a read of its journal leaves how its quark opened it for the next agent process", async () => {
+  const { agent, events, sent, crash } = await withOpenAgent("agent-reopen-read");
+  await agent.quarkAgent(owner, { op: "get", token: "token-a" });
+  await crash();
+  await expect
+    .poll(() => events.some((event) => event.type === "reopened"), { timeout: 15_000 })
+    .toBe(true);
+  const last = (await sent()).findLast(
+    (message) => message.type === "quark-agent" && (message.request as { op: string }).op === "get",
+  );
+  expect(last?.request).toEqual({ ...open, op: "get" });
+});
+
 test("an open that settles while its quark stops isn't opened again by the next agent process", async () => {
   const { agent, sent } = await withOpenAgent("agent-reopen-stopped");
   process.env.FAKE_AGENT_OPEN_DELAY_MS = "300";

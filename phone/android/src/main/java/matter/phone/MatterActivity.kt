@@ -1,8 +1,10 @@
 package matter.phone
 
+import android.annotation.TargetApi
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.content.Intent
@@ -23,8 +25,11 @@ import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
+import android.view.animation.AnimationUtils
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -60,6 +65,7 @@ import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.ceil
 
 private const val TAG = "MatterPhone"
 private const val PHONE_PATH = "/.phone/"
@@ -117,8 +123,14 @@ internal class MatterActivity : Activity() {
     private var pageInsets: EdgeInsets? = null
     @Volatile private var pageNavigationPending = false
     private var lastMissingHandlerDocument: Int? = null
+    private var backGesture: BackGesture? = null
+    private var backLeaves = false
+    private var bare = false
+    private var keyboardFollowed = false
+    private var keyboardMoves = false
     private val bridgeSource by lazy { assetText("bridge.js") }
     private val haptics = HapticGate()
+    private var pressedAt: Long? = null
     private var lastDefaultPath: NetworkPath? = null
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = onScreen { networkChanged() }
@@ -229,6 +241,12 @@ internal class MatterActivity : Activity() {
         })
         setContentView(frame)
         bars()
+        if (Build.VERSION.SDK_INT >= 34) {
+            backGesture = BackGesture(onBackInvokedDispatcher, moved = { progress ->
+                if (pairingView == null) browser.evaluateJavascript(backPreview(progress), null)
+            }, committed = ::goBack)
+            syncBack()
+        }
         preview = PreviewState.from(intent)
         paint(preview?.mode)
         if (!ready) showWelcome(failure = PhoneFailure(FailureCode.PHONE_WEBVIEW_UNSUPPORTED))
@@ -369,6 +387,20 @@ internal class MatterActivity : Activity() {
             else if (failure != null) showWelcome(failure = failure)
             else refresh(cold = true)
         } else if (page != null && preview == null && startFailure == null) refresh()
+    }
+
+    override fun onUserInteraction() {
+        pressedAt = SystemClock.elapsedRealtime()
+    }
+
+    /** Leaving counts as an interaction too, and may come after the focus is gone. */
+    override fun onUserLeaveHint() {
+        pressedAt = null
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) pressedAt = null
     }
 
     override fun onConfigurationChanged(configuration: Configuration) {
@@ -608,7 +640,7 @@ internal class MatterActivity : Activity() {
         if (operation == "welcome" && pairingScreen) {
             welcome = reply
             result(reply, id, screen)
-            post(reply, JSONObject().put("insets", pageInsets?.json() ?: JSONObject.NULL))
+            post(reply, insetsMessage())
             return
         }
         if (pairingScreen) {
@@ -684,6 +716,22 @@ internal class MatterActivity : Activity() {
                 }
                 if (kind != null && pairingView == null) feedback(kind, browser)
                 result(reply, id, null)
+                return
+            }
+            "backLeaves" -> {
+                backLeaves = message.optBoolean("leaves")
+                syncBack()
+                result(reply, id, null)
+                return
+            }
+            "bare" -> {
+                bare = message.optBoolean("on")
+                syncBare()
+                result(reply, id, null)
+                return
+            }
+            "clipboard" -> {
+                result(reply, id, clipboardText())
                 return
             }
             "share" -> {
@@ -835,6 +883,8 @@ internal class MatterActivity : Activity() {
         frame.removeView(view)
         view.destroy()
         browser.visibility = View.VISIBLE
+        syncBack()
+        syncBare()
         syncInsets()
         paint(null)
         pairingReplies.forEach { it() }
@@ -863,6 +913,8 @@ internal class MatterActivity : Activity() {
         else {
             val view = webView(pairingScreen = true)
             pairingView = view
+            syncBack()
+            syncBare()
             browser.visibility = View.INVISIBLE
             frame.addView(view, FrameLayout.LayoutParams(-1, -1))
             if (startupMark.showing) startupMarkView.bringToFront()
@@ -1090,6 +1142,15 @@ internal class MatterActivity : Activity() {
         }
     }
 
+    /** The clipboard's text, empty where it holds none, or null while the page isn't in front (a pairing screen may be over it) or nobody pressed. */
+    private fun clipboardText(): String? {
+        if (!hasWindowFocus() || pairingView != null) return null
+        val exploring = getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled
+        if (!clipboardReadable(pressedAt, SystemClock.elapsedRealtime(), exploring)) return null
+        val clip = getSystemService(ClipboardManager::class.java).primaryClip ?: return ""
+        return (0 until clip.itemCount).firstNotNullOfOrNull { clip.getItemAt(it).text }?.toString().orEmpty()
+    }
+
     private fun feedback(kind: Haptic, view: View?) {
         if (view == null || !haptics.take(SystemClock.elapsedRealtime())) return
         val effect = when (kind) {
@@ -1157,9 +1218,11 @@ internal class MatterActivity : Activity() {
         }
     }
 
-    @Deprecated("Android delivers the back gesture here after the keyboard closes")
+    @Deprecated("Android delivers Back here after the keyboard closes; from Android 14 on, BackGesture does")
+    override fun onBackPressed() = goBack()
+
     @Suppress("DEPRECATION")
-    override fun onBackPressed() {
+    private fun goBack() {
         when {
             scanner != null -> leaveScanner()
             waiting != null -> cancelPair()
@@ -1186,6 +1249,21 @@ internal class MatterActivity : Activity() {
         }
     }
 
+    private fun syncBack() {
+        // Registered again while the keyboard is open, BackGesture would take the Back that closes it.
+        if ((lastInsets?.ime?.bottom ?: 0) > 0) return
+        backGesture?.take(!systemTakesBack(backLeaves, pairing = pairingView != null))
+    }
+
+    /** The system's bars go while a view has its whole page bare, from Android 11 on. A swipe from an edge shows them for a moment. */
+    private fun syncBare() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val controller = window.insetsController ?: return
+        controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (bare && pairingView == null) controller.hide(WindowInsets.Type.systemBars())
+        else controller.show(WindowInsets.Type.systemBars())
+    }
+
     private fun onScreen(action: () -> Unit) = runOnUiThread {
         if (!destroyed) action()
     }
@@ -1207,6 +1285,10 @@ internal class MatterActivity : Activity() {
         observer = null
         networkObserver = null
         insetsObserver = null
+        backLeaves = false
+        syncBack()
+        bare = false
+        syncBare()
         filePicker.pageChanged()
     }
 
@@ -1464,7 +1546,10 @@ internal class MatterActivity : Activity() {
         frame.setOnApplyWindowInsetsListener { _, insets ->
             val density = resources.displayMetrics.density
             lastInsets = if (Build.VERSION.SDK_INT >= 30) {
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                // As they are with the bars there: nothing under them moves as they go.
+                val bars = insets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+                )
                 val ime = insets.getInsets(WindowInsets.Type.ime())
                 RawInsets(
                     bars = EdgeInsets(bars.left, bars.top, bars.right, bars.bottom),
@@ -1490,17 +1575,66 @@ internal class MatterActivity : Activity() {
                 )
             }
             syncInsets()
+            syncBack()
             if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED
             else {
                 val consumed = insets.consumeSystemWindowInsets()
                 if (Build.VERSION.SDK_INT >= 28) consumed.consumeDisplayCutout() else consumed
             }
         }
+        if (Build.VERSION.SDK_INT >= 30) frame.setWindowInsetsAnimationCallback(KeyboardMotion())
         frame.requestApplyInsets()
     }
 
+    /** The keyboard on its way up or down, from Android 11 on: the page hears its whole way as it starts, and where it rests. */
+    @TargetApi(30)
+    private inner class KeyboardMotion : WindowInsetsAnimation.Callback(DISPATCH_MODE_STOP) {
+        private var from = 0
+        private var told = false
+
+        override fun onPrepare(animation: WindowInsetsAnimation) {
+            if (animation.typeMask and WindowInsets.Type.ime() == 0) return
+            from = lastInsets?.ime?.bottom ?: 0
+            told = false
+            keyboardMoves = true
+            keyboardFollowed = true
+            tellKeyboard(listOf(from))
+        }
+
+        override fun onProgress(insets: WindowInsets, running: List<WindowInsetsAnimation>): WindowInsets {
+            val motion = running.find { it.typeMask and WindowInsets.Type.ime() != 0 }
+            if (told || motion == null) return insets
+            // It rests for a frame more. Down it is told so, once: told again, it would falter. Up it is told to
+            // go at once, and again once it has moved: what stands on it is over it from the first, never behind.
+            val to = lastInsets?.ime?.bottom ?: 0
+            told = motion.fraction > 0 || to < from
+            val rest = if (motion.fraction > 0 || to > from) 0f else ceil(1000 / browser.display.refreshRate)
+            val way = keyboardWay(from, to) { motion.interpolator?.getInterpolation(it) ?: it }
+            val began = System.currentTimeMillis() - SystemClock.uptimeMillis() +
+                AnimationUtils.currentAnimationTimeMillis() + (rest - motion.fraction * motion.durationMillis).toLong()
+            tellKeyboard(way, ", ${motion.durationMillis}, $began")
+            return insets
+        }
+
+        override fun onEnd(animation: WindowInsetsAnimation) {
+            if (animation.typeMask and WindowInsets.Type.ime() == 0) return
+            keyboardMoves = false
+            tellKeyboard(listOf(lastInsets?.ime?.bottom ?: 0))
+        }
+    }
+
+    private fun tellKeyboard(heights: List<Int>, motion: String = "") =
+        browser.evaluateJavascript(keyboardAt(heights, frame.height, resources.displayMetrics.density, motion)) { follows ->
+            // The page doesn't make its room: it comes off the page's height.
+            if (follows != "true" && keyboardFollowed && (lastInsets?.ime?.bottom ?: 0) > frame.paddingBottom) {
+                keyboardFollowed = false
+                syncInsets()
+            }
+        }
+
     private fun syncInsets() {
-        val raw = lastInsets ?: return
+        val now = lastInsets ?: return
+        val raw = now.copy(ime = now.ime.copy(bottom = keyboardRoom(frame.paddingBottom, now.ime.bottom, keyboardFollowed && pairingView == null)))
         val layout = resolveInsets(
             raw,
             pageTakesInsets = pairingView != null ||
@@ -1508,6 +1642,8 @@ internal class MatterActivity : Activity() {
         )
         frame.setPadding(layout.padding.left, layout.padding.top, layout.padding.right, layout.padding.bottom)
         applyPageInsets(layout.css)
+        // After the layout these insets bring, whose height it says.
+        frame.post { if (!destroyed && !keyboardMoves) tellKeyboard(listOf(lastInsets?.ime?.bottom ?: 0)) }
     }
 
     private fun applyPageInsets(next: EdgeInsets?) {
@@ -1521,10 +1657,15 @@ internal class MatterActivity : Activity() {
                 pairingScript = installBridge(it, pairingScreen = true)
             }
         }
-        val message = JSONObject().put("insets", pageInsets?.json() ?: JSONObject.NULL)
+        val message = insetsMessage()
         post(insetsObserver, message)
         post(welcome, message)
     }
+
+    /** The insets with the height they go with: `bridge.js` applies them only at that height. */
+    private fun insetsMessage(): JSONObject =
+        JSONObject().put("insets", pageInsets?.json() ?: JSONObject.NULL)
+            .put("height", (frame.height - frame.paddingTop - frame.paddingBottom) / resources.displayMetrics.density)
 
     override fun onDestroy() {
         destroyed = true

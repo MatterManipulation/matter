@@ -10,6 +10,7 @@
   let receivedNetworkUpdate = false;
   let insets = initialInsets;
   let receivedInsetsUpdate = false;
+  let waitingInsets;
   function applyInsets(value) {
     insets = value;
     const root = document.documentElement;
@@ -38,7 +39,11 @@
       for (const listen of welcomeListeners) listen(message.welcome);
     } else if ("insets" in message) {
       receivedInsetsUpdate = true;
-      applyInsets(message.insets);
+      window.removeEventListener("resize", waitingInsets, { capture: true });
+      waitingInsets = () => applyInsets(message.insets);
+      // With the height they go with, in one frame: laid out apart, what stands at the foot would jump.
+      if (Math.abs(window.innerHeight - message.height) < 1) waitingInsets();
+      else window.addEventListener("resize", waitingInsets, { once: true, capture: true });
     } else if ("online" in message) {
       receivedNetworkUpdate = true;
       networkChanged(message.online, message.moved === true);
@@ -148,10 +153,28 @@
     value: Object.freeze({
       kind: "phone", platform: "android", served: Object.freeze(served), computers, network,
       haptic: (kind) => { call("haptic", { kind }).catch(() => {}); },
+      // Whether Back would leave the app now: the system then plays its own way home.
+      backLeaves: (leaves) => { call("backLeaves", { leaves }).catch(() => {}); },
+      // Whether a view has its whole page bare: the system's bars go with the page's own.
+      bare: (on) => { call("bare", { on }).catch(() => {}); },
       share: (what) => call("share", { what }).catch(() => false),
       openExternal: (url) => call("openExternal", { url }).catch(() => false),
     }),
   });
+
+  // A WebView refuses its page the clipboard: the app answers it at the person's press.
+  if (navigator.clipboard) {
+    const readText = async () => {
+      const text = navigator.userActivation?.isActive ? await call("clipboard") : null;
+      if (typeof text !== "string") throw new DOMException("Read permission denied.", "NotAllowedError");
+      return text;
+    };
+    navigator.clipboard.readText = readText;
+    navigator.clipboard.read = async () => {
+      const text = await readText();
+      return text ? [new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }) })] : [];
+    };
+  }
 
   function followAppearance() {
     const root = document.documentElement;

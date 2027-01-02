@@ -1,4 +1,5 @@
 import {
+  type MouseEvent,
   type RefObject,
   useContext,
   useEffect,
@@ -17,6 +18,7 @@ import { type ConversationMatch, findAcross, findRows } from "./find.ts";
 import type { Row } from "./flow-types.ts";
 import type { QuarkTools } from "./tool-steps.ts";
 import { EntryDetailsContext } from "./transcript-context.tsx";
+import { useFinger } from "./use-finger.ts";
 
 /** The highlights a find draws, as conversation.css styles them. */
 const FOUND = "conversation-found";
@@ -224,6 +226,11 @@ export function FindBar({
     },
     [],
   );
+  // Under a finger the field keeps the focus, and with it the keyboard.
+  const finger = useFinger();
+  const keepField = (event: MouseEvent) => {
+    if (finger) event.preventDefault();
+  };
   const go = (by: 1 | -1) => {
     if (!matches.length) return;
     const next = (current + by + matches.length) % matches.length;
@@ -267,6 +274,7 @@ export function FindBar({
           type="button"
           className="conversation-find-button"
           disabled={!matches.length}
+          onMouseDown={keepField}
           onClick={() => go(-1)}
         >
           <Icon name="chevronUp" className="conversation-find-glyph" />
@@ -277,6 +285,7 @@ export function FindBar({
           type="button"
           className="conversation-find-button"
           disabled={!matches.length}
+          onMouseDown={keepField}
           onClick={() => go(1)}
         >
           <Icon name="chevronDown" className="conversation-find-glyph" />

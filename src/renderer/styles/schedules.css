@@ -64,7 +64,7 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--matter-text-strong);
-  font: 500 13px var(--matter-font);
+  font: 500 var(--matter-size-body) var(--matter-font);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -73,12 +73,12 @@
 }
 .schedule-row-rule {
   color: var(--matter-text-secondary);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
 }
 /* Why it stopped, or its last run didn't go. */
 .schedule-row-problem {
   color: var(--matter-danger);
-  font: 12px / 1.45 var(--matter-font);
+  font: var(--matter-size-small) / 1.45 var(--matter-font);
 }
 /* The conversation it writes to: its icon and name, a press away. Every
    row's starts at one line down the list. */
@@ -95,7 +95,7 @@
   border-radius: var(--matter-radius-pill);
   background: transparent;
   color: var(--matter-text);
-  font: 12px var(--matter-font);
+  font: var(--matter-size-small) var(--matter-font);
   cursor: pointer;
 }
 .schedule-row-conversation span {
@@ -125,7 +125,7 @@
 }
 .schedule-row-when {
   color: var(--matter-text);
-  font: 500 12px var(--matter-font);
+  font: 500 var(--matter-size-small) var(--matter-font);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -282,4 +282,22 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* The editor in the hand: its fields and days at a finger's size. */
+[data-hand] .schedule-editor-days button {
+  min-height: var(--matter-target);
+  border-radius: var(--matter-radius);
+}
+[data-hand] .schedule-editor .matter-segmented {
+  display: flex;
+  flex-wrap: nowrap;
+}
+[data-hand] .schedule-editor .matter-segmented label {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding-inline: 8px;
+}
+[data-hand] .schedule-editor input[type="date"].matter-field {
+  height: 48px;
 }

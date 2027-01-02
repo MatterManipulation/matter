@@ -1,0 +1,649 @@
+/* ━━ Home in the hand (`HandHome`) ━━
+   What needs the person from the top, two lines each and no box round them, and
+   what works in one; over the bar what Matter says of itself and two rows of tiles. */
+.app-root[data-hand] .nucleus-panel[data-fills] {
+  --home-row: calc(var(--compact-top) + 8px);
+  /* The colour that is there: the glass as it lies on the backdrop. */
+  --ground: color-mix(
+    in srgb,
+    var(--matter-solid-window) var(--matter-glass-density),
+    var(--matter-backdrop)
+  );
+  /* Over the window, under the mark (nucleus.css). */
+  z-index: 100;
+}
+.app-root[data-hand] .nucleus-panel[data-fills] > .hand-home {
+  gap: 0;
+  padding: var(--compact-top) var(--compact-right) 0 var(--compact-left);
+}
+/* The person's art shows behind it. Its words stand on a little of the page's
+   own ground, unseen where the ground is plain, so none is lost over a star:
+   6:1 at the least on a dark theme and 4.4:1 on a light one, measured on what is
+   behind the strokes over the busiest of Matter's backgrounds. A button takes
+   no shadow from what it is in. */
+:where(.app-root[data-hand]) :is(.hand-home, .hand-home button) {
+  text-shadow:
+    0 0 2px var(--ground),
+    0 0 2px var(--ground),
+    0 0 4px var(--ground),
+    0 0 8px var(--ground),
+    0 0 8px var(--ground);
+}
+/* It scrolls between the system's bar and the tiles, which stay. */
+.hand-home-activity {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 6px 12px;
+  scroll-padding-block: 12px;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 8px,
+    #000 calc(100% - var(--page-more)),
+    transparent
+  );
+  animation: page-more linear both;
+  animation-timeline: scroll(self);
+  animation-range: calc(100% - 24px) 100%;
+}
+/* One line of what goes on always shows: past that, home scrolls whole. */
+.app-root[data-hand] .nucleus-panel[data-fills] > .hand-home {
+  overflow-y: auto;
+}
+.hand-home-activity:has(.hand-home-row) {
+  min-height: 72px;
+}
+/* Matter's own, where every page has its dots. */
+.hand-home > .hand-home-own {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--compact-top) + 4px);
+  right: calc(var(--compact-right) + 4px);
+}
+/* How many need the person, where every page has its title. */
+.hand-home-sum {
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 0 calc(var(--matter-target) + 8px) 0 var(--matter-gutter);
+  color: var(--matter-text-strong);
+  font: 600 20px / 1.2 var(--matter-font-display);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+/* With no head, what works still starts under the dots. */
+.hand-home-activity:first-child:has(.hand-home-row) {
+  margin-top: 52px;
+}
+.hand-home-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--matter-target);
+  padding: 0 var(--matter-gutter);
+}
+.hand-home-row:has(.hand-home-says) {
+  min-height: var(--matter-row-tall);
+  padding-block: 6px;
+}
+:is(.hand-home-row, .hand-home-more, .hand-sheet-row, .hand-window-close) {
+  border: 0;
+  background: transparent;
+  color: var(--matter-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+:is(.hand-home-title, .hand-home-says, .hand-window-title, .hand-window-quark) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hand-home-row[aria-disabled] {
+  cursor: default;
+}
+.hand-home-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+/* Work recedes; what needs the person doesn't. */
+.hand-home-title {
+  color: var(--matter-text);
+  font-size: 15px;
+  line-height: 20px;
+}
+.hand-home-title:not(:last-child) {
+  color: var(--matter-text-strong);
+  font-size: var(--matter-size-body);
+  font-weight: 600;
+  line-height: 22px;
+}
+.hand-home-says {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  line-height: 20px;
+}
+.hand-home-says[data-tone="warn"] {
+  color: var(--matter-warn);
+}
+.hand-home-says[data-tone="danger"] {
+  color: var(--matter-danger);
+}
+.hand-home-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-caption);
+}
+.hand-home-end svg {
+  width: 16px;
+  height: 16px;
+}
+/* Beside two lines, two: its title and what it asks have the width. */
+.hand-home-row:has(.hand-home-says) > .hand-home-end {
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 5px;
+}
+.hand-home-time {
+  min-width: 32px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+/* An agent, ringed by how it stands. */
+.hand-home-agent {
+  --ring: var(--matter-text-faint);
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--matter-solid-window) 70%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ring) 45%, transparent);
+}
+.hand-home-agent > svg {
+  width: 16px;
+  height: 16px;
+}
+.hand-home-agent[data-tone] {
+  box-shadow: inset 0 0 0 1.5px var(--ring);
+}
+.hand-home-agent[data-tone="warn"] {
+  --ring: var(--matter-warn);
+}
+.hand-home-agent[data-tone="info"] {
+  --ring: var(--matter-info);
+}
+.hand-home-agent[data-tone="danger"] {
+  --ring: var(--matter-danger);
+}
+/* Those at work in one line: their marks one over the other, the light round the
+   one in front alone. */
+.hand-home-works {
+  min-height: 52px;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-body);
+}
+.hand-home-works > svg {
+  width: 18px;
+  height: 18px;
+  margin-inline-start: auto;
+}
+.hand-home-marks {
+  display: flex;
+  flex: none;
+}
+.hand-home-marks > .hand-home-agent {
+  background: var(--matter-solid-window);
+}
+.hand-home-marks > .hand-home-agent + .hand-home-agent {
+  margin-inline-start: -14px;
+}
+.hand-home-marks > .hand-home-agent:not(:last-child)::after {
+  content: none;
+}
+/* At work a light goes round it; waiting on its own work, it stands. */
+.hand-home-agent:is([data-state="working"], [data-state="connecting"])::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 2.5px, var(--matter-accent) 2px, transparent 2.6px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hand-home-agent::after {
+    animation: hand-home-orbit 3.2s linear infinite;
+  }
+  .hand-home-row:nth-child(3n + 2) > .hand-home-agent::after {
+    animation-delay: -1.1s;
+  }
+  .hand-home-row:nth-child(3n) > .hand-home-agent::after {
+    animation-delay: -2.2s;
+  }
+}
+@keyframes hand-home-orbit {
+  to {
+    rotate: 1turn;
+  }
+}
+.hand-home-more {
+  min-height: var(--matter-target);
+  padding: 0 var(--matter-gutter);
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+
+/* What Matter says of itself, quiet lines over the tiles. */
+.hand-home-lines {
+  flex: none;
+  padding-inline: 8px;
+}
+.hand-home-lines .nucleus-status-row {
+  margin: 0;
+}
+.hand-home-lines :is(.nucleus-setup, .nucleus-away-try) {
+  border: 0;
+  min-height: var(--matter-target);
+  background: none;
+  color: var(--matter-accent);
+  font-size: var(--matter-size-small);
+  font-weight: 600;
+}
+.hand-home-lines .nucleus-away-card {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.hand-home-lines .nucleus-away-said {
+  font-size: var(--matter-size-small);
+}
+.hand-home-lines .nucleus-away-check {
+  font-size: var(--matter-size-caption);
+}
+
+/* ━━ Its sheets: every quark, and the open windows ━━
+   The one sheet (sheet.css); its rows reach its edges, their words at its 20 px. */
+.hand-sheet.matter-modal-content {
+  gap: 0;
+}
+.hand-sheet > .matter-confirm-title {
+  margin: 14px 0 6px;
+}
+/* Its glyph over the rows' own, its words over theirs. */
+.hand-sheet > .hand-sheet-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.hand-sheet-title > .matter-nav-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--matter-text-secondary);
+}
+.hand-sheet > :not(.matter-sheet-handle, .matter-confirm-title) {
+  margin-inline: calc(-1 * var(--sheet-side));
+}
+.hand-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: var(--matter-row);
+  padding: 4px var(--matter-gutter);
+  border-radius: var(--matter-radius);
+  font-size: var(--matter-size-body);
+}
+.hand-sheet .hand-sheet-row {
+  gap: 16px;
+  padding-inline: var(--sheet-side);
+  border-radius: 0;
+}
+.hand-sheet > .hand-sheet-row {
+  width: auto;
+}
+.hand-sheet-row :is(.matter-nav-icon, .matter-quark-icon) {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--matter-text-secondary);
+}
+.hand-sheet .hand-home-row {
+  padding-inline: var(--sheet-side);
+}
+/* One quark's windows have its colour, as its tile. */
+.hand-window > .hand-sheet-row > :is(.matter-nav-icon, .matter-quark-icon) {
+  color: var(--quark-hue, var(--matter-text-secondary));
+}
+.hand-window {
+  display: flex;
+  align-items: center;
+  /* Its × ends at the words' own edge: 44 px round a glyph of 18. */
+  padding-inline-end: 7px;
+}
+.hand-window > .hand-sheet-row {
+  flex: 1;
+  min-width: 0;
+}
+.hand-window-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.hand-window-quark {
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+}
+.hand-window[data-front] .hand-window-title {
+  color: var(--matter-accent);
+}
+.hand-window-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--matter-target);
+  height: var(--matter-target);
+  border-radius: var(--matter-radius-pill);
+  color: var(--matter-text-secondary);
+}
+.hand-window-close svg {
+  width: 18px;
+  height: 18px;
+}
+.hand-sheet-none {
+  margin-block: 0;
+  padding: 14px var(--sheet-side);
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-body);
+}
+
+/* Matter's own acts, a row of rounds: a quark's mark is square. */
+.hand-own {
+  display: flex;
+  justify-content: space-around;
+  padding: 14px 8px 12px;
+}
+.hand-own-act {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--matter-text);
+  font: inherit;
+  font-size: var(--matter-size-caption);
+}
+.hand-own-disc {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--matter-text) 10%, transparent);
+  background: color-mix(in srgb, var(--matter-text) 7%, transparent);
+}
+.hand-own-disc > svg {
+  width: 23px;
+  height: 23px;
+}
+.hand-own-act:active > .hand-own-disc {
+  background: var(--matter-press);
+}
+
+/* ━━ Its tiles, there and in the sheet ━━ */
+.hand-home-tiles {
+  flex: none;
+  gap: 0;
+}
+.hand-sheet .hand-home-tiles {
+  padding: 0 8px 8px;
+}
+.app-root[data-hand] .hand-home > .hand-home-tiles {
+  padding: 4px 8px 0;
+}
+/* A line of news stands over them (hand-card.css), but not over what the search finds in their place. */
+.app-root[data-hand] .nucleus-panel:not(:has(.palette-list)) > .hand-home > .hand-home-tiles {
+  anchor-name: --home-tiles;
+}
+/* Its room is kept free over them, 8 px round it: what goes on gives it, or home scrolls. */
+@supports (bottom: anchor(top)) {
+  :root:has(.hand-card-layer:not([data-leaving]) > .hand-card[data-line])
+    .hand-home
+    > .hand-home-tiles {
+    margin-top: 80px;
+  }
+  /* Why something failed has two lines. */
+  :root:has(.hand-card-layer:not([data-leaving]) > .hand-card[data-failed])
+    .hand-home
+    > .hand-home-tiles {
+    margin-top: 92px;
+  }
+}
+:is(.app-root[data-hand], .hand-sheet) .hand-home-tiles .nucleus-tile-row {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+}
+.hand-home-tiles .nucleus-tile-row .nucleus-tile {
+  gap: 7px;
+  height: 90px;
+  padding: 6px 2px 0;
+  background: none;
+  color: var(--matter-text);
+  font-size: var(--matter-size-caption);
+}
+/* A finger leaves its hover on the tile it pressed, behind the sheet that asks which window. */
+.hand-home .hand-home-tiles .nucleus-tile:hover:not(:active) {
+  background: none;
+}
+/* A quark's glyph on a tint of its colour, as Projects' agents have theirs. */
+.quark-mark {
+  --ink: var(--quark-hue);
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 50px;
+  height: 50px;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--ink) 15%, var(--matter-window));
+}
+.hand-home-tiles .nucleus-tile-row .nucleus-tile .quark-mark > * {
+  width: 25px;
+  height: 25px;
+  color: var(--ink);
+}
+/* Cut short past its ground's edge, not at its letters'. */
+.hand-home-tiles .nucleus-tile-name {
+  max-width: calc(100% + 16px);
+  flex: none;
+  margin: -8px;
+  padding: 8px;
+}
+/* Its window is open. */
+.hand-home-tiles .nucleus-tile[data-open]::before {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--matter-accent);
+}
+.hand-home-tiles .nucleus-tile[data-tone]::after {
+  top: 3px;
+  right: calc(50% - 28px);
+}
+:is(
+  .hand-home-row:not([aria-disabled]),
+  .hand-home-more,
+  .hand-sheet-row,
+  .hand-window-close,
+  .hand-home-tiles .nucleus-tile
+):active {
+  background: var(--matter-press);
+}
+:is(
+  .hand-home-row,
+  .hand-home-more,
+  .hand-sheet-row,
+  .hand-window-close,
+  .hand-home-tiles .nucleus-tile
+):focus-visible {
+  outline: 2px solid var(--matter-accent);
+  outline-offset: -2px;
+}
+
+.hand-home > .hand-home-all {
+  align-self: center;
+}
+
+/* On its side the tiles are one row, and what opens the rest is beside the dots. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .app-root[data-hand] .hand-home > .hand-home-tiles {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+  .hand-home > .hand-home-tiles .nucleus-tile-row {
+    display: contents;
+  }
+  .hand-home > .hand-home-all {
+    position: absolute;
+    top: calc(var(--compact-top) + 4px);
+    right: calc(var(--compact-right) + 4px + var(--matter-target));
+    padding-inline: 12px;
+  }
+}
+
+/* Home's search, the bar's field: its words begin at the page's own. */
+.app-root[data-hand] .nucleus-home-dock {
+  padding: 12px calc(12px + var(--compact-right)) calc(8px + var(--compact-bottom))
+    calc(20px + var(--matter-bar) + var(--compact-left));
+}
+.app-root[data-hand] .nucleus-home-dock:has(input:focus) {
+  padding-inline-start: calc(12px + var(--compact-left));
+}
+.app-root[data-hand] .palette-dock > .palette-field {
+  text-overflow: ellipsis;
+}
+.app-root[data-hand] .palette-dock > .palette-glass {
+  margin-inline: 12px 6px;
+  padding: 0;
+}
+.app-root[data-hand] .palette-dock > .palette-glass svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ━━ What it finds ━━
+   In home's place, on the page's own ground, from under the system's bar to the
+   bar. Best first in the page and drawn upwards, so the best is nearest the
+   thumb and the list starts scrolled to it. The art under a page of words is
+   a trace: they need no ground of their own. */
+.app-root[data-hand] .nucleus-panel[data-fills]:has(.palette-list) {
+  background: color-mix(in srgb, var(--ground) 90%, transparent);
+}
+.app-root[data-hand] .nucleus-panel[data-fills]:has(.palette-list) > .hand-home {
+  visibility: hidden;
+}
+/* The list is placed by home's page, not by the foot, which moves with the
+   keyboard, over it. */
+.app-root[data-hand] .nucleus-panel > .palette-list {
+  position: absolute;
+  inset: var(--compact-top) var(--compact-right)
+    calc(var(--matter-bar) + 20px + var(--compact-bottom)) var(--compact-left);
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: none;
+  padding-block: 12px;
+  scroll-padding-block: 12px;
+  font-size: var(--matter-size-body);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 12px,
+    #000 calc(100% - 12px),
+    transparent
+  );
+}
+/* On its side with the keyboard up there is room for one row: it has it all. */
+@media (max-height: 180px) {
+  .app-root[data-hand] .nucleus-panel > .palette-list {
+    padding-block: 2px;
+    mask-image: none;
+  }
+}
+.app-root[data-hand] .nucleus-panel :is(.palette-list-content, .palette-section) {
+  display: flex;
+  flex: none;
+  flex-direction: column-reverse;
+  margin: 0;
+  padding: 0;
+}
+.app-root[data-hand] .nucleus-panel .palette-row {
+  gap: 14px;
+  min-height: var(--matter-row);
+  padding: 4px var(--matter-gutter);
+  border-radius: 0;
+}
+.app-root[data-hand] .nucleus-panel .palette-row:has(.palette-under) {
+  min-height: var(--matter-row-tall);
+}
+.app-root[data-hand] .nucleus-panel .palette-icon :is(.matter-nav-icon, .matter-quark-icon) {
+  width: 20px;
+  height: 20px;
+}
+.palette-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.palette-words > .palette-title {
+  flex: none;
+  font-weight: 500;
+  line-height: 22px;
+}
+.palette-under {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--matter-text-secondary);
+  font-size: var(--matter-size-small);
+  line-height: 20px;
+}
+.palette-row[data-unavailable] .palette-under {
+  color: var(--matter-warn);
+}
+/* A row's other acts: a whole target round a glyph that ends at the row's words' edge. */
+.app-root[data-hand] .nucleus-panel .palette-more {
+  width: var(--matter-target);
+  height: var(--matter-target);
+  margin-inline-end: calc((20px - var(--matter-target)) / 2);
+  border-radius: var(--matter-radius-pill);
+  color: var(--matter-text-secondary);
+}
+.app-root[data-hand] .nucleus-panel .palette-more svg {
+  width: 20px;
+  height: 20px;
+}

@@ -347,6 +347,7 @@ function TranscriptBody({
     room,
     dockSpace,
     inView,
+    inInk,
     following,
     away,
     touched,
@@ -394,6 +395,7 @@ function TranscriptBody({
   const { finding, findMatch, findState, showMatch, selectMatch, closeFind } = useTranscriptFind({
     scroller,
     inView,
+    inInk,
     setFollowing,
     kept,
     place,
@@ -416,9 +418,9 @@ function TranscriptBody({
   const bringIntoView = (element: HTMLElement, holder: HTMLElement) => {
     setFollowing(false);
     const top = laidOutTop(holder, element) - element.scrollTop;
-    const height = inView();
-    if (top < 24 || top + holder.offsetHeight > height - 24)
-      place(element, element.scrollTop + top - height / 3);
+    const ink = inInk();
+    if (top < ink.top || top + holder.offsetHeight > ink.bottom)
+      place(element, element.scrollTop + top - inView() / 3);
     keep(element, holder);
   };
   const { rail, measure, go } = useRail({

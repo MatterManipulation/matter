@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import type { QuarkConversationTarget } from "../sdk/conversations.ts";
 
+import type { PageName } from "./frame.tsx";
 import type { WindowLocation } from "./window-location.ts";
 
 /** The window a quark's view is drawn in. Matter owns its location: it
@@ -28,9 +29,9 @@ export interface WindowRoute {
   name?(name: string | null, at: WindowLocation): void;
   /** `AgentConversation` draws `conversation` here, until the function it
    * answers is called: a card for it stays away while this window is in
-   * front, and its Open comes back to this place. Absent outside Matter's
-   * window. */
-  drawn?(conversation: QuarkConversationTarget): () => void;
+   * front, in the hand at the `page` that draws it, and its Open comes back
+   * to this place. Absent outside Matter's window. */
+  drawn?(conversation: QuarkConversationTarget, page?: PageName): () => void;
 }
 
 export const WindowRouteContext = createContext<WindowRoute | null>(null);

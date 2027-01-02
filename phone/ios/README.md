@@ -23,7 +23,7 @@ The simulator target embeds its Keychain identity during linking. Xcode seals th
 
 Set `sim` to the ID of an iPhone simulator you own. Both test destinations run the same protocol and cache suite in a hostless bundle against Android’s fingerprint fixture. Set `MATTER_NODE` to Node’s absolute path if Xcode’s build environment cannot find it.
 
-The web view extends under the system bars. `viewport-fit=cover` exposes the safe-area insets, and the keyboard layout guide changes the web view’s height when the keyboard opens.
+The web view extends under the system bars. `viewport-fit=cover` exposes the safe-area insets, and the keyboard layout guide changes the pairing screen’s height when the keyboard opens. Matter’s page hears where the keyboard is while it moves (`window.matterKeyboard`, as on [Android](../android/README.md#network-feedback-and-attachments), one height a frame with `end`, the height it comes to rest at: a finger that drags the keyboard down moves it without its going), and makes its room itself while it answers `true`. Otherwise the room comes off the web view’s height at once. While a view has its whole page bare (`window.matterDevice.bare(true)`) the status bar and the home indicator go, and the safe area stays as it was. The web view gives WebKit no bar to show over the keyboard (`PageView`).
 
 ## Distribution
 

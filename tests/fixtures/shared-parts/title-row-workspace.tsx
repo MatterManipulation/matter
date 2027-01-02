@@ -120,6 +120,7 @@ export async function drawRowWorkspace(
     close: () => pressed("close"),
     navigate: () => pressed("back"),
     about: () => pressed("about"),
+    openWindows: noop,
     showOn: () => {},
     swap: { start: noop, move: noop, finish: noop, cancel: noop, keyDown: noop },
     showAsks: () => noop,
@@ -151,10 +152,12 @@ export async function drawRowWorkspace(
   function Workspace() {
     const title = useTitleRow({
       width: innerWidth,
+      height: innerHeight,
       bridge,
       inRow: true,
       size: MARK_SIZE.max,
       compact: false,
+      inHand: false,
     });
     const view = windowView({
       area,
@@ -193,6 +196,8 @@ export async function drawRowWorkspace(
                 ({ id, rect, tile, onScreen, band }) => (
                   <ShownWindow
                     compact={false}
+                    hand={false}
+                    page="item"
                     keys={{}}
                     key={id}
                     id={id}

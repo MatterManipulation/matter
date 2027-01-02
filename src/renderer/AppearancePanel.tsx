@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react/Hooks";
 import {
   Button,
+  Icon,
   MenuField,
   ProblemNotice,
   RangeField,
@@ -8,8 +9,9 @@ import {
   SettingRow,
   SettingsCard,
   Switch,
+  useInHand,
 } from "@matter/ui";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useId, useState } from "react";
 import { glassPreset, withMode, withTheme } from "../contract/look.ts";
 import {
   type Appearance,
@@ -184,6 +186,54 @@ function ThemeMenu({
   );
 }
 
+/** The chosen side's themes in the hand: each as itself in a grid that fills
+ * the width, the chosen one ticked. A tap paints it at once. */
+function ThemeGrid({
+  name,
+  appearance,
+  themes,
+  onSelect,
+}: {
+  name: string;
+  appearance: Appearance;
+  themes: Themes;
+  onSelect(id: string): void;
+}) {
+  const chosen = resolveTheme({ themes }, appearance.theme).theme;
+  const group = useId();
+  return (
+    <fieldset className="appearance-themes" aria-label={name}>
+      {themes
+        .filter((theme) => theme.palette.mode === chosen.palette.mode)
+        .map(({ id, name: title, palette }) => (
+          <label key={id} className="appearance-theme">
+            <input
+              type="radio"
+              name={group}
+              value={id}
+              checked={id === chosen.id}
+              onChange={() => onSelect(id)}
+            />
+            <span
+              className="appearance-theme-look"
+              style={{ background: palette.background, color: palette.foreground }}
+              aria-hidden="true"
+            >
+              <span>Aa</span>
+              <span className="appearance-theme-colours">
+                {(["accent", "green", "yellow", "red", "blue"] as const).map((key) => (
+                  <i key={key} style={{ background: palette[key] }} />
+                ))}
+              </span>
+              {id === chosen.id && <Icon name="check" />}
+            </span>
+            <span className="appearance-theme-name">{title}</span>
+          </label>
+        ))}
+    </fieldset>
+  );
+}
+
 /** Every font in one menu by group, each in its own face. They load as the
  * page opens, so the menu draws each as itself. */
 function FontMenu({
@@ -239,6 +289,7 @@ function AppearanceQuarks({
   onOpen(id: string): void;
 }) {
   const computer = useAtomValue(connectionsAtom).here?.computer.id ?? NOWHERE;
+  const hand = useInHand();
   const setEnabled = useRequest(setQuarkEnabledAtom(computer));
   const asked = useAtomValue(quarkAskedAtom);
   const refused = useAtomValue(quarkRefusedAtom);
@@ -258,7 +309,7 @@ function AppearanceQuarks({
               quark.error ? (
                 <span className="quarks-problem">{quark.error}</span>
               ) : (
-                <span className="quarks-summary">{quark.manifest.description}</span>
+                !hand && <span className="quarks-summary">{quark.manifest.description}</span>
               )
             }
             actions={
@@ -307,6 +358,7 @@ export function AppearancePanel({
   onReplay?: (() => void) | undefined;
 }) {
   const appearance = useAtomValue(savedAppearanceAtom);
+  const hand = useInHand();
   const { themes, notices } = useAtomValue(themeCatalogueAtom);
   const appearanceQuarks = quarks.filter(
     ({ manifest }) => manifest.themes?.length || manifest.backgrounds?.length,
@@ -338,17 +390,26 @@ export function AppearancePanel({
         <SettingRow name="Dark or light">
           <ModeChoice appearance={appearance} themes={themes} onChange={(next) => onChange(next)} />
         </SettingRow>
-        <Setting id="theme">
-          {(name) => (
-            <ThemeMenu
-              name={name}
-              appearance={appearance}
-              themes={themes}
-              shipped={quarks.filter(({ source }) => source.kind === "matter")}
-              onSelect={(id) => onChange(withTheme(appearance, themes, id))}
-              onPreview={(id) => preview("theme", id)}
-            />
-          )}
+        <Setting id="theme" stacked={hand}>
+          {(name) =>
+            hand ? (
+              <ThemeGrid
+                name={name}
+                appearance={appearance}
+                themes={themes}
+                onSelect={(id) => onChange(withTheme(appearance, themes, id))}
+              />
+            ) : (
+              <ThemeMenu
+                name={name}
+                appearance={appearance}
+                themes={themes}
+                shipped={quarks.filter(({ source }) => source.kind === "matter")}
+                onSelect={(id) => onChange(withTheme(appearance, themes, id))}
+                onPreview={(id) => preview("theme", id)}
+              />
+            )
+          }
         </Setting>
         <Setting id="font">
           {(name) => (

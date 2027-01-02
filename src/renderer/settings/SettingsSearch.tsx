@@ -9,7 +9,19 @@ import {
   searchSettings,
 } from "./catalog.ts";
 
-const hitKey = (hit: SettingsHit) =>
+/** What a hit is called, and the page it is on, as both searches list it. */
+export const hitName = (hit: SettingsHit) =>
+  hit.kind === "setting" ? hit.setting.name : hit.label;
+export const hitPage = (hit: SettingsHit) =>
+  hit.kind === "setting"
+    ? pageLabel(hit.setting.page)
+    : hit.kind === "row" || hit.kind === "command"
+      ? hit.owner
+      : hit.kind === "quark"
+        ? "Quark"
+        : "Page";
+
+export const hitKey = (hit: SettingsHit) =>
   hit.kind === "setting"
     ? `setting:${hit.setting.id}`
     : hit.kind === "page"
@@ -116,7 +128,7 @@ export function SettingsSearch({
                 id={optionId(index)}
                 type="button"
                 role="option"
-                aria-label={`${hit.kind === "setting" ? hit.setting.name : hit.label} ${hit.kind === "row" || hit.kind === "command" ? hit.owner : hit.kind === "setting" ? pageLabel(hit.setting.page) : hit.kind === "quark" ? "Quark" : "Page"}`}
+                aria-label={`${hitName(hit)} ${hitPage(hit)}`}
                 // The field keeps the focus: the arrows move through these, and a click picks one.
                 tabIndex={-1}
                 aria-selected={index === shown}
@@ -130,18 +142,8 @@ export function SettingsSearch({
                   onPick(hit);
                 }}
               >
-                <span className="settings-hit-name">
-                  {hit.kind === "setting" ? hit.setting.name : hit.label}
-                </span>
-                <span className="settings-hit-where">
-                  {hit.kind === "setting"
-                    ? pageLabel(hit.setting.page)
-                    : hit.kind === "row" || hit.kind === "command"
-                      ? hit.owner
-                      : hit.kind === "quark"
-                        ? "Quark"
-                        : "Page"}
-                </span>
+                <span className="settings-hit-name">{hitName(hit)}</span>
+                <span className="settings-hit-where">{hitPage(hit)}</span>
               </button>
             ))}
           </div>

@@ -27,6 +27,7 @@ const acts: FrameActions = {
   about: () => {
     aboutClicks += 1;
   },
+  openWindows: noop,
   showOn: noop,
   swap: { start: noop, move: noop, finish: noop, cancel: noop, keyDown: noop },
   showAsks: () => noop,
@@ -47,6 +48,8 @@ createRoot(page).render(
     <WindowContents.Provider value={() => <p>A note</p>}>
       <ShownWindow
         compact
+        hand={false}
+        page="item"
         keys={{}}
         id="quark:notes"
         title="Notes · Trip to Lisbon"

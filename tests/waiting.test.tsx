@@ -13,6 +13,8 @@ import {
 } from "../src/sdk/confirmations.ts";
 import type { DesktopBridge } from "../src/sdk/desktop.ts";
 import { secretCard } from "../src/server/agent-secrets.ts";
+import { testFrame } from "../src/testing/test-frame.ts";
+import { ConfirmationForm } from "../src/ui/conversation/ConfirmationForm.tsx";
 import { forgetConversations } from "../src/ui/conversation/per-conversation.ts";
 import { QuestionForm } from "../src/ui/conversation/QuestionForm.tsx";
 import { PendingPanel } from "../src/ui/conversation/RequestCards.tsx";
@@ -272,6 +274,49 @@ test("a quark's secret an agent asks for shows under the quark's name, and Save 
   await press(buttonIn(card, "Save"));
   // Exactly as typed, spaces and all.
   expect(answers).toEqual([{ id: "secret", decision: "confirmed", inputValue: " ghp_typed " }]);
+});
+
+test("in the hand a request the person started is the one sheet, and a drag cancels it as Escape does; an agent's stays the card", async () => {
+  const { bridge, answers, push } = desktop();
+  vi.stubGlobal("innerWidth", 360);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: coarse)",
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  onTestFinished(() => void vi.unstubAllGlobals());
+  await start(bridge);
+  const card = () => document.querySelector(".hand-card-layer:not([data-leaving]) > .hand-card");
+  await push([request("theirs", "Deploy the board?", 2)]);
+  expect(card()).not.toBeNull();
+  await push([
+    request("theirs", "Deploy the board?", 2),
+    request("mine", "Delete Alpha?", 0, { caller: { kind: "person" }, confirmLabel: "Delete" }),
+  ]);
+  const own = () => document.querySelector<HTMLElement>(".matter-modal-content");
+  expect(card()).toBeNull();
+  expect(own()?.querySelector(".hand-card-name")?.textContent).toBe("Delete Alpha?");
+  expect(own()?.querySelector(".hand-card-says")?.textContent).toBe("Board");
+  expect(buttonIn(own(), "Later")).toBeNull();
+  const handle = own()?.querySelector(".matter-sheet-handle") as Element;
+  for (const [type, y, at] of [
+    ["touchstart", 0, 0],
+    ["touchmove", 1, 16],
+    ["touchmove", 60, 32],
+    ["touchend", 60, 48],
+  ] as const) {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "timeStamp", { value: at });
+    const touches = type === "touchend" ? [] : [{ clientX: 9, clientY: y }];
+    Object.defineProperty(event, "touches", { value: touches });
+    Object.defineProperty(event, "changedTouches", { value: [{ clientX: 9, clientY: y }] });
+    await act(async () => void handle.dispatchEvent(event));
+  }
+  expect(answers).toEqual([{ id: "mine", decision: "cancelled" }]);
+  // Gone while its cancel is on the way, not back for a moment.
+  expect(own()).toBeNull();
+  await push([request("theirs", "Deploy the board?", 2)]);
+  expect(card()).not.toBeNull();
 });
 
 test("a request the person started can't be put away and has no note, and Escape cancels it", async () => {
@@ -1073,6 +1118,101 @@ test("a question drawn twice at once has one secret, whichever form it was typed
   await act(async () => root.render(null));
   await act(async () => root.render(<Form id="card" />));
   expect(values("card")).toEqual(["old.example", ""]);
+});
+
+test("in the hand a form on a page left behind keeps no secret, typed there or on the card; in another app it does", async () => {
+  const question = {
+    id: "keys",
+    kind: "form" as const,
+    askedAt: asked(1),
+    message: "Sign in where?",
+    fields: [
+      { key: "site", kind: "text" as const, title: "Site", required: false },
+      {
+        key: "token",
+        kind: "text" as const,
+        title: "Token",
+        required: false,
+        secret: true as const,
+      },
+    ],
+  };
+  const owner = { kind: "quark", installation: "board", key: "builder", record: "life-1" } as const;
+  const form = <QuestionForm question={question} conversation={owner} reply={async () => true} />;
+  const { wrap, ...frame } = testFrame({ hand: true });
+  const draw = (card: boolean) =>
+    act(async () =>
+      root.render(
+        <>
+          <div id="panel">{wrap(form)}</div>
+          {card && <div id="card">{form}</div>}
+        </>,
+      ),
+    );
+  const inputs = (id: string) => document.querySelectorAll<HTMLInputElement>(`#${id} input`);
+  const values = (id: string) => [...inputs(id)].map(({ value }) => value);
+  const sees = (inSight: boolean) => act(async () => frame.setInSight(inSight));
+  // Back at the list, it is typed on the card, which is then put away.
+  await draw(false);
+  await sees(false);
+  await draw(true);
+  await typeInto(inputs("card")[0], "example.com");
+  await typeInto(inputs("card")[1], "hunter22");
+  await draw(false);
+  expect(values("panel")).toEqual(["example.com", ""]);
+  await sees(true);
+  expect(values("panel")).toEqual(["example.com", ""]);
+  // Copied from another app, half of it typed: that is no leaving.
+  await typeInto(inputs("panel")[1], "hunter22");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  await sees(false);
+  hidden.mockRestore();
+  await sees(true);
+  expect(values("panel")).toEqual(["example.com", "hunter22"]);
+  // Typed there and left for the list, it goes too.
+  await sees(false);
+  await sees(true);
+  expect(values("panel")).toEqual(["example.com", ""]);
+});
+
+test("in the hand a note typed on the card shows in the conversation's form too, which would send it", async () => {
+  const sent: ConfirmationResolution[] = [];
+  const form = (
+    <ConfirmationForm
+      request={request("note", "Deploy?", 1, { caller: { kind: "matter-agent" } })}
+      answer={async (resolution) => {
+        sent.push(resolution);
+        return { ok: true };
+      }}
+      armed
+      openLink={() => {}}
+    />
+  );
+  const { wrap } = testFrame({ hand: true });
+  const draw = (card: boolean) =>
+    act(async () =>
+      root.render(
+        <>
+          <div id="panel">{wrap(form)}</div>
+          {card && <div id="card">{wrap(form)}</div>}
+        </>,
+      ),
+    );
+  const part = (id: string) => document.querySelector<HTMLElement>(`#${id}`);
+  const note = (id: string) => part(id)?.querySelector("textarea");
+  await draw(true);
+  expect(note("panel")).toBeNull();
+  await press(buttonIn(part("card"), "Add a note for the agent"));
+  await typeInto(note("card"), "Only staging");
+  await draw(false);
+  expect(note("panel")?.value).toBe("Only staging");
+  // It raises no keyboard there, and stays a field as its words are taken out.
+  expect(document.activeElement).not.toBe(note("panel"));
+  await typeInto(note("panel"), "");
+  expect(note("panel")?.value).toBe("");
+  await typeInto(note("panel"), "Only tests");
+  await press(buttonIn(part("panel"), "Decline with note") ?? buttonIn(part("panel"), "Decline"));
+  expect(sent).toMatchObject([{ decision: "cancelled", note: "Only tests" }]);
 });
 
 test("a secret typed for an agent's question goes with its card", async () => {

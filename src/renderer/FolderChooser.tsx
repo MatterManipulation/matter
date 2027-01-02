@@ -9,29 +9,27 @@ import {
   Switch,
   TextField,
 } from "@matter/ui";
-import {
-  type FormEvent,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useSheets } from "@matter/ui/host";
+import { type FormEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { type Problem, problemOf } from "../sdk/errors.ts";
-import type { FolderEntry, FolderListing } from "../sdk/folders.ts";
+import type { FolderEntry } from "../sdk/folders.ts";
 import { copyText } from "../ui/copy.ts";
 import { useShownWait } from "../ui/shown-wait.ts";
 import { WorkingDots } from "../ui/waiting.tsx";
+import { HandChooser } from "./HandChooser.tsx";
 import { SaveAs } from "./SaveAs.tsx";
 import { type Choosing, choosingAtom } from "./shell/chooser.ts";
-import { nameOf, showFile } from "./shell/file-sheet.ts";
+import { showFile } from "./shell/file-sheet.ts";
+import { listsFiles, titleOf, useFolderReading } from "./use-folder-reading.ts";
 
-/** Matter's own chooser while a quark asks it: one at a time (`choosingAtom`). */
+/** Matter's own chooser while a quark asks it: one at a time (`choosingAtom`),
+ * in the hand's own form there. */
 export function FolderChooserSheet() {
   const choosing = useAtomValue(choosingAtom);
-  return choosing ? <FolderChooser key={choosing.id} choosing={choosing} /> : null;
+  const sheets = useSheets();
+  if (!choosing) return null;
+  const Chooser = sheets ? HandChooser : FolderChooser;
+  return <Chooser key={choosing.id} choosing={choosing} />;
 }
 
 /**
@@ -51,63 +49,18 @@ export function FolderChooserSheet() {
 function FolderChooser({ choosing }: { choosing: Choosing }) {
   const { connection, ask, answer } = choosing;
   const registry = useContext(RegistryContext);
-  const files = ask.kind !== "choose" || ask.files;
-  /** The file shown in its folder, by its name. */
-  const marked = ask.kind === "show" ? nameOf(ask.path) : undefined;
+  const files = listsFiles(choosing);
   const heading = useId();
   const [typed, setTyped] = useState("");
-  const [filter, setFilter] = useState("");
-  const [hidden, setHidden] = useState(() => marked?.startsWith(".") ?? false);
-  /** The folder on screen, and the ask it answered. */
-  const [shown, setShown] = useState<{ ask: number; listing: FolderListing } | null>(null);
-  const listing = shown?.listing ?? null;
-  /** A file, or a link to a folder, the person pressed. */
-  const [picked, setPicked] = useState<FolderEntry | null>(null);
-  const [problem, setProblem] = useState<Problem>();
+  const folder = useFolderReading(choosing, (listed) => setTyped(listed.path));
+  const { listing, shown, current, latest, problem, picked, setPicked, filter, list } = folder;
   /** The name a file is saved under. */
   const [name, setName] = useState(ask.kind === "save" ? (ask.suggestedName ?? "") : "");
   /** The path Copy path last copied. */
   const [copied, setCopied] = useState<string>();
-  /** The latest ask: an answer to an earlier one is dropped. Drawn from
-   * too, so Choose goes the moment another folder is asked. */
-  const asked = useRef(0);
-  const [latest, setLatest] = useState(0);
   /** The folder whose row the person pressed, by the ask that reads it. */
   const [opening, setOpening] = useState<{ ask: number; path: string } | null>(null);
-  /** Lists the folder at `path`, marking the entry named `mark` in it. */
-  const list = async (path: string | undefined, mark?: string) => {
-    asked.current += 1;
-    const mine = asked.current;
-    setLatest(mine);
-    setProblem(undefined);
-    try {
-      const listed = await connection.matter.folders.list({
-        ...(path === undefined ? {} : { path }),
-        files,
-        hidden,
-        ...(filter ? { prefix: filter } : {}),
-        ...(ask.kind !== "show" && ask.extensions ? { extensions: ask.extensions } : {}),
-      });
-      if (mine !== asked.current) return;
-      setShown({ ask: mine, listing: listed });
-      setTyped(listed.path);
-      setPicked(listed.entries.find((entry) => entry.name === mark) ?? null);
-    } catch (cause) {
-      if (mine === asked.current) setProblem(problemOf(cause));
-    }
-  };
-  // Its home to start, or a shown file's folder: its path and `/..`, which
-  // that computer resolves by its own system's rules (`listFolder`); again
-  // as the switch or the filter change, where it is.
   const at = listing?.path;
-  /** The path Go asked for as it emptied the filter, whose change lists it. */
-  const going = useRef<string | undefined>(undefined);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: lists again only for what narrows it
-  useEffect(() => {
-    const path = going.current ?? at;
-    going.current = undefined;
-    void (path === undefined && ask.kind === "show" ? list(`${ask.path}/..`, marked) : list(path));
-  }, [hidden, filter]);
   // A long path shows its end: the folder the person is in.
   const pathField = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
@@ -124,21 +77,11 @@ function FolderChooser({ choosing }: { choosing: Choosing }) {
   }, [shown]);
   const go = (event: FormEvent) => {
     event.preventDefault();
-    if (!filter) return void list(typed);
-    going.current = typed;
-    setFilter("");
+    folder.go(typed);
   };
   const close = () => answer(null);
   const what = files ? "file" : "folder";
-  const named =
-    ask.kind === "show"
-      ? marked
-      : (ask.title ?? (ask.kind === "save" ? "Save a file" : `Choose a ${what}`));
-  const title = `${named} on ${connection.computer.name}`;
-  // Only what is on screen, and only while it answers the last ask: none
-  // while a folder is being read, or after reading one failed (that ask is
-  // the last, and what shows answered one before it).
-  const current = shown !== null && shown.ask === latest;
+  const title = titleOf(choosing);
   // A folder asked, or a file shown: the one pressed, else the folder on
   // screen; a file asked: the one pressed.
   const chosen = current
@@ -185,11 +128,11 @@ function FolderChooser({ choosing }: { choosing: Choosing }) {
             aria-label="Filter"
             placeholder="Starts with"
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
+            onChange={(event) => folder.setFilter(event.target.value)}
           />
           <label className="chooser-hidden">
             Show hidden
-            <Switch label="Show hidden" checked={hidden} onChange={setHidden} />
+            <Switch label="Show hidden" checked={folder.hidden} onChange={folder.setHidden} />
           </label>
         </div>
         {problem && <ProblemNotice problem={problem} />}
@@ -201,7 +144,7 @@ function FolderChooser({ choosing }: { choosing: Choosing }) {
                 picked={entry === picked}
                 opening={
                   opening?.path === entry.path &&
-                  opening.ask === latest &&
+                  opening.ask === latest.ask &&
                   !current &&
                   problem === undefined
                 }
@@ -211,7 +154,7 @@ function FolderChooser({ choosing }: { choosing: Choosing }) {
                 onPress={() => {
                   if (ask.kind === "save" && entry.kind === "file") setName(entry.name);
                   if (entry.kind !== "folder") return setPicked(entry);
-                  setOpening({ ask: asked.current + 1, path: entry.path });
+                  setOpening({ ask: folder.nextAsk(), path: entry.path });
                   void list(entry.path);
                 }}
               />
@@ -236,11 +179,8 @@ function FolderChooser({ choosing }: { choosing: Choosing }) {
             folder={current ? (listing ?? undefined) : undefined}
             name={name}
             onName={setName}
-            still={() => {
-              const at = asked.current;
-              return () => at === asked.current;
-            }}
-            onProblem={setProblem}
+            still={folder.still}
+            onProblem={folder.setProblem}
             onCancel={close}
             onSave={answer}
           />

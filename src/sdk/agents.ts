@@ -6,6 +6,7 @@ import { contextItemSchema, writtenContextItemSchema } from "./context-items-sch
 import { carriedGluonsSchema } from "./gluons-schema.ts";
 import { QUARK_LIMITS } from "./limits.ts";
 import { NAME_MAX } from "./naming.ts";
+import { placeTargetSchema } from "./palette.ts";
 import { saysSomething } from "./says-something.ts";
 
 /** How freely an agent works, as the person chooses it in the first open,
@@ -148,6 +149,11 @@ export const agentDescriptorSchema = Schema.Struct({
   place: Schema.optional(
     Schema.Trim.check(Schema.isMinCodePoints(1)).check(Schema.isMaxCodePoints(120)),
   ),
+  /** Where the quark's own window shows its conversation, as `Palette.open`
+   * gives a place: Matter opens it there from its menu, a phone's home, a
+   * card or a notice, wherever the page hasn't drawn it itself. Said at each
+   * open, never kept: the quark's views may change with its next version. */
+  opens: Schema.optional(placeTargetSchema),
   /** `read` starts it in its engine's read-only mode (each engine's plan
    * mode), saved on creation only, as if the person chose it:
    * the person may change it. Without it, it starts as the person chose

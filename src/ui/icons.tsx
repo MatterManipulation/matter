@@ -73,6 +73,14 @@ const GLYPHS = {
       <path d="M3 15h18" />
     </>
   ),
+  /** The open windows: two, one over the other. The front one's title bar
+   * tells it from `copy`. */
+  openWindows: (
+    <>
+      <rect width="15" height="13" x="2" y="8" rx="2" />
+      <path d="M2 12.5h15M7 4.5V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-.5" />
+    </>
+  ),
   help: (
     <>
       <circle cx="12" cy="12" r="10" />
@@ -164,6 +172,8 @@ const GLYPHS = {
   // Files, folders and what a message carries.
   file: <path d={`${FILE_BODY}M14 2v5a1 1 0 0 0 1 1h5`} />,
   read: <path d={`${FILE_BODY}M14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8`} />,
+  /** What changed in files (Lucide's file-diff). */
+  fileDiff: <path d={`${FILE_BODY}M9 10h6M12 13V7M9 17h6`} />,
   folder: <path d={FOLDER_BODY} />,
   folderAdd: <path d={`M12 10v6M9 13h6${FOLDER_BODY}`} />,
   attach: (
@@ -188,6 +198,21 @@ const GLYPHS = {
   undo: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
   /** Undo's pair, its mirror (Lucide's redo-2). */
   redo: <path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />,
+  /** What was copied, put here (Lucide's clipboard-paste). */
+  paste: (
+    <>
+      <path d="M12 14h8M16 4h2a2 2 0 0 1 2 2v2.37M17 17l3-3-3-3M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37" />
+      <rect x="8" y="2" width="8" height="4" rx="1" />
+    </>
+  ),
+  /** Everything there, selected (Lucide's text-select). */
+  selectAll: (
+    <path d="M14 21h1M14 3h1M19 3a2 2 0 0 1 2 2M21 14v1M21 19a2 2 0 0 1-2 2M21 9v1M3 14v1M3 9v1M5 21a2 2 0 0 1-2-2M5 3a2 2 0 0 0-2 2M7 12h10M7 16h6M7 8h8M9 21h1M9 3h1" />
+  ),
+  /** What shows, wiped away (Lucide's eraser): nothing is deleted. */
+  clear: (
+    <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21M5.082 11.09l8.828 8.828" />
+  ),
   // What a step does.
   edit: (
     <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />

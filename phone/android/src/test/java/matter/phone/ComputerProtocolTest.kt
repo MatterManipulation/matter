@@ -111,6 +111,9 @@ class ComputerProtocolTest {
         val unreachable = code(FailureCode.COMPUTER_UNREACHABLE) {
             ComputerProtocol { throw IOException() }.pair(link, "0421", "Pixel")
         }
+        code(FailureCode.COMPUTER_LINK_REFUSED) {
+            ComputerProtocol { if (it.method == "HEAD") answer(200) else throw IOException() }.pair(link, "0421", "Pixel")
+        }
         val badApproval = code(FailureCode.COMPUTER_ANSWERED_WRONG) {
             ComputerProtocol { if (it.method == "HEAD") answer(200) else answer(204) }.pair(link, "0421", "Pixel")
         }

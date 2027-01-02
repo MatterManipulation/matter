@@ -5,10 +5,12 @@ import type { Problem } from "../sdk/errors.ts";
 import { nextRunText, repeatText, type ScheduleView, scheduleName } from "../sdk/schedules.ts";
 import { ActionMenu, type MenuAction, type MenuGroups, useActionMenu } from "./action-menu.tsx";
 import { useScheduleChanges } from "./conversation/schedules.ts";
+import { HandRow } from "./hand-row.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { Button, ProblemNotice, Switch } from "./primitives.tsx";
 import { resetTime, useNow } from "./relative-time.ts";
 import { Tooltip } from "./Tooltip.tsx";
+import { useInHand } from "./use-compact.ts";
 
 /** Where Settings groups a schedule: what stopped first, then what
  * comes, what is paused, and one-offs that had their run. */
@@ -29,7 +31,9 @@ type Asked = { on: boolean } | "remove" | "run";
  * it stopped or its last run didn't go; the conversation it writes to, where
  * one is given; when it runs next; a switch, or Restart for a check that
  * stopped; and a menu with Edit, Run now and Delete. A check is its agent's
- * to edit. Continue at reset's is Matter's own and offers only Delete.
+ * to edit. Continue at reset's is Matter's own and offers only Delete. In the
+ * hand Settings' row is one press, which opens the menu, with the conversation
+ * and Restart in it; the switch stays at its end.
  */
 export function ScheduleRow({
   schedule,
@@ -95,10 +99,24 @@ export function ScheduleRow({
     danger: true,
     onSelect: () => void ask("remove", () => scheduleChanges.remove(schedule.id)),
   };
+  const hand = useInHand() && conversation !== undefined;
+  const beside: MenuAction<{ icon: IconName }>[] = hand
+    ? [
+        ...(group === "Needs you"
+          ? [{ label: "Restart", icon: "restart" as const, onSelect: () => turn(true) }]
+          : []),
+        {
+          label: `Open ${conversation.name}`,
+          icon: "conversation" as const,
+          onSelect: conversation.onOpen,
+        },
+      ]
+    : [];
   const groups: MenuGroups = fixed
-    ? [[remove]]
+    ? [...(beside.length > 0 ? [beside] : []), [remove]]
     : [
         [
+          ...beside,
           ...(check
             ? []
             : [
@@ -121,6 +139,36 @@ export function ScheduleRow({
         ],
         [remove],
       ];
+  if (hand)
+    return (
+      <li>
+        <HandRow
+          {...menu.button}
+          icon={reads[0]?.icon ?? <Icon name="clock" />}
+          name={name}
+          line={
+            <>
+              {[rule, when].filter(Boolean).join(" · ")}
+              {wrong && (
+                <span className="matter-hand-row-wrong" data-tone="danger">
+                  {wrong}
+                </span>
+              )}
+            </>
+          }
+          problem={problem && <ProblemNotice problem={problem} />}
+          aria-label={`More for ${name}`}
+          disabled={asked !== undefined}
+          end={
+            !fixed &&
+            group !== "Needs you" && (
+              <Switch label={name} checked={on} busy={asked !== undefined} onChange={turn} />
+            )
+          }
+        />
+        <ActionMenu menu={menu} label={name} groups={groups} />
+      </li>
+    );
   return (
     <li
       className="schedule-row"
@@ -179,7 +227,13 @@ export function ScheduleRow({
             <Icon name="more" />
           </button>
         </Tooltip>
-        <ActionMenu menu={menu} label={`More for ${name}`} groups={groups} />
+        <ActionMenu
+          menu={menu}
+          label={`More for ${name}`}
+          name={name}
+          detail={rule}
+          groups={groups}
+        />
       </div>
     </li>
   );

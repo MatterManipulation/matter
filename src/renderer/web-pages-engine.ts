@@ -106,7 +106,7 @@ function coverInputs(page: Page, web: DesktopBridge["web"]) {
 }
 
 /** A place goes out of reach, and comes back, with an ancestor's `inert` or
- * `hidden`, or as it moves under one or out of it, which no ask says: its
+ * `hidden`, as its window's pages move and land (`data-page-moving`), or as it moves under one or out of it, which no ask says: its
  * page then does too, and gives up the focus (`settle`), until the answer
  * is called. */
 function watchReach(layer: HTMLElement, pages: () => Iterable<Page>, settle: () => void) {
@@ -124,7 +124,7 @@ function watchReach(layer: HTMLElement, pages: () => Iterable<Page>, settle: () 
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ["inert", "hidden"],
+    attributeFilter: ["inert", "hidden", "data-page-moving"],
   });
   return () => reaches.disconnect();
 }

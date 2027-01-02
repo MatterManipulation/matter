@@ -38,6 +38,20 @@ private const val CSS_INSETS = "css"
 internal fun pageAcceptsCssInsets(page: KeptPage): Boolean =
     page.file("/")?.headers?.get(INSETS_HEADER) == CSS_INSETS
 
+/** What a keyboard `next` tall takes off the page's height: all of it, but under a page that makes its
+ * room itself (`followed`) no more than it took before (`given`). */
+internal fun keyboardRoom(given: Int, next: Int, followed: Boolean): Int = if (followed) minOf(given, next) else next
+
+/** Tells the page how high the keyboard's top is over its foot, and how tall the page is without it, in CSS pixels. */
+internal fun keyboardAt(heights: List<Int>, page: Int, density: Float, motion: String = ""): String =
+    "window.matterKeyboard?.(${heights.map { it / density }}, ${page / density}$motion)"
+
+/** The heights a keyboard goes through on its way, evenly spread over the time it takes. */
+internal fun keyboardWay(from: Int, to: Int, curve: (Float) -> Float): List<Int> =
+    (0..KEYBOARD_STEPS).map { from + ((to - from) * curve(it / KEYBOARD_STEPS.toFloat())).toInt() }
+
+private const val KEYBOARD_STEPS = 24
+
 /** Android's own line between a phone and a tablet, in dp of the smaller side. */
 private const val TABLET_WIDTH_DP = 600
 
