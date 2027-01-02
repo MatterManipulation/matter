@@ -538,8 +538,13 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       mode === readOnlyMode ||
       chosen === readOnlyMode ||
       (its !== undefined && its.mode === its.readOnlyMode);
+    // A helper's or a quark's agent's, never the person's own Plan mode.
+    const held = planning && (deps.bound !== undefined || deps.readOnly === true);
     // Read-only, a call on another computer is no tool of this one's.
-    const tool = planning && there ? MATTER_TOOLS.quarkCall : named;
+    const tool = held && there ? MATTER_TOOLS.quarkCall : named;
+    // A page it shows stands in its own reply, and changes nothing else.
+    if (held && server === MATTER_SERVER && tool === MATTER_TOOLS.htmlRender)
+      return "allow" as const;
     if (server === MATTER_SERVER && tool !== undefined && deps.reads) {
       const unasked = yield* deps.reads();
       // A tool of Matter's that only reads, as its quark declares it: every

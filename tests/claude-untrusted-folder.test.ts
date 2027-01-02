@@ -3,8 +3,16 @@ import { REFUSAL_DIALOG } from "../src/agent/drivers/claude-requests.ts";
 import { TOKEN_VARIABLE } from "../src/agent/drivers/claude-sdk.ts";
 import { MATTER_TOOL_TIMEOUT_S } from "../src/agent/drivers/codex-config.ts";
 import { TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
-import { effectTest } from "./claude-effect.ts";
-import { driverWith, fakeEngine, hostFor, START } from "./claude-harness.ts";
+import { effectTest, flushSdk } from "./claude-effect.ts";
+import {
+  asked,
+  driverWith,
+  fakeEngine,
+  frame,
+  hostFor,
+  START,
+  waitEvent,
+} from "./claude-harness.ts";
 
 /** Everything Claude starts with for a new session in `/work` with Matter's
  * endpoint, in plan mode, but where its settings come from: the whole start,
@@ -46,6 +54,18 @@ const started = (settingSources: string[]) => ({
     [TOKEN_VARIABLE]: "t",
   },
 });
+
+/** The rule for a read-only session's commands, put on and taken off. */
+const HELD = [
+  "applyFlagSettings",
+  {
+    autoMode: {
+      classifyAllShell: true,
+      hard_deny: ["$defaults", expect.stringContaining("read-only")],
+    },
+  },
+];
+const FREE = ["applyFlagSettings", { autoMode: null }];
 
 effectTest(
   "a session that runs nothing its folder brings loads the person's own settings alone, and every other session all three",
@@ -102,21 +122,100 @@ effectTest(
       await session.close("done");
       return engine.calls;
     };
-    const held = [
-      "applyFlagSettings",
-      {
-        autoMode: {
-          classifyAllShell: true,
-          hard_deny: ["$defaults", expect.stringContaining("read-only")],
-        },
-      },
-    ];
-    const free = ["applyFlagSettings", { autoMode: null }];
     const [auto, plan] = ["auto", "plan"].map((mode) => ["setPermissionMode", mode]);
-    // On before plan mode is, off only after: never in plan mode without it.
-    expect(await callsOf(true, "plan")).toEqual([held, auto, free, held, plan]);
-    expect(await callsOf(true, "auto")).toEqual([free, auto, free, held, plan]);
+    expect(await callsOf(true, "plan")).toEqual([HELD, auto, FREE, plan, HELD]);
+    // Nothing is taken off where nothing was put on.
+    expect(await callsOf(true, "auto")).toEqual([auto, plan, HELD]);
     expect(await callsOf(false, "plan")).toEqual([auto, plan]);
+  },
+);
+
+/** Claude Code says it is in `mode` now, which it moved to itself. */
+const movedTo = (mode: "plan" | "auto") => ({
+  type: "system" as const,
+  subtype: "status" as const,
+  status: null,
+  permissionMode: mode,
+  uuid: "00000000-0000-4000-8000-000000000001" as const,
+  session_id: "s-1",
+});
+
+effectTest(
+  "the rule follows plan mode where Claude Code enters or leaves it itself, and a mode it refused changes nothing",
+  async () => {
+    const engine = fakeEngine();
+    const { query } = engine.sdk;
+    engine.sdk.query = (input) => ({
+      ...query(input),
+      setPermissionMode: async () => {
+        throw new Error("refused");
+      },
+    });
+    const { host, events } = hostFor();
+    const session = await driverWith(engine).driver.open(
+      { ...START, mode: "auto", strictReadOnly: true },
+      host,
+    );
+    await expect(session.setMode("plan")).rejects.toThrow();
+    expect(engine.calls).toEqual([]);
+    await engine.say(movedTo("plan"));
+    await waitEvent(events, (event) => event.kind === "mode" && event.mode === "plan");
+    await flushSdk();
+    expect(engine.calls).toEqual([HELD]);
+    await engine.say(movedTo("auto"));
+    await waitEvent(events, (event) => event.kind === "mode" && event.mode === "auto");
+    await flushSdk();
+    expect(engine.calls).toEqual([HELD, FREE]);
+    await session.close("done");
+  },
+);
+
+effectTest("a plan the person carries out goes on only once the rule is off", async () => {
+  const engine = fakeEngine();
+  const { host, events } = hostFor();
+  const session = await driverWith(engine).driver.open(
+    { ...START, mode: "plan", strictReadOnly: true },
+    host,
+  );
+  const prompted = session.prompt([{ kind: "text", text: "Plan it" }], "turn-1", "person");
+  const wrote = await engine.waitWritten(1);
+  await engine.say(frame.echo(wrote.uuid as string));
+  await prompted;
+  const offered = engine.canUseTool("ExitPlanMode", { plan: "Step 1" }, asked("plan-1"));
+  const callsThen = offered.then(() => [...engine.calls]);
+  await waitEvent(events, (event) => event.kind === "proposal");
+  expect(await session.implement("plan-1", "auto")).toEqual({ carriesOn: true });
+  expect(await offered).toMatchObject({ behavior: "allow" });
+  expect(await callsThen).toEqual([HELD, FREE]);
+  await session.close("done");
+});
+
+effectTest(
+  "a rule Claude Code keeps past plan mode is said to the person, and the mode still changes",
+  async () => {
+    const engine = fakeEngine();
+    const { query } = engine.sdk;
+    engine.sdk.query = (input) => {
+      const given = query(input);
+      return {
+        ...given,
+        applyFlagSettings: async (settings) => {
+          if (settings.autoMode === null) throw new Error("not now");
+          return given.applyFlagSettings(settings);
+        },
+      };
+    };
+    const { host, events } = hostFor();
+    const session = await driverWith(engine).driver.open(
+      { ...START, mode: "plan", strictReadOnly: true },
+      host,
+    );
+    await session.setMode("auto");
+    expect(engine.calls).toEqual([HELD, ["setPermissionMode", "auto"]]);
+    expect(
+      await waitEvent(events, (event) => event.kind === "notice" && event.severity === "warning"),
+    ).toMatchObject({ text: expect.stringContaining("Press Restart") });
+    await session.close("done");
   },
 );
 

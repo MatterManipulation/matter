@@ -440,6 +440,24 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
     return modeFor(engine, one.record, yield* boundNow(helper.parent, engine));
   });
 
+  /** Whether `agent` is a helper, or a quark's read-only agent, in its
+   * read-only mode now. The person's own conversation in Plan never is. */
+  const readsOnly = Effect.fn("Helpers.readsOnly")(function* (agent: Starter) {
+    if (agent.kind !== "helper" && !(yield* deps.parent(agent)).untrustedFolder) return false;
+    const { engine } = yield* (yield* reach(agent)).session.view;
+    const mode = agent.kind === "helper" ? yield* bound(agent) : yield* boundNow(agent, engine);
+    return mode === engineSpec(engine).readOnlyMode;
+  });
+  /** Refuses a message from an agent that changes nothing to one that may,
+   * or that works on another computer. */
+  const wider = Effect.fn("Helpers.wider")(function* (agent: Starter, one: Held | FarRow) {
+    if (!(yield* readsOnly(agent)) || (!isFar(one) && (yield* readsOnly(one.address)))) return;
+    return yield* new SubagentInputInvalid({
+      words: "You are read-only, and that subagent may change something",
+      agentHint: "Put what it should do in your reply instead.",
+    });
+  });
+
   /** Its mode set to what it may run in now, which a parent that narrowed
    * since lowers, never above what its starter asked for, and the person's
    * pick whatever its bound: before each of its turns, and as soon as its
@@ -1101,6 +1119,11 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
     const parsed = startInputOf(request.input);
     if (Result.isFailure(parsed)) return yield* parsed.failure;
     const input = parsed.success;
+    if ((request.on || input.isolation === "worktree") && (yield* readsOnly(starter)))
+      return yield* new SubagentInputInvalid({
+        words: "You are read-only, so your subagents work here, in your folder",
+        agentHint: "Leave on and isolation out.",
+      });
     if (request.on) {
       // A tree another computer started here works on no third (one hop).
       if (!startsHere(starter))
@@ -1263,6 +1286,7 @@ export const makeHelpers = Effect.fn("Helpers.make")(function* (deps: HelpersDep
       });
     const { subagent, message } = parsed.success;
     const one = yield* inTree(starter, subagent);
+    yield* wider(starter, one);
     if (isFar(one))
       return yield* calls
         .send(one, message)
