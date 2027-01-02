@@ -919,6 +919,23 @@ it.effect(
     }),
 );
 
+it.effect(
+  "a session that does its task read-only keeps plan mode's sandbox and approvals without Codex planning, and a person's own plan still plans",
+  () =>
+    Effect.gen(function* () {
+      const plan = (yield* (yield* opened({ mode: "plan" })).prompt()).params;
+      const task = (yield* (yield* opened({ mode: "plan", strictReadOnly: true })).prompt()).params;
+      expect(plan.collaborationMode).toMatchObject({ mode: "plan" });
+      expect(task.collaborationMode).toMatchObject({ mode: "default" });
+      expect(task.sandboxPolicy).toEqual({ type: "readOnly", networkAccess: false });
+      for (const each of ["sandboxPolicy", "approvalPolicy", "approvalsReviewer"] as const)
+        expect(task[each]).toEqual(plan[each]);
+      // A side question has no endpoint, and hears Codex's own plan mode.
+      const side = yield* opened({ mode: "plan", strictReadOnly: true, endpoint: undefined });
+      expect((yield* side.prompt()).params.collaborationMode).toMatchObject({ mode: "plan" });
+    }),
+);
+
 it.effect("typed review updates thread settings before starting the inline review", () =>
   Effect.gen(function* () {
     const side = yield* opened({}, { "thread/settings/update": () => ({}) });

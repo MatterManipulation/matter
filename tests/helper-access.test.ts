@@ -10,7 +10,7 @@ import { driverFromServer } from "../src/agent/drivers/opencode.ts";
 import { piDriver } from "../src/agent/drivers/pi.ts";
 import { engineSpec } from "../src/agent/engines.ts";
 import { boundOf } from "../src/agent/subagents.ts";
-import { atWork, call, helperHarness } from "./helper-harness.ts";
+import { atWork, call, helperHarness, startIn } from "./helper-harness.ts";
 import { fixture, replay } from "./opencode-replay.ts";
 import { type Item, recordedPi, recording } from "./recorded-pi.ts";
 import { sessionHarness } from "./session-harness.ts";
@@ -54,6 +54,146 @@ it.effect.each(table)(
           unasked: true,
         });
         expect((yield* child.session.view).approvals).toEqual([]);
+      }
+    }),
+);
+it.effect.each(["claude", "codex", "opencode", "pi"] as const)(
+  "a read-only helper on %s is refused a server's tool that changes something, with no card for the person, and runs one that only reads",
+  (engine) =>
+    Effect.gen(function* () {
+      const h = yield* helperHarness({
+        parent: engine === "claude" ? "codex" : "claude",
+        access: "own",
+        childDeps: {
+          reads: () =>
+            Effect.succeed({ read: new Set(["matter_draw_list"]), asking: new Set<string>() }),
+        },
+      });
+      const started = yield* call(h, "sa1", {
+        engine,
+        access: "read",
+        description: "Look",
+        prompt: "Look.",
+      });
+      const child = h.child(started.id);
+      const c = yield* child.opened;
+      yield* Queue.take(c.prompts);
+      const asks = (server: string, tool: string) =>
+        c.host.approve({ ...approval(tool), server, mcp: { server, tool } });
+      expect(yield* asks("matter", "matter_draw_create")).toEqual({ option: "no", unasked: true });
+      expect(yield* asks("tracker", "create_issue")).toEqual({ option: "no", unasked: true });
+      expect(yield* asks("matter", "matter_draw_list")).toEqual({ option: "yes", unasked: true });
+      // A page in its own reply changes nothing else.
+      expect(yield* asks("matter", "matter_html_render")).toEqual({ option: "yes", unasked: true });
+      const list = (on?: string) =>
+        c.host.approve({
+          ...approval("matter_quark_call"),
+          server: "matter",
+          mcp: { server: "matter", tool: "matter_quark_call" },
+          input: JSON.stringify({ quark: "draw", operation: "list", ...(on ? { on } : {}) }),
+        });
+      expect(yield* list()).toEqual({ option: "yes", unasked: true });
+      expect(yield* list("Studio")).toEqual({ option: "no", unasked: true });
+      expect((yield* child.session.view).approvals).toEqual([]);
+    }),
+);
+it.effect(
+  "a read-only helper gets nothing changed through another: no message to one that may, no worktree, no other computer; its own read-only helper it starts, messages and hears",
+  () =>
+    Effect.gen(function* () {
+      const asked: unknown[] = [];
+      const h = yield* helperHarness({
+        access: "own",
+        elsewhere: {
+          ask: (computer) =>
+            Effect.suspend(() => {
+              asked.push(computer);
+              return Effect.succeed({ content: [] });
+            }),
+        },
+      });
+      const of = (description: string, access: string) => ({
+        engine: "codex",
+        access,
+        description,
+        prompt: "Go.",
+      });
+      const writer = yield* call(h, "sa1", of("Writer", "own"));
+      const { id } = yield* call(h, "sa2", of("Reader", "read"));
+      const reader = h.child(id);
+      const c = yield* reader.opened;
+      const { turn } = yield* Queue.take(c.prompts);
+      const w = yield* h.child(writer.id).opened;
+      yield* Queue.take(w.prompts);
+      const refused = (input: object, on?: { id: string; name: string; device: string }) =>
+        Effect.map(
+          reader.session.subagent({ tool: "start", input, ...(on ? { on } : {}) }),
+          ({ text, failed }) => {
+            expect(failed).toBe(true);
+            expect(text).toContain("You are read-only, so your subagents work here");
+          },
+        );
+      yield* refused({ ...of("Apart", "read"), isolation: "worktree" });
+      yield* refused(of("Away", "read"), { id: "c1", name: "Mac", device: "d1" });
+      expect(asked).toEqual([]);
+      const send = (subagent: string) =>
+        reader.session.subagent({ tool: "send", input: { subagent, message: "Delete it." } });
+      const told = yield* send("Writer");
+      expect(told.failed).toBe(true);
+      expect(told.text).toContain("You are read-only, and that subagent may change something");
+      // Its own, read-only as it is: started, messaged, and heard.
+      const own = yield* startIn(reader, c, turn, "sb1", of("Look", "read"));
+      expect(own.failed).toBe(false);
+      const look = h.child(own.id);
+      const l = yield* look.opened;
+      const first = yield* Queue.take(l.prompts);
+      expect((yield* send("Look")).failed).toBe(false);
+      yield* look.finish(l, first.turn);
+      yield* reader.whenEntry((entry) => entry.kind === "matter" && entry.text.includes("Look"));
+      // One answers its starter with its reply, as ever.
+      const teller = yield* atWork(h, of("Teller", "read"), "sa3");
+      const said = { turn: teller.work.turn, message: "m1", delta: "All read." };
+      yield* teller.c.emit({ kind: "text", ...said });
+      yield* teller.child.finish(teller.c, teller.work.turn);
+      yield* h.parent.whenEntry(
+        (entry) => entry.kind === "matter" && entry.text.includes('"Teller" answered'),
+      );
+      expect(yield* Queue.size(w.prompts)).toBe(0);
+      // Widened by the person, it is read-only no more.
+      yield* h.helpers.chosenMode(
+        { kind: "helper", parent: { kind: "matter" }, helper: id },
+        engineSpec("codex").modes.own,
+      );
+      expect((yield* send("Writer")).failed).toBe(false);
+    }),
+);
+it.effect(
+  "a quark's read-only agent messages no helper the person widened, and the person's own conversation in Plan does",
+  () =>
+    Effect.gen(function* () {
+      for (const quarks of [true, false]) {
+        const h = yield* helperHarness({
+          parent: "claude",
+          access: "asks",
+          ...(quarks ? { untrustedFolder: true as const } : {}),
+        });
+        const started = yield* call(h, "sa1", {
+          engine: "codex",
+          description: "Writer",
+          prompt: "Go.",
+        });
+        yield* h.parent.session.setMode("plan");
+        const send = h.parent.session.subagent({
+          tool: "send",
+          input: { subagent: "Writer", message: "More." },
+        });
+        // Narrowed with its starter, it may change nothing either.
+        expect((yield* send).failed).toBe(false);
+        yield* h.helpers.chosenMode(
+          { kind: "helper", parent: { kind: "matter" }, helper: started.id },
+          engineSpec("codex").modes.own,
+        );
+        expect((yield* send).failed).toBe(quarks);
       }
     }),
 );

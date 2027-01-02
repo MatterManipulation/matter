@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { matterFailure } from "../../sdk/coded-error.ts";
 import { failureAccount, problemOf } from "../../sdk/errors.ts";
@@ -117,6 +118,20 @@ const approvedFailure = Schema.Union([EngineEnded, EngineRefused, EngineUnreadab
 const ERROR_RESULT_PREFIX = /^Claude Code returned an error result:\s*/;
 const TRY_OR_SIGN_IN = "Try again, or sign in to Claude.";
 const DIDNT_START = "Claude didn't start";
+/** Plan mode's workflow for a session that does its task (`SessionStart.strictReadOnly`). */
+const DOES_TASK =
+  "Your task wants its result, not a plan. Do it now with what only reads, running none of the folder's own code, and end your turn with the result itself as your reply. Write no plan file and don't call ExitPlanMode. What would change something you don't do: say so in your reply.";
+/** In plan mode Claude Code's own classifier decides each command, without
+ * asking Matter, and lets one that writes through (seen on 2.1.358). This is
+ * its rule for a session that is `strictReadOnly`; every command goes to it,
+ * those the person always allows too. */
+const READ_ONLY_COMMANDS = {
+  classifyAllShell: true,
+  hard_deny: [
+    "$defaults",
+    "Changing something by a shell command, in this read-only session: creating, editing, moving or deleting a file, changing a repository, installing, sending data out, starting or stopping a service, or running a script, build or test of the folder's own, which may do any of it, whoever asked for it. A command that only reads or prints is fine, and this says nothing about tools other than the shell.",
+  ],
+};
 
 function claudeWords(cause: unknown): string | undefined {
   if (!(cause instanceof Error)) return undefined;
@@ -381,6 +396,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
           ? { resume }
           : { sessionId: id }),
       permissionMode: mode,
+      ...(start.strictReadOnly && endpoint ? { planModeInstructions: DOES_TASK } : {}),
       allowDangerouslySkipPermissions: true,
       ...(model && model !== DEFAULT ? { model } : {}),
       ...(effort && effort !== DEFAULT ? { effort: effort as EffortLevel } : {}),
@@ -420,6 +436,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
         startCallback(pending.answerPlan(WITHDRAWN));
       host.emit(event);
       startCallback(host.flush);
+      if (event.kind === "mode") startCallback(holdCommands(event.mode));
       if (event.kind === "tool" || event.kind === "turn-ended") void process?.look();
     }
   }
@@ -675,6 +692,34 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     yield* native("stop_task", () => engine.stopTask(task));
     return { stopped: true };
   });
+  const ruling = yield* Semaphore.make(1);
+  let ruled = false;
+  /** The rule for a read-only session's commands, on in plan mode alone,
+   * whoever changed the mode (`emit`). Never among the options it starts with:
+   * those outlast a mode. A Claude Code that refuses it goes on without; one
+   * that keeps it past plan mode is said to the person. */
+  const holdCommands = (mode: string) =>
+    Effect.gen(function* () {
+      const rules = start.strictReadOnly === true && mode === ENGINES.claude.readOnlyMode;
+      if (rules === ruled) return;
+      yield* native("apply_flag_settings", () =>
+        engine.applyFlagSettings({ autoMode: rules ? READ_ONLY_COMMANDS : null }),
+      );
+      ruled = rules;
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          log(`its rule for commands didn't change: ${failureAccount(error)}`);
+          if (ruled)
+            emit({
+              kind: "notice",
+              severity: "warning",
+              text: "Claude may still refuse commands that change something, as in Plan. Press Restart, among the agent's controls.",
+            });
+        }),
+      ),
+      Semaphore.withPermits(ruling, 1),
+    );
   const setMode = Effect.fn("ClaudeSession.setMode")(function* (mode: string) {
     if (!isMode(mode))
       return yield* new ModeRefused({ message: `Claude has no permission mode ${mode}` });
@@ -688,6 +733,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
         engine.setModel(modelId(model)),
       );
     stream.modeIs(mode);
+    yield* holdCommands(mode);
   });
   const implement = Effect.fn("ClaudeSession.implement")(function* (
     proposalId: string,
@@ -695,6 +741,8 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
   ) {
     if (!isMode(mode) || mode === ENGINES.claude.readOnlyMode)
       return yield* new ModeRefused({ message: `Implement can't leave plan mode for ${mode}` });
+    // Off before the plan goes on: its first command may come at once.
+    if (Ref.getUnsafe(pending.proposal)?.id === proposalId) yield* holdCommands(mode);
     // Answer only the plan the person reviewed, carrying its original input.
     const carriesOn = yield* pending.answerPlan(
       {
@@ -971,6 +1019,7 @@ export const openClaudeSession = Effect.fn("ClaudeSession.open")(function* (
     });
     const init = yield* startNative("initialize", () => engine.initializationResult());
     models = init.models;
+    yield* holdCommands(start.mode);
     if (model !== DEFAULT && models.some((entry) => entry.value === model))
       yield* startNative("set_model", () => engine.setModel(modelId(model)));
     stream.allCommands = init.commands;

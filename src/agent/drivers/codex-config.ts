@@ -56,7 +56,8 @@ export const MODES_ON_CODEX = {
   },
   // Changes nothing itself: the sandbox refuses a write, and only an MCP
   // server's request may ask, answered as Matter's policy for the mode says.
-  // The read-only agent's mode too.
+  // The read-only agent's mode too, and a helper's, without the collaboration
+  // mode: they do their task (`SessionStart.strictReadOnly`).
   [PLAN]: {
     name: "Plan",
     description: PLAN_DESCRIPTION,
@@ -105,6 +106,8 @@ export interface Settings {
   fast: boolean | undefined;
   fastAtStart: boolean;
   mode: Mode;
+  /** Its read-only mode does its task rather than plan it (`SessionStart.strictReadOnly`). */
+  doesTask: boolean;
 }
 
 export function catalogue(settings: Settings, models: codex.Model[], skills: Skill[]): Catalogue {
@@ -228,7 +231,7 @@ export function turnSettings(settings: Settings, models: codex.Model[]) {
     sandboxPolicy: policy.sandboxPolicy,
     // It overrides model and effort, so it carries them too.
     collaborationMode: {
-      mode: policy.collaboration,
+      mode: settings.doesTask ? "default" : policy.collaboration,
       settings: { model, reasoning_effort: effort ?? null, developer_instructions: null },
     },
     ...(fast === undefined ? {} : { serviceTier: fast && tier ? tier.id : null }),
