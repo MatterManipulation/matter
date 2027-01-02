@@ -23,10 +23,11 @@ import type * as Scope from "effect/Scope";
 import { type EngineCall, engineCallOf } from "../agent/protocol.ts";
 import type { QuarkDescriptor } from "../sdk/contracts.ts";
 import { QUARK_LIMITS } from "../sdk/limits.ts";
-import { MATTER_INSTRUCTIONS } from "../sdk/matter-instructions.ts";
+import { MATTER_BRIEF, MATTER_INSTRUCTIONS } from "../sdk/matter-instructions.ts";
 import { cardOfResource, cardResource, MCP_APPS } from "../sdk/mcp-apps.ts";
 import { failureContent } from "../sdk/mcp-results.ts";
 import {
+  BRIEF_HEADER,
   ECHO_HEADER,
   OWN_TOOLS_HEADER,
   TOOL_NAME_HEADER,
@@ -181,7 +182,9 @@ export const mcpAnswer = ({
       const told = bearer === "outside" ? yield* main.outsideTold : "";
       const sent = request.headers[ECHO_HEADER.name];
       const echo = typeof sent === "string" && ECHO_HEADER.word.test(sent) ? sent : "";
-      const instructions = [MATTER_INSTRUCTIONS, told, echo].filter(Boolean).join("\n\n");
+      const brief = request.headers[BRIEF_HEADER.name] === BRIEF_HEADER.value;
+      const own = brief ? MATTER_BRIEF : MATTER_INSTRUCTIONS;
+      const instructions = [own, told, echo].filter(Boolean).join("\n\n");
       const mcp = new Server(
         { name: "matter", version: main.version },
         {

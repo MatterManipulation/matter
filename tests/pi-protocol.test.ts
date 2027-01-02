@@ -16,8 +16,9 @@ import {
 import { connect, framer, type PiRecord } from "../src/agent/drivers/pi-rpc.ts";
 import { NO_TURN, type PiTurns, step, turnEnd } from "../src/agent/drivers/pi-turns.ts";
 
-import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
+import { MATTER_BRIEF, MATTER_TOLD } from "../src/sdk/matter-instructions.ts";
 import {
+  BRIEF_HEADER,
   ECHO_HEADER,
   TOOL_NAME_HEADER,
   TOOL_NAME_META,
@@ -45,11 +46,23 @@ describe("Matter's gate in Pi", () => {
     // Pi 1.5.0's ModelsError: a structured code beside its words.
     const failure = (code: string) =>
       Promise.reject(Object.assign(new Error("OAuth refresh failed for anthropic"), { code }));
-    expect((await gate.starts("anthropic", () => failure("oauth"))).map(gateNotice)).toEqual([
+    const told = async (auth: () => Promise<unknown>) =>
+      (await gate.starts("anthropic", auth)).told.map(gateNotice);
+    expect(await told(() => failure("oauth"))).toEqual([
       { gate: "matter", signIn: "failed", provider: "anthropic" },
     ]);
-    expect(await gate.starts("anthropic", () => failure("auth"))).toEqual([]);
-    expect(await gate.starts("anthropic", async () => ({ auth: { apiKey: "k" } }))).toEqual([]);
+    expect(await told(() => failure("auth"))).toEqual([]);
+    expect(await told(async () => ({ auth: { apiKey: "k" } }))).toEqual([]);
+  });
+
+  test("every run that reaches Matter has its instructions in Pi's system prompt; one that doesn't has none", async () => {
+    const signedIn = async () => ({ auth: { apiKey: "k" } });
+    const sections = async (env?: Record<string, string>) =>
+      (await (await loadGate(tools, env)).starts("anthropic", signedIn)).sections;
+    expect(
+      await sections({ [ENDPOINT_URL]: "http://matter.test/mcp", [ENDPOINT_TOKEN]: "t" }),
+    ).toEqual({ matter: MATTER_TOLD });
+    expect(await sections()).toEqual({});
   });
 
   test("Pi's own reads run unasked; the same name from anyone else is asked", async () => {
@@ -115,9 +128,7 @@ describe("Matter's gate in Pi", () => {
     expect(await identity(matter)).toEqual({ server: "matter", tool: "matter_window_open" });
     // A server of the person's that took the name: Pi drops Matter's then.
     expect(await identity({ name: matter.name })).toBeUndefined();
-    expect(
-      await identity({ name: matter.name, instructions: MATTER_INSTRUCTIONS }),
-    ).toBeUndefined();
+    expect(await identity({ name: matter.name, instructions: MATTER_BRIEF })).toBeUndefined();
     // One that heard an earlier session's word.
     expect(await identity(earlier.matterSpace())).toBeUndefined();
     expect(await identity({ ...matter, name: "mcp__matter" })).toBeUndefined();
@@ -139,6 +150,7 @@ describe("Matter's gate in Pi", () => {
             [TOOL_NAME_HEADER.name]: TOOL_NAME_HEADER.value,
             // The form the endpoint says back.
             [ECHO_HEADER.name]: expect.stringMatching(ECHO_HEADER.word),
+            [BRIEF_HEADER.name]: BRIEF_HEADER.value,
             [TOOLS_FOLLOW_HEADER.name]: TOOLS_FOLLOW_HEADER.value,
           },
           exposure: "deferred",

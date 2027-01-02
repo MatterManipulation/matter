@@ -24,11 +24,12 @@ import { relay } from "../src/sdk/build/mcp-bridge.ts";
 import { validateToolSchema } from "../src/sdk/build/validate-tool-json-schema.ts";
 import { inputJsonSchema } from "../src/sdk/build/wire-json-schema.ts";
 import { commandLine } from "../src/sdk/commands.ts";
-import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
+import { MATTER_BRIEF, MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
 import { MATTER_TOOL_NAMES, MATTER_TOOLS } from "../src/sdk/matter-names.ts";
 import { personSkillsFolder } from "../src/sdk/person-skills-folder.ts";
 import { type AnyMethodRef, SERVICE } from "../src/sdk/service.ts";
 import {
+  BRIEF_HEADER,
   ECHO_HEADER,
   OWN_TOOLS_HEADER,
   TOOL_NAME_HEADER,
@@ -355,6 +356,11 @@ it.live(
       const word = "0123456789abcdef".repeat(2);
       const echo = (value: string) => ({ [ECHO_HEADER.name]: value });
       expect(await instructions(echo(word))).toBe(`${MATTER_INSTRUCTIONS}\n\n${word}`);
+      // An engine that cuts or repeats them gets a line, Pi's word still the last.
+      const brief = { [BRIEF_HEADER.name]: BRIEF_HEADER.value };
+      expect(await instructions(brief)).toBe(MATTER_BRIEF);
+      expect(await instructions({ ...brief, ...echo(word) })).toBe(`${MATTER_BRIEF}\n\n${word}`);
+      expect(MATTER_BRIEF).not.toContain("\n");
       // Pi puts the instructions' first line in its prompt: the word is never in it.
       expect(MATTER_INSTRUCTIONS).not.toContain("\n");
       for (const other of [

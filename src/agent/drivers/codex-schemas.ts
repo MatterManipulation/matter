@@ -217,6 +217,7 @@ export const configRead = Schema.Struct({
       model: Schema.optional(Schema.NullOr(Schema.String)),
       model_reasoning_effort: Schema.optional(Schema.NullOr(Schema.String)),
       service_tier: Schema.optional(Schema.NullOr(Schema.String)),
+      developer_instructions: Schema.optional(Schema.NullOr(Schema.String)),
     }),
     [Schema.Record(Schema.String, Schema.Unknown)],
   ),

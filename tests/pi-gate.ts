@@ -8,7 +8,7 @@ import {
   gateAsk,
   PI_GATE_SOURCE,
 } from "../src/agent/drivers/pi-gate.ts";
-import { MATTER_INSTRUCTIONS } from "../src/sdk/matter-instructions.ts";
+import { MATTER_BRIEF } from "../src/sdk/matter-instructions.ts";
 import { ECHO_HEADER } from "../src/sdk/tool-names.ts";
 import type { Item } from "./recorded-pi.ts";
 
@@ -59,18 +59,19 @@ export async function loadGate(tools: Tool[], env: Record<string, string> = {}) 
     return { result, asked: titles.map(gateAsk) };
   };
   /** A run starts on `provider`'s model, whose sign-in Pi resolves as `auth`
-   * does: what the gate tells Matter of it. */
+   * does: what the gate tells Matter of it, and adds to Pi's system prompt. */
   const starts = async (provider: string, auth: () => Promise<unknown>) => {
     const told: string[] = [];
+    const sections: Record<string, string> = {};
     await handlers.get("before_agent_start")?.(
-      {},
+      { systemPromptOptions: { sections } },
       {
         model: { provider, id: "a-model" },
         modelRegistry: { getProviderAuth: auth },
         ui: { notify: (message: string) => void told.push(message) },
       },
     );
-    return told;
+    return { told, sections };
   };
   /** The namespace Pi gives the tools of the server the gate registered, with
    * the instructions Matter's endpoint answers the gate's word with. */
@@ -78,7 +79,7 @@ export async function loadGate(tools: Tool[], env: Record<string, string> = {}) 
     const [name, config] = servers[0] ?? [];
     return {
       name: `mcp__${name}`,
-      instructions: `${MATTER_INSTRUCTIONS}\n\n${config?.headers[ECHO_HEADER.name]}`,
+      instructions: `${MATTER_BRIEF}\n\n${config?.headers[ECHO_HEADER.name]}`,
     };
   };
   return { servers, commands, call, starts, matterSpace };

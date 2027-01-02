@@ -53,3 +53,9 @@ export const TOOLS_FOLLOW_HEADER = { name: "x-matter-tools-follow", value: "1" }
  * quark's are reached by matter_quark_operations and matter_quark_call. A word
  * about the client, never a grant: a quark's tool called by name still runs. */
 export const OWN_TOOLS_HEADER = { name: "x-matter-own-tools", value: "1" } as const;
+
+/** Says the engine behind the requests cuts a server's instructions or says
+ * them again with every tool, as Codex and Pi do: it gets one line
+ * (`MATTER_BRIEF`), and its driver puts the whole in the engine's own prompt
+ * (`MATTER_TOLD`). A word about the client, never a grant. */
+export const BRIEF_HEADER = { name: "x-matter-brief", value: "1" } as const;

@@ -731,6 +731,11 @@ export interface EngineDriver {
    * Matter refuses such a start on an engine that can't
    * (`READ_ONLY_FOLDER_UNSUPPORTED`), before any session of it starts there. */
   readonly untrustedFolders: boolean;
+  /** Matter's instructions as it gives them to its sessions itself, where its
+   * engine cuts or repeats the endpoint's (`BRIEF_HEADER`): a conversation
+   * begun before is told them, as any is told instructions that changed.
+   * Empty where every run has them, one begun before too: none is told. */
+  readonly announced?: string;
   /** What it needs before its first use, readied before any deadline that
    * waits for its catalogue or a conversation's start begins. */
   readonly firstUse?: EngineFirstUse;

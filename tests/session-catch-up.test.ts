@@ -382,6 +382,35 @@ it.effect(
 );
 
 it.effect(
+  "what a session was told is told once, messages queued behind it too, where noting it fails; taken up again, once more",
+  () =>
+    Effect.gen(function* () {
+      const deps = { announced: "Matter now." };
+      const h = yield* sessionHarness(
+        {},
+        { saved: { origin: resume, seen: null, told: digest("Matter before.") }, deps },
+      );
+      h.disk.beforeSession = (file) =>
+        file.told === digest("Matter now.")
+          ? Promise.reject(new Error("The disk is full"))
+          : Promise.resolve();
+      yield* h.session.send({ text: "One" });
+      const c = yield* h.opened;
+      const one = yield* Queue.take(c.prompts);
+      yield* h.session.send({ text: "Two" });
+      yield* h.session.send({ text: "Three" });
+      expect(textOf(one)).toContain("Matter now.");
+      yield* h.finish(c, one.turn);
+      const two = yield* Queue.take(c.prompts);
+      expect(textOf(two)).not.toContain("Matter now.");
+      yield* h.finish(c, two.turn);
+      expect(h.saved().told).toBe(digest("Matter before."));
+      const back = yield* sessionHarness({}, { saved: h.saved(), written: h.disk.text, deps });
+      expect(yield* reply(back, "Go on")).toContain("Matter now.");
+    }),
+);
+
+it.effect(
   "a session the engine began of its own, as Claude's /clear does, is the one saved to take up again, and hears the instructions again before its next prompt",
   () =>
     Effect.gen(function* () {

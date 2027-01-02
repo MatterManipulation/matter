@@ -376,6 +376,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       ? (list: readonly ConversationAddress[]) =>
           list.some((each) => sameConversation(each, starter))
       : undefined;
+    const on = yield* driver(engine, of.owner);
     return yield* makeEngineSession({
       engine,
       transcript: of.journal,
@@ -385,14 +386,14 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       installed: () => engineOf(engine).installed,
       // A read-only agent saved its mode when made, so it stays read-only.
       startMode: () => startMode(engine, settings.ref.current.access),
-      driver: yield* driver(engine, of.owner),
+      driver: on,
       ...(notices.get(engine) ? { notice: notices.get(engine) } : {}),
       ...(of.token
         ? {
             endpoint: { url: mcp.url, token: of.token },
             toolsMoved: Ref.get(toolsMoved),
             // A helper's first prompt is its task alone.
-            ...(of.helper ? {} : { announced: ANNOUNCED }),
+            ...(of.helper ? {} : { announced: on.announced ?? ANNOUNCED }),
             continues,
             ...(starter
               ? {

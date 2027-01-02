@@ -8,7 +8,8 @@ import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import { expect } from "vitest";
 import { MATTER_TOOL_TIMEOUT_S } from "../src/agent/drivers/codex-config.ts";
-import { TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
+import { MATTER_TOLD } from "../src/sdk/matter-instructions.ts";
+import { BRIEF_HEADER, TOOLS_FOLLOW_HEADER } from "../src/sdk/tool-names.ts";
 import { server } from "./codex-test-server.ts";
 import { opened, START } from "./codex-test-session.ts";
 import { accessAsOption, setEveryChoice } from "./every-choice.ts";
@@ -37,7 +38,7 @@ it.effect(
       expect((yield* side.request("thread/start")).params).toEqual({
         cwd: "/work",
         // Nothing of the person's Codex setup is overridden: its question
-        // tools are theirs, as are its developer instructions.
+        // tools are theirs, and its developer instructions go before Matter's.
         config: {
           mcp_servers: {
             matter: {
@@ -45,6 +46,7 @@ it.effect(
               http_headers: {
                 Authorization: "Bearer endpoint-token",
                 [TOOLS_FOLLOW_HEADER.name]: TOOLS_FOLLOW_HEADER.value,
+                [BRIEF_HEADER.name]: BRIEF_HEADER.value,
               },
               // Codex asks before each of Matter's tools not marked read-only,
               // and the mode's approval policy says who answers.
@@ -57,6 +59,7 @@ it.effect(
         approvalPolicy: "on-request",
         approvalsReviewer: "auto_review",
         sandbox: "workspace-write",
+        developerInstructions: MATTER_TOLD,
       });
       expect(side.session.id).toBe("thread");
       expect(side.session.fresh).toBe(true);
@@ -128,7 +131,9 @@ it.effect.each([
         expect(side.session.fresh).toBe(false);
       }
       const start = yield* side.request(resume ? "thread/resume" : "thread/start");
-      expect(start.params.developerInstructions).toBeUndefined();
+      expect(start.params.developerInstructions).toBe(
+        `Keep the person's instructions.\n\n${MATTER_TOLD}`,
+      );
       expect(JSON.stringify(start.params.config)).not.toContain("request_user_input");
       expect(start.params).toMatchObject({
         approvalPolicy,
@@ -374,18 +379,17 @@ it.effect("a refused resume is session gone and ends the acquired process", () =
     yield* Deferred.await(side.released);
   }),
 );
+const FORKED = {
+  thread: { id: "forked" },
+  model: "gpt-6-luna",
+  reasoningEffort: "low",
+  serviceTier: null,
+};
 it.effect(
   "a saved thread forks at the exact turn in the requested folder and can be ephemeral",
   () =>
     Effect.gen(function* () {
-      const side = yield* server({
-        "thread/fork": () => ({
-          thread: { id: "forked" },
-          model: "gpt-6-luna",
-          reasoningEffort: "low",
-          serviceTier: null,
-        }),
-      });
+      const side = yield* server({ "thread/fork": () => FORKED });
       const session = yield* available(side.driver.fork)(
         {
           ...START,
@@ -401,10 +405,23 @@ it.effect(
         lastTurnId: "checkpoint",
         ephemeral: true,
         excludeTurns: true,
+        developerInstructions: MATTER_TOLD,
       });
       expect(session.id).toBe("forked");
       expect(session.fresh).toBe(false);
     }),
+);
+it.effect(
+  "a side question, a fork that reaches no tools of Matter's, leaves Codex's instructions be",
+  () =>
+    Effect.gen(function* () {
+      const side = yield* server({ "thread/fork": () => FORKED });
+      const { endpoint: _endpoint, ...start } = START;
+      const from = { session: "saved", at: "checkpoint", folder: "/work" };
+      yield* available(side.driver.fork)({ ...start, from, ephemeral: true }, fakeHost());
+      const { params } = yield* side.request("thread/fork");
+      expect(params).not.toHaveProperty("developerInstructions");
+    }).pipe(Effect.scoped),
 );
 it.effect("a signed out account fails visibly and releases the process", () =>
   Effect.gen(function* () {
