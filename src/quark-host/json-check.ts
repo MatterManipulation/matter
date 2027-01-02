@@ -88,6 +88,11 @@ export class JsonCheck {
       validate = this.ajv.compile(checkable(schema) as object);
       this.compiled.set(key, validate);
     }
-    return validate(value) ? undefined : this.ajv.errorsText(validate.errors, { dataVar: name });
+    if (validate(value)) return undefined;
+    // Ajv says an object has fields too many, but not which.
+    for (const error of validate.errors ?? [])
+      if (error.keyword === "additionalProperties")
+        error.message += ` ('${error.params.additionalProperty}')`;
+    return this.ajv.errorsText(validate.errors, { dataVar: name });
   }
 }
