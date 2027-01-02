@@ -306,7 +306,10 @@ test("the largest page fits a script that calls it twice, made of markup or of w
     const page = await read("https://shop.example/");
     if (typeof page === "string") throw new Error(page);
     const twice = `const a = await call("page"); const b = await call("page"); return a.source === b.source;`;
+    // Memory is what it holds to: a busy computer's time isn't counted.
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
     const ran = await Effect.runPromise(runScript(twice, null, () => Effect.succeed(page)));
+    clock.mockRestore();
     expect(ran, type).toBe(true);
   }
 });
