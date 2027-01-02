@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect } from "react";
-import { useEscapeToClose } from "../escape-stack.ts";
+import { useEscapeLayer } from "../escape-core.ts";
 import { holdFocus } from "../focus-back.ts";
 import { onKeyboardGone } from "../keyboard-gone.ts";
 import { useFinger } from "./use-finger.ts";
@@ -13,9 +13,10 @@ export interface Rest {
 
 /**
  * What opens and closes the box of `element`. Its `words` open it as they take
- * the focus, and a touch on its line beside them does. It closes at Back and
- * Escape, at a tap on the transcript, and as the keyboard is dismissed while
- * nothing else of the box is in use. Open is state, never where the focus is:
+ * the focus, and a touch on its line beside them does. It closes at the
+ * system's Back and Escape, at a tap on the transcript, and as the keyboard is
+ * dismissed while nothing else of the box is in use; the arrow in the page's
+ * head closes it and goes back. Open is state, never where the focus is:
  * a menu of the box takes the focus, and a phone hides its keyboard with the
  * focus kept. Without `rest` (a page with room, a conversation not started
  * yet) the box is always whole.
@@ -46,10 +47,11 @@ export function useResting(
     // The words let the keyboard go, so the next touch brings it back.
     if (element?.contains(document.activeElement)) holdFocus(element.closest(".conversation"));
   });
-  useEscapeToClose(
+  useEscapeLayer(
     () => close(),
     open,
     () => element,
+    { onWay: true },
   );
   // The person types in it as the page becomes compact: it stays open.
   const inUse = useEffectEvent(() => element?.contains(document.activeElement));

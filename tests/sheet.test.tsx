@@ -530,6 +530,28 @@ test("the keyboard put away in a sheet leaves the message box it was opened from
   expect(rests).toEqual([false]);
 });
 
+test("the head's arrow closes an opened message box and goes back at once; the system's Back only closes it", async () => {
+  const rests: boolean[] = [];
+  const rest = { open: true, setOpen: (open: boolean) => void rests.push(open) };
+  function Box() {
+    const [box, setBox] = useState<HTMLElement | null>(null);
+    const words = useRef<HTMLTextAreaElement>(null);
+    useResting(rest, box, words);
+    return (
+      <div ref={setBox}>
+        <textarea ref={words} />
+      </div>
+    );
+  }
+  await draw(<Box />);
+  await act(async () => container.querySelector("textarea")?.focus());
+  // Nothing is left on top, so the same press goes back.
+  await act(async () => expect(dismissTop(container, true)).toBe("none"));
+  expect(rests).toEqual([false]);
+  await act(async () => expect(dismissTop(container)).toBe("closed"));
+  expect(rests).toEqual([false, false]);
+});
+
 test("a choice in a dialog over all of Matter keeps the focus in its own sheet", async () => {
   document.documentElement.dataset.hand = "";
   try {

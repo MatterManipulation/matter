@@ -17,6 +17,9 @@ interface Closer {
   root: boolean;
   /** Over the page and none of it (a phone's card): the page's own arrow passes it by. */
   aside: boolean;
+  /** No place to go back from (an opened message box): the page's own arrow closes
+   * it on its way, and goes on. */
+  onWay: boolean;
 }
 const closers: Closer[] = [];
 let attached = false;
@@ -52,7 +55,7 @@ function closeTopmost(event: KeyboardEvent): void {
  *  (`@matter/ui/host`). Turning `enabled` off withdraws it without unmounting; `held`, while
  *  true, keeps the layer on top but closes nothing (a sheet at work); `root` marks a
  *  root (home, a window's list), which the page's Back leaves in place (`dismissTop`);
- *  `aside`, one the arrow in the page's head passes by. */
+ *  `aside`, one the arrow in the page's head passes by; `onWay`, one it closes as it goes on. */
 export function useEscapeLayer(
   onClose: () => void,
   enabled = true,
@@ -61,7 +64,8 @@ export function useEscapeLayer(
     held = false,
     root = false,
     aside = false,
-  }: { held?: boolean; root?: boolean; aside?: boolean } = {},
+    onWay = false,
+  }: { held?: boolean; root?: boolean; aside?: boolean; onWay?: boolean } = {},
 ): void {
   const close = useEffectEvent(onClose);
   const inside = useEffectEvent(() => within?.() ?? null);
@@ -81,6 +85,7 @@ export function useEscapeLayer(
       held: () => holding(),
       root,
       aside,
+      onWay,
     };
     closers.push(closer);
     changed();
@@ -89,7 +94,7 @@ export function useEscapeLayer(
       if (at >= 0) closers.splice(at, 1);
       changed();
     };
-  }, [enabled, root, aside]);
+  }, [enabled, root, aside, onWay]);
 }
 
 /** Whether an open layer takes an Escape pressed at `target`. */
@@ -105,15 +110,15 @@ export type Dismissed = "closed" | "held" | "none";
  * whose drawers, sheets and Find are its; none while home shows over every
  * window). One out of reach, under what covers it, is no layer then. None
  * under a root with nothing open in it or over it. For the `arrow` in the
- * page's head, none that is `aside`.
+ * page's head, none that is `aside`, nor one it has closed already (`gone`).
  */
-function onTop(scope: Element | null, arrow = false): Closer | undefined {
+function onTop(scope: Element | null, arrow = false, gone?: Closer): Closer | undefined {
   // A window's sheets are drawn beside its frame, in the one place of both.
   const place = scope?.closest("[data-window-id]") ?? scope;
   /** Where a window's root was met: what is under it is out of Back's reach. */
   let root: Element | undefined;
   for (const closer of closers.toReversed()) {
-    if (arrow && closer.aside) continue;
+    if (closer === gone || (arrow && closer.aside)) continue;
     const within = closer.within?.();
     if (within?.closest("[inert]")) continue;
     if (within && !(place !== null && (within.contains(place) || place.contains(within)))) continue;
@@ -139,7 +144,11 @@ export const topWithin = (scope: Element | null): Element | null =>
 /** Dismisses what is on top for the page's Back: a layer at work stays and
  * answers `held`; a root, or nothing open, `none`. */
 export function dismissTop(scope: Element | null, arrow = false): Dismissed {
-  const top = onTop(scope, arrow);
+  let top = onTop(scope, arrow);
+  if (arrow && top?.onWay) {
+    top.close();
+    top = onTop(scope, arrow, top);
+  }
   if (!top) return "none";
   if (top.held()) return "held";
   top.close();
