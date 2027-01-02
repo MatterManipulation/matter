@@ -428,6 +428,7 @@ export const makeAgent = Effect.fn("Agent.make")(function* (
       // Offered as it rests, which isn't a use: its start's use reads it.
       catalogue: () => catalogueOf(engine).read("listing"),
       cwd: of.cwd,
+      conversation: of.files.folder,
       ...(of.readOnly ? { readOnly: true } : {}),
       ...(of.untrustedFolder ? { untrustedFolder: true as const } : {}),
       ...(of.declinePlans ? { declinePlans: of.declinePlans } : {}),

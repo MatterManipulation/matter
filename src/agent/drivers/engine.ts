@@ -434,6 +434,9 @@ export interface SessionStart {
    * names them `matter-<quark>:<skill>` (`QUARK_PACKAGE.claudePlugin`). None
    * for a side question. */
   readonly skills?: readonly string[];
+  /** The folder Matter keeps the conversation in: no other's, and the same at
+   * each start, so it can name what an engine must find in one place. */
+  readonly conversation?: string;
   /** Conversation instructions to attach natively when the engine supports
    * appending to its system prompt on session open (e.g. Antigravity). */
   readonly instructions?: string;
