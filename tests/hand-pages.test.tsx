@@ -615,6 +615,15 @@ test("a finger from the left edge carries the item, and settles by how far and h
   expect(motions.of(item().parentElement)?.duration).toBeLessThan(280);
 });
 
+test("a finger's whole way heard at once, as a phone that stalls tells it, counts from where it came down", async () => {
+  await start(atNorth);
+  await finger("pointerdown", 10, 300, 0);
+  await finger("pointermove", 310, 302, 120);
+  expect(itemAway()).toBeGreaterThan(0.7);
+  await finger("pointerup", 310, 302, 124);
+  expect(shown()).toBe("list");
+});
+
 test("a finger that goes down the page, or starts inside it, moves nothing", async () => {
   await start(atNorth);
   await finger("pointerdown", 10, 300);

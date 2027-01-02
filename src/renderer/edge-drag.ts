@@ -73,7 +73,8 @@ export function followEdge({
         if (at.frame.isConnected) at.frame.setPointerCapture?.(pointerId);
         taken = true;
         grip = pages?.hold();
-        from = { x: next.clientX, y: next.clientY };
+        // From where that showed, not from here: a phone that stalls tells its whole way at once.
+        from = { ...from, x: from.x + LOCK };
       }
       track = [
         ...track.filter((each) => next.timeStamp - each.at <= SPEED_MS),
