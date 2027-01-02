@@ -117,12 +117,6 @@ const installQuark = (
         quark.running && quark.tools.length && quark.guidance === undefined
           ? {
               ...quark,
-              // Its first window's ID, so an agent looks without waiting to read it.
-              ...(request.caller.kind !== "computer" && Object.keys(quark.views).length
-                ? {
-                    window: `quark:${quark.id}: ${MATTER_TOOLS.open} and then ${MATTER_TOOLS.screenshot} of it can go in one turn.`,
-                  }
-                : {}),
               reach:
                 request.caller.kind === "computer"
                   ? `Call them with ${MATTER_TOOLS.quarkCall} and on naming this computer.`
