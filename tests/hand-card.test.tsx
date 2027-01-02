@@ -694,6 +694,18 @@ test("a keyboard that takes the page's height leaves the card over the field, wh
   expect(lift()).toBe("116px");
 });
 
+test("over a message box that is no bar's the card keeps off the whole box, not its words alone", async () => {
+  const box = document.body.appendChild(document.createElement("div"));
+  onTestFinished(() => box.remove());
+  box.className = "conversation-composer";
+  box.getBoundingClientRect = () => new DOMRect(0, 640, 360, 110);
+  const words = box.appendChild(document.createElement("textarea"));
+  words.getBoundingClientRect = () => new DOMRect(0, 651, 360, 50);
+  words.focus();
+  await draw([inThread("t1", "Fix the date test")]);
+  expect(card()?.parentElement?.style.getPropertyValue("--card-lift")).toBe("168px");
+});
+
 test("a card that the keyboard's going takes along takes no press at once, as far over its field as before", async () => {
   const field = document.body.appendChild(document.createElement("textarea"));
   onTestFinished(() => field.remove());

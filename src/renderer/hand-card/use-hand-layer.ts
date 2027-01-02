@@ -6,6 +6,8 @@ const TYPED =
   'input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, [contenteditable]:not([contenteditable="false"])';
 /** What a field at the page's foot is part of, which the card keeps clear of whole. */
 const FOOT = ".matter-dock-foot, .conversation-dock";
+/** The message box a field is the words of, its edge included. */
+const BOX = ".conversation-composer";
 /** How far a card keeps from a field, and the least room it takes under one. */
 const CLEAR = 8;
 const LEAST_UNDER = 220;
@@ -72,7 +74,7 @@ function keepOffField(layer: HTMLElement): () => void {
     // The page's own insets, which its styles give the layer.
     const insets = getComputedStyle(layer);
     const inset = (side: string) => Number.parseFloat(side) || 0;
-    const box = (bar ?? field).getBoundingClientRect();
+    const box = (bar ?? field.closest(BOX) ?? field).getBoundingClientRect();
     const top = inset(insets.paddingTop);
     const give = ({ lift, most }: { lift: number; most: number }) => {
       layer.style.setProperty("--card-lift", `${lift}px`);
