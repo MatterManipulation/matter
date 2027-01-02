@@ -175,6 +175,7 @@ Ask for a **check** in your own words:
 
 - "Tell me when I get a new email. Check every 5 minutes."
 - "Keep an eye on my pull requests and tell me when one needs me."
+- "Tell me when the price on this page changes." with the page's address
 
 The agent sets it up and shows one card, with what it reads and how often. Press **Start**. From then on Matter looks by itself, at most every 5 minutes, without starting the agent, and wakes the agent only when there's something new. A check can only read.
 
@@ -185,7 +186,9 @@ What it can read depends on the agent:
 | Claude, Codex | Yes | Yes, those of its own account |
 | OpenCode, Pi, Antigravity | Yes | Not in a check. The agent can still use its own in a chat. |
 
-If a look fails, or something it reads changes, the check stops and says why. Its agent fixes it and tells you, or shows you a card first. You can also press **Restart** in **Settings → Schedules**, which lists checks with your other schedules. If you move the conversation to another engine, its checks on the first one's connectors stop.
+Every agent's check can also read public web pages. Such a check reads web pages alone, never your quarks or connectors too, so nothing of yours can reach a site. The card shows each page's whole address, and Matter asks the site nothing until you press **Start**. Any change to such a check, or a restart by its agent, shows you a card first. A check gets a page as anyone would: without your sign-ins, and before any script in it runs. Where a site refuses that, or shows what you want only once its scripts run, the agent can look for itself on a schedule instead, which costs a turn each time.
+
+If a look fails, or something it reads changes, the check stops and says why. Its agent fixes it and tells you, or shows you a card first. You can also press **Restart** in **Settings → Schedules**, which lists checks with your other schedules. Sites go down for a while by themselves, so a check that reads a web page goes on through failed looks, says so in **Settings → Schedules**, and stops only after about six hours of them. If you move the conversation to another engine, its checks on the first one's connectors stop.
 
 ## Long conversations
 

@@ -83,8 +83,12 @@ export interface ScheduleView {
   /** What its conversation's agent is called, for a quark's agent. */
   agent?: string;
   /** It is a check: the quarks it reads, by ID, and the connectors, each by
-   * its name and the engine whose account brings it. */
-  check?: { quarks: string[]; connectors: { engine: ConnectorEngine; name: string }[] };
+   * its name and the engine whose account brings it, and web pages, by address. */
+  check?: {
+    quarks: string[];
+    connectors: { engine: ConnectorEngine; name: string }[];
+    pages?: string[];
+  };
   /** When it runs next, while it is on. */
   next?: number;
   last?: ScheduleLast;

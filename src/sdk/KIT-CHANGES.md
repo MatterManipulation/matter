@@ -6,9 +6,13 @@ Until Matter's first release this file holds one section, the kit as it is: Matt
 
 ## Unreleased
 
-## Kit 2026.12.30.03
+## Kit 2027.01.02.13
 
-The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.28.22, nothing to change:
+The kit as Matter's first release has it. Nothing to change from: a quark is written for this kit from the guide. Since 2026.12.30.03, nothing to change:
+
+- A `ScheduleView`'s `check` has `pages`, the web pages it reads, by address.
+
+Since 2026.12.28.22, nothing to change:
 
 - On a phone `ActionMenu`, `MenuField`, `ModalPanel` and `ConfirmModal` draw as one sheet that rises from the page's foot. A finger held on the thing with `useActionMenu`'s `target` opens its menu, by `onTouchStart` in `target`: a hold of the quark's own can go. `ActionMenu` takes `name` and `detail`, which head that sheet.
 - `useInHand()` (`@matter/ui`) says whether the page is a phone's, compact and under a finger.

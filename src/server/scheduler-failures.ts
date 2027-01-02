@@ -58,6 +58,12 @@ export const refuseRepeat = (
   return Effect.void;
 };
 
+/** An agent's run of a paused check of pages. */
+export class CheckPaused extends matterFailure<CheckPaused>()("CHECK_PAUSED", {
+  message: "This check is paused.",
+  agentGuidance: "Its site is asked nothing till it is on again, which the person is asked first.",
+}) {}
+
 /** Run now while no run can be recorded first. */
 export class SchedulesUnsaved extends matterFailure<SchedulesUnsaved>()("SCHEDULES_UNSAVED", {
   message: "Matter couldn't save its schedules, so it sent nothing.",

@@ -1196,6 +1196,8 @@
 }
 .confirm-rows-summary {
   margin: 0 0 10px;
+  /* A web page's address, whole, has nowhere to break. */
+  overflow-wrap: anywhere;
   color: var(--matter-text-secondary);
   font-size: 12px;
   line-height: 1.5;

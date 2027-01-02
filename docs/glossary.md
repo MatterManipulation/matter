@@ -216,7 +216,7 @@ The one line a conversation's work waits in: the engine's events, every message 
 
 ### check
 
-A schedule that looks for news: every few minutes or hours Matter runs its [Matter script](#matter-script) with no agent at work, and wakes the agent only when the script says so. The person sees its name and what it reads, never a script.
+A schedule that looks for news: every few minutes or hours Matter runs its [Matter script](#matter-script) with no agent at work, and wakes the agent only when the script says so. The person sees its name and what it reads (quarks and connectors, or public web pages by their whole address, never both), never a script.
 
 ### Matter script
 

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -44,6 +45,7 @@ import type {
 import { scheduleName } from "../sdk/schedules.ts";
 import {
   AgentReplaced,
+  CheckPaused,
   LimitResetPast,
   refuseRepeat,
   ScheduleChanged,
@@ -235,7 +237,7 @@ export class Scheduler extends Context.Service<
     ) => Effect.Effect<string, SchedulerFailure>;
     /** Sets the schedule to `draft`. Switched on, or given another repeat, its
      * runs start from now, whatever ran before. With `shown`, only while its
-     * message, repeat and switch are still what the person was shown. A
+     * message, repeat, switch and what it reads are still what the person was shown. A
      * check keeps its script unless given another (`check`); switched on, it
      * takes its tools as they are now. */
     readonly update: (
@@ -246,11 +248,11 @@ export class Scheduler extends Context.Service<
     ) => Effect.Effect<void, SchedulerFailure>;
     /** What a check is set to, for its own agent. */
     readonly checkOf: (id: string) => Effect.Effect<Check | undefined>;
-    /** Removes the schedule; with `shown`, only while its message and repeat
-     * are still what the person was shown. */
+    /** Removes the schedule; with `shown`, only while its message, repeat
+     * and what it reads are still what the person was shown. */
     readonly remove: (
       id: string,
-      shown?: Pick<ScheduleView, "text" | "repeat">,
+      shown?: Pick<ScheduleView, "text" | "repeat" | "check">,
     ) => Effect.Effect<void, SchedulerFailure>;
     /** Sends the schedule's message once, now, as a run of it under an ID
      * of its own, also while it is off; its next run stays where it was.
@@ -283,18 +285,25 @@ export class Scheduler extends Context.Service<
 
 /** What the person was shown of a schedule, or, `mended`, of a check its agent
  * restarts unasked. */
-type Shown = Pick<ScheduleView, "text" | "repeat" | "on"> & { readonly mended?: boolean };
+type Shown = Pick<ScheduleView, "text" | "repeat" | "on" | "check"> & {
+  readonly mended?: boolean;
+};
 /** Whether a check is its agent's to restart unasked: Matter stopped it, and
  * it went well since it was last started, so none that keeps failing wakes
  * its agent over and over. */
 const isMendable = ({ on, last, check }: Schedule) =>
   !on && last?.outcome === "stopped" && check?.proven === true;
 
+/** How long a check's page may go unread before the check stops and its agent hears. */
+const PAGE_PATIENCE_MS = 6 * 60 * 60_000;
+const readsPages = ({ uses }: Check) => sourcesOf(uses).pages !== undefined;
+const PAGE_MISSED = "It didn't find what it looks for on its page.";
+
 /** Whether an agent's fix of a stopped check asks the person, as it reads it. */
 export const mendWords = (mendable: boolean) =>
   mendable
     ? "The person's approval still covers it with the same text and repeat, reading nothing new; tell them in a sentence what changed."
-    : "The person is asked again: they paused it, or it hasn't had a good run since it was started.";
+    : "The person is asked again: it reads a web page, they paused it, or it hasn't had a good run since it was started.";
 
 const make = Effect.gen(function* () {
   const store = yield* Schedules;
@@ -458,13 +467,15 @@ const make = Effect.gen(function* () {
   const forget = (id: string) =>
     Ref.update(waiting, (now) => new Map([...now].filter(([each]) => each !== id)));
   /** Whether `schedule` still has the message, repeat and switch the person
-   * was shown, and, for one its agent mended unasked, is still its to mend. */
+   * was shown, and reads the same, and, for one its agent mended unasked, is
+   * still its to mend. */
   const stillShown = (schedule: Schedule | undefined, shown: Shown) =>
     schedule !== undefined &&
     (!shown.mended || isMendable(schedule)) &&
     textOf(schedule) === shown.text &&
     schedule.on === shown.on &&
-    JSON.stringify(schedule.repeat) === JSON.stringify(shown.repeat);
+    JSON.stringify(schedule.repeat) === JSON.stringify(shown.repeat) &&
+    isDeepStrictEqual(schedule.check && sourcesOf(schedule.check.uses), shown.check);
   /** What a run handled did, once known: its schedule's `last`, while it is there. */
   const note = (id: string, last: ScheduleLast) =>
     change(
@@ -475,7 +486,8 @@ const make = Effect.gen(function* () {
   /** What a check's run did, written once with what it remembers: only while
    * the check is still the one that ran. A stopped one is off. One that went
    * well while on is proven: one the person paused, or that never went well
-   * since it was started, isn't its agent's to restart. */
+   * since it was started, isn't its agent's to restart, nor is one of pages,
+   * whose sites are asked nothing new before the person's yes. */
   const noteCheck = Effect.fnUntraced(function* (
     id: string,
     ran: Check,
@@ -496,7 +508,9 @@ const make = Effect.gen(function* () {
                   check: {
                     ...schedule.check,
                     last: remember,
-                    ...(schedule.on && (last.outcome === "checked" || last.outcome === "sent")
+                    ...(schedule.on &&
+                    !readsPages(ran) &&
+                    (last.outcome === "checked" || last.outcome === "sent")
                       ? { proven: true as const }
                       : {}),
                   },
@@ -542,10 +556,25 @@ const make = Effect.gen(function* () {
     );
     if (Result.isFailure(ran)) {
       const { message, guidance, agentGuidance } = problemOf(ran.failure);
+      const at = yield* now;
+      const page = readsPages(check);
+      // A site is down for a while by itself: its check goes on, and Settings
+      // says so. `at` stays the first of the looks missed in a row.
+      const missed: ScheduleLast =
+        schedule.last?.outcome === "skipped" && schedule.last.reason === PAGE_MISSED
+          ? schedule.last
+          : { outcome: "skipped", at, reason: PAGE_MISSED };
+      // A clock set back ends its patience rather than stretch it.
+      if (page && at >= missed.at && at - missed.at < PAGE_PATIENCE_MS) {
+        yield* noteCheck(schedule.id, check, missed);
+        return missed;
+      }
       const last: ScheduleLast = {
         outcome: "stopped",
-        at: yield* now,
-        reason: `Stopped: ${message}`,
+        at,
+        reason: page
+          ? "Stopped: it hasn't found what it looks for on its page for hours."
+          : `Stopped: ${message}`,
         detail: [message, agentGuidance ?? guidance].filter(Boolean).join(" "),
       };
       yield* noteCheck(schedule.id, check, last);
@@ -868,6 +897,8 @@ Read why with ${MATTER_TOOLS.schedules}, fix it, and set it again. ${mendWords(k
       // A stopped check runs again once it is restarted, and says why till then.
       if (schedule.check && !schedule.on && schedule.last?.outcome === "stopped")
         return schedule.last;
+      if (byAgent && schedule.check && !schedule.on && readsPages(schedule.check))
+        return yield* new CheckPaused({});
       if ((yield* Ref.get(unsaved)) !== undefined) return yield* new SchedulesUnsaved({});
       const readiness = yield* readinessFor(schedule);
       if (readiness.kind === "gone") {

@@ -48,28 +48,30 @@ const scheduleText = scheduleDraftSchema.fields.text;
 // The published schema drops a check's words, so its fields say them too.
 const scheduleSetInput = Schema.Struct({
   id: Schema.optionalKey(Schema.String.check(Schema.isUUID())).annotate({
-    description: `To change a schedule, its id from ${MATTER_TOOLS.schedules}: only the fields given change. Omit to add one, with text and repeat.`,
+    description: `To change one, its id from ${MATTER_TOOLS.schedules}, and what changes. Omit to add one, with text and repeat.`,
   }),
   text: Schema.optionalKey(scheduleText).annotate({
     description:
-      'With script, a title of a few words: "New tickets". Else the person\'s message to you, as they would write it: "Ask me what I\'m working on today", not the question itself.',
+      'With script, a short title: "New tickets". Else the person\'s message to you, as they would write it: "Ask me what I\'m working on today", not the question itself.',
   }),
   repeat: Schema.optionalKey(scheduleRepeatSchema).annotate({
     description:
-      "`once` `at` a day and time (2026-12-28T17:35), on `days` at `hour`:`minute`, both by the computer's clock, or `every` few hours, or 5 to 59 minutes with script, from when it is saved. Missed while Matter was closed or the computer slept, `once` goes late; the rest skip.",
+      "`once` `at` a day and time (2026-12-28T17:35), on `days` at `hour`:`minute`, both by the computer's clock, or `every` few hours, or 5 to 59 minutes with script, from when saved. Missed while Matter was closed or the computer slept, `once` goes late; the rest skip.",
   }),
   on: Schema.optionalKey(Schema.Boolean).annotate({
-    description: "false pauses it, true resumes it; a new one starts on.",
+    description: "false pauses, true resumes; new ones start on.",
   }),
   script: Schema.optionalKey(scriptField).annotate({
-    description: `As ${MATTER_TOOLS.script}'s, run in your place. Returns { wake?, remember? }: wake, a string, wakes you with what is new; remember is the next run's \`last\`. Throw on an answer you don't expect. Saving runs it twice, so \`last\` starts from now. If it stops, fix it and set it again: after one good run, their approval covers the same text and repeat, reading nothing new.`,
+    description: `As ${MATTER_TOOLS.script}'s, run in your place, on tools or public web pages, never both: \`await call("https://example.com")\` answers { text, source }, words by line, HTML. Compare only what they asked for, not what moves by itself (dates, "2 hours ago", counts); throw if it's gone. For a page it can't read, schedule a message, a turn each. Returns { wake?, remember? }: the string wake wakes you with news; remember is the next run's \`last\`, from saving.`,
   }),
   uses: Schema.optionalKey(
     Schema.Array(Schema.String.check(Schema.isMinCodePoints(1))).check(
       Schema.isMinLength(1),
       Schema.isMaxLength(CHECK_LIMITS.uses),
     ),
-  ).annotate({ description: "With script: each tool it calls." }),
+  ).annotate({
+    description: "With script: each tool or page it reads.",
+  }),
 }).check(
   Schema.makeFilter(
     ({ id, text, repeat, on, script, uses }) =>
@@ -166,6 +168,7 @@ const scheduleAskReplySchema = Schema.Union([
     name: Schema.String,
     added: Schema.String,
     next: Schema.optionalKey(Schema.String),
+    starts: Schema.optionalKey(Schema.Json),
     found: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({
@@ -175,6 +178,7 @@ const scheduleAskReplySchema = Schema.Union([
     next: Schema.optionalKey(Schema.String),
     /** A check its agent mended runs again with no card, in words for the agent. */
     restarted: Schema.optionalKey(Schema.String),
+    starts: Schema.optionalKey(Schema.Json),
     found: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({ ok: Schema.Literal(true), name: Schema.String, removed: Schema.String }),

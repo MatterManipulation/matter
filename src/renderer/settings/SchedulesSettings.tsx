@@ -55,6 +55,7 @@ const readsOf = ({ check }: ScheduleView, quarks: readonly QuarkDescriptor[]) =>
     name: connectorTitle(connector),
     icon: <SourceIcon source={sourceOf(connector)} />,
   })),
+  ...(check?.pages ?? []).map((name) => ({ name, icon: null })),
 ];
 
 /** Settings → Schedules: every conversation's schedules, grouped by what each

@@ -57,6 +57,8 @@ export const CHECK_LIMITS = {
   title: 60,
   /** Tools one check may use. */
   uses: 8,
+  /** A page's address, in characters: as long as a tool's name is kept. */
+  page: 256,
   /** What it may remember, as JSON bytes: every change of a schedule writes it. */
   rememberBytes: 16_384,
 } as const;

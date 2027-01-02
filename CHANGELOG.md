@@ -6,6 +6,7 @@ Notable changes, newest first.
 
 Matter's first public Alpha. Changes are recorded here from this release on.
 
+- Ask an agent to tell you when a web page changes, such as a price, a new release or opening hours, and Matter looks by itself: the agent wakes only when there is something new, where it used to run a whole turn at every look. The card shows the page's whole address, and the site is asked nothing before you press **Start**. It works for public pages that show what you want without their scripts.
 - On a phone Matter has a design of its own. Home says who needs you and who is working, with your quarks under them. One bar at the foot holds Matter's mark and the page's one thing to type or do. A window is pages, its list and then the item, and Back or a swipe from the left edge goes between them. A quark that isn't updated for this yet opens as it did, with its list one Back away. Menus, choices and dialogs rise from the foot. Your computer's windows stay as they were, and so does a narrow window used with a mouse.
 - On a phone an agent's question is one card at the foot: what it asks, who asks, and ✕ and ✓, or the answers to choose from. Swipe it down to put it away without answering: it waits on Home. A quick second tap never answers the next one.
 - In new versions of the phone apps, the bar moves with the keyboard and the system's bars go away while something fills the screen. On Android, Paste also works in Terminal, and from Android 14 on the page follows your finger as you swipe back. The apps from before go on working without these.

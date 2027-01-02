@@ -436,6 +436,6 @@ export function prompt(message: MessageEntry): InputPart[] {
  * reads them: in a message, or a subagent wait's answer. */
 export function withData(text: string, data: string | undefined): string {
   if (data === undefined) return text;
-  // The data can't close its frame: what it says stays data.
-  return `${text}\n\n<result>\n${data.replaceAll("</result>", "<\\/result>")}\n</result>`;
+  // The data can't close its frame, however it writes that: what it says stays data.
+  return `${text}\n\n<result>\n${data.replace(/<(?=\s*\/\s*result)/gi, "<\\")}\n</result>`;
 }
