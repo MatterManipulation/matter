@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { engineNamed } from "../../agent/engines.ts";
 import { ON_FIELD, onComputerField } from "../../agent/subagents.ts";
 import { type AgentEngineOptions, MODEL_OPTION } from "../../sdk/agent-state.ts";
 import { matterFailure } from "../../sdk/coded-error.ts";
@@ -94,8 +95,12 @@ export const engineTools = {
     description: `The engines a tool can take (a subagent, a quark's agent or thread), with state, models and options. Without engine it starts nothing; naming one starts it to read it, or at most once a minute to check its sign-in.`,
     input: enginesInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
-    run: ({ on, ...asked }) =>
+    run: ({ on, ...input }) =>
       Effect.gen(function* () {
+        const asked = {
+          ...input,
+          ...(input.engine && { engine: engineNamed(input.engine) ?? input.engine }),
+        };
         // Another computer's are read there, as its own agents read them.
         const computer = yield* computerNamed(on);
         if (computer) return thereResult(yield* askedThere(computer, MATTER_TOOLS.engines, asked));

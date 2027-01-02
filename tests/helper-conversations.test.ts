@@ -2,8 +2,11 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
-import { expect } from "vitest";
+import * as Result from "effect/Result";
+import { expect, test } from "vitest";
+import { ENGINE_IDS, engineSpec } from "../src/agent/engines.ts";
 import { publicState } from "../src/agent/public-agent.ts";
+import { failedWith, startInputOf } from "../src/agent/subagents.ts";
 import type { Entry } from "../src/home/transcript.ts";
 import { agentStatusOf } from "../src/sdk/agent-state.ts";
 import { CONTINUE_TEXT } from "../src/sdk/cut-off.ts";
@@ -137,6 +140,18 @@ it.effect("a wider access is refused naming the bound and starts nothing", () =>
     expect(h.made.size).toBe(0);
   }),
 );
+
+test("a start takes each engine by its ID or its title, and a refused one names them all", () => {
+  const start = (engine: string) =>
+    startInputOf({ engine, description: "Review", prompt: "Review." });
+  for (const id of ENGINE_IDS)
+    for (const said of [id, engineSpec(id).title])
+      expect(Result.getOrThrow(start(said)).engine).toBe(id);
+  const refused = Result.merge(start("cursor"));
+  expect(failedWith(refused).text).toContain(
+    "Name one of claude, codex, opencode, pi, antigravity. Matter has no engine cursor",
+  );
+});
 
 it.effect("a refused choice names what the engine offers and starts nothing", () =>
   Effect.gen(function* () {

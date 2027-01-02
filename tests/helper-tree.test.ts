@@ -253,7 +253,9 @@ it.effect("a wait answers with a question its helper asks it", () =>
     yield* Effect.forkScoped(c.host.ask(question));
     const answer = yield* Fiber.join(waiting);
     expect(answer.text).toMatch(/^Your subagent "Review" has a question/);
-    expect(answer.text).toContain("1 still at work: wait again with matter_subagent_wait.");
+    expect(answer.text).toContain(
+      "1 still at work: wait again with matter_subagent_wait; matter_subagent_read lists them.",
+    );
     // Kept as never sent, so it is told once.
     const kept = yield* h.parent.whenEntry((entry) => entry.id.startsWith("helper-question:"));
     expect(kept.kind === "matter" && kept.delivery.state).toBe("carried");
@@ -764,10 +766,10 @@ it.effect("a wait dropped as its report is kept for it leaves the report to a me
 const LINE = /^"Review" on Codex \(.+\): done\.\n\n€+0 .+\n\nRead it with matter_subagent_read\.$/s;
 
 it.effect.each(["message", "wait", "computer"] as const)(
-  "a report of 16,000 bytes arrives whole, one more byte as its line: by %s",
+  "a report of 24,000 bytes arrives whole, one more byte as its line: by %s",
   (by) =>
     Effect.gen(function* () {
-      for (const size of [16_000, 16_001]) {
+      for (const size of [24_000, 24_001]) {
         const far: Report[] = [];
         const { h, id, work, answers } = yield* started(
           by === "computer" ? { told: (message) => Effect.sync(() => void far.push(message)) } : {},
@@ -784,7 +786,7 @@ it.effect.each(["message", "wait", "computer"] as const)(
               return `${message.text}\n\n${message.data}`;
             });
         expect(said).toMatch(/^Codex subagent "Review" answered\n/);
-        if (size === 16_000) expect(said).toContain(report);
+        if (size === 24_000) expect(said).toContain(report);
         else {
           expect(said).not.toContain(report);
           expect(bytes(said)).toBeLessThan(4_000);
@@ -795,17 +797,17 @@ it.effect.each(["message", "wait", "computer"] as const)(
     }),
 );
 
-it.effect("a 40 KB report reads whole, byte for byte, through its pages", () =>
+it.effect("a 100 KB report reads whole, byte for byte, through its pages", () =>
   Effect.gen(function* () {
     const { h, id, child, work, answers } = yield* started();
-    const report = words(40_960);
+    const report = words(102_400);
     yield* answers(work.turn, report);
     yield* child.whenView((view) => !view.running);
     const pages: string[] = [];
     let before: string | undefined;
     do {
       const { text } = yield* read(h, id, before);
-      expect(bytes(text)).toBeLessThanOrEqual(13_000);
+      expect(bytes(text)).toBeLessThanOrEqual(33_000);
       const cursor = /^Earlier lines: read again with before "([^"]+)"\.$/m.exec(text);
       // Between its head, or its cursor, and how to message it.
       const from = text.indexOf("\n\n", cursor ? text.indexOf(cursor[0]) : 0) + 2;

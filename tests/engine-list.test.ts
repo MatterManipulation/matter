@@ -124,6 +124,11 @@ test("one engine is read whole, its models paged and found by a word", async () 
   expect(engines[1].options[0].values).toHaveLength(8);
 });
 
+test("an engine is read by its title as by its ID", async () => {
+  const { call } = await tools();
+  expect(await call({ engine: "Codex" })).toMatchObject({ id: "codex", name: "Codex" });
+});
+
 test("an engine not ready is answered with its state, and one the person hasn't is refused", async () => {
   const { call, reads } = await tools();
   expect(await call({ engine: "pi" })).toEqual({
