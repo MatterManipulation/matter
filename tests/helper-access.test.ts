@@ -22,7 +22,11 @@ const table = (["claude", "codex", "opencode", "pi"] as const).flatMap((helper) 
     helper,
     access,
     expected:
-      access === "own" ? "allowed" : access === "read" && helper === "pi" ? "declined" : "card",
+      access === "own"
+        ? "allowed"
+        : access === "read" && helper !== "opencode"
+          ? "declined"
+          : "card",
   })),
 );
 it.effect.each(table)(
@@ -83,6 +87,15 @@ it.effect.each(["claude", "codex", "opencode", "pi"] as const)(
       expect(yield* asks("matter", "matter_draw_create")).toEqual({ option: "no", unasked: true });
       expect(yield* asks("tracker", "create_issue")).toEqual({ option: "no", unasked: true });
       expect(yield* asks("matter", "matter_draw_list")).toEqual({ option: "yes", unasked: true });
+      const list = (on?: string) =>
+        c.host.approve({
+          ...approval("matter_quark_call"),
+          server: "matter",
+          mcp: { server: "matter", tool: "matter_quark_call" },
+          input: JSON.stringify({ quark: "draw", operation: "list", ...(on ? { on } : {}) }),
+        });
+      expect(yield* list()).toEqual({ option: "yes", unasked: true });
+      expect(yield* list("Studio")).toEqual({ option: "no", unasked: true });
       expect((yield* child.session.view).approvals).toEqual([]);
     }),
 );

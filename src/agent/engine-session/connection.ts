@@ -445,8 +445,13 @@ export const makeSessionConnection = Effect.fn("SessionConnection.make")(functio
       ...(untrustedFolder ? { untrustedFolder } : {}),
       ...(port.deps.endpoint ? { endpoint: port.deps.endpoint } : {}),
       ...(port.deps.declinePlans ? { declinePlans: port.deps.declinePlans } : {}),
-      // A helper's, or a quark's read-only agent's: a side question has no endpoint.
-      ...(port.deps.bound || (port.deps.readOnly && port.deps.endpoint)
+      // A helper's, or a quark's read-only agent's until the person moves it out of
+      // its mode: a Plan they go back to plans. A side question has no endpoint.
+      ...(port.deps.bound ||
+      (port.deps.readOnly &&
+        port.deps.endpoint &&
+        mode === engineSpec(port.deps.engine).readOnlyMode &&
+        saved.beforePlan === undefined)
         ? { doesTask: true as const }
         : {}),
       choices: saved.choices,

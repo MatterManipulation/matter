@@ -653,6 +653,11 @@ it.effect(
       expect(yield* through(call("draw"))).toEqual(no);
       // One whose quark can't be read is nobody's.
       expect(yield* through(call("code").slice(0, -1))).toEqual(no);
+      // On another computer it is that one's quark, which may change what this one's only reads.
+      const there = (quark: string, operation: string) =>
+        JSON.stringify({ quark, operation, input: {}, on: "Studio" });
+      expect(yield* through(there("code", "submit_pull_request_guide"))).toEqual(no);
+      expect(yield* through(there("draw", "list"))).toEqual(no);
       expect((yield* h.session.view).approvals).toEqual([]);
     }),
 );

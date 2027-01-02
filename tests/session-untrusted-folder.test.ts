@@ -48,12 +48,13 @@ it.effect(
 );
 
 it.effect(
-  "a helper and a quark's read-only agent do their task read-only; a person's conversation and a side question don't",
+  "a helper and a quark's read-only agent do their task read-only; a person's conversation, a side question and a Plan the person went back to don't",
   () =>
     Effect.gen(function* () {
-      const startOf = (deps: NonNullable<Parameters<typeof sessionHarness>[1]>["deps"]) =>
+      type Given = NonNullable<Parameters<typeof sessionHarness>[1]>;
+      const startOf = (deps: Given["deps"], saved: Given["saved"] = { mode: "plan" }) =>
         Effect.gen(function* () {
-          const h = yield* sessionHarness({}, { deps });
+          const h = yield* sessionHarness({}, { deps, saved });
           yield* h.session.open();
           return (yield* h.opened).start;
         });
@@ -61,6 +62,8 @@ it.effect(
       expect(yield* startOf({ bound: () => Effect.succeed("plan") })).toMatchObject(does);
       expect(yield* startOf({ readOnly: true })).toMatchObject(does);
       expect(yield* startOf({})).not.toHaveProperty("doesTask");
+      for (const saved of [{ mode: "ask" }, { mode: "plan", beforePlan: "ask" }])
+        expect(yield* startOf({ readOnly: true }, saved)).not.toHaveProperty("doesTask");
       expect(yield* startOf({ readOnly: true, endpoint: undefined })).not.toHaveProperty(
         "doesTask",
       );

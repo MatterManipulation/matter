@@ -16,7 +16,7 @@ import { answerSchema } from "../../sdk/agent-questions-schema.ts";
 import { agentWords, capitalized } from "../../sdk/agent-stamp.ts";
 import { InvalidInput } from "../../sdk/failures.ts";
 import { MATTER_SERVER, MATTER_TOOLS } from "../../sdk/matter-names.ts";
-import { quarkCallTool } from "../../sdk/quark-call.ts";
+import { quarkCallOf } from "../../sdk/quark-call.ts";
 import { withoutKey } from "../../without-key.ts";
 import { QuestionGone } from "../conversation-failures.ts";
 import type {
@@ -47,7 +47,12 @@ interface Port {
     /** A helper's: the most it may run in now (`SessionDeps.bound`). */
     bound?(): Effect.Effect<string>;
   };
-  policy(server: string | undefined, tool?: string): Effect.Effect<"allow" | "deny" | undefined>;
+  /** `there`: the call names another computer, whose tool it is. */
+  policy(
+    server: string | undefined,
+    tool?: string,
+    there?: boolean,
+  ): Effect.Effect<"allow" | "deny" | undefined>;
   /** The person's choice of the conversation's mode, as the Permissions chip makes it. */
   chooseMode(mode: string): Effect.Effect<void, SessionError>;
   latest(id: string): Effect.Effect<Entry | undefined>;
@@ -176,7 +181,8 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
       yield* port.record(answerEntry({ askedAt: Date.now() }, place, no.kind, batch.note), true);
       return { option: no.id, ...(port.deps.driver.declineNotes ? { note: batch.note } : {}) };
     }
-    const decided = yield* port.policy(request.server, yield* judged(request, step || undefined));
+    const { tool, there } = yield* judged(request, step || undefined);
+    const decided = yield* port.policy(request.server, tool, there);
     if (decided) {
       const option = request.options.find(
         (entry) => entry.kind === (decided === "allow" ? "allow_once" : "reject_once"),
@@ -262,12 +268,12 @@ export const makeSessionAsks = Effect.fn("SessionAsks.make")(function* (port: Po
     step: string | undefined,
   ) {
     const tool = request.mcp?.tool;
-    if (request.server !== MATTER_SERVER || tool !== MATTER_TOOLS.quarkCall) return tool;
+    if (request.server !== MATTER_SERVER || tool !== MATTER_TOOLS.quarkCall)
+      return { tool, there: false };
     const recorded = step === undefined ? undefined : yield* port.latest(step);
     return (
-      quarkCallTool(request.input) ??
-      quarkCallTool(recorded?.kind === "tool" ? recorded.input : undefined) ??
-      tool
+      quarkCallOf(request.input) ??
+      quarkCallOf(recorded?.kind === "tool" ? recorded.input : undefined) ?? { tool, there: false }
     );
   });
 

@@ -413,8 +413,9 @@ export interface SessionStart {
    * nothing for it. */
   readonly declinePlans?: string;
   /** In its read-only mode it does its task and answers with the result,
-   * where the engine's plan mode would propose a plan: a helper's, and a
-   * quark's read-only agent's. It may do no more for it. */
+   * where the engine's plan mode would propose a plan (Claude's and Codex's:
+   * OpenCode's answers in words, and Pi has none): a helper's, and a quark's
+   * read-only agent's. It may do no more for it. */
   readonly doesTask?: true;
   /** The permission mode to start in: one of the driver's `modes`. */
   readonly mode: string;

@@ -17,7 +17,7 @@ import { type CodedFailure, matterFailure } from "../sdk/coded-error.ts";
 import type { CutOffKind } from "../sdk/cut-off.ts";
 import { failureAccount, type Problem } from "../sdk/errors.ts";
 import type { ToolImage } from "../sdk/images.ts";
-import { MATTER_SERVER } from "../sdk/matter-names.ts";
+import { MATTER_SERVER, MATTER_TOOLS } from "../sdk/matter-names.ts";
 import type { ResumeMode } from "../sdk/preferences.ts";
 import { catchUp } from "./catch-up.ts";
 import { boundCommands } from "./commands.ts";
@@ -516,7 +516,8 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
   });
   const policy = Effect.fn("EngineSession.policy")(function* (
     server: string | undefined,
-    tool?: string,
+    named?: string,
+    there = false,
   ) {
     const current = yield* live;
     if (!current) return undefined;
@@ -537,6 +538,8 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       mode === readOnlyMode ||
       chosen === readOnlyMode ||
       (its !== undefined && its.mode === its.readOnlyMode);
+    // Read-only, a call on another computer is no tool of this one's.
+    const tool = planning && there ? MATTER_TOOLS.quarkCall : named;
     if (server === MATTER_SERVER && tool !== undefined && deps.reads) {
       const unasked = yield* deps.reads();
       // A tool of Matter's that only reads, as its quark declares it: every
@@ -551,8 +554,15 @@ export const makeEngineSession = Effect.fn("EngineSession.make")(function* (
       return "allow" as const;
     // A read-only helper does its task (`SessionStart.doesTask`), so it tries
     // what a plan only names: a server's tool that changes something is
-    // refused, never put to the person.
-    if (planning && deps.bound && server !== undefined) return "deny" as const;
+    // refused, never put to the person. So is the rest on Claude and Codex,
+    // which ask about nothing that only reads; OpenCode asks about each
+    // command, `git diff` too, which a review needs.
+    if (
+      planning &&
+      deps.bound &&
+      (server !== undefined || deps.engine === "claude" || deps.engine === "codex")
+    )
+      return "deny" as const;
     // Read only where Matter holds it: the session's, or a helper's on an
     // engine whose read-only mode is Matter's (Pi).
     const heldByMatter =
